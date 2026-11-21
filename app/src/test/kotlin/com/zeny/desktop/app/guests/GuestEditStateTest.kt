@@ -143,8 +143,8 @@ class GuestEditStateTest {
 
             val shown = state.field("genderDescription").error
             assertEquals("A descrição do gênero só vale quando o gênero é \"Outro\".", shown)
-            assertFalse(GENDER_CODE in (state.message ?: ""))
-            assertFalse(GENDER_CODE in (state.form.formError ?: ""))
+            assertFalse(GENDER_CODE in state.message.orEmpty())
+            assertFalse(GENDER_CODE in state.form.formError.orEmpty())
         }
 
     @Test
