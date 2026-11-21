@@ -292,7 +292,7 @@ No mesmo PowerShell, na pasta `C:\zeny-demo`, abra o app no modo da demo:
 java "-Dzeny.devShell=true" -jar app\zeny-desktop.jar
 ```
 
-As aspas em `"-Dzeny.devShell=true"` são obrigatórias: sem elas, o PowerShell parte o argumento no ponto e o Java responde que não encontra a classe `.devShell=true`. Esse modo mostra no menu todas as áreas que o perfil pode ver, com "(em breve)" nas que ainda não têm tela. Sem ele, o menu mostra só as áreas com tela (hoje, a Recepção, as Reservas e a Governança), e os perfis não se distinguiriam.
+As aspas em `"-Dzeny.devShell=true"` são obrigatórias: sem elas, o PowerShell parte o argumento no ponto e o Java responde que não encontra a classe `.devShell=true`. Esse modo mostra no menu todas as áreas que o perfil pode ver, com "(em breve)" nas que ainda não têm tela. Sem ele, o menu mostra só as áreas com tela (hoje, a Recepção, as Reservas, as Contas e caixa, os Hóspedes e a Governança), e os perfis não se distinguiriam.
 
 **Resultado esperado:** abre a janela "Zeny Hotel Manager" com a tela "Entrar no Zeny Hotel Manager" (campos Servidor, Login e Senha, botões "Testar" e "Entrar"). Este PowerShell fica ocupado enquanto a janela estiver aberta; deixe-o assim.
 
@@ -318,10 +318,10 @@ Em **Login**, digite `recepcao`; em **Senha**, a senha da Recepção (item 3 da 
   1. Recepção
   2. Reservas
   3. Contas e caixa
-  4. Hóspedes (em breve)
+  4. Hóspedes
   5. Governança
 - Não aparece "Gestão".
-- No centro: "Selecione uma área no menu." Clicar numa área "(em breve)" não abre nada.
+- No centro: "Selecione uma área no menu."
 
 Clique em **Sair**. A tela volta ao login.
 
@@ -337,7 +337,7 @@ Em **Login**, digite `gerente`; em **Senha**, a senha do Gerente (item 2 da folh
   1. Recepção
   2. Reservas
   3. Contas e caixa
-  4. Hóspedes (em breve)
+  4. Hóspedes
   5. Governança
   6. Gestão (em breve)
 - A diferença para a Recepcionista é a área "Gestão", que só o Gerente vê.
