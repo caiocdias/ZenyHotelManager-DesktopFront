@@ -217,7 +217,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - **dados:** com edição;
 - **documentos:** sempre mascarados, com acréscimo, remoção e o botão "revelar", que mostra o número só naquela tela e informa que o acesso fica registrado.
 
-O diálogo de hóspede da M2 passa a abrir o perfil completo.
+O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E02** em 2026-11-21 (ruling do orquestrador), porque a fiação nos três diálogos da recepção e das reservas passava do limite de 12 arquivos da fatia, e a E02 já mexe no mesmo diálogo para o aviso de restrição.
 
 > **Divisão (2026-11-21, orquestrador):** a E01 original cobria seis grupos de operações (perfil, documentos, dados sensíveis, anexos, consentimentos e domínios da FNRH) e não cabia nas 3 fatias de até ~60 min e 12 arquivos de produção que um plano comporta. Ficaram aqui a busca, o perfil, a aba de dados e a de documentos, com os critérios correspondentes. As abas de dados sensíveis, anexos e consentimentos foram para a nova **E06**, com os critérios do anexo e dos dados sensíveis e as hipóteses H1 e H2. O objetivo do marco não mudou.
 
@@ -347,6 +347,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 - **Duplicados:** `GET /api/v1/guests/duplicate-candidates`.
 - **Mesclagem:** `POST /api/v1/guests/{id}/merge`.
 - **Restrição:** `POST /api/v1/guests/{id}/restrict` e `/lift-restriction`.
+- **Perfil a partir da recepção** (vindo da E01): "Ver perfil" no diálogo de hóspede da M2. Nota da E01: o parâmetro novo não pode ir por último em `WalkInDialog` e `NewReservationDialog`, que têm chamadas com lambda final para o `onClose` (inclusive em testes de ataque do testador); ele entra logo antes do `onClose`.
 
 **Fora de escopo:** nenhuma regra de deduplicação no cliente.
 
@@ -355,6 +356,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 - [ ] O seed tem um par de duplicados. Ele aparece nos candidatos e, depois de mesclado, as reservas do perfil absorvido aparecem no perfil que fica.
 - [ ] Sem permissão, a mesclagem abre o diálogo de aprovação.
 - [ ] O hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção.
+- [ ] O diálogo de hóspede da recepção (`GuestPickerPanel`, no check-in, no walk-in e na nova reserva) abre o perfil completo por "Ver perfil", com o `GuestProfileOpener` entregue por parâmetro (ADR 0013) só quando a conexão tem a fonte de hóspedes e a sessão tem `guests.profiles.read`; teste de casca pelo `AppRoot` nos dois caminhos (check-in e nova reserva).
 - [ ] Teste da fachada do `core` ([ADR 0010](../adr/0010-resposta-que-varia-com-a-permissao.md)), nas três escritas:
   - um corpo com `fullName` vira o perfil completo, com o `ETag`;
   - `{id, restricted}` vira o resumo, com o `ETag`;
