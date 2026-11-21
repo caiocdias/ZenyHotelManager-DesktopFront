@@ -53,20 +53,6 @@ internal fun GuestReadOnlyData(guest: GuestResponse) {
     }
 }
 
-/** A aba Documentos: os documentos com o número mascarado que o servidor manda. */
-@Composable
-internal fun GuestDocumentsList(guest: GuestResponse) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.testTag("guest-documents")) {
-        if (guest.documents.isEmpty()) Text("Nenhum documento.")
-        guest.documents.forEach {
-            Text(
-                "${ReceptionText.document(it.type.value, it.maskedNumber)} · ${it.issuingCountry}",
-                modifier = Modifier.testTag("guest-document-${it.id}"),
-            )
-        }
-    }
-}
-
 /** O formulário da aba Dados: os campos editáveis, o gênero por escolha e os avisos antes do envio. */
 @Composable
 internal fun GuestDataForm(edit: GuestEditState) {

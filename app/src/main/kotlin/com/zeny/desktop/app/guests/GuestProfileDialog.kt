@@ -123,7 +123,7 @@ private fun ProfileBody(profile: GuestProfileState) {
                 }
 
                 GuestTab.DOCUMENTS -> {
-                    GuestDocumentsList(guest)
+                    GuestDocumentsTab(guest, profile.documents)
                 }
             }
         }
