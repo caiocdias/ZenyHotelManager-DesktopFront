@@ -1,0 +1,53 @@
+package com.zeny.desktop.app.guests
+
+import com.zeny.desktop.app.reception.ReceptionText
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.sdk.model.GuestResponse
+
+/** Os textos da área Hóspedes. O gênero, o tipo de documento e a situação são enums fechados do contrato. */
+internal object GuestText {
+    const val SHORT_NAME = "Digite ao menos 2 letras do nome."
+    const val NEED_NUMBER = "Informe o número do documento."
+    const val NEED_COUNTRY = "Informe o país emissor."
+    const val BAD_COUNTRY = "Use 2 letras, como AR."
+    const val NO_RESULTS = "Nenhum hóspede encontrado."
+    const val NEED_NAME = "Informe o nome completo."
+    const val NAME_TOO_LONG = "Use até 200 caracteres."
+    const val NEED_GENDER_DESCRIPTION = "Descreva o gênero."
+    const val GENDER_DESCRIPTION_TOO_LONG = "Use até 100 caracteres."
+    const val GENDER_DESCRIPTION_WILL_BE_CLEARED = "Ao salvar, a descrição do gênero será apagada."
+    const val ADDRESS_NEEDS_BRAZIL =
+        "O endereço gravado é brasileiro: com outro país de residência, o servidor recusa a alteração."
+    const val UNAVAILABLE = "Hóspedes indisponível nesta conexão."
+    const val MERGED = "Este perfil foi unificado a outro e não pode ser alterado."
+    const val ANONYMIZED = "Os dados deste hóspede foram anonimizados; o perfil não pode ser alterado."
+    const val SAVED = "Perfil salvo."
+    const val NOT_FILLED = "—"
+
+    /** O aviso do `412`: o texto do catálogo, depois de reler o perfil. */
+    val STALE: String = ApiError.PreconditionFailed(null).userMessage
+
+    private val genders =
+        mapOf(
+            "FEMALE" to "Feminino",
+            "MALE" to "Masculino",
+            "OTHER" to "Outro",
+            "NOT_INFORMED" to "Prefere não informar",
+        )
+
+    /** Os gêneros oferecidos, na ordem da tela; vazio é "sem gênero" (`null` no `PUT`). */
+    val GENDERS: List<String> = listOf("") + genders.keys
+
+    fun gender(value: String): String = genders[value] ?: NOT_FILLED
+
+    fun status(status: GuestResponse.Status): String =
+        when (status) {
+            GuestResponse.Status.ACTIVE -> "Ativo"
+            GuestResponse.Status.MERGED -> "Unificado"
+            GuestResponse.Status.ANONYMIZED -> "Anonimizado"
+        }
+
+    /** Os documentos do perfil, só com o número mascarado que o servidor manda. */
+    fun documents(guest: GuestResponse): String =
+        guest.documents.joinToString(", ") { ReceptionText.document(it.type.value, it.maskedNumber) }
+}
