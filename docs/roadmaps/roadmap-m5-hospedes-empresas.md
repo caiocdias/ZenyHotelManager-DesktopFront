@@ -205,7 +205,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E06 | Dados sensíveis, anexos e consentimentos | #pendente | E01 | Abas de dados sensíveis da FNRH, anexos (envio e download assinado) e consentimentos no perfil |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
-| E04 | Empresas | #pendente | — | Busca, cadastro, edição, desativação e reativação de empresas |
+| E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
 | E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
@@ -444,7 +444,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 
 **Por que agora:** as empresas são pagadoras e clientes, e o gerente espera vê-las.
 
-**Dependências:** nenhuma dentro deste roadmap.
+**Dependências:** E01 (a aba Dados do perfil, para o vínculo do hóspede com a empresa; nota da divisão de 2026-11-21).
 
 **Escopo:**
 
