@@ -1,7 +1,13 @@
 package com.zeny.desktop.app.guests
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,8 +16,11 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 private const val READ = "guests.profiles.read"
 private const val MANAGE = "guests.profiles.manage"
@@ -114,8 +123,55 @@ class GuestDocumentsTabTest {
             onNodeWithText("Passaporte ***56", substring = true).assertExists()
 
             click("guest-remove-$documentId")
+            assertTrue(source.removeCalls.isEmpty(), "retirou sem confirmar")
+            onNode(confirmButton("Cancelar")).assertExists()
+            dialogButton("Cancelar")
+            assertTrue(source.removeCalls.isEmpty(), "cancelar retirou o documento")
+            onNodeWithText("CPF $MASKED", substring = true).assertExists()
+
+            click("guest-remove-$documentId")
+            dialogButton("Retirar")
 
             assertEquals(documentId, source.removeCalls.single().second)
             onNodeWithText("CPF $MASKED", substring = true).assertDoesNotExist()
         }
+
+    @Test
+    fun documentActionsWaitForTheOpenEdit() =
+        runComposeUiTest {
+            documentsTab(source(), setOf(READ, MANAGE))
+            click("guest-tab-data")
+            click("guest-edit")
+            click("guest-tab-documents")
+
+            onNodeWithText("Conclua ou cancele a edição dos Dados.").assertExists()
+            onNodeWithTag("guest-document-add").assertDoesNotExist()
+            onNodeWithTag("guest-remove-$documentId").assertDoesNotExist()
+        }
+
+    @Test
+    fun closeWaitsForTheDocumentWrite() =
+        runComposeUiTest {
+            val source = source().apply { writeGate = CompletableDeferred() }
+            documentsTab(source, setOf(READ, MANAGE))
+            click("guest-new-document-type-RG")
+            onNodeWithTag("guest-new-document-number").performTextInput("123456789")
+            click("guest-document-add")
+
+            onNodeWithTag("guest-close").assertIsNotEnabled()
+
+            assertNotNull(source.writeGate).complete(Unit)
+            waitForIdle()
+
+            onNodeWithTag("guest-close").assertIsEnabled()
+        }
+
+    /** O botão [label] do diálogo de confirmação: o único sem tag (o "Retirar" da linha tem a dela). */
+    private fun ComposeUiTest.dialogButton(label: String) {
+        onNode(confirmButton(label)).performClick()
+        waitForIdle()
+    }
+
+    private fun confirmButton(label: String) =
+        hasText(label) and hasClickAction() and SemanticsMatcher.keyNotDefined(SemanticsProperties.TestTag)
 }

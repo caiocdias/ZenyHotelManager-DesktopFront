@@ -214,6 +214,7 @@ class GuestDocumentsStateTest {
             val profile = revealed(source)
 
             profile.documents.remove(documentId)
+            profile.documents.confirmRemoval()
             runCurrent()
 
             assertEquals(listOf(maria.id.toString() to documentId), source.removeCalls)
@@ -276,6 +277,7 @@ class GuestDocumentsStateTest {
 
                 source.documentFailure = failure
                 documents.remove(documentId)
+                documents.confirmRemoval()
                 runCurrent()
                 assertEquals(message, documents.error)
 
@@ -298,8 +300,10 @@ class GuestDocumentsStateTest {
             assertFalse(documents.canManage)
             documents.add()
             documents.remove(documentId)
+            documents.confirmRemoval()
             runCurrent()
 
+            assertNull(documents.pendingRemoval)
             assertTrue(source.addCalls.isEmpty())
             assertTrue(source.removeCalls.isEmpty())
             assertTrue(documents.canReveal)
@@ -331,5 +335,78 @@ class GuestDocumentsStateTest {
             assertFalse(profile.canDismiss, "fechar no meio da escrita deixaria o resultado desconhecido")
             runCurrent()
             assertTrue(profile.canDismiss)
+        }
+
+    @Test
+    fun removeOnlyAfterConfirmation() =
+        runTest {
+            val source = source()
+            val documents = profile(source).documents
+
+            documents.remove(documentId)
+            runCurrent()
+
+            assertEquals(documentId, documents.pendingRemoval?.id?.toString())
+            assertTrue(source.removeCalls.isEmpty(), "retirou sem confirmar")
+
+            documents.cancelRemoval()
+            documents.confirmRemoval()
+            runCurrent()
+
+            assertNull(documents.pendingRemoval)
+            assertTrue(source.removeCalls.isEmpty(), "cancelar retirou o documento")
+
+            documents.remove(documentId)
+            documents.confirmRemoval()
+            runCurrent()
+
+            assertNull(documents.pendingRemoval)
+            assertEquals(listOf(maria.id.toString() to documentId), source.removeCalls)
+        }
+
+    @Test
+    fun closingDropsThePendingRemoval() =
+        runTest {
+            val source = source()
+            val profile = profile(source)
+            profile.documents.remove(documentId)
+
+            profile.close()
+            profile.documents.confirmRemoval()
+            runCurrent()
+
+            assertNull(profile.documents.pendingRemoval)
+            assertTrue(source.removeCalls.isEmpty())
+        }
+
+    @Test
+    fun documentActionsWaitForTheOpenEdit() =
+        runTest {
+            val source = source()
+            val profile = profile(source)
+            val documents = profile.documents
+            assertTrue(documents.canManage)
+            assertNull(documents.manageHint)
+            profile.startEdit()
+            assertNotNull(profile.edit)
+
+            assertFalse(documents.canManage)
+            assertEquals("Conclua ou cancele a edição dos Dados.", documents.manageHint)
+            documents.draftNumber = "123456789"
+            documents.draftType = "RG"
+            documents.add()
+            documents.remove(documentId)
+            documents.confirmRemoval()
+            runCurrent()
+            assertTrue(source.addCalls.isEmpty(), "acrescentou com a edição aberta")
+            assertTrue(source.removeCalls.isEmpty(), "retirou com a edição aberta")
+
+            // Revelar não muda a versão: segue disponível.
+            assertTrue(documents.canReveal)
+
+            profile.cancelEdit()
+
+            assertTrue(documents.canManage)
+            assertNull(documents.manageHint)
         }
 }

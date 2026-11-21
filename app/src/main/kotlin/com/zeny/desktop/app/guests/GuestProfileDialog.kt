@@ -73,7 +73,12 @@ internal fun GuestProfileContent(
                             Text("Editar")
                         }
                     }
-                    OutlinedButton(onClick = onClose, modifier = Modifier.testTag("guest-close")) { Text("Fechar") }
+                    // Como o dismiss: com escrita de documento em curso, o resultado ficaria desconhecido.
+                    OutlinedButton(
+                        onClick = onClose,
+                        enabled = profile.canDismiss,
+                        modifier = Modifier.testTag("guest-close"),
+                    ) { Text("Fechar") }
                 }
             }
         },

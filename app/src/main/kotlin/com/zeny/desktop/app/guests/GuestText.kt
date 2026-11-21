@@ -22,6 +22,7 @@ internal object GuestText {
     const val ANONYMIZED = "Os dados deste hóspede foram anonimizados; o perfil não pode ser alterado."
     const val SAVED = "Perfil salvo."
     const val REVEAL_AUDITED = "Este acesso fica registrado na trilha de auditoria"
+    const val FINISH_EDIT_FIRST = "Conclua ou cancele a edição dos Dados."
     const val NOT_FILLED = "—"
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */

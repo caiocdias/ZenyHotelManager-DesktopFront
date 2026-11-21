@@ -18,12 +18,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.reception.GUEST_DOCUMENT_TYPES
 import com.zeny.desktop.app.reception.ReceptionText
+import com.zeny.desktop.design.feedback.ConfirmDialog
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 
 /**
  * A aba Documentos: os documentos com o número mascarado que o servidor manda e, com as permissões, "Revelar",
- * "Retirar" e o acréscimo. O número revelado é um texto comum, sem seleção: não vai para a área de transferência.
+ * "Retirar" (com confirmação) e o acréscimo. O número revelado é um texto comum, sem seleção: não vai para a área
+ * de transferência.
  */
 @Composable
 internal fun GuestDocumentsTab(
@@ -37,7 +39,20 @@ internal fun GuestDocumentsTab(
         documents.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("guest-documents-error"))
         }
+        documents.manageHint?.let { Text(it, modifier = Modifier.testTag("guest-documents-hint")) }
         if (documents.canManage) NewDocument(documents)
+    }
+    documents.pendingRemoval?.let { document ->
+        ConfirmDialog(
+            title = "Retirar documento",
+            message =
+                "${ReceptionText.document(document.type.value, document.maskedNumber)} será retirado do perfil " +
+                    "deste hóspede.",
+            confirmLabel = "Retirar",
+            destructive = true,
+            onConfirm = documents::confirmRemoval,
+            onDismiss = documents::cancelRemoval,
+        )
     }
 }
 

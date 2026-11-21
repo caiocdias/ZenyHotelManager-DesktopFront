@@ -97,6 +97,9 @@ internal class FakeGuestSource : GuestSource {
     /** Com o portão, a revelação espera o teste soltá-lo. */
     var revealGate: CompletableDeferred<Unit>? = null
 
+    /** Com o portão, acrescentar e retirar esperam o teste soltá-lo. */
+    var writeGate: CompletableDeferred<Unit>? = null
+
     override suspend fun searchByName(
         name: String,
         cursor: String?,
@@ -145,6 +148,7 @@ internal class FakeGuestSource : GuestSource {
         input: GuestDocumentInput,
     ): GuestVersion {
         addCalls += guestId to input
+        writeGate?.await()
         documentFailure?.let {
             documentFailure = null
             throw it
@@ -165,6 +169,7 @@ internal class FakeGuestSource : GuestSource {
         documentId: String,
     ): GuestVersion {
         removeCalls += guestId to documentId
+        writeGate?.await()
         documentFailure?.let {
             documentFailure = null
             throw it

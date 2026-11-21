@@ -9,6 +9,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.RevealedDocument
+import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -24,7 +25,8 @@ private const val DOCUMENT_COUNTRY_INVALID = "DOCUMENT_COUNTRY_INVALID"
 
 /**
  * A aba Documentos do [profile]: a lista mascarada vem da versão do perfil; com `guests.profiles.manage`, acrescenta e
- * retira, e cada escrita troca a versão do perfil pela devolvida (com o `ETag` novo). Com `guests.documents.reveal`,
+ * retira (com a edição dos Dados fechada, e retirar só depois de [confirmRemoval]), e cada escrita troca a versão do
+ * perfil pela devolvida (com o `ETag` novo). Com `guests.documents.reveal`,
  * [reveal] mostra o número completo de um documento em [revealed], e o servidor registra o acesso. O número some ao
  * [hide], ao trocar de aba, ao fechar o perfil e no [close]: o estado deixa de guardá-lo, e uma revelação que chega
  * depois disso é descartada. Perfil fora de `ACTIVE` não oferece ação. O `toString` não mostra o número revelado nem o
@@ -66,12 +68,23 @@ class GuestDocumentsState(
     var countryError by mutableStateOf<String?>(null)
         private set
 
+    /** O documento que "Retirar" pediu para retirar, à espera da confirmação; nulo sem pedido. */
+    var pendingRemoval by mutableStateOf<GuestDocumentResponse?>(null)
+        private set
+
     private var revealGeneration = 0
     private var closed = false
 
     private val active: Boolean get() = !closed && profile.version?.guest?.status == GuestResponse.Status.ACTIVE
 
-    val canManage: Boolean get() = mayManage && active
+    /**
+     * Acrescentar e retirar sobem o `ETag` do perfil: com a edição dos Dados aberta, ela salvaria sobre a versão velha
+     * e provocaria o `412`. Por isso esperam a edição terminar ([manageHint]); revelar não muda a versão.
+     */
+    val canManage: Boolean get() = mayManage && active && profile.edit == null
+
+    /** Por que acrescentar e retirar estão fora do ar: a edição dos Dados aberta. */
+    val manageHint: String? get() = GuestText.FINISH_EDIT_FIRST.takeIf { mayManage && active && profile.edit != null }
 
     val canReveal: Boolean get() = mayReveal && active
 
@@ -127,7 +140,24 @@ class GuestDocumentsState(
         }
     }
 
+    /** Pede para retirar o documento: nada vai ao servidor antes de [confirmRemoval]. */
     fun remove(documentId: String) {
+        if (!canManage || busy) return
+        pendingRemoval =
+            profile.version
+                ?.guest
+                ?.documents
+                ?.firstOrNull { it.id.toString() == documentId }
+    }
+
+    fun cancelRemoval() {
+        pendingRemoval = null
+    }
+
+    /** Retira o documento pedido em [remove]; o número revelado dele some antes. */
+    fun confirmRemoval() {
+        val documentId = pendingRemoval?.id?.toString() ?: return
+        pendingRemoval = null
         if (!canManage || busy) return
         error = null
         if (revealed?.documentId == documentId) hide()
@@ -137,6 +167,7 @@ class GuestDocumentsState(
     fun close() {
         closed = true
         hide()
+        pendingRemoval = null
         draftNumber = ""
         draftCountry = ""
         jobs.cancel()
