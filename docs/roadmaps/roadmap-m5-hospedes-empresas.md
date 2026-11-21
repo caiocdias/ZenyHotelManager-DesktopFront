@@ -233,7 +233,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 - **Documentos:** `POST /api/v1/guests/{id}/documents`, `/remove` e `/reveal`.
 - **Descrição do gênero:** campo `genderDescription` na aba de dados, visível e exigido só com o gênero `OTHER`. Ao trocar o gênero, o campo some e a tela avisa que a descrição será apagada.
 
-**Fora de escopo:** dados sensíveis, anexos e consentimentos (E06), mesclagem (E02) e exportação e anonimização (E03).
+**Fora de escopo:** dados sensíveis, anexos e consentimentos (E06); a edição do endereço, das preferências e da restrição alimentar (E06) e do vínculo com a empresa (E04), que nesta etapa aparecem só para leitura e são reenviados com o valor lido no `PUT`; o cadastro de hóspede pela área (continua no seletor da M2); mesclagem (E02) e exportação e anonimização (E03).
 
 **Critérios de aceite:**
 
@@ -294,6 +294,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
   - `GET`/`POST /api/v1/guests/{id}/attachments` e `/remove`;
   - `POST /api/v1/files`, `GET /api/v1/files/{id}/download-url` e `/content`.
 - **Consentimentos:** `GET`/`POST /api/v1/guests/{id}/consents` e `/revoke`.
+- **Endereço, preferências e restrição alimentar** na aba Dados (vindos da E01, que os mostra só para leitura): edição pelo `PUT /api/v1/guests/{id}`, com o `If-Match` e todo o resto do perfil reenviado com o valor lido (ADR 0014). A restrição alimentar exige o consentimento ativo `DIETARY_RESTRICTIONS` (`422 DIETARY_RESTRICTIONS_REQUIRE_CONSENT`), e o endereço exige residência no Brasil (`400 ADDRESS_REQUIRES_BRAZIL_RESIDENCE`).
 
 **Fora de escopo:** mesclagem (E02) e exportação e anonimização (E03).
 
@@ -302,6 +303,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 - [ ] O anexo enviado aparece no perfil e abre pelo download assinado contra `zeny-front`.
 - [ ] Os dados sensíveis gravados não aparecem em nenhuma listagem.
 - [ ] Um consentimento concedido aparece na aba e, revogado, mostra a revogação.
+- [ ] Editar o endereço, as preferências e a restrição alimentar (com o consentimento ativo) grava e reaparece no perfil, sem apagar o resto (o `vip` e os demais campos reenviados).
 
 **Validação obrigatória:**
 
@@ -465,7 +467,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 
 **Revisão humana:** não
 
-**Notas para o plano:** nenhuma.
+**Notas para o plano:** a E01 deixou o vínculo do hóspede com a empresa (`companyId` do perfil) só para leitura; esta etapa oferece escolher a empresa do hóspede na aba Dados do perfil, pelo `PUT /api/v1/guests/{id}` com o resto do perfil reenviado (ADR 0014).
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
