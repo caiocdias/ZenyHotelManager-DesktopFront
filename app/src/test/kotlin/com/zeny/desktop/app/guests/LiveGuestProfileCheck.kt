@@ -137,7 +137,7 @@ class LiveGuestProfileCheck {
                     val idle = !state.searching
                     val found = state.results.any { it.id == guestId }
                     // Cada rodada deixa um hóspede com o mesmo nome: a página seguinte, até o desta.
-                    if (idle && !found && state.hasMore) state.loadMore()
+                    if (idle && !found && state.hasMore) runOnUiThread { state.loadMore() }
                     found || (idle && !state.hasMore) || state.error != null
                 }
                 assertTrue(state.results.any { it.id == guestId }, "a busca por nome não achou o hóspede da rodada")
@@ -150,14 +150,16 @@ class LiveGuestProfileCheck {
                 }
                 waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) { !state.searching && state.searched }
                 assertEquals(listOf(guestId), state.results.map { it.id }, "a busca por documento")
+                // O campo da busca ainda mostra o CPF digitado: sai da tela antes de qualquer conferência ou captura.
+                runOnUiThread { state.documentNumber = "" }
+                waitForIdle()
                 assertNoNumberOnScreen(cpf)
 
                 // O perfil com o usuário de leitura: só o mascarado.
                 openProfile(guestId)
                 click("guest-tab-documents")
                 waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) { exists("guest-document-$documentId") }
-                assertNoNumberOnScreen(cpf)
-                capture("guest-masked")
+                capture("guest-masked", cpf)
                 click("guest-close")
 
                 // Revelar, com quem pode: o número na tela, e fora dela ao trocar de aba.
@@ -177,8 +179,7 @@ class LiveGuestProfileCheck {
                 click("guest-tab-data")
                 click("guest-tab-documents")
                 assertFalse(exists("guest-revealed-$documentId"), "o número voltou depois de trocar de aba")
-                assertNoNumberOnScreen(cpf)
-                capture("guest-after-reveal")
+                capture("guest-after-reveal", cpf)
                 click("guest-close")
 
                 // O gênero OTHER com descrição, com quem pode editar, e a releitura.
@@ -194,7 +195,7 @@ class LiveGuestProfileCheck {
                     timeoutMillis = LOAD_TIMEOUT_MILLIS,
                 ) { exists("guest-notice") || exists("guest-edit-message") }
                 assertTrue(exists("guest-notice"), "o perfil não foi salvo")
-                capture("guest-gender")
+                capture("guest-gender", cpf)
                 click("guest-close")
             }
             val reread = runBlocking { manager.source.profile(guestId) }.guest
@@ -254,7 +255,12 @@ class LiveGuestProfileCheck {
         assertFalse(found, "o número completo apareceu na tela")
     }
 
-    private fun DesktopComposeUiTest.capture(name: String) {
+    /** Grava a tela em `build/live/[name].png`, só depois de conferir que o número não está nela. */
+    private fun DesktopComposeUiTest.capture(
+        name: String,
+        cpf: String,
+    ) {
+        assertNoNumberOnScreen(cpf)
         val file = File("build/live/$name.png")
         file.parentFile.mkdirs()
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
