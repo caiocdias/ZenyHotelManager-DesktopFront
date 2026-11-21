@@ -6,14 +6,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -53,6 +55,7 @@ private const val CPF_FIRST_WEIGHT = 10
 private const val CPF_SECOND_WEIGHT = 11
 private const val CPF_MODULUS = 11
 private const val DIGITS = 10
+private const val PROFILE_TAG = "guest-profile"
 
 /**
  * Verificação do perfil do hóspede contra um servidor real (o ambiente `zeny-front`), pelo `CoreConnection` real e
@@ -255,7 +258,11 @@ class LiveGuestProfileCheck {
         assertFalse(found, "o número completo apareceu na tela")
     }
 
-    /** Grava a tela em `build/live/[name].png`, só depois de conferir que o número não está nela. */
+    /**
+     * Grava a tela em `build/live/[name].png`, só depois de conferir que o número não está nela. O diálogo do perfil é
+     * uma raiz própria (como no `LiveCheckOutCheck`): com ele aberto, captura a raiz que o contém; sem ele, a primeira
+     * raiz com área.
+     */
     private fun DesktopComposeUiTest.capture(
         name: String,
         cpf: String,
@@ -263,8 +270,16 @@ class LiveGuestProfileCheck {
         assertNoNumberOnScreen(cpf)
         val file = File("build/live/$name.png")
         file.parentFile.mkdirs()
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
+        val roots = onAllNodes(isRoot(), useUnmergedTree = true)
+        val nodes = roots.fetchSemanticsNodes()
+        val sized = nodes.indices.filter { nodes[it].size.width > 0 && nodes[it].size.height > 0 }
+        val chosen = sized.firstOrNull { nodes[it].hasTag(PROFILE_TAG) } ?: sized.firstOrNull()
+        checkNotNull(chosen) { "nenhuma raiz com tamanho para capturar" }
+        ImageIO.write(roots[chosen].captureToImage().toAwtImage(), "png", file)
     }
+
+    private fun SemanticsNode.hasTag(tag: String): Boolean =
+        config.getOrNull(SemanticsProperties.TestTag) == tag || children.any { it.hasTag(tag) }
 
     private fun login(
         loginVariable: String,
