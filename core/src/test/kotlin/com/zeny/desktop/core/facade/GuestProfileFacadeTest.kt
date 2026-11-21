@@ -288,6 +288,15 @@ class GuestProfileFacadeTest {
         }
 
     @Test
+    fun blankIssuingCountryIsOmittedNeverEmptyString() =
+        runTest {
+            core { json(guest(), HttpStatusCode.OK, "ETag" to NEW_ETAG) }.use { core ->
+                core.guests.addDocument(GUEST_ID, GuestDocumentInput("PASSPORT", "AB123456", "  "))
+            }
+            assertFalse("issuingCountry" in body(requests.single()))
+        }
+
+    @Test
     fun addDocumentWithInvalidTypeFailsBeforeNetworkWithoutTheNumber() =
         runTest {
             core { json(guest()) }.use { core ->

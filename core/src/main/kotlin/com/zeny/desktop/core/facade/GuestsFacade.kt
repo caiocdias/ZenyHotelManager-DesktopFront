@@ -162,7 +162,8 @@ class GuestsFacade internal constructor(
         input: GuestDocumentInput,
     ): GuestVersion {
         val id = guestUuid(guestId)
-        val country = input.issuingCountry?.takeIf { input.type !in TYPES_WITHOUT_ISSUING_COUNTRY }
+        val issuing = input.issuingCountry.takeIf { input.type !in TYPES_WITHOUT_ISSUING_COUNTRY }
+        val country = issuing?.trim()?.takeIf { it.isNotEmpty() }
         val request =
             GuestDocumentRequest(
                 issuingCountry = country?.let { Option.Some(it) } ?: Option.Undefined,
