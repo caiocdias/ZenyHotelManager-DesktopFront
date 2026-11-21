@@ -71,6 +71,9 @@ class GuestProfileState(
 
     val canEdit: Boolean get() = MANAGE in permissions && status == GuestResponse.Status.ACTIVE
 
+    /** Clicar fora ou o Esc só fecham o perfil sem edição aberta: ela se fecha pelo "Cancelar", nunca em silêncio. */
+    val canDismiss: Boolean get() = edit == null
+
     /** Por que o perfil é só leitura; nulo no perfil ativo. */
     val statusNotice: String?
         get() =

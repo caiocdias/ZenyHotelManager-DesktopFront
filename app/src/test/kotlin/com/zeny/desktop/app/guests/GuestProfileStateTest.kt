@@ -173,4 +173,23 @@ class GuestProfileStateTest {
 
             assertEquals(GuestTab.DOCUMENTS, state.tab)
         }
+
+    @Test
+    fun dismissIsRefusedWhileAnEditIsOpen() =
+        runTest {
+            val read = GuestVersion(guest(), "\"1\"")
+            val state = profile(FakeGuestSource().with(read), read.guest.id)
+            assertTrue(state.canDismiss)
+
+            state.startEdit()
+            val name = assertNotNull(state.edit).form.fields.first { it.name == "fullName" }
+            name.onChange("Maria Alterada")
+
+            // Clicar fora ou o Esc não descartam a edição em silêncio: ela se fecha pelo "Cancelar".
+            assertFalse(state.canDismiss)
+
+            state.cancelEdit()
+
+            assertTrue(state.canDismiss)
+        }
 }

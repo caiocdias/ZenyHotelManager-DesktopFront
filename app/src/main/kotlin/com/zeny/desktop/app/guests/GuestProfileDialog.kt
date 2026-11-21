@@ -50,7 +50,7 @@ internal fun GuestProfileContent(
 ) {
     val edit = profile.edit
     AlertDialog(
-        onDismissRequest = { if (edit?.busy != true) onClose() },
+        onDismissRequest = { if (profile.canDismiss) onClose() },
         modifier = Modifier.widthIn(max = PROFILE_WIDTH).testTag("guest-profile"),
         title = { Text(profile.version?.guest?.fullName ?: "Perfil do hóspede") },
         text = {
