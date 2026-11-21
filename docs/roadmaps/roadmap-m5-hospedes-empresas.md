@@ -104,8 +104,8 @@ O app passa a cuidar do cadastro de hóspedes e empresas com LGPD de verdade:
 
 | # | Hipótese ou decisão | Impacto se errada / sem decisão | Etapa afetada |
 |---|---|---|---|
-| H1 | Os domínios oficiais da FNRH (`GET /api/v1/fnrh/domains/{domain}`) servem para os campos de seleção dos dados sensíveis sem credencial do Serpro, a partir da semente local do servidor | Os campos viram texto livre validado pelo servidor | E01 |
-| H2 | As URLs assinadas abrem do app com `ZENY_STORAGE_PUBLIC_ENDPOINT` configurado como no design §6.4 | O anexo não abre; corrigir o `.env` do ambiente, sem mudar o app | E01 |
+| H1 | Os domínios oficiais da FNRH (`GET /api/v1/fnrh/domains/{domain}`) servem para os campos de seleção dos dados sensíveis sem credencial do Serpro, a partir da semente local do servidor | Os campos viram texto livre validado pelo servidor | E06 |
+| H2 | As URLs assinadas abrem do app com `ZENY_STORAGE_PUBLIC_ENDPOINT` configurado como no design §6.4 | O anexo não abre; corrigir o `.env` do ambiente, sem mudar o app | E06 |
 
 ## Definição global de pronto
 
@@ -201,24 +201,25 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | Busca e perfil do hóspede | #pendente | — | Busca, perfil, edição, documentos com revelação, dados sensíveis da FNRH, anexos e consentimentos |
+| E01 | Busca e perfil do hóspede | #em-andamento | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
+| E06 | Dados sensíveis, anexos e consentimentos | #pendente | E01 | Abas de dados sensíveis da FNRH, anexos (envio e download assinado) e consentimentos no perfil |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | — | Busca, cadastro, edição, desativação e reativação de empresas |
-| E05 | Gate do marco M5 | #pendente | E02, E03, E04 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
+| E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
 
-## E01 — Busca e perfil do hóspede — #pendente
+## E01 — Busca e perfil do hóspede — #em-andamento
 
-**Objetivo:** a área Hóspedes permite buscar por nome ou documento e abrir o perfil, que tem quatro abas:
+**Objetivo:** a área Hóspedes permite buscar por nome ou documento e abrir o perfil, com duas abas nesta etapa (as outras chegam na E06):
 
 - **dados:** com edição;
-- **documentos:** sempre mascarados, com acréscimo, remoção e o botão "revelar", que mostra o número só naquela tela e informa que o acesso fica registrado;
-- **dados sensíveis da FNRH;**
-- **anexos e consentimentos.**
+- **documentos:** sempre mascarados, com acréscimo, remoção e o botão "revelar", que mostra o número só naquela tela e informa que o acesso fica registrado.
 
 O diálogo de hóspede da M2 passa a abrir o perfil completo.
+
+> **Divisão (2026-11-21, orquestrador):** a E01 original cobria seis grupos de operações (perfil, documentos, dados sensíveis, anexos, consentimentos e domínios da FNRH) e não cabia nas 3 fatias de até ~60 min e 12 arquivos de produção que um plano comporta. Ficaram aqui a busca, o perfil, a aba de dados e a de documentos, com os critérios correspondentes. As abas de dados sensíveis, anexos e consentimentos foram para a nova **E06**, com os critérios do anexo e dos dados sensíveis e as hipóteses H1 e H2. O objetivo do marco não mudou.
 
 **Por que agora:** é a peça de LGPD mais visível para o gerente, e as demais etapas do marco partem dela.
 
@@ -230,23 +231,15 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
   - `GET`/`POST /api/v1/guests`, `GET`/`PUT /api/v1/guests/{id}`;
   - `POST /api/v1/guests/search-by-document`.
 - **Documentos:** `POST /api/v1/guests/{id}/documents`, `/remove` e `/reveal`.
-- **Dados sensíveis:** `PUT /api/v1/guests/{id}/sensitive-data`.
-- **Anexos:**
-  - `GET`/`POST /api/v1/guests/{id}/attachments` e `/remove`;
-  - `POST /api/v1/files`, `GET /api/v1/files/{id}/download-url` e `/content`.
-- **Consentimentos:** `GET`/`POST /api/v1/guests/{id}/consents` e `/revoke`.
-- **Seleções da FNRH:** valores de `GET /api/v1/fnrh/domains/{domain}` (H1).
 - **Descrição do gênero:** campo `genderDescription` na aba de dados, visível e exigido só com o gênero `OTHER`. Ao trocar o gênero, o campo some e a tela avisa que a descrição será apagada.
 
-**Fora de escopo:** mesclagem (E02) e exportação e anonimização (E03).
+**Fora de escopo:** dados sensíveis, anexos e consentimentos (E06), mesclagem (E02) e exportação e anonimização (E03).
 
 **Critérios de aceite:**
 
 - [ ] As listagens e o perfil mostram o documento só mascarado.
 - [ ] "Revelar" mostra o número e, ao sair da tela, ele não fica em memória de tela nem em disco. Teste do *state holder* e teste de que nenhum arquivo escrito pelo app contém o número.
 - [ ] A revelação aparece na trilha de auditoria do servidor, conferida por `curl` em `GET /api/v1/audit-entries` como administrador.
-- [ ] O anexo enviado aparece no perfil e abre pelo download assinado contra `zeny-front`.
-- [ ] Os dados sensíveis gravados não aparecem em nenhuma listagem.
 - [ ] Gênero `OTHER` com descrição grava e reaparece no perfil. Mandar descrição com outro gênero mostra em pt-BR a recusa `GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER`, sem `code` cru. A descrição não vai para log nem para cache (teste do *state holder*).
 - [ ] Editar o perfil de um hóspede VIP sem mexer no VIP mantém o VIP. Um teste da fachada prova que o `PUT` reenvia o `vip` lido ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md)), e um campo opcional limpo na tela vai como ausente ou `null`, nunca como `""`.
 
@@ -260,8 +253,67 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 **Notas para o plano:**
 
 - ARCHITECTURE §8.3 do servidor: o documento inteiro sai só por ação própria, com permissão e trilha.
-- Partes independentes, para as ondas do plano: depois da busca e da casca do perfil, as abas usam operações distintas e não dependem umas das outras. São elas: documentos (`…/documents`, com `/remove` e `/reveal`), dados sensíveis (`…/sensitive-data`), anexos (`…/attachments` e `/api/v1/files`) e consentimentos (`…/consents`).
+- Partes independentes: depois da busca e da casca do perfil, as abas usam operações distintas e não dependem umas das outras (documentos: `…/documents`, com `/remove` e `/reveal`).
 - Desde a M0 E04, o `GuestsFacade` já envia `vip` e `documents` explícitos na criação (o diálogo de hóspede da M2). A edição segue a mesma regra, com o valor lido do perfil: o `vip` é o caso que apaga dado se for omitido (ADR 0014; handoff da M6 E20 do servidor).
+- O testador da M0 E04 sugeriu, para esta etapa, uma guarda estática contra construtor futuro que omita um campo do ADR 0014.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:** nenhum relevante.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E06 — Dados sensíveis, anexos e consentimentos — #pendente
+
+**Objetivo:** o perfil do hóspede ganha as três abas que faltam:
+
+- **dados sensíveis da FNRH**, com as seleções vindas dos domínios oficiais;
+- **anexos**, com envio, remoção e abertura pelo download assinado;
+- **consentimentos**, com concessão e revogação.
+
+> Criada em 2026-11-21 pela divisão da E01 (ver a nota na E01).
+
+**Por que agora:** completa o perfil antes da mesclagem e da LGPD, que mostram os mesmos dados.
+
+**Dependências:** E01.
+
+**Escopo:**
+
+- **Dados sensíveis:** `PUT /api/v1/guests/{id}/sensitive-data`.
+- **Seleções da FNRH:** valores de `GET /api/v1/fnrh/domains/{domain}` (H1).
+- **Anexos:**
+  - `GET`/`POST /api/v1/guests/{id}/attachments` e `/remove`;
+  - `POST /api/v1/files`, `GET /api/v1/files/{id}/download-url` e `/content`.
+- **Consentimentos:** `GET`/`POST /api/v1/guests/{id}/consents` e `/revoke`.
+
+**Fora de escopo:** mesclagem (E02) e exportação e anonimização (E03).
+
+**Critérios de aceite:**
+
+- [ ] O anexo enviado aparece no perfil e abre pelo download assinado contra `zeny-front`.
+- [ ] Os dados sensíveis gravados não aparecem em nenhuma listagem.
+- [ ] Um consentimento concedido aparece na aba e, revogado, mostra a revogação.
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front`.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Partes independentes: dados sensíveis (`…/sensitive-data`), anexos (`…/attachments` e `/api/v1/files`) e consentimentos (`…/consents`) usam operações distintas e não dependem umas das outras.
+- As restrições de LGPD e de anexos valem inteiras: download sensível pela URL assinada ou pelo conteúdo da API, sem cópia persistente fora do destino escolhido pelo usuário.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -436,7 +488,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
 
 **Por que agora:** fecha o marco e passa a ser a build da demo.
 
-**Dependências:** E02, E03, E04.
+**Dependências:** E02, E03, E04, E06.
 
 **Escopo:**
 
@@ -495,3 +547,4 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo.
   - A E01 ganhou um critério (o `vip` preservado na edição) e uma nota, e a E02 ganhou uma nota (o `takeFromMerged`).
   - A E05 também valida no Windows a M0 E04.
   - Nenhuma tag mudou.
+- 2026-11-21 — lote do M5 (`claude --agent orquestrador`). A E01 foi dividida em E01 (busca, perfil, dados e documentos) e E06 (dados sensíveis, anexos e consentimentos), porque não cabia nas 3 fatias de um plano; a E05 passa a depender também da E06, e as hipóteses H1 e H2 passam à E06. O marco tem 6 etapas. A E01 entrou `#em-andamento`.
