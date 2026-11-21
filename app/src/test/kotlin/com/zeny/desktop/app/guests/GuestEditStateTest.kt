@@ -164,7 +164,11 @@ class GuestEditStateTest {
 
             assertEquals(1, source.updateCalls.size, "reenviou sozinho depois do 412")
             assertEquals(listOf(first.guest.id.toString()), source.profileCalls)
-            assertEquals("Alguém alterou este registro. Recarregue e tente de novo.", state.message)
+            // A tela já releu: o aviso não manda recarregar de novo.
+            assertEquals(
+                "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo.",
+                state.message,
+            )
             assertEquals("Maria Nova", state.field("fullName").text)
             assertEquals(listOf(newer), recorder.reread)
             assertTrue(recorder.saved.isEmpty())
@@ -173,6 +177,24 @@ class GuestEditStateTest {
             runCurrent()
 
             assertEquals("\"5\"", source.updateCalls[1].first.etag)
+        }
+
+    @Test
+    fun preconditionFailedWithoutRereadDoesNotClaimTheReload() =
+        runTest {
+            val source = FakeGuestSource()
+            val first = GuestVersion(guest(), "\"1\"")
+            source.updateFailures += ApiError.PreconditionFailed(null)
+            val state = edit(first, source)
+            source.profileFailure = ApiError.Network(java.io.IOException("sem rede"))
+
+            state.save()
+            runCurrent()
+
+            val message = assertNotNull(state.message)
+            assertFalse("foi recarregado" in message, message)
+            assertTrue(message.startsWith("Alguém alterou este registro"), message)
+            assertTrue(ApiError.Network(java.io.IOException()).userMessage in message, message)
         }
 
     @Test

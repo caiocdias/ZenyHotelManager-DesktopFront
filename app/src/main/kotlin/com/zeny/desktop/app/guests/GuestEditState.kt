@@ -158,7 +158,7 @@ class GuestEditState(
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {
             currentCoroutineContext().ensureActive()
-            message = "${GuestText.STALE} ${(e as? ApiError ?: ApiError.Network(e)).userMessage}"
+            message = "${GuestText.STALE_NOT_RELOADED} ${(e as? ApiError ?: ApiError.Network(e)).userMessage}"
         }
     }
 

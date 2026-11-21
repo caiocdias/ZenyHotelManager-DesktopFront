@@ -1,7 +1,6 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.app.reception.ReceptionText
-import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.sdk.model.GuestResponse
 
 /** Os textos da área Hóspedes. O gênero, o tipo de documento e a situação são enums fechados do contrato. */
@@ -24,8 +23,11 @@ internal object GuestText {
     const val SAVED = "Perfil salvo."
     const val NOT_FILLED = "—"
 
-    /** O aviso do `412`: o texto do catálogo, depois de reler o perfil. */
-    val STALE: String = ApiError.PreconditionFailed(null).userMessage
+    /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
+    const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."
+
+    /** O aviso do `412` quando a releitura falhou: o perfil na tela é o antigo. */
+    const val STALE_NOT_RELOADED = "Alguém alterou este registro, e não foi possível recarregar o perfil."
 
     private val genders =
         mapOf(
