@@ -1,14 +1,17 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.uuid.Uuid
 
 internal val SAMPLE_ADDRESS =
@@ -80,6 +83,20 @@ internal class FakeGuestSource : GuestSource {
     /** As falhas do `update`, uma por chamada, na ordem; sem falha, a versão sobe o `ETag`. */
     val updateFailures = ArrayDeque<ApiError>()
 
+    val addCalls = mutableListOf<Pair<String, GuestDocumentInput>>()
+    val removeCalls = mutableListOf<Pair<String, String>>()
+    val revealCalls = mutableListOf<Pair<String, String>>()
+
+    /** Os números completos por id de documento, que só o "Revelar" devolve. */
+    val numbers = mutableMapOf<String, String>()
+
+    /** A falha da próxima escrita de documento (acrescentar ou retirar) e a da próxima revelação. */
+    var documentFailure: ApiError? = null
+    var revealFailure: ApiError? = null
+
+    /** Com o portão, a revelação espera o teste soltá-lo. */
+    var revealGate: CompletableDeferred<Unit>? = null
+
     override suspend fun searchByName(
         name: String,
         cursor: String?,
@@ -121,5 +138,64 @@ internal class FakeGuestSource : GuestSource {
                 residenceCountry = Option.Some(edit.residenceCountry),
             )
         return GuestVersion(saved, "\"$next\"").also { profiles[saved.id.toString()] = it }
+    }
+
+    override suspend fun addDocument(
+        guestId: String,
+        input: GuestDocumentInput,
+    ): GuestVersion {
+        addCalls += guestId to input
+        documentFailure?.let {
+            documentFailure = null
+            throw it
+        }
+        val added =
+            GuestDocumentResponse(
+                createdAt = "2026-11-02T10:00:00Z",
+                id = Uuid.random(),
+                issuingCountry = input.issuingCountry ?: "BR",
+                maskedNumber = "***${input.number.takeLast(2)}",
+                type = GuestDocumentResponse.Type.fromSerial(input.type),
+            )
+        return bump(guestId) { it.copy(documents = it.documents + added) }
+    }
+
+    override suspend fun removeDocument(
+        guestId: String,
+        documentId: String,
+    ): GuestVersion {
+        removeCalls += guestId to documentId
+        documentFailure?.let {
+            documentFailure = null
+            throw it
+        }
+        return bump(guestId) { guest ->
+            guest.copy(documents = guest.documents.filter { it.id.toString() != documentId })
+        }
+    }
+
+    override suspend fun revealDocument(
+        guestId: String,
+        documentId: String,
+    ): RevealedDocument {
+        revealCalls += guestId to documentId
+        revealGate?.await()
+        revealFailure?.let { throw it }
+        val document =
+            profiles
+                .getValue(guestId)
+                .guest.documents
+                .first { it.id.toString() == documentId }
+        return RevealedDocument(documentId, document.type.value, document.issuingCountry, numbers.getValue(documentId))
+    }
+
+    /** A versão guardada de [guestId], mudada por [change] e com o `ETag` seguinte. */
+    private fun bump(
+        guestId: String,
+        change: (GuestResponse) -> GuestResponse,
+    ): GuestVersion {
+        val current = profiles.getValue(guestId)
+        val next = (current.etag.trim('"').toIntOrNull() ?: 0) + 1
+        return GuestVersion(change(current.guest), "\"$next\"").also { profiles[guestId] = it }
     }
 }

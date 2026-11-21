@@ -21,6 +21,7 @@ internal object GuestText {
     const val MERGED = "Este perfil foi unificado a outro e não pode ser alterado."
     const val ANONYMIZED = "Os dados deste hóspede foram anonimizados; o perfil não pode ser alterado."
     const val SAVED = "Perfil salvo."
+    const val REVEAL_AUDITED = "Este acesso fica registrado na trilha de auditoria"
     const val NOT_FILLED = "—"
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */

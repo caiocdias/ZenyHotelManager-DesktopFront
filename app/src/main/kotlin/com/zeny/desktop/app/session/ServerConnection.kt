@@ -42,6 +42,7 @@ import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.HotelInfo
@@ -57,6 +58,7 @@ import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.ReservationChangeInput
 import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
+import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
@@ -775,9 +777,24 @@ class CoreConnection(
                 current: GuestVersion,
                 edit: GuestProfileEdit,
             ): GuestVersion = core.guests.update(current, edit)
+
+            override suspend fun addDocument(
+                guestId: String,
+                input: GuestDocumentInput,
+            ): GuestVersion = core.guests.addDocument(guestId, input)
+
+            override suspend fun removeDocument(
+                guestId: String,
+                documentId: String,
+            ): GuestVersion = core.guests.removeDocument(guestId, documentId)
+
+            override suspend fun revealDocument(
+                guestId: String,
+                documentId: String,
+            ): RevealedDocument = core.guests.revealDocument(guestId, documentId)
         }
 
-    /** A busca, o perfil e a edição de hóspedes sobre `core.guests`. */
+    /** A busca, o perfil, a edição e os documentos de hóspedes sobre `core.guests`. */
     override fun guestSource(): GuestSource = guests
 
     override fun close() = core.close()

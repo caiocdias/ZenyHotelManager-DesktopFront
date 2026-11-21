@@ -40,6 +40,9 @@ class GuestProfileState(
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
 
+    /** A aba Documentos; o número revelado nela some ao trocar de aba, ao reler e ao fechar o perfil. */
+    val documents = GuestDocumentsState(this, source, permissions, ownScope)
+
     /** O id do perfil mostrado; muda ao abrir o sobrevivente de um perfil unificado. */
     var guestId by mutableStateOf(guestId)
         private set
@@ -71,8 +74,11 @@ class GuestProfileState(
 
     val canEdit: Boolean get() = MANAGE in permissions && status == GuestResponse.Status.ACTIVE
 
-    /** Clicar fora ou o Esc só fecham o perfil sem edição aberta: ela se fecha pelo "Cancelar", nunca em silêncio. */
-    val canDismiss: Boolean get() = edit == null
+    /**
+     * Clicar fora ou o Esc só fecham o perfil sem edição aberta (ela se fecha pelo "Cancelar", nunca em silêncio) e sem
+     * escrita de documento em curso (o resultado ficaria desconhecido).
+     */
+    val canDismiss: Boolean get() = edit == null && !documents.busy
 
     /** Por que o perfil é só leitura; nulo no perfil ativo. */
     val statusNotice: String?
@@ -98,6 +104,7 @@ class GuestProfileState(
     fun reload() {
         if (closed) return
         closeEdit()
+        documents.hide()
         notice = null
         val mine = ++generation
         val id = guestId
@@ -124,6 +131,7 @@ class GuestProfileState(
     }
 
     fun selectTab(tab: GuestTab) {
+        if (tab != this.tab) documents.hide()
         this.tab = tab
     }
 
@@ -158,6 +166,7 @@ class GuestProfileState(
     fun close() {
         closed = true
         closeEdit()
+        documents.close()
         jobs.cancel()
     }
 
