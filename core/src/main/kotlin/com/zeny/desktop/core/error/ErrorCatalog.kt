@@ -199,6 +199,7 @@ object ErrorCatalog {
             "DOCUMENT_COUNTRY_INVALID" to "O país do documento é inválido.",
             "DOCUMENT_NUMBER_INVALID" to "O número do documento é inválido.",
             "ADDRESS_REQUIRES_BRAZIL_RESIDENCE" to "O endereço brasileiro exige residência no Brasil.",
+            "GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER" to "A descrição do gênero só vale quando o gênero é \"Outro\".",
             "INVALID_ADDRESS" to "O endereço informado é inválido.",
             "INVALID_TIMEZONE" to "O fuso horário informado é inválido.",
             "CONSENT_NOT_FOUND" to "O consentimento não foi encontrado.",
