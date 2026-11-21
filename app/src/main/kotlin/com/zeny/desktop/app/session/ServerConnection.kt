@@ -6,6 +6,7 @@ import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
 import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
+import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
@@ -41,6 +42,8 @@ import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.GuestProfileEdit
+import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.Me
@@ -80,6 +83,7 @@ import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
+import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
 import com.zeny.desktop.sdk.model.PostingResponse
@@ -198,6 +202,9 @@ interface ServerConnection : AutoCloseable {
      * conexão que os ofereça.
      */
     fun folioAccountSource(): FolioAccountSource? = null
+
+    /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
+    fun guestSource(): GuestSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -748,6 +755,30 @@ class CoreConnection(
 
     /** O pagador, o limite e a reabertura da conta sobre `core.folios` e `core.companies`. */
     override fun folioAccountSource(): FolioAccountSource = account
+
+    private val guests =
+        object : GuestSource {
+            override suspend fun searchByName(
+                name: String,
+                cursor: String?,
+            ): Page<GuestResponse> = core.guests.searchPage(name, cursor)
+
+            override suspend fun searchByDocument(
+                type: String,
+                number: String,
+                issuingCountry: String?,
+            ): List<GuestResponse> = core.guests.searchByDocument(type, number, issuingCountry)
+
+            override suspend fun profile(id: String): GuestVersion = core.guests.profile(id)
+
+            override suspend fun update(
+                current: GuestVersion,
+                edit: GuestProfileEdit,
+            ): GuestVersion = core.guests.update(current, edit)
+        }
+
+    /** A busca, o perfil e a edição de hóspedes sobre `core.guests`. */
+    override fun guestSource(): GuestSource = guests
 
     override fun close() = core.close()
 }

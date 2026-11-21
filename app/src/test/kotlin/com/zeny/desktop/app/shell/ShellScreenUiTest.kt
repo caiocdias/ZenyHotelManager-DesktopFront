@@ -62,6 +62,9 @@ class ShellScreenUiTest {
         override fun close() = Unit
     }
 
+    private val withManagement =
+        Me("u-1", "ana", "Ana Souza", setOf("rooms.status.read", "guests.profiles.read", "iam.users.manage"))
+
     private fun ComposeUiTest.shell(
         connection: FakeConnection,
         devMode: Boolean,
@@ -91,9 +94,10 @@ class ShellScreenUiTest {
     @Test
     fun devModeListsMappedAreasAsComingSoon() =
         runComposeUiTest {
-            shell(FakeConnection(), devMode = true)
+            shell(FakeConnection(me = { withManagement }), devMode = true)
 
-            onNodeWithText("Hóspedes (em breve)").assertExists()
+            onNodeWithText("Gestão (em breve)").assertExists()
+            onNodeWithText("Hóspedes").assertExists()
             onNodeWithText("Governança").assertExists()
             onNodeWithText("Recepção (em breve)").assertDoesNotExist()
             onNodeWithText("Selecione uma área no menu.").assertExists()
@@ -102,9 +106,10 @@ class ShellScreenUiTest {
     @Test
     fun releaseHidesAreasWithoutScreen() =
         runComposeUiTest {
-            shell(FakeConnection(), devMode = false)
+            shell(FakeConnection(me = { withManagement }), devMode = false)
 
-            onNodeWithText("Hóspedes", substring = true).assertDoesNotExist()
+            onNodeWithText("Gestão", substring = true).assertDoesNotExist()
+            onNodeWithText("Hóspedes").assertExists()
             onNodeWithText("Governança").assertExists()
             onNodeWithText("Selecione uma área no menu.").assertExists()
         }

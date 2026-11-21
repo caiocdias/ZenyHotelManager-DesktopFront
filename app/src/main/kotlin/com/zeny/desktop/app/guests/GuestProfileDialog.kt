@@ -1,0 +1,131 @@
+package com.zeny.desktop.app.guests
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.zeny.desktop.design.feedback.ErrorState
+import com.zeny.desktop.design.feedback.LoadingState
+
+private val PROFILE_WIDTH = 720.dp
+
+/**
+ * O perfil do hóspede [guestId] em diálogo, com as abas Dados e Documentos. O estado nasce aqui, com a chave da
+ * [source], do [guestId] e das [permissions], e fecha quando o diálogo sai. Usado pela área Hóspedes e pelo seletor da
+ * Recepção.
+ */
+@Composable
+fun GuestProfileDialog(
+    source: GuestSource,
+    guestId: String,
+    permissions: Set<String>,
+    onClose: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val profile = remember(source, guestId, permissions) { GuestProfileState(source, guestId, permissions, scope) }
+    DisposableEffect(profile) { onDispose { profile.close() } }
+    GuestProfileContent(profile, onClose)
+}
+
+@Composable
+internal fun GuestProfileContent(
+    profile: GuestProfileState,
+    onClose: () -> Unit,
+) {
+    val edit = profile.edit
+    AlertDialog(
+        onDismissRequest = { if (edit?.busy != true) onClose() },
+        modifier = Modifier.widthIn(max = PROFILE_WIDTH).testTag("guest-profile"),
+        title = { Text(profile.version?.guest?.fullName ?: "Perfil do hóspede") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProfileBody(profile)
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (edit != null) {
+                    OutlinedButton(onClick = profile::cancelEdit, enabled = !edit.busy) { Text("Cancelar") }
+                    Button(
+                        onClick = edit::save,
+                        enabled = edit.canSave,
+                        modifier = Modifier.testTag("guest-save"),
+                    ) { Text("Salvar") }
+                } else {
+                    if (profile.canEdit && profile.tab == GuestTab.DATA) {
+                        Button(onClick = profile::startEdit, modifier = Modifier.testTag("guest-edit")) {
+                            Text("Editar")
+                        }
+                    }
+                    OutlinedButton(onClick = onClose, modifier = Modifier.testTag("guest-close")) { Text("Fechar") }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ProfileBody(profile: GuestProfileState) {
+    val version = profile.version
+    val error = profile.error
+    when {
+        version == null && error != null -> {
+            ErrorState(error, profile::reload)
+        }
+
+        version == null -> {
+            LoadingState()
+        }
+
+        else -> {
+            val guest = version.guest
+            profile.statusNotice?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("guest-status-notice"))
+            }
+            profile.mergedInto?.let {
+                OutlinedButton(
+                    onClick = profile::openMergedInto,
+                    modifier = Modifier.testTag("guest-open-survivor"),
+                ) { Text("Abrir o perfil atual") }
+            }
+            profile.notice?.let { Text(it, modifier = Modifier.testTag("guest-notice")) }
+            PrimaryTabRow(selectedTabIndex = profile.tab.ordinal) {
+                GuestTab.entries.forEach { tab ->
+                    Tab(
+                        selected = profile.tab == tab,
+                        onClick = { profile.selectTab(tab) },
+                        text = { Text(tab.label) },
+                        modifier = Modifier.testTag("guest-tab-${tab.name.lowercase()}"),
+                    )
+                }
+            }
+            when (profile.tab) {
+                GuestTab.DATA -> {
+                    val edit = profile.edit
+                    if (edit == null) GuestDataView(guest) else GuestDataForm(edit)
+                    GuestReadOnlyData(guest)
+                }
+
+                GuestTab.DOCUMENTS -> {
+                    GuestDocumentsList(guest)
+                }
+            }
+        }
+    }
+}

@@ -257,7 +257,7 @@ class ShellStateTest {
 
             assertEquals(
                 Area.entries.map {
-                    it to (it in setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.HOUSEKEEPING))
+                    it to (it != Area.MANAGEMENT)
                 },
                 dev.areas,
             )
@@ -266,6 +266,7 @@ class ShellStateTest {
                     Area.RECEPTION to true,
                     Area.RESERVATIONS to true,
                     Area.ACCOUNTS to true,
+                    Area.GUESTS to true,
                     Area.HOUSEKEEPING to true,
                 ),
                 release.areas,
@@ -277,7 +278,7 @@ class ShellStateTest {
         runTest {
             val state = loaded(FakeConnection(me = { Me("u-1", "admin", "Administrador", administrator) }), true)
 
-            state.select(Area.GUESTS)
+            state.select(Area.MANAGEMENT)
 
             assertNull(state.selected)
         }

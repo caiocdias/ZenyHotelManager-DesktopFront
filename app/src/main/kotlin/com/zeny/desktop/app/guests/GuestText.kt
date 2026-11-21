@@ -40,6 +40,11 @@ internal object GuestText {
 
     fun gender(value: String): String = genders[value] ?: NOT_FILLED
 
+    /** O rótulo de uma escolha de gênero na edição; vazio é "Não preenchido". */
+    fun genderChoice(value: String): String = if (value.isEmpty()) "Não preenchido" else gender(value)
+
+    fun documentType(type: String): String = ReceptionText.document(type, "").trim()
+
     fun status(status: GuestResponse.Status): String =
         when (status) {
             GuestResponse.Status.ACTIVE -> "Ativo"
