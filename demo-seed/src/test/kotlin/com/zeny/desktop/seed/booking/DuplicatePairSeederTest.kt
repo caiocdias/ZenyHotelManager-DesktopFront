@@ -76,6 +76,7 @@ class DuplicatePairSeederTest {
             assertEquals(1, fake.passportCreateCalls)
             SeedItem.entries.forEach { assertEquals(0, again.createdCount(it), it.name) }
             assertEquals(1, again.keptCount(SeedItem.RESERVATION))
+            assertEquals(2, again.keptCount(SeedItem.GUEST), "os 2 perfis do par contam como já existiam")
             assertTrue("par de duplicados: já existia" in again.lines(), again.lines().toString())
         }
 

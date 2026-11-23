@@ -299,7 +299,30 @@ class DemoSeedTest {
             lines.clear()
             assertEquals(0, execute())
             assertTrue("par de duplicados: já existia" in lines, lines.toString())
+            assertTrue("hóspedes: 0 criados, 14 já existiam" in lines, lines.toString())
             assertFalse(lines.any { Regex("""^[^:]+: [1-9]\d* criados""").containsMatchIn(it) }, lines.toString())
+        }
+
+    @Test
+    fun aRefusedPairDoesNotStopTheOtherSeeders() =
+        runTest {
+            val holderCpf = data.guests.first { it.key == "G12" }.cpf
+            val fakePending =
+                FakePendingGateway().apply {
+                    cancellationPolicies[data.cancellationPolicy.name] = "cp-1"
+                    guests[holderCpf] = "guest-12"
+                }
+            val fakeFuture = FakeFutureGateway().apply { guests[holderCpf] = "guest-12" }
+            pending = fakePending
+            future = fakeFuture
+            withPair = true
+            bookings.passportCreateFailures += ApiError.Problem(422, "VALIDATION_FAILED", null, emptyList())
+            readyAdmin()
+            assertEquals(1, execute())
+            assertTrue(traces.traces.isNotEmpty(), "os recados foram semeados")
+            assertTrue(fakePending.calls.isNotEmpty(), "as pendências foram semeadas")
+            assertEquals(3, fakeFuture.reservationSpecs.size, "as futuras foram semeadas")
+            assertTrue(bookings.reservations.keys.none { it == data.duplicatePair.reservation.externalId })
         }
 
     private fun cli(args: List<String>): Triple<Int, String, String> {

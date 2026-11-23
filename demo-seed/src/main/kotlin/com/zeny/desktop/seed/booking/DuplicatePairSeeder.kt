@@ -7,9 +7,10 @@ import com.zeny.desktop.seed.data.SeedReport
 
 /**
  * Semeia o par de duplicados da demo. A reserva futura do absorvido (pelo `externalId`) marca o par como semeado:
- * achada, nada é criado, porque depois que a demo mescla o par o absorvido some das buscas e o passaporte passa ao
- * sobrevivente, e procurar os perfis criaria outro absorvido. Sem ela, acha ou cria o sobrevivente (pelo CPF) e o
- * absorvido (pelo passaporte) e cria a reserva, o que também retoma uma execução interrompida.
+ * achada, nada é criado e os 2 perfis contam como já existentes, porque depois que a demo mescla o par o absorvido
+ * some das buscas e o passaporte passa ao sobrevivente, e procurar os perfis criaria outro absorvido. Sem ela, acha
+ * ou cria o sobrevivente (pelo CPF) e o absorvido (pelo passaporte) e cria a reserva, o que também retoma uma
+ * execução interrompida.
  */
 class DuplicatePairSeeder(
     private val gateway: DuplicatePairGateway,
@@ -21,6 +22,7 @@ class DuplicatePairSeeder(
     ) {
         val reservation = pair.reservation
         if (gateway.findReservation(reservation.externalId) != null) {
+            repeat(PROFILES) { report.kept(SeedItem.GUEST) }
             report.kept(SeedItem.RESERVATION)
             report.duplicatePair(created = false)
             return
@@ -46,5 +48,9 @@ class DuplicatePairSeeder(
             return existing
         }
         return create().also { report.created(SeedItem.GUEST) }
+    }
+
+    private companion object {
+        const val PROFILES = 2
     }
 }

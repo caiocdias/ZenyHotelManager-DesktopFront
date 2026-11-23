@@ -153,11 +153,12 @@ object DemoSeed {
                 )
             UserSeeder(admin.users, admin.sessions, report).seed(data.users, passwords, config.managerPin)
             BookingSeeder(admin.bookings, report).seed(data, seeded)
-            admin.duplicates?.let { DuplicatePairSeeder(it, report).seed(data.duplicatePair, seeded) }
             admin.folios?.let { FolioSeeder(it, report).seed(data, seeded) }
             TraceSeeder(admin.traces, admin.bookings, report).seed(seeded, admin.businessDate())
             admin.pending?.let { PendingSeeder(it).seed(data, seeded, admin.businessDate()) }
             admin.future?.let { FutureSeeder(it).seed(data, seeded, admin.businessDate()) }
+            // Por último: uma recusa no par não impede as contas, os recados, as pendências e as futuras.
+            admin.duplicates?.let { DuplicatePairSeeder(it, report).seed(data.duplicatePair, seeded) }
             return report
         } finally {
             admin.session.shutDown()
