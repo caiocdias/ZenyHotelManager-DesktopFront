@@ -2,10 +2,16 @@ package com.zeny.desktop.app.guests
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.AreaContent
 import com.zeny.desktop.app.session.CoreConnection
@@ -33,9 +39,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 private const val READ = "guests.profiles.read"
 private const val MANAGE = "guests.profiles.manage"
+private const val DOMAINS = "fnrh.domains.read"
 private const val MASKED = "***.456.789-**"
 
 /** A área Hóspedes ligada à casca: a busca, o perfil em diálogo e o aviso sem a porta. */
@@ -159,4 +167,116 @@ class GuestsAreaTest {
                 assertFailsWith<IllegalArgumentException> { source.profile("não-é-uuid") }
             }
         }
+
+    private fun ComposeUiTest.click(tag: String) {
+        onNodeWithTag(tag).performScrollTo().performClick()
+        waitForIdle()
+    }
+
+    @Test
+    fun savingTheProfileRedoesTheSearchAndTheRowShowsTheNewNameAndVip() =
+        runComposeUiTest {
+            val source = source()
+            area(source, setOf(READ, MANAGE))
+            searchMaria()
+            onNodeWithText("Maria Teste").performClick()
+            waitForIdle()
+
+            onNodeWithTag("guest-edit").performClick()
+            waitForIdle()
+            onNodeWithTag("field-fullName").performScrollTo().performTextReplacement("Maria Nova")
+            click("guest-vip")
+            onNodeWithTag("guest-save").performClick()
+            waitForIdle()
+            val saved = source.profiles.getValue(maria.id.toString()).guest
+            source.namePages[null] = Page(listOf(saved), null)
+            assertEquals(1, source.nameCalls.size, "a busca foi refeita antes de fechar o perfil")
+
+            onNodeWithTag("guest-close").performClick()
+            waitForIdle()
+
+            assertEquals(listOf<Pair<String, String?>>("Maria" to null, "Maria" to null), source.nameCalls)
+            onNodeWithText("Maria Nova").assertExists()
+            onNodeWithText("VIP").assertExists()
+        }
+
+    @Test
+    fun closingWithoutSavingKeepsTheList() =
+        runComposeUiTest {
+            val source = source()
+            area(source, setOf(READ, MANAGE))
+            searchMaria()
+            onNodeWithText("Maria Teste").performClick()
+            waitForIdle()
+
+            onNodeWithTag("guest-close").performClick()
+            waitForIdle()
+
+            assertEquals(1, source.nameCalls.size)
+        }
+
+    @Test
+    fun theSearchByDocumentIsRedoneAndTheNumberStaysInTheField() =
+        runComposeUiTest {
+            val source = source().apply { byDocument = listOf(maria) }
+            area(source, setOf(READ, MANAGE))
+            onNodeWithTag("guest-search-number").performTextInput("52998224725")
+            onNodeWithTag("guest-search-document-submit").performClick()
+            waitForIdle()
+            onNodeWithText("Maria Teste").performClick()
+            waitForIdle()
+
+            onNodeWithTag("guest-edit").performClick()
+            waitForIdle()
+            click("guest-vip")
+            onNodeWithTag("guest-save").performClick()
+            waitForIdle()
+            source.byDocument = listOf(source.profiles.getValue(maria.id.toString()).guest)
+            onNodeWithTag("guest-close").performClick()
+            waitForIdle()
+
+            assertEquals(2, source.documentCalls.size)
+            assertEquals(source.documentCalls[0], source.documentCalls[1])
+            onNodeWithText("VIP").assertExists()
+            onNodeWithTag("guest-search-number").assertTextEquals("Número do documento", "52998224725")
+        }
+
+    @Test
+    fun theRecordedSensitiveLabelAppearsNowhere() =
+        runComposeUiTest {
+            val source = source()
+            area(source, setOf(READ, MANAGE, DOMAINS))
+            searchMaria()
+            onNodeWithText("Maria Teste").performClick()
+            waitForIdle()
+            click("guest-tab-sensitive")
+            click("guest-race-BROWN")
+            click("guest-disability-FISICA")
+            click("guest-sensitive-save")
+            onNodeWithText("Dados sensíveis gravados.").assertExists()
+
+            // Na aba, "Parda" e "Física" só existem como escolhas, nenhuma marcada.
+            onNodeWithTag("guest-race-BROWN").assertIsNotSelected()
+            onNodeWithTag("guest-race-none").assertIsSelected()
+            onNodeWithTag("guest-disability-FISICA").assertIsNotSelected()
+            onNodeWithTag("guest-disability-none").assertIsSelected()
+            assertNowhere("BROWN", "FISICA")
+            listOf("guest-tab-data", "guest-tab-documents", "guest-tab-consents").forEach {
+                click(it)
+                assertNowhere("Parda", "Física", "BROWN", "FISICA")
+            }
+
+            onNodeWithTag("guest-close").performClick()
+            waitForIdle()
+            searchMaria()
+            onNodeWithText("Maria Teste").assertExists()
+            assertNowhere("Parda", "Física", "BROWN", "FISICA")
+        }
+
+    private fun ComposeUiTest.assertNowhere(vararg texts: String) {
+        texts.forEach { text ->
+            val found = onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes()
+            assertTrue(found.isEmpty(), "\"$text\" apareceu na tela")
+        }
+    }
 }

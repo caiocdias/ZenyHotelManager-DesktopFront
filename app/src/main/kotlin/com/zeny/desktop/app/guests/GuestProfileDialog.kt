@@ -28,19 +28,23 @@ private val PROFILE_WIDTH = 720.dp
 /**
  * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos, Dados FNRH e Consentimentos. O estado nasce
  * aqui, com a chave da [source], do [guestId] e das [permissions], e fecha quando o diálogo sai. Usado pela área
- * Hóspedes e pelo seletor da Recepção.
+ * Hóspedes e pelo seletor da Recepção. Ao fechar um perfil que a edição salvou, chama também [onClosedAfterSave].
  */
 @Composable
 fun GuestProfileDialog(
     source: GuestSource,
     guestId: String,
     permissions: Set<String>,
+    onClosedAfterSave: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val profile = remember(source, guestId, permissions) { GuestProfileState(source, guestId, permissions, scope) }
     DisposableEffect(profile) { onDispose { profile.close() } }
-    GuestProfileContent(profile, onClose)
+    GuestProfileContent(profile) {
+        onClose()
+        if (profile.saved) onClosedAfterSave()
+    }
 }
 
 @Composable

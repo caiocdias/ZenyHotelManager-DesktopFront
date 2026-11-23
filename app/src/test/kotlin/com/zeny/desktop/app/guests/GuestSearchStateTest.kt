@@ -177,4 +177,76 @@ class GuestSearchStateTest {
             assertFalse(FULL_CPF in state.toString())
             assertFalse("Maria" in state.toString())
         }
+
+    @Test
+    fun refreshRedoesTheLastSearchByName() =
+        runTest {
+            val before = guest(fullName = "Maria Teste")
+            val source = FakeGuestSource().apply { namePages[null] = Page(listOf(before), "c-2") }
+            val state = state(source)
+            state.name = "Maria"
+            state.searchByName()
+            runCurrent()
+            state.name = "Outro nome digitado"
+            source.namePages[null] = Page(listOf(before.copy(fullName = "Maria Nova", vip = true)), null)
+
+            state.refresh()
+            runCurrent()
+
+            assertEquals(listOf<Pair<String, String?>>("Maria" to null, "Maria" to null), source.nameCalls)
+            val row = state.results.single()
+            assertEquals("Maria Nova", row.name)
+            assertTrue(row.vip)
+            assertFalse(state.hasMore)
+            assertEquals("Outro nome digitado", state.name)
+        }
+
+    @Test
+    fun refreshRedoesTheLastSearchByDocumentAndKeepsTheTypedNumber() =
+        runTest {
+            val source = FakeGuestSource().apply { byDocument = listOf(guest()) }
+            val state = state(source)
+            state.documentType = "PASSPORT"
+            state.documentNumber = "AB123456"
+            state.issuingCountry = "ar"
+            state.searchByDocument()
+            runCurrent()
+            state.documentType = "CPF"
+            state.documentNumber = FULL_CPF
+
+            state.refresh()
+            runCurrent()
+
+            val sent = Triple<String, String, String?>("PASSPORT", "AB123456", "AR")
+            assertEquals(listOf(sent, sent), source.documentCalls)
+            assertEquals(FULL_CPF, state.documentNumber, "o número digitado saiu do campo")
+            assertFalse(FULL_CPF in state.toString())
+            assertFalse("AB123456" in state.toString())
+        }
+
+    @Test
+    fun refreshWithoutASearchOrAfterARejectedOneDoesNothing() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = state(source)
+            state.refresh()
+            runCurrent()
+            assertTrue(source.nameCalls.isEmpty())
+
+            state.name = "Maria"
+            state.searchByName()
+            runCurrent()
+            state.name = "M"
+            state.searchByName()
+            state.refresh()
+            runCurrent()
+
+            assertEquals(1, source.nameCalls.size, "refez uma busca que o usuário já trocou")
+            assertEquals("Digite ao menos 2 letras do nome.", state.nameHint)
+
+            state.close()
+            state.refresh()
+            runCurrent()
+            assertEquals(1, source.nameCalls.size)
+        }
 }

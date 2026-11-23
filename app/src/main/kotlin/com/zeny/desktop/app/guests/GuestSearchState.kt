@@ -37,7 +37,8 @@ internal fun GuestResponse.toRow() = GuestRow(id.toString(), fullName, GuestText
  * A busca da área Hóspedes: por nome (paginada pelo cursor, a partir de 2 letras) ou por documento. Sem
  * `guests.profiles.read`, nada vai ao servidor. Os erros de entrada ficam no campo ([nameHint], [numberError],
  * [countryError]); a recusa sem campo, em [error], com o texto do catálogo. A última busca vale: uma resposta antiga
- * nunca troca a lista atual. O `toString` não mostra o que foi digitado.
+ * nunca troca a lista atual. [refresh] refaz a última busca feita, como foi feita (por nome ou por documento). O
+ * `toString` não mostra o que foi digitado.
  */
 @Suppress("TooManyFunctions") // busca por nome, próxima página, busca por documento e os passos de cada uma
 class GuestSearchState(
@@ -75,6 +76,9 @@ class GuestSearchState(
         private set
 
     private var lastName: String? = null
+
+    /** A última busca feita, para o [refresh]; some com uma busca recusada antes do envio e ao fechar. */
+    private var lastSearch: LastSearch? = null
     private var cursor: String? = null
     private var generation = 0
     private var searchJob: Job? = null
@@ -83,14 +87,13 @@ class GuestSearchState(
     fun searchByName() {
         if (!canSearch || closed) return
         val typed = name.trim()
+        reset()
+        lastSearch = null
         if (typed.length < MIN_NAME_LETTERS) {
-            reset()
             nameHint = GuestText.SHORT_NAME
             return
         }
-        reset()
-        lastName = typed
-        run(append = false) { source.searchByName(typed, null) }
+        byName(typed)
     }
 
     /** A próxima página da última busca por nome; sem ela, ou com uma busca em curso, nada. */
@@ -108,11 +111,35 @@ class GuestSearchState(
         val country = issuingCountry.trim().uppercase().takeIf { it.isNotEmpty() }
         val type = documentType
         reset()
+        lastSearch = null
         when {
             number.isEmpty() -> numberError = GuestText.NEED_NUMBER
             country == null && type in COUNTRY_REQUIRED -> countryError = GuestText.NEED_COUNTRY
             country != null && !COUNTRY_SHAPE.matches(country) -> countryError = GuestText.BAD_COUNTRY
-            else -> run(append = false) { Page(source.searchByDocument(type, number, country), null) }
+            else -> byDocument(LastSearch.ByDocument(type, number, country))
+        }
+    }
+
+    /**
+     * Refaz a última busca feita, com o que foi enviado nela (não o que está nos campos agora): por exemplo, depois de
+     * salvar um perfil, para a linha mostrar o nome e o VIP novos. Sem busca feita, nada.
+     */
+    fun refresh() {
+        if (!canSearch || closed) return
+        when (val last = lastSearch) {
+            is LastSearch.ByName -> {
+                reset()
+                byName(last.name)
+            }
+
+            is LastSearch.ByDocument -> {
+                reset()
+                byDocument(last)
+            }
+
+            null -> {
+                Unit
+            }
         }
     }
 
@@ -120,9 +147,21 @@ class GuestSearchState(
         closed = true
         jobs.cancel()
         documentNumber = ""
+        lastSearch = null
     }
 
     override fun toString(): String = "GuestSearchState(results=${results.size}, searching=$searching)"
+
+    private fun byName(typed: String) {
+        lastSearch = LastSearch.ByName(typed)
+        lastName = typed
+        run(append = false) { source.searchByName(typed, null) }
+    }
+
+    private fun byDocument(search: LastSearch.ByDocument) {
+        lastSearch = search
+        run(append = false) { Page(source.searchByDocument(search.type, search.number, search.country), null) }
+    }
 
     /** Limpa o resultado e os erros e descarta a busca em voo. */
     private fun reset() {
@@ -176,4 +215,17 @@ class GuestSearchState(
             else -> error = failure.userMessage
         }
     }
+}
+
+/** O que a última busca enviou; sem `toString` de dados, porque leva o nome ou o número do documento. */
+private sealed interface LastSearch {
+    class ByName(
+        val name: String,
+    ) : LastSearch
+
+    class ByDocument(
+        val type: String,
+        val number: String,
+        val country: String?,
+    ) : LastSearch
 }

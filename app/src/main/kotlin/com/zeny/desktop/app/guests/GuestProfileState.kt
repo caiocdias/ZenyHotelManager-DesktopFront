@@ -77,6 +77,10 @@ class GuestProfileState(
     var notice by mutableStateOf<String?>(null)
         private set
 
+    /** A edição dos Dados já salvou o perfil ao menos uma vez: a busca de quem abriu o perfil está velha. */
+    var saved by mutableStateOf(false)
+        private set
+
     /** A edição aberta da aba Dados; nula fora dela. */
     var edit by mutableStateOf<GuestEditState?>(null)
         private set
@@ -235,6 +239,7 @@ class GuestProfileState(
                 onSaved = {
                     replaceVersion(it)
                     closeEdit()
+                    saved = true
                     notice = GuestText.SAVED
                 },
                 onReread = ::replaceVersion,
