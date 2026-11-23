@@ -1,5 +1,6 @@
 package com.zeny.desktop.design.pdf
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -50,6 +51,7 @@ class PdfViewerVariantsTest {
         docExecutor.shutdownNow()
         uiExecutor.shutdownNow()
         ioExecutor.shutdownNow()
+        folder.toFile().deleteRecursively()
     }
 
     private fun state(content: ByteArray = bytes) =
@@ -76,12 +78,16 @@ class PdfViewerVariantsTest {
         document: PdfDocumentState,
         printable: Boolean = true,
         saveNotice: String? = null,
+    ) = showViewer(document) {
+        PdfViewer("Anexo", document, actions(), {}, printable = printable, saveNotice = saveNotice)
+    }
+
+    /** Mostra o [viewer] e espera a primeira renderização (ou o erro), como nos testes de impressão. */
+    private fun ComposeUiTest.showViewer(
+        document: PdfDocumentState,
+        viewer: @Composable () -> Unit,
     ) {
-        setContent {
-            ZenyTheme {
-                PdfViewer("Anexo", document, actions(), {}, printable = printable, saveNotice = saveNotice)
-            }
-        }
+        setContent { ZenyTheme { viewer() } }
         waitUntil(timeoutMillis = TIMEOUT_MS) { document.image != null || document.error != null }
         waitForIdle()
     }
@@ -91,8 +97,9 @@ class PdfViewerVariantsTest {
     @Test
     fun defaultsKeepPrintAndSaveWithoutNotice() =
         runComposeUiTest {
-            setContent { ZenyTheme { PdfViewer("Ficha de registro", state(), actions(), {}) } }
-            waitForIdle()
+            // Sem printable nem saveNotice: prova os padrões de quem já chama (ficha, confirmação, extrato).
+            val document = state()
+            showViewer(document) { PdfViewer("Ficha de registro", document, actions(), {}) }
             onNodeWithTag("pdf-print").assertExists()
             onNodeWithTag("pdf-save").performClick()
             waitUntil(timeoutMillis = TIMEOUT_MS) { onAllStatus("Arquivo salvo.") }
