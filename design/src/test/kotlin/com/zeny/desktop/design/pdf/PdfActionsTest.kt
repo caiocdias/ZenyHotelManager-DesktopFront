@@ -6,6 +6,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.awt.EventQueue
@@ -321,6 +323,7 @@ class PdfActionsTest {
     fun printWhileNavigatingIsSafe() {
         val state = PdfDocumentState(bytes, scope, documentDispatcher())
         runBlocking { assertTrue(state.open()) }
+        awaitRenders()
         val printing = CountDownLatch(1)
         val navigated = CountDownLatch(1)
         val rendered = AtomicReference<Int>()
@@ -350,6 +353,7 @@ class PdfActionsTest {
     fun closeDuringPrintDoesNotBreakPrint() {
         val state = PdfDocumentState(bytes, scope, documentDispatcher())
         runBlocking { assertTrue(state.open()) }
+        awaitRenders()
         val printing = CountDownLatch(1)
         val closed = CountDownLatch(1)
         val rendered = AtomicReference<Int>()
@@ -377,6 +381,17 @@ class PdfActionsTest {
         assertFalse(text.contains("segredo"))
         assertFalse(text.contains("%PDF"))
     }
+
+    /**
+     * Espera a primeira renderização lançada pelo `open()`. Sem isso, o `tearDown` interrompe o carregamento
+     * do Skiko (lock em `~/.skiko`) e o `Bitmap` passa a falhar em toda a JVM.
+     */
+    private fun awaitRenders() =
+        runBlocking {
+            scope.coroutineContext.job.children
+                .toList()
+                .joinAll()
+        }
 
     private val extra = mutableListOf<ExecutorService>()
 
