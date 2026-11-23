@@ -298,36 +298,57 @@ class GuestConcurrencyAtaqueTest {
     // --- escrita de documento contra a edição dos Dados ---
 
     /**
-     * Acrescentar sobe o `ETag`. Uma edição aberta enquanto o acréscimo está em voo (trocando para a aba Dados) não
-     * pode salvar sobre a versão de antes dele: ou "Editar" não abre durante a escrita, ou a edição salva com o `ETag`
-     * novo.
+     * Acrescentar e retirar sobem o `ETag`. Com a escrita em voo, "Editar" não abre (nem trocando para a aba Dados);
+     * terminada a escrita, a edição abre e salva com o `If-Match` novo, uma vez só.
      */
+    private fun TestScope.assertEditWaitsForTheDocumentWrite(write: (GuestDocumentsState) -> Unit) {
+        val source = source()
+        val profile = profile(source)
+        profile.selectTab(GuestTab.DOCUMENTS)
+        val documents = profile.documents
+        val gate = CompletableDeferred<Unit>()
+        source.writeGate = gate
+        write(documents)
+        runCurrent()
+        assertTrue(documents.busy, "a escrita de documento não ficou em voo")
+
+        profile.selectTab(GuestTab.DATA)
+        assertFalse(profile.canEdit, "Editar disponível com a escrita de documento em voo")
+        profile.startEdit()
+        assertNull(profile.edit, "a edição abriu com a escrita de documento em voo")
+
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(documents.busy)
+        assertEquals("\"2\"", profile.version?.etag)
+        assertTrue(profile.canEdit, "Editar não voltou depois da escrita")
+
+        profile.startEdit()
+        assertNotNull(profile.edit, "a edição não abriu depois da escrita").save()
+        runCurrent()
+
+        assertEquals(listOf("\"2\""), source.updateCalls.map { it.first.etag })
+        assertNull(profile.edit, "o salvamento não terminou")
+        assertEquals("\"3\"", profile.version?.etag)
+    }
+
     @Test
     fun editOpenedWhileADocumentWriteIsInFlightNeverSavesOverTheOldVersion() =
         runTest {
-            val source = source()
-            val profile = profile(source)
-            profile.selectTab(GuestTab.DOCUMENTS)
-            val documents = profile.documents
-            documents.draftType = "RG"
-            documents.draftNumber = "123456789"
-            val gate = CompletableDeferred<Unit>()
-            source.writeGate = gate
-            documents.add()
-            runCurrent()
-            assertTrue(documents.busy)
+            assertEditWaitsForTheDocumentWrite { documents ->
+                documents.draftType = "RG"
+                documents.draftNumber = "123456789"
+                documents.add()
+            }
+        }
 
-            profile.selectTab(GuestTab.DATA)
-            profile.startEdit()
-            gate.complete(Unit)
-            runCurrent()
-            assertEquals("\"2\"", profile.version?.etag)
-
-            profile.edit?.save()
-            runCurrent()
-
-            val sent = source.updateCalls.map { it.first.etag }
-            assertTrue(sent.all { it == "\"2\"" }, "a edição salvou com o If-Match velho: $sent")
+    @Test
+    fun editOpenedWhileARemovalIsInFlightNeverSavesOverTheOldVersion() =
+        runTest {
+            assertEditWaitsForTheDocumentWrite { documents ->
+                documents.remove(documentId)
+                documents.confirmRemoval()
+            }
         }
 
     // --- perfil ilegível (enum fora do contrato fechado) ---
