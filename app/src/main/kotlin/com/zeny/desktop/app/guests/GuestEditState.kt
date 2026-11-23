@@ -14,6 +14,8 @@ import com.zeny.desktop.design.form.FormField
 import com.zeny.desktop.design.form.FormState
 import com.zeny.desktop.design.input.DateInput
 import com.zeny.desktop.design.input.InputResult
+import com.zeny.desktop.sdk.model.GuestAddressDto
+import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
@@ -31,23 +33,44 @@ private const val MAX_GENDER_DESCRIPTION = 100
 private const val GENDER_DESCRIPTION_REQUIRES_OTHER = "GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER"
 private const val ADDRESS_REQUIRES_BRAZIL = "ADDRESS_REQUIRES_BRAZIL_RESIDENCE"
 private const val DIETARY_REQUIRES_CONSENT = "DIETARY_RESTRICTIONS_REQUIRE_CONSENT"
+private const val INVALID_ADDRESS = "INVALID_ADDRESS"
 private const val DIETARY = "dietaryRestrictions"
+private const val ADDRESS = "address"
+private const val STATE = "address.state"
+private const val POSTAL_CODE = "address.postalCode"
+private const val IBGE_CODE = "address.ibgeCityCode"
+private const val COMPLEMENT = "address.complement"
 private const val MAX_DIETARY = 500
+private const val MAX_PREFERENCE = 60
+private const val BED = "preferences.bed"
+private const val FLOOR = "preferences.floor"
+private const val PILLOW = "preferences.pillow"
+private val POSTAL_CODE_SHAPE = Regex("^\\d{5}-?\\d{3}$")
+private val IBGE_CODE_SHAPE = Regex("^\\d{7}$")
+
+/** Os campos obrigatórios do endereço, pelo nome do servidor (`errors[]` vem com `address.<campo>`). */
+private val ADDRESS_REQUIRED =
+    listOf("address.street", "address.number", "address.district", "address.city", IBGE_CODE, STATE, POSTAL_CODE)
+private val ADDRESS_FIELDS = ADDRESS_REQUIRED + COMPLEMENT
 private val COUNTRY = Regex("^[A-Za-z]{2}$")
 private const val BAD_COUNTRY = "Use 2 letras, como BR."
 
 /**
  * A edição da aba Dados sobre a versão [current] do perfil: nome, nome social, e-mail, telefone, nascimento,
- * nacionalidade, país de residência, gênero, descrição do gênero, observações e [vip]. O resto do perfil a fachada
- * reenvia com o valor lido. A descrição do gênero só aparece e só é exigida com o gênero `OTHER`; com outro gênero ela
- * vai como `null`, e [genderDescriptionWarning] avisa que será apagada. Com endereço gravado, um país de residência
- * fora do Brasil mostra [residenceCountryWarning] antes do envio.
+ * nacionalidade, país de residência, gênero, descrição do gênero, observações, [vip], endereço, preferências e
+ * restrição alimentar; a empresa a fachada reenvia com o valor lido. A descrição do gênero só aparece e só é exigida
+ * com o gênero `OTHER`; com outro gênero ela vai como `null`, e [genderDescriptionWarning] avisa que será apagada. Com
+ * endereço preenchido, um país de residência fora do Brasil mostra [residenceCountryWarning] antes do envio.
+ *
+ * O endereço vai inteiro ou nenhum ([removeAddress]): o parcial aponta os campos que faltam, e o CEP, o código IBGE e a
+ * UF (lista fechada) são conferidos antes do envio. A restrição alimentar só se edita com [dietaryAllowed]; travada,
+ * vai com o valor lido do perfil.
  *
  * Sem `guests.profiles.manage`, ou com o perfil fora de `ACTIVE`, nada vai ao servidor. O sucesso chama [onSaved] com
  * a versão nova. O `412` relê o perfil, refaz o formulário com ele, chama [onReread] e avisa, sem reenviar. As recusas
  * mostram o texto do catálogo, nunca o `code`. Dado pessoal: o `toString` não mostra os campos.
  */
-@Suppress("LongParameterList", "TooManyFunctions") // a porta, a versão, as permissões, o escopo e os dois avisos
+@Suppress("LongParameterList", "TooManyFunctions") // a porta, a versão, as permissões, o escopo e os três retornos
 class GuestEditState(
     private val source: GuestSource,
     current: GuestVersion,
@@ -78,6 +101,10 @@ class GuestEditState(
     var message by mutableStateOf<String?>(null)
         private set
 
+    /** A recusa do endereço como um todo (`errors[]` com `address` puro), no bloco do endereço. */
+    var addressMessage by mutableStateOf<String?>(null)
+        private set
+
     private var closed = false
 
     /** O valor serial do gênero escolhido; vazio é "sem gênero". */
@@ -94,9 +121,14 @@ class GuestEditState(
     val residenceCountryWarning: String?
         get() =
             GuestText.ADDRESS_NEEDS_BRAZIL.takeIf {
-                version.guest.address.valueOrNull() != null &&
-                    field("residenceCountry").text.trim().uppercase() != BRAZIL
+                hasAddress && field("residenceCountry").text.trim().uppercase() != BRAZIL
             }
+
+    /** Algum campo do endereço preenchido: então todos os obrigatórios têm de estar. */
+    val hasAddress: Boolean get() = ADDRESS_FIELDS.any { text(it).isNotBlank() }
+
+    /** A UF escolhida (sigla); vazia sem endereço. */
+    val uf: String get() = text(STATE)
 
     /**
      * A restrição alimentar só se edita com o consentimento `DIETARY_RESTRICTIONS` ativo; travada (sem ele, ou com a
@@ -113,9 +145,21 @@ class GuestEditState(
         if (value in GuestText.GENDERS) field("gender").onChange(value)
     }
 
+    /** Só uma das 27 UFs do contrato. */
+    fun selectState(value: String) {
+        if (value in GuestText.STATES) field(STATE).onChange(value)
+    }
+
+    /** Esvazia o endereço: salvar envia `address = null`. */
+    fun removeAddress() {
+        ADDRESS_FIELDS.forEach { field(it).onChange("") }
+        addressMessage = null
+    }
+
     fun save() {
         if (!canSave) return
         message = null
+        addressMessage = null
         form.clearServerErrors()
         if (!form.validate()) return
         val edit = edit()
@@ -154,9 +198,18 @@ class GuestEditState(
             code == GENDER_DESCRIPTION_REQUIRES_OTHER -> onField(genderTarget(), failure)
             code == ADDRESS_REQUIRES_BRAZIL -> onField("residenceCountry", failure)
             code == DIETARY_REQUIRES_CONSENT -> onField(DIETARY, failure)
-            failure is ApiError.Problem && failure.fieldErrors.isNotEmpty() -> form.applyServerErrors(failure)
+            failure is ApiError.Problem && failure.fieldErrors.isNotEmpty() -> onFields(failure)
             else -> message = failure.userMessage
         }
+    }
+
+    /** O `address` puro vai ao bloco do endereço; os demais, aos campos (`address.<campo>`, `preferences.<campo>`…). */
+    private fun onFields(failure: ApiError.Problem) {
+        val (whole, rest) = failure.fieldErrors.partition { it.field == ADDRESS }
+        whole.firstOrNull()?.let {
+            addressMessage = if (failure.code == INVALID_ADDRESS) failure.userMessage else it.message
+        }
+        if (rest.isNotEmpty()) form.applyServerErrors(ApiError.Problem(failure.status, failure.code, null, rest))
     }
 
     /** O `412`: relê o perfil, refaz o formulário com ele e avisa; nada é reenviado. */
@@ -204,8 +257,8 @@ class GuestEditState(
             genderDescription = if (showsGenderDescription) optional("genderDescription") else null,
             notes = optional("notes"),
             vip = vip,
-            address = readAddress(),
-            preferences = readPreferences(),
+            address = address(),
+            preferences = GuestPreferencesInput(optional(BED), optional(FLOOR), optional(PILLOW)),
             dietaryRestrictions = dietary(),
         )
     }
@@ -214,29 +267,21 @@ class GuestEditState(
     private fun dietary(): String? =
         if (dietaryLocked) version.guest.dietaryRestrictions.valueOrNull() else optional(DIETARY)
 
-    // A tela ainda não edita endereço, preferências nem restrição alimentar: o `PUT` leva o valor lido do perfil.
-    private fun readAddress(): GuestAddressInput? =
-        (version.guest.address as? Option.Some)?.value?.let {
+    private fun address(): GuestAddressInput? =
+        if (!hasAddress) {
+            null
+        } else {
             GuestAddressInput(
-                street = it.street,
-                number = it.number,
-                complement = (it.complement as? Option.Some)?.value,
-                district = it.district,
-                city = it.city,
-                ibgeCityCode = it.ibgeCityCode,
-                state = it.state.value,
-                postalCode = it.postalCode,
+                street = text("address.street").trim(),
+                number = text("address.number").trim(),
+                complement = optional(COMPLEMENT),
+                district = text("address.district").trim(),
+                city = text("address.city").trim(),
+                ibgeCityCode = text(IBGE_CODE).trim(),
+                state = text(STATE),
+                postalCode = text(POSTAL_CODE).trim(),
             )
         }
-
-    private fun readPreferences(): GuestPreferencesInput {
-        val read = version.guest.preferences
-        return GuestPreferencesInput(
-            bed = (read.bed as? Option.Some)?.value,
-            floor = (read.floor as? Option.Some)?.value,
-            pillow = (read.pillow as? Option.Some)?.value,
-        )
-    }
 
     private fun field(name: String): FormField = form.fields.first { it.name == name }
 
@@ -262,8 +307,45 @@ class GuestEditState(
                 },
                 FormField("notes", "Observações", guest.notes.text()),
                 FormField(DIETARY, "Restrição alimentar", guest.dietaryRestrictions.text()) { dietaryError(it) },
-            ),
+            ) + addressFields(guest.address.valueOrNull()) + preferenceFields(guest.preferences),
         )
+
+    private fun addressFields(address: GuestAddressDto?) =
+        listOf(
+            FormField("address.street", "Logradouro", address?.street.orEmpty()) { addressError(it) },
+            FormField("address.number", "Número", address?.number.orEmpty()) { addressError(it) },
+            FormField(COMPLEMENT, "Complemento", address?.complement?.valueOrNull().orEmpty()),
+            FormField("address.district", "Bairro", address?.district.orEmpty()) { addressError(it) },
+            FormField("address.city", "Cidade", address?.city.orEmpty()) { addressError(it) },
+            FormField(IBGE_CODE, "Código IBGE do município", address?.ibgeCityCode.orEmpty()) {
+                addressError(it) ?: shapeError(it, IBGE_CODE_SHAPE, GuestText.BAD_IBGE_CODE)
+            },
+            FormField(STATE, "UF", address?.state?.value.orEmpty()) { addressError(it) },
+            FormField(POSTAL_CODE, "CEP", address?.postalCode.orEmpty()) {
+                addressError(it) ?: shapeError(it, POSTAL_CODE_SHAPE, GuestText.BAD_POSTAL_CODE)
+            },
+        )
+
+    private fun preferenceFields(preferences: GuestPreferencesDto) =
+        listOf(
+            FormField(FLOOR, "Andar", preferences.floor.text()) { preferenceError(it) },
+            FormField(BED, "Cama", preferences.bed.text()) { preferenceError(it) },
+            FormField(PILLOW, "Travesseiro", preferences.pillow.text()) { preferenceError(it) },
+        )
+
+    /** Com algum campo do endereço preenchido, cada obrigatório vazio aponta que falta. */
+    private fun addressError(text: String): String? =
+        GuestText.NEED_ADDRESS_FIELD.takeIf { text.isBlank() && hasAddress }
+
+    /** Em branco não se confere a forma (o vazio é do [addressError]). */
+    private fun shapeError(
+        text: String,
+        shape: Regex,
+        error: String,
+    ): String? = error.takeIf { text.isNotBlank() && !shape.matches(text.trim()) }
+
+    private fun preferenceError(text: String): String? =
+        GuestText.PREFERENCE_TOO_LONG.takeIf { text.trim().length > MAX_PREFERENCE }
 
     private fun nameError(text: String): String? = if (text.isBlank()) GuestText.NEED_NAME else longName(text)
 

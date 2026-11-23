@@ -2,10 +2,16 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.FieldError
+import com.zeny.desktop.core.facade.GuestAddressInput
+import com.zeny.desktop.core.facade.GuestPreferencesInput
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.types.BusinessDate
+import com.zeny.desktop.sdk.model.ConsentResponse
+import com.zeny.desktop.sdk.model.GuestAddressDto
+import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -24,6 +30,24 @@ private const val MANAGE = "guests.profiles.manage"
 private const val SECRET_DESCRIPTION = "Descrição reservada 7Q"
 private const val GENDER_CODE = "GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER"
 private const val SERVER_GENDER_TEXT = "A descrição do gênero só vale com o gênero OTHER."
+private const val DIETARY_TEXT = "Sem glúten"
+private const val NEEDS_CONSENT = "Exige o consentimento \"Restrições alimentares\" ativo."
+private const val MISSING = "Preencha para gravar o endereço, ou remova o endereço."
+
+private val FULL_ADDRESS =
+    GuestAddressDto(
+        city = "Florianópolis",
+        complement = Option.Some("Apto 12"),
+        district = "Centro",
+        ibgeCityCode = "4205407",
+        number = "100",
+        postalCode = "88010-000",
+        state = GuestAddressDto.State.SC,
+        street = "Rua das Flores",
+    )
+
+private val READ_PREFERENCES =
+    GuestPreferencesDto(bed = Option.Some("Casal"), floor = Option.Some("Alto"), pillow = Option.Some("Pena"))
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GuestEditStateTest {
@@ -37,6 +61,7 @@ class GuestEditStateTest {
         source: FakeGuestSource = FakeGuestSource(),
         permissions: Set<String> = setOf(MANAGE),
         recorder: Recorder = Recorder(),
+        dietaryAllowed: Boolean = false,
     ): GuestEditState {
         source.profiles.putIfAbsent(version.guest.id.toString(), version)
         return GuestEditState(
@@ -46,7 +71,27 @@ class GuestEditStateTest {
             scope = backgroundScope,
             onSaved = { recorder.saved += it },
             onReread = { recorder.reread += it },
+            dietaryAllowed = { dietaryAllowed },
         )
+    }
+
+    private fun complete(
+        address: GuestAddressDto? = FULL_ADDRESS,
+        dietary: String? = DIETARY_TEXT,
+    ) = GuestVersion(
+        guest(address = address).copy(preferences = READ_PREFERENCES, dietaryRestrictions = Option.Some(dietary)),
+        "\"1\"",
+    )
+
+    private fun TestScope.profileEdit(
+        source: FakeGuestSource,
+        version: GuestVersion,
+    ): GuestEditState {
+        source.profiles[version.guest.id.toString()] = version
+        val profile = GuestProfileState(source, version.guest.id.toString(), setOf(MANAGE), backgroundScope)
+        runCurrent()
+        profile.startEdit()
+        return assertNotNull(profile.edit)
     }
 
     private fun GuestEditState.field(name: String) = form.fields.first { it.name == name }
@@ -368,5 +413,323 @@ class GuestEditStateTest {
             assertEquals(SECRET_DESCRIPTION, state.field("genderDescription").text)
             assertEquals("10/05/1990", state.field("birthDate").text)
             assertEquals("OTHER", state.gender)
+        }
+
+    // --- endereço, preferências e restrição alimentar ---
+
+    @Test
+    fun savingWithoutTouchingTheNewFieldsResendsTheReadValues() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(complete(), source, dietaryAllowed = true)
+
+            state.save()
+            runCurrent()
+
+            val sent = source.updateCalls.single().second
+            assertEquals(
+                GuestAddressInput(
+                    street = "Rua das Flores",
+                    number = "100",
+                    complement = "Apto 12",
+                    district = "Centro",
+                    city = "Florianópolis",
+                    ibgeCityCode = "4205407",
+                    state = "SC",
+                    postalCode = "88010-000",
+                ),
+                sent.address,
+            )
+            assertEquals(GuestPreferencesInput(bed = "Casal", floor = "Alto", pillow = "Pena"), sent.preferences)
+            assertEquals(DIETARY_TEXT, sent.dietaryRestrictions)
+        }
+
+    @Test
+    fun profileWithoutAddressAndPreferencesSendsNullAddressAndEmptyPreferences() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(GuestVersion(guest(address = null), "\"1\""), source, dietaryAllowed = true)
+
+            state.save()
+            runCurrent()
+
+            val sent = source.updateCalls.single().second
+            assertNull(sent.address)
+            assertEquals(GuestPreferencesInput(bed = null, floor = null, pillow = null), sent.preferences)
+            assertNull(sent.dietaryRestrictions)
+        }
+
+    @Test
+    fun addressPreferencesAndDietaryAreEditable() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(complete(), source, dietaryAllowed = true)
+            assertFalse(state.dietaryLocked)
+            assertNull(state.dietaryHint)
+            state.field("address.street").onChange(" Avenida Beira-Mar ")
+            state.field("address.complement").onChange("")
+            state.field("address.postalCode").onChange("88015200")
+            state.selectState("SP")
+            state.field("preferences.bed").onChange("Solteiro")
+            state.field("preferences.pillow").onChange("  ")
+            state.field("dietaryRestrictions").onChange("Sem lactose")
+
+            state.save()
+            runCurrent()
+
+            val sent = source.updateCalls.single().second
+            val address = assertNotNull(sent.address)
+            assertEquals("Avenida Beira-Mar", address.street)
+            assertNull(address.complement)
+            assertEquals("88015200", address.postalCode)
+            assertEquals("SP", address.state)
+            assertEquals(GuestPreferencesInput(bed = "Solteiro", floor = "Alto", pillow = null), sent.preferences)
+            assertEquals("Sem lactose", sent.dietaryRestrictions)
+        }
+
+    @Test
+    fun stateIsAClosedListOfTheTwentySevenUfs() =
+        runTest {
+            assertEquals(
+                GuestAddressDto.State.entries.map { it.value },
+                GuestText.STATES,
+            )
+            assertEquals(27, GuestText.STATES.size)
+            val state = edit(complete())
+
+            state.selectState("XX")
+            assertEquals("SC", state.uf)
+            state.selectState("sp")
+            assertEquals("SC", state.uf)
+            state.selectState("RS")
+            assertEquals("RS", state.uf)
+        }
+
+    @Test
+    fun dietaryFieldIsLockedWithoutTheActiveConsent() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(complete(), source, dietaryAllowed = false)
+
+            assertTrue(state.dietaryLocked)
+            assertEquals(NEEDS_CONSENT, state.dietaryHint)
+            state.field("dietaryRestrictions").onChange("Outra coisa")
+            state.save()
+            runCurrent()
+
+            assertEquals(
+                DIETARY_TEXT,
+                source.updateCalls
+                    .single()
+                    .second.dietaryRestrictions,
+            )
+        }
+
+    @Test
+    fun lockedDietaryFieldResendsTheReadValueWhileConsentsLoad() =
+        runTest {
+            val source = FakeGuestSource()
+            source.consentsGate = CompletableDeferred()
+            val version = complete()
+            source.consentLists[version.guest.id.toString()] =
+                mutableListOf(consent(version.guest.id, ConsentResponse.Purpose.DIETARY_RESTRICTIONS))
+            val state = profileEdit(source, version)
+
+            assertTrue(state.dietaryLocked)
+            state.save()
+            runCurrent()
+
+            assertEquals(
+                DIETARY_TEXT,
+                source.updateCalls
+                    .single()
+                    .second.dietaryRestrictions,
+            )
+        }
+
+    @Test
+    fun lockedDietaryFieldResendsTheReadValueWhenConsentsFail() =
+        runTest {
+            val source = FakeGuestSource()
+            source.consentsFailure = ApiError.Network(java.io.IOException("sem rede"))
+            val state = profileEdit(source, complete())
+
+            assertTrue(state.dietaryLocked)
+            assertEquals(NEEDS_CONSENT, state.dietaryHint)
+            state.save()
+            runCurrent()
+
+            assertEquals(
+                DIETARY_TEXT,
+                source.updateCalls
+                    .single()
+                    .second.dietaryRestrictions,
+            )
+        }
+
+    @Test
+    fun dietaryFieldOpensWithTheActiveConsentLoaded() =
+        runTest {
+            val source = FakeGuestSource()
+            val version = complete()
+            source.consentLists[version.guest.id.toString()] =
+                mutableListOf(consent(version.guest.id, ConsentResponse.Purpose.DIETARY_RESTRICTIONS))
+            val state = profileEdit(source, version)
+
+            assertFalse(state.dietaryLocked)
+            state.field("dietaryRestrictions").onChange("   ")
+            state.save()
+            runCurrent()
+
+            assertNull(
+                source.updateCalls
+                    .single()
+                    .second.dietaryRestrictions,
+            )
+        }
+
+    @Test
+    fun partialAddressIsNotSentAndPointsToTheMissingFields() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(GuestVersion(guest(address = null), "\"1\""), source)
+            state.field("address.street").onChange("Rua Nova")
+            state.field("address.complement").onChange("Casa 2")
+
+            state.save()
+            runCurrent()
+
+            assertTrue(source.updateCalls.isEmpty(), "o endereço parcial foi enviado")
+            listOf("number", "district", "city", "ibgeCityCode", "state", "postalCode").forEach {
+                assertEquals(MISSING, state.field("address.$it").error, it)
+            }
+            assertNull(state.field("address.street").error)
+            assertNull(state.field("address.complement").error)
+        }
+
+    @Test
+    fun malformedPostalAndIbgeCodesAreNotSent() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(complete(), source)
+            state.field("address.postalCode").onChange("8801-000")
+            state.field("address.ibgeCityCode").onChange("420540")
+
+            state.save()
+            runCurrent()
+
+            assertTrue(source.updateCalls.isEmpty())
+            assertEquals("Use o CEP com 8 dígitos, como 88010-000.", state.field("address.postalCode").error)
+            assertEquals(
+                "Use os 7 dígitos do código IBGE do município.",
+                state.field("address.ibgeCityCode").error,
+            )
+
+            state.field("address.postalCode").onChange("88010-00a")
+            state.field("address.ibgeCityCode").onChange("42054071")
+            state.save()
+            runCurrent()
+            assertTrue(source.updateCalls.isEmpty())
+        }
+
+    @Test
+    fun removeAddressSendsNull() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(complete(), source)
+            assertTrue(state.hasAddress)
+
+            state.removeAddress()
+
+            assertFalse(state.hasAddress)
+            assertEquals("", state.uf)
+            state.save()
+            runCurrent()
+            assertNull(
+                source.updateCalls
+                    .single()
+                    .second.address,
+            )
+        }
+
+    @Test
+    fun addressFieldErrorsGoToTheirFields() =
+        runTest {
+            val source = FakeGuestSource()
+            source.updateFailures +=
+                ApiError.Problem(
+                    400,
+                    "VALIDATION_ERROR",
+                    null,
+                    listOf(
+                        FieldError("address.postalCode", "PATTERN", "CEP inválido"),
+                        FieldError("preferences.bed", "SIZE", "Até 60"),
+                    ),
+                )
+            source.updateFailures +=
+                ApiError.Problem(
+                    400,
+                    "INVALID_ADDRESS",
+                    "address invalid",
+                    listOf(FieldError("address", "INVALID_ADDRESS", "address invalid")),
+                )
+            val state = edit(complete(), source)
+
+            state.save()
+            runCurrent()
+
+            assertEquals("CEP inválido", state.field("address.postalCode").error)
+            assertEquals("Até 60", state.field("preferences.bed").error)
+            assertNull(state.addressMessage)
+
+            state.save()
+            runCurrent()
+
+            assertEquals("O endereço informado é inválido.", state.addressMessage)
+            assertNull(state.form.formError)
+            assertNull(state.field("address.postalCode").error)
+        }
+
+    @Test
+    fun dietaryConsentRefusalGoesToTheDietaryField() =
+        runTest {
+            val source = FakeGuestSource()
+            source.updateFailures +=
+                ApiError.Problem(422, "DIETARY_RESTRICTIONS_REQUIRE_CONSENT", "consent required", emptyList())
+            val state = edit(complete(), source, dietaryAllowed = true)
+
+            state.save()
+            runCurrent()
+
+            assertEquals(
+                "Restrições alimentares exigem o consentimento do hóspede.",
+                state.field("dietaryRestrictions").error,
+            )
+            assertNull(state.message)
+        }
+
+    @Test
+    fun preferencesAndDietaryLengthsAreChecked() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = edit(complete(), source, dietaryAllowed = true)
+            state.field("preferences.floor").onChange("x".repeat(61))
+            state.field("dietaryRestrictions").onChange("x".repeat(501))
+
+            state.save()
+            runCurrent()
+
+            assertTrue(source.updateCalls.isEmpty())
+            assertEquals("Use até 60 caracteres.", state.field("preferences.floor").error)
+            assertEquals("Use até 500 caracteres.", state.field("dietaryRestrictions").error)
+        }
+
+    @Test
+    fun addressAndDietaryNeverReachToString() =
+        runTest {
+            val state = edit(complete(), dietaryAllowed = true)
+
+            assertFalse("Flores" in state.toString())
+            assertFalse(DIETARY_TEXT in state.toString())
         }
 }

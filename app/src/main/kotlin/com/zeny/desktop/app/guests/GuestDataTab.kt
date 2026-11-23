@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,23 +38,26 @@ internal fun GuestDataView(guest: GuestResponse) {
         if (gender == GuestResponse.Gender.OTHER) Line("Descrição do gênero", guest.genderDescription.text())
         Line("VIP", if (guest.vip) "Sim" else "Não")
         Line("Observações", guest.notes.text())
+        Line("Endereço", (guest.address as? Option.Some)?.value?.let(::addressText))
+        Line("Preferências", preferencesText(guest))
+        Line("Restrição alimentar", guest.dietaryRestrictions.text())
         Line("Situação", GuestText.status(guest.status))
     }
 }
 
-/** O que esta etapa não edita: aparece só para leitura e a fachada o reenvia com o valor lido. */
+/** O que a aba Dados não edita: aparece só para leitura e a fachada o reenvia com o valor lido. */
 @Composable
 internal fun GuestReadOnlyData(guest: GuestResponse) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Só leitura", style = MaterialTheme.typography.titleSmall)
-        Line("Endereço", (guest.address as? Option.Some)?.value?.let(::addressText))
-        Line("Preferências", preferencesText(guest))
-        Line("Restrição alimentar", guest.dietaryRestrictions.text())
         Line("Empresa", "Empresa vinculada".takeIf { (guest.companyId as? Option.Some)?.value != null })
     }
 }
 
-/** O formulário da aba Dados: os campos editáveis, o gênero por escolha e os avisos antes do envio. */
+/**
+ * O formulário da aba Dados: os campos editáveis, o gênero e a UF por escolha, o endereço, as preferências, a restrição
+ * alimentar (travada sem o consentimento ativo) e os avisos antes do envio.
+ */
 @Composable
 internal fun GuestDataForm(edit: GuestEditState) {
     val fields = edit.form.fields.associateBy { it.name }
@@ -85,12 +89,57 @@ internal fun GuestDataForm(edit: GuestEditState) {
             )
             Text("VIP")
         }
+        AddressBlock(edit)
+        Text("Preferências", style = MaterialTheme.typography.titleSmall)
+        listOf("preferences.floor", "preferences.bed", "preferences.pillow").forEach {
+            FormTextField(fields.getValue(it), Modifier.fillMaxWidth())
+        }
+        if (edit.dietaryLocked) {
+            Line(
+                "Restrição alimentar",
+                edit.form.fields
+                    .first { it.name == "dietaryRestrictions" }
+                    .text,
+            )
+            edit.dietaryHint?.let { Text(it, modifier = Modifier.testTag("guest-dietary-hint")) }
+        } else {
+            FormTextField(fields.getValue("dietaryRestrictions"), Modifier.fillMaxWidth())
+        }
         FormErrorBanner(edit.form)
         if (edit.busy) Text("Salvando…")
         edit.message?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("guest-edit-message"))
         }
     }
+}
+
+/** O endereço: tudo ou nada, com a UF numa lista fechada e "Remover endereço". */
+@Composable
+private fun AddressBlock(edit: GuestEditState) {
+    val fields = edit.form.fields.associateBy { it.name }
+    Text("Endereço", style = MaterialTheme.typography.titleSmall)
+    listOf("address.street", "address.number", "address.complement", "address.district", "address.city")
+        .forEach { FormTextField(fields.getValue(it), Modifier.fillMaxWidth()) }
+    FormTextField(fields.getValue("address.ibgeCityCode"), Modifier.fillMaxWidth())
+    Text("UF", style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        GuestText.STATES.forEach { uf ->
+            FilterChip(
+                selected = edit.uf == uf,
+                onClick = { edit.selectState(uf) },
+                label = { Text(uf) },
+                modifier = Modifier.testTag("guest-state-$uf"),
+            )
+        }
+    }
+    fields.getValue("address.state").error?.let { Warning(it, "error-address.state") }
+    FormTextField(fields.getValue("address.postalCode"), Modifier.fillMaxWidth())
+    edit.addressMessage?.let { Warning(it, "guest-address-message") }
+    OutlinedButton(
+        onClick = edit::removeAddress,
+        enabled = edit.hasAddress,
+        modifier = Modifier.testTag("guest-address-remove"),
+    ) { Text("Remover endereço") }
 }
 
 @Composable
