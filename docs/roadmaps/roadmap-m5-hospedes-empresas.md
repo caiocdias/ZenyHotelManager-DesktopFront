@@ -203,7 +203,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
 | E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
-| E07 | Anexos do hóspede | #pendente | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
+| E07 | Anexos do hóspede | #em-andamento | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
@@ -392,7 +392,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E07 — Anexos do hóspede — #pendente
+## E07 — Anexos do hóspede — #em-andamento
 
 **Objetivo:** o perfil do hóspede ganha a aba Anexos, com envio, remoção e abertura pelo download assinado.
 
