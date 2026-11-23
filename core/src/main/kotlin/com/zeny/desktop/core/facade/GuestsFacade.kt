@@ -15,9 +15,9 @@ import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
 import kotlin.uuid.Uuid
 
-/** Tipos de documento que dispensam o país emissor (o servidor os trata como brasileiros). */
 private const val DEFAULT_SEARCH_LIMIT = 50
 
+/** Tipos de documento que dispensam o país emissor (o servidor os trata como brasileiros). */
 private val TYPES_WITHOUT_ISSUING_COUNTRY = setOf("CPF", "RG", "CNH", "RNM")
 
 /**
@@ -36,8 +36,9 @@ data class NewGuest(
 }
 
 /**
- * A leitura do perfil de um hóspede. O documento vem sempre mascarado pelo servidor. Um `id` que não é UUID lança
- * `IllegalArgumentException` antes de ir à rede, sem o `id` na mensagem.
+ * A leitura e a escrita do perfil de um hóspede: busca, perfil, edição dos dados e documentos. O documento vem sempre
+ * mascarado pelo servidor. Um `id` que não é UUID lança `IllegalArgumentException` antes de ir à rede, sem o `id` na
+ * mensagem.
  */
 @Suppress("TooManyFunctions") // uma função por operação de hóspede, mais os auxiliares de conversão
 class GuestsFacade internal constructor(

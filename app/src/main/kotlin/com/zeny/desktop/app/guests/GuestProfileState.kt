@@ -72,7 +72,12 @@ class GuestProfileState(
 
     private val status: GuestResponse.Status? get() = version?.guest?.status
 
-    val canEdit: Boolean get() = MANAGE in permissions && status == GuestResponse.Status.ACTIVE
+    /**
+     * Com `guests.profiles.manage`, o perfil `ACTIVE` e nenhuma escrita de documento em voo: ela sobe o `ETag`, e uma
+     * edição aberta antes dela salvaria com o `If-Match` velho (inverso da trava documento→edição).
+     */
+    val canEdit: Boolean
+        get() = MANAGE in permissions && status == GuestResponse.Status.ACTIVE && !documents.busy
 
     /**
      * Clicar fora ou o Esc só fecham o perfil sem edição aberta (ela se fecha pelo "Cancelar", nunca em silêncio) e sem

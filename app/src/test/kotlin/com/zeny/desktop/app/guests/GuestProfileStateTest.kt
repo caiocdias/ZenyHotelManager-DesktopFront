@@ -2,7 +2,9 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -191,5 +193,72 @@ class GuestProfileStateTest {
             state.cancelEdit()
 
             assertTrue(state.canDismiss)
+        }
+
+    @Test
+    fun editIsBlockedWhileADocumentIsBeingAddedAndOpensAfterwardsWithTheNewETag() =
+        runTest {
+            val read = GuestVersion(guest(), "\"1\"")
+            val source = FakeGuestSource().with(read)
+            val state = profile(source, read.guest.id)
+            state.selectTab(GuestTab.DOCUMENTS)
+            state.documents.draftType = "RG"
+            state.documents.draftNumber = "123456789"
+            val gate = CompletableDeferred<Unit>()
+            source.writeGate = gate
+            state.documents.add()
+            runCurrent()
+            assertTrue(state.documents.busy)
+
+            assertFalse(state.canEdit)
+            state.selectTab(GuestTab.DATA)
+            state.startEdit()
+            assertNull(state.edit, "abriu a edição com o acréscimo em voo")
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertTrue(state.canEdit)
+            state.startEdit()
+            assertNotNull(state.edit).save()
+            runCurrent()
+
+            assertEquals(listOf("\"2\""), source.updateCalls.map { it.first.etag })
+        }
+
+    @Test
+    fun editIsBlockedWhileADocumentIsBeingRemovedAndOpensAfterwardsWithTheNewETag() =
+        runTest {
+            val withDocument = guest(documents = listOf(GuestDocumentResponse.Type.RG to "***89"))
+            val read = GuestVersion(withDocument, "\"1\"")
+            val source = FakeGuestSource().with(read)
+            val state = profile(source, read.guest.id)
+            state.selectTab(GuestTab.DOCUMENTS)
+            val gate = CompletableDeferred<Unit>()
+            source.writeGate = gate
+            state.documents.remove(
+                withDocument.documents
+                    .single()
+                    .id
+                    .toString(),
+            )
+            state.documents.confirmRemoval()
+            runCurrent()
+            assertTrue(state.documents.busy)
+
+            assertFalse(state.canEdit)
+            state.selectTab(GuestTab.DATA)
+            state.startEdit()
+            assertNull(state.edit, "abriu a edição com a retirada em voo")
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertTrue(state.canEdit)
+            state.startEdit()
+            assertNotNull(state.edit).save()
+            runCurrent()
+
+            assertEquals(listOf("\"2\""), source.updateCalls.map { it.first.etag })
         }
 }
