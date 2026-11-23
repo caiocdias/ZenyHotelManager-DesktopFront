@@ -46,7 +46,7 @@ sealed interface GuestWriteResult {
  * A curadoria do cadastro: candidatos a duplicado, mesclagem e a lista de restrição. As três escritas devolvem um
  * [GuestWriteResult]; sem `ETag`, ou com um corpo que não é um dos dois ramos, `IncompatibleResponse`. Um `id` que
  * não é UUID, um campo fora do enum e um motivo em branco lançam `IllegalArgumentException` antes de ir à rede, sem o
- * valor na mensagem.
+ * valor na mensagem. As escritas não declaram `Idempotency-Key` nem aprovação: vão por `executeWithoutKey`.
  */
 class GuestCurationFacade internal constructor(
     private val guests: GuestsApi,
@@ -67,13 +67,15 @@ class GuestCurationFacade internal constructor(
 
     /**
      * Absorve [mergedGuestId] no [survivor], com o `ETag` lido dele no `If-Match`. O [takeFromMerged] (valores seriais
-     * do enum do contrato) vai sempre explícito, `[]` sem escolha (ADR 0014). Irreversível; sem `Idempotency-Key`.
+     * do enum do contrato) vai sempre explícito, `[]` sem escolha (ADR 0014). Irreversível; sem `Idempotency-Key`. Um
+     * [survivor] sem `ETag` lança antes da rede (nunca `If-Match` vazio).
      */
     suspend fun merge(
         survivor: GuestVersion,
         mergedGuestId: String,
         takeFromMerged: Set<String>,
     ): GuestWriteResult {
+        require(survivor.etag.isNotBlank()) { "o sobrevivente não tem ETag" }
         val merged = guestUuid(mergedGuestId)
         require(merged != survivor.guest.id) { "o perfil não pode ser unificado com ele mesmo" }
         val fields =
@@ -83,7 +85,7 @@ class GuestCurationFacade internal constructor(
             }
         val request = MergeGuestRequest(mergedGuestId = merged, takeFromMerged = Option.Some(fields))
         return executor
-            .execute { guests.mergeGuests(survivor.guest.id, survivor.etag, request, it.headers) }
+            .executeWithoutKey(null) { guests.mergeGuests(survivor.guest.id, survivor.etag, request, it.headers) }
             .toWriteResult()
     }
 
@@ -95,13 +97,15 @@ class GuestCurationFacade internal constructor(
         val id = guestUuid(guestId)
         val trimmed = reason.trim()
         require(trimmed.isNotEmpty()) { "motivo da restrição em branco" }
-        return executor.execute { guests.restrictGuest(id, RestrictGuestRequest(trimmed), it.headers) }.toWriteResult()
+        return executor
+            .executeWithoutKey(null) { guests.restrictGuest(id, RestrictGuestRequest(trimmed), it.headers) }
+            .toWriteResult()
     }
 
     /** Retira o hóspede da lista de restrição; fora da lista, não muda nada. */
     suspend fun liftRestriction(guestId: String): GuestWriteResult {
         val id = guestUuid(guestId)
-        return executor.execute { guests.liftGuestRestriction(id, it.headers) }.toWriteResult()
+        return executor.executeWithoutKey(null) { guests.liftGuestRestriction(id, it.headers) }.toWriteResult()
     }
 
     private fun guestUuid(id: String): Uuid =

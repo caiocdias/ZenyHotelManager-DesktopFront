@@ -203,6 +203,35 @@ class GuestCurationFacadeTest {
         }
 
     @Test
+    fun mergeRejectsABlankSurvivorEtagBeforeTheNetwork() =
+        runTest {
+            core { json(guest(), HttpStatusCode.OK, "ETag" to ETAG) }.use { core ->
+                for (blank in listOf("", "   ", "\t")) {
+                    assertFailsWith<IllegalArgumentException>("ETag em branco") {
+                        core.guestCuration.merge(survivor().copy(etag = blank), MERGED_ID, emptySet())
+                    }
+                }
+            }
+            assertTrue(requests.isEmpty(), "If-Match em branco nunca vai à rede")
+        }
+
+    @Test
+    fun writesWithoutKeySendNeitherIdempotencyKeyNorApprovalToken() =
+        runTest {
+            core { json(summary(), HttpStatusCode.OK, "ETag" to ETAG) }.use { core ->
+                for ((_, write) in writes) write(core)
+            }
+            assertEquals(3, requests.size)
+            for (request in requests) {
+                assertNull(request.headers["Idempotency-Key"], request.url.encodedPath)
+                assertNull(request.headers["X-Approval-Token"], request.url.encodedPath)
+            }
+            val (_, restrict, lift) = requests
+            assertNull(restrict.headers[HttpHeaders.IfMatch], "a restrição não usa If-Match")
+            assertNull(lift.headers[HttpHeaders.IfMatch], "a retirada não usa If-Match")
+        }
+
+    @Test
     fun mergeDocumentConflictAndPreconditionFailedAreTyped() =
         runTest {
             core { problem(HttpStatusCode.Conflict, "GUEST_MERGE_DOCUMENT_CONFLICT") }.use { core ->
