@@ -35,6 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.zeny.desktop.design.pdf.PdfActions
 import com.zeny.desktop.design.pdf.PdfDocumentState
 import com.zeny.desktop.design.pdf.PdfViewer
+import com.zeny.desktop.design.pdf.PdfViewerOptions
 import com.zeny.desktop.design.pdf.SaveResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -129,8 +130,7 @@ internal fun GuestAttachmentViewerDialog(
                         viewer.document,
                         viewer.actions,
                         onClose,
-                        printable = false,
-                        saveNotice = GuestText.ATTACHMENT_SAVE_NOTICE,
+                        PdfViewerOptions(printable = false, saveNotice = GuestText.ATTACHMENT_SAVE_NOTICE),
                     )
                 }
 

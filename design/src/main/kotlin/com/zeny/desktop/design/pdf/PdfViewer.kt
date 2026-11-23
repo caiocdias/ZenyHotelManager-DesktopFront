@@ -36,10 +36,18 @@ private const val SAVED_MESSAGE = "Arquivo salvo."
 private const val PRINTED_MESSAGE = "Enviado para a impressora."
 
 /**
+ * A variante do [PdfViewer]: sem [printable], não há "Imprimir"; com [saveNotice], "Salvar como…" mostra o aviso antes
+ * e só abre o diálogo de salvar em "Continuar". O padrão é o da ficha, da confirmação e do extrato.
+ */
+class PdfViewerOptions(
+    val printable: Boolean = true,
+    val saveNotice: String? = null,
+)
+
+/**
  * Visualizador de PDF (a ficha, por padrão): barra de comandos, página renderizada com rolagem e linha de status.
  * Abre o [document] ao entrar na composição e o fecha ao sair dela. "Salvar como…" e "Imprimir" ficam desabilitados
- * enquanto uma das duas ações corre. Sem [printable], não há "Imprimir"; com [saveNotice], "Salvar como…" mostra o
- * aviso antes e só abre o diálogo de salvar em "Continuar".
+ * enquanto uma das duas ações corre. As [options] tiram o "Imprimir" e põem o aviso antes de salvar.
  */
 @Composable
 @Suppress("LongMethod") // a barra e a área da página são uma peça só
@@ -48,9 +56,10 @@ fun PdfViewer(
     document: PdfDocumentState,
     actions: PdfActions,
     onClose: () -> Unit,
-    printable: Boolean = true,
-    saveNotice: String? = null,
+    options: PdfViewerOptions = PdfViewerOptions(),
 ) {
+    val printable = options.printable
+    val saveNotice = options.saveNotice
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }

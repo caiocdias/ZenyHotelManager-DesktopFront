@@ -79,7 +79,7 @@ class PdfViewerVariantsTest {
         printable: Boolean = true,
         saveNotice: String? = null,
     ) = showViewer(document) {
-        PdfViewer("Anexo", document, actions(), {}, printable = printable, saveNotice = saveNotice)
+        PdfViewer("Anexo", document, actions(), {}, PdfViewerOptions(printable, saveNotice))
     }
 
     /** Mostra o [viewer] e espera a primeira renderização (ou o erro), como nos testes de impressão. */

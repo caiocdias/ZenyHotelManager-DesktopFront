@@ -33,6 +33,7 @@ private val PROFILE_WIDTH = 720.dp
  * [onClosedAfterSave]. Sem as peças de arquivo ([files]), a aba Anexos não envia.
  */
 @Composable
+@Suppress("LongParameterList") // o perfil (porta, id, permissões), as duas peças opcionais da área e o fechar
 fun GuestProfileDialog(
     source: GuestSource,
     guestId: String,
