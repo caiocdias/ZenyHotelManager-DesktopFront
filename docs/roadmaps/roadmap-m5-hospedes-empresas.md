@@ -105,7 +105,7 @@ O app passa a cuidar do cadastro de hóspedes e empresas com LGPD de verdade:
 | # | Hipótese ou decisão | Impacto se errada / sem decisão | Etapa afetada |
 |---|---|---|---|
 | H1 | Os domínios oficiais da FNRH (`GET /api/v1/fnrh/domains/{domain}`) servem para os campos de seleção dos dados sensíveis sem credencial do Serpro, a partir da semente local do servidor. **Confirmada na E06** (2026-11-23): Gerente e Recepcionista têm `fnrh.domains.read`, e a verificação ao vivo mostrou as escolhas | Os campos viram texto livre validado pelo servidor (plano B implementado na E06) | E06 |
-| H2 | As URLs assinadas abrem do app com `ZENY_STORAGE_PUBLIC_ENDPOINT` configurado como no design §6.4. Conferido no servidor em 2026-11-23: os três tipos de anexo de hóspede são sensíveis, e a URL deles é do próprio servidor (o endereço que o app usou), não do armazenamento | O anexo não abre; corrigir o `.env` do ambiente, sem mudar o app | E07 |
+| H2 | As URLs assinadas abrem do app com `ZENY_STORAGE_PUBLIC_ENDPOINT` configurado como no design §6.4. Conferido no servidor em 2026-11-23: os três tipos de anexo de hóspede são sensíveis, e a URL deles é do próprio servidor (o endereço que o app usou), não do armazenamento | Sem efeito para os anexos de hóspede desde a E07 (2026-11-23): o app tira da URL só o `token` e baixa pelo servidor configurado (ADR 0004), sem seguir o host; o `.env` continua valendo para outros anexos futuros não sensíveis | E07 |
 
 ## Definição global de pronto
 
@@ -203,7 +203,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
 | E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
-| E07 | Anexos do hóspede | #em-andamento | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
+| E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
@@ -392,7 +392,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E07 — Anexos do hóspede — #em-andamento
+## E07 — Anexos do hóspede — #concluida
 
 **Objetivo:** o perfil do hóspede ganha a aba Anexos, com envio, remoção e abertura pelo download assinado.
 
@@ -412,7 +412,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] O anexo enviado aparece no perfil e abre pelo download assinado contra `zeny-front`.
+- [x] O anexo enviado aparece no perfil e abre pelo download assinado contra `zeny-front`.
 
 **Validação obrigatória:**
 
@@ -430,16 +430,43 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Riscos e mitigação:**
 
-- URL assinada inacessível (H2). Ajustar o `.env` do ambiente.
+- URL assinada inacessível (H2): sem efeito para os anexos de hóspede (o app baixa pelo servidor configurado com o `token`).
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-23): `#concluida`.** Revisão final aprovada (0 Críticos, 0 Importantes), com duas rodadas de correção no fim da etapa (o `detektMain` do gate e o defeito do testador) e a re-revisão escopada **aprovada**. Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-23-m5-hospedes-empresas-e07.md`](../superpowers/plans/2026-11-23-m5-hospedes-empresas-e07.md), em 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueada na rodada 0 (I1 "Retirar" escondido fora de `ACTIVE`; I2 o `PdfViewer`, o salvar e o seletor não atendiam ao aviso, à impressão e ao título; I3 a decodificação por `ImageIO` criaria temporário invisível ao teste; I4 o seletor de abrir sem teste e com filtro ignorado no Windows; 10 Menores) e aprovada com notas na rodada 1.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `79d40c4`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `32a851f` (início), `673f60a` (plano), `bbb4627` (correção do plano), `1c8201c` (aprovação);
+  - **Task 1** (`core`: `GuestAttachmentsFacade`; `design`: seletor de abrir, `FileDialogSaveChooser` com título, `PdfViewer` generalizado), `1c8201c..b3b74a3`, com a rodada 1 da fatia (I1: o `token` da URL assinada vazava na causa de `ApiError.Network` num timeout; corrigido em `71be7d4`). O testador corrigiu à parte um flake anterior do `PdfActionsTest` (`34d21f5`);
+  - **Task 2** (aba Anexos: lista, envio, retirada, abas roláveis), `b3b74a3..4f69320`, com a rodada 1 da fatia (I1: o bloco de envio aparecia durante a retirada);
+  - **Task 3** (abrir em memória, "Salvar como…", resíduos da E06, `LiveGuestAttachmentCheck`), `4f69320..440cdef`;
+  - rodada 1 do fim da etapa (gate): `a0c0afc` (`PdfViewerOptions`; `@Suppress` justificado no `GuestProfileDialog`);
+  - testador de etapa: `2ec84f2` e `d8438ed` (23 testes: `GuestAttachmentsFacadeAtaqueTest` 8 e `GuestAttachmentsAtaqueTest` 15), com 1 defeito (tipo que não é PNG/JPEG decodificado como imagem);
+  - rodada 2 do fim da etapa: `bcf0061`, `a36dded`, `daf726f` (só PNG e JPEG vão ao Skia, com teto de dimensões lido do cabeçalho; "Abrir" não apaga o porquê de um envio pendente; a verificação ao vivo retira o anexo se cair no meio).
+- **Gate do projeto:** em `440cdef`, vermelho só no `detektMain` (dois `LongParameterList`); em `a0c0afc`, verde; **em `daf726f`, verde**: BUILD SUCCESSFUL e `tests/run.sh` com 73 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base 79d40c4`, em `daf726f`): exit 1, com 3 `ASSERCAO_REMOVIDA` em testes do desenvolvedor (o texto do aviso de releitura e o código de deficiência em maiúsculas, resíduos da E06), julgados justificados na revisão de fatia e na final.
+- **Scanner** (em `440cdef`; nenhuma dependência mudou depois): `osv-scanner scan source -r --no-ignore .` leu os 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes): "No issues found".
+- **Verificação ao vivo** (contra o `zeny-front` em `8c563cda0575`): `LiveGuestAttachmentCheck` passou em `440cdef` e de novo em `daf726f`, junto com a `LiveGuestPrivacyCheck` e a `LiveGuestProfileCheck` (1 teste, 0 pulados, 0 falhas cada). A trilha, consultada como administrador, mostra para o anexo `01a209d7-c0ed-72fc-b555-6c9f1cf04512`: `files.file.upload`, `files.file.attach`, `guests.guest-attachment.attach`, `files.file.issue-download-url`, `files.file.download`, `files.file.delete` e `guests.guest-attachment.remove`.
+- **Critério verificado:** o anexo enviado aparece no perfil e abre pelo download assinado contra o `zeny-front` (verificação ao vivo e trilha acima; teste de disco `GuestAttachmentsDiskTest` com o `core` real, um PNG e um PDF decodificados de verdade, `tmpdir` sem escrita e nada gravado fora do destino escolhido).
+- **Decisões para o usuário** (tomadas pela opção recomendada; a partir de 2026-11-23, também por instrução do usuário de substituir a revisão humana):
+  - **Anexo sem "Imprimir"** (o ADR 0009 trata da impressão dos documentos do servidor).
+  - **Nome neutro `anexo.<ext>` no envio**: o servidor não recebe o nome original (o SDK não escapa o nome e ele pode ter dado pessoal).
+  - **Download pelo `token` contra o servidor configurado**, sem seguir a URL assinada (ADR 0004); a H2 deixa de valer para os anexos de hóspede.
+  - **"Retirar" em qualquer situação do perfil** (inclusive unificado), como a revogação de consentimento da E06; "Enviar arquivo" só no perfil ativo.
+  - **Os bytes de um envio que falhou ficam em memória** para o "Tentar de novo" até o sucesso, a troca de arquivo ou finalidade, ou o fechamento do perfil.
+  - **O aviso de dado pessoal no "Salvar como…" é uma etapa de confirmação** (Cancelar/Continuar).
+  - **"Abrir" fica fora da trava única de escrita** (é leitura; um download por vez).
+  - **Abas roláveis** no perfil (cinco abas).
+- **Riscos residuais (registrados, sem correção):**
+  - o PDF do anexo não é regravado pelo servidor e é interpretado pelo PDFBox no cliente: um PDF hostil enviado por quem tem `guests.attachments.manage` pode prender uma thread ou estourar memória; fechar o visualizador não interrompe a renderização em curso;
+  - entre a conferência dos atributos e a abertura, um processo local pode trocar o arquivo escolhido por um FIFO, e a leitura trava (com a trava de escrita presa);
+  - "somem" quer dizer que a referência aos bytes é solta e o coletor os recolhe; o `ByteArray` não é zerado (zerar corromperia um salvar em curso, e há outras cópias que o app não controla).
+- **Notas para a próxima etapa:**
+  - Menores sem correção: com um envio pendente, um "Abrir" que falha deixa o erro dele ao lado do "Tentar de novo" e um "Abrir" seguinte não o limpa; o filtro de formato olha o tipo declarado, não o formato que o `Codec` reconhece (GIF/WebP rotulado como PNG ainda é decodificado); nenhum teste isola o teto de 40 megapixels; o `OutOfMemoryError` de uma imagem-bomba só é contido pelo teto de dimensões; o teste de disco não captura logs do JUL e usa um PDF de página em branco (sem fonte nem JPEG embutido); "Gravando…" sem constante; `awaitRenders` do `PdfActionsTest` sem prazo; trocar a finalidade com envio em voo só pela API.
+  - **Para a E02:** a busca refeita depois de salvar volta à primeira página, e a coluna de documentos da linha fica velha depois de escrever documento (só a edição dos Dados refaz a busca).
+  - Comportamento no Windows não verificado (alvo da demo): o filtro `*.jpg;*.jpeg;*.png` do `FileDialog` nativo e o envio a partir de uma pasta do OneDrive. Entra no roteiro do gate (E05).
+  - Processo: dois commits intermediários da rodada 2 entraram com o lint vermelho (corrigido no seguinte); o desenvolvedor commitou com o detekt falhando num comando encadeado.
 
 ---
 
