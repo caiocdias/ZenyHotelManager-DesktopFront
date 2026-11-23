@@ -201,7 +201,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | Busca e perfil do hóspede | #em-andamento | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
+| E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
 | E06 | Dados sensíveis, anexos e consentimentos | #pendente | E01 | Abas de dados sensíveis da FNRH, anexos (envio e download assinado) e consentimentos no perfil |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
@@ -210,7 +210,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E01 — Busca e perfil do hóspede — #em-andamento
+## E01 — Busca e perfil do hóspede — #concluida
 
 **Objetivo:** a área Hóspedes permite buscar por nome ou documento e abrir o perfil, com duas abas nesta etapa (as outras chegam na E06):
 
@@ -237,11 +237,11 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] As listagens e o perfil mostram o documento só mascarado.
-- [ ] "Revelar" mostra o número e, ao sair da tela, ele não fica em memória de tela nem em disco. Teste do *state holder* e teste de que nenhum arquivo escrito pelo app contém o número.
-- [ ] A revelação aparece na trilha de auditoria do servidor, conferida por `curl` em `GET /api/v1/audit-entries` como administrador.
-- [ ] Gênero `OTHER` com descrição grava e reaparece no perfil. Mandar descrição com outro gênero mostra em pt-BR a recusa `GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER`, sem `code` cru. A descrição não vai para log nem para cache (teste do *state holder*).
-- [ ] Editar o perfil de um hóspede VIP sem mexer no VIP mantém o VIP. Um teste da fachada prova que o `PUT` reenvia o `vip` lido ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md)), e um campo opcional limpo na tela vai como ausente ou `null`, nunca como `""`.
+- [x] As listagens e o perfil mostram o documento só mascarado.
+- [x] "Revelar" mostra o número e, ao sair da tela, ele não fica em memória de tela nem em disco. Teste do *state holder* e teste de que nenhum arquivo escrito pelo app contém o número.
+- [x] A revelação aparece na trilha de auditoria do servidor, conferida por `curl` em `GET /api/v1/audit-entries` como administrador.
+- [x] Gênero `OTHER` com descrição grava e reaparece no perfil. Mandar descrição com outro gênero mostra em pt-BR a recusa `GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER`, sem `code` cru. A descrição não vai para log nem para cache (teste do *state holder*).
+- [x] Editar o perfil de um hóspede VIP sem mexer no VIP mantém o VIP. Um teste da fachada prova que o `PUT` reenvia o `vip` lido ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md)), e um campo opcional limpo na tela vai como ausente ou `null`, nunca como `""`.
 
 **Validação obrigatória:**
 
@@ -263,13 +263,11 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- **Estado (2026-11-21): `#em-andamento`, interrompida a pedido do usuário no fim da etapa.** As 3 fatias estão construídas e revisadas, o gate está verde e a verificação ao vivo passou. Faltam: a verificação do testador de etapa (interrompido; commitou o que tinha verde), a revisão final do branch (interrompida sem parecer) e o fechamento. **Não houve merge na `main`:** o código está só na branch `roadmap/m5-hospedes-empresas`, no worktree `.claude/worktrees/roadmap-m5-hospedes-empresas`.
-- **Como retomar (próximo orquestrador):** no mesmo worktree, leia o ledger `.superpowers/sdd/2026-11-21-m5-hospedes-empresas-e01/progress.md` (ignorado pelo git; tem as linhas `Plano:`, os `Ruling:`, os Menores por fatia e os caminhos das saídas). Não refaça as Tasks 1 a 3. Passos que faltam, nesta ordem:
-  1. Rodar a verificação do testador que ficou sem saída: `timeout 1200 ./gradlew :core:test :app:test --tests '*Guest*' :core:ktlintCheck :core:detekt :core:detektTest :app:ktlintCheck :app:detekt :app:detektTest`. Vermelho de lint nos testes novos do testador volta ao testador.
-  2. Gate do projeto no HEAD (`./gradlew build` + `bash tests/run.sh`), a verificação mecânica `check_test_integrity.py --base e50ffda` e o scanner (`osv-scanner scan source -r --no-ignore .`).
-  3. Revisão final (`revisor-seguranca`, modelo mais capaz, `code-reviewer.md`) sobre `e50ffda..HEAD`, com o plano, o ledger, as saídas do gate, da integridade e do scanner, a evidência ao vivo e os testes do testador (`2a4f0dd`) como ainda não revisados. Se o ledger se perdeu, os dados essenciais estão abaixo.
-  4. O testador listou como não atacados: testes de mutação, resposta antiga na busca por documento e no `loadMore`, `409 CONCURRENT_UPDATE` no `core`, enums desconhecidos na leitura do perfil e concorrência entre documento e edição além do já coberto. Os que tocam critério ou `Riscos:` (o 409 é concorrência) pedem um redespacho curto do testador.
-  5. Fechar: handoff, tag, captura no brain (o `CLAUDE.md` não tem a seção do Second Brain, então não se aplica) e seguir para a E06.
+- **Estado (2026-11-23): `#concluida`.** Interrompida a pedido do usuário em 2026-11-21 antes da revisão final, retomada no lote de 2026-11-23: testador de etapa concluído, revisão final com uma rodada de correção e re-revisão escopada **aprovada**. Captura no brain: não se aplica (o `CLAUDE.md` não tem a seção do Second Brain).
+- **Retomada (2026-11-23):**
+  - gate em `a9e1c25` vermelho só pelo ktlint de um teste do testador (`2a4f0dd`); o testador o corrigiu (`6cae54c`) e atacou o que tinha ficado de fora (`643246e`, 17 testes: `GuestProfileConflictAtaqueTest` 8 e `GuestConcurrencyAtaqueTest` 9), com o `409 CONCURRENT_UPDATE` no `core` e no estado, as respostas antigas da busca por documento e do `loadMore`, a escrita de documento contra a edição e os enums fechados (`gender`, `status`, tipo de documento → `IncompatibleResponse`). Achou o defeito **D1**: a edição dos Dados abria com uma escrita de documento em voo e salvava com o `If-Match` velho (412 provocado pelo próprio usuário, com o digitado descartado);
+  - **revisão final** (`revisor-seguranca`, opus) sobre `e50ffda..643246e`: bloqueada por 1 Crítico (C1 = D1), 0 Importantes, 3 Menores (m1 KDoc deslocado; m2 lista da busca velha depois de salvar; m3 falha local mostrada como erro de rede, inalcançável). Os 9 `ASSERCAO_REMOVIDA` da integridade foram julgados justificados; scanner limpo; seção "Revisão de arquitetura" coerente com o ledger;
+  - **rodada 2** (a única desta retomada; a rodada 1 foi a do gate de `8f42158`): `8362f05` (desenvolvedor: `canEdit` exige que não haja escrita de documento em voo, cobrindo acréscimo e retirada; m1) e `e5c3f22` (testador: o teste do D1 fortalecido, com a variante da retirada). Re-revisão escopada (opus): **aprovada**, C1 e m1 resolvidos, sem achado novo.
 - **Plano:** [`docs/superpowers/plans/2026-11-21-m5-hospedes-empresas-e01.md`](../superpowers/plans/2026-11-21-m5-hospedes-empresas-e01.md), em 3 fatias. A revisão de arquitetura (`revisor-arquitetura`, opus) bloqueou nas rodadas 0 e 1 e aprovou com notas na rodada 2:
   - rodada 0: intenção e aprovação que o contrato não tem, `ETag` velho depois de mexer em documento, fiação pelo `ServerConnection` e pela M2, corte de escopo sem registro e log sem teste;
   - rodada 1: o gênero é enum fechado (ADR 0007), e um `CompositionLocal` contrariava o ADR 0013.
@@ -279,12 +277,14 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
   - **Task 2** (área Hóspedes, busca, perfil e aba Dados), `dd6524f..e53c884`: 4 commits do desenvolvedor e `e53c884` do testador, que adaptou 4 testes de ataque dele (Hóspedes deixou de ser área sem tela). Revisão de fatia (opus): aprovada, 0 Críticos e 0 Importantes; os 9 `ASSERCAO_REMOVIDA` foram julgados justificados;
   - **Task 3** (aba Documentos com revelação), `e53c884..8f42158`: 7 commits e 2 rodadas de correção (`8e44e5a`, `21faabd`, `8f42158`). Revisão de fatia (opus): bloqueou com 2 Importantes (a verificação ao vivo falhava, e acrescentar documento com a edição aberta provocava 412 do próprio cliente); a re-revisão escopada aprovou;
   - correção do gate: `39866f5` (desenvolvedor, `detektTest`) e `0063161` (testador, leitura de `IMPLEMENTED_AREAS` independente de quebra de linha);
-  - testador de etapa: `2a4f0dd` (22 testes: `GuestProfileFacadeAtaqueTest` 7, `GuestStatesAtaqueTest` 11, `GuestDataFormAtaqueTest` 4; sem defeito de produção).
-- **Gate do projeto:** em `8f42158`, vermelho (`:app:detektTest` e `tests/test_roteiro_m1_ataque.sh`); em `8c40f13`, **verde**: BUILD SUCCESSFUL e `tests/run.sh` com 73 arquivos, 0 falhas e 1 com casos pulados. Depois dele entrou só o `2a4f0dd` (testes).
-- **Verificação mecânica** (`--base e50ffda`, em `8c40f13`): exit 1, com os 9 `ASSERCAO_REMOVIDA` da Task 2, já julgados.
-- **Scanner:** `osv-scanner scan source -r --no-ignore .` leu os 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes): "No issues found". O diff não muda dependência.
+  - testador de etapa: `2a4f0dd` (22 testes: `GuestProfileFacadeAtaqueTest` 7, `GuestStatesAtaqueTest` 11, `GuestDataFormAtaqueTest` 4; sem defeito de produção), `6cae54c` (ktlint) e `643246e` (17 testes; o D1);
+  - rodada 2 do fim da etapa: `8362f05` (desenvolvedor) e `e5c3f22` (testador).
+- **Gate do projeto:** em `8f42158`, vermelho (`:app:detektTest` e `tests/test_roteiro_m1_ataque.sh`); em `8c40f13`, verde; em `a9e1c25`, vermelho (ktlint do `2a4f0dd`); em `643246e`, vermelho só pelo teste do D1 (3300 testes, 1 falha); **em `e5c3f22`, verde**: BUILD SUCCESSFUL e `tests/run.sh` com 73 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base e50ffda`, em `e5c3f22`): exit 1, com os 9 `ASSERCAO_REMOVIDA` da Task 2 (Hóspedes deixou de ser "(em breve)"), julgados justificados na revisão de fatia e na revisão final; a rodada 2 (`--base 643246e`) saiu com exit 0.
+- **Scanner** (em `643246e`; a rodada 2 não mexeu em dependência): `osv-scanner scan source -r --no-ignore .` leu os 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes): "No issues found".
+- **Revisão final:** bloqueada (C1) em `643246e`; **aprovada** na re-revisão escopada de `643246e..e5c3f22`.
 - **Verificação ao vivo** (`LiveGuestProfileCheck`, `ZENY_LIVE_GUESTS=1`, contra o `zeny-front`): falhou em `56a2f59` (o campo da busca mostrava o CPF digitado) e em `21faabd` (duas raízes na captura); **passou em `8f42158`** (1 teste, 0 pulados, 0 falhas). As capturas `app/build/live/guest-masked.png` e `guest-gender.png` mostram só `CPF ***9796 · BR` e o gênero "Outro" com a descrição relida. Cada execução deixa no `zeny-front` um hóspede "Hóspede Verificação E01" com CPF gerado, porque o contrato não apaga.
-- **Critérios verificados (ainda sem a revisão final):**
+- **Critérios verificados:**
   1. Documento só mascarado nas listagens e no perfil: testes da busca e do perfil; captura `guest-masked.png`.
   2. "Revelar" some ao sair e não vai a disco nem a log: `GuestDocumentsStateTest` (ocultar, trocar de aba, fechar, resposta atrasada descartada), `revealedNumberIsNeverWrittenToDiskNorLog` e, do testador, a variante pelo `ZenyCore` real.
   3. Revelação na trilha: `curl` como administrador em `GET /api/v1/audit-entries` mostrou `guests.guest-document.reveal` do documento `01a1fc7d-c8bf-7656-9e1d-f367c40916e0` (2026-11-21T05:04:27Z).
@@ -300,8 +300,11 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 - **Notas para a próxima etapa:**
   - O número digitado na busca por documento fica no campo até fechar a área (decisão de produto para a E02 ou a E06).
   - `GuestProfileState.replaceVersion` não sobe a geração; uma `reload()` em voo poderia sobrescrever a versão nova (hoje sem caminho pela UI).
-  - Menores registrados no ledger, sem correção: `IllegalArgumentException` local mostrada como erro de rede; `DOCUMENT_NUMBER_INVALID` com a mensagem genérica do catálogo.
-  - A `main` do servidor avançou para `1001da7ab562` (pré-voo aditivo, código 11; 102 commits; o ambiente mudou só em `docker/gate/`). O pin fica em `8c563cda0575` até o fim do marco.
+  - Menores registrados, sem correção: `IllegalArgumentException` local mostrada como erro de rede (inalcançável pela tela); `DOCUMENT_NUMBER_INVALID` com a mensagem genérica do catálogo.
+  - **Para a E06** (que mexe na aba Dados): depois de salvar o perfil e fechar o diálogo, a linha da busca continua com o nome e o VIP antigos até uma nova busca (m2 da revisão final); e o "Editar" some sem explicação enquanto um documento é gravado (sugestão s1 da re-revisão: uma frase curta ou o botão desativado).
+  - **Para a E02:** o `GuestProfileDialog` não confere `guests.profiles.read` sozinho (Task 2 m4): o `GuestProfileOpener` só pode ser entregue com essa permissão, e o teste de casca deve cobrir o caso sem ela.
+  - Não atacado pelo testador: testes de mutação (a sensibilidade foi argumentada, e a do D1 provada pelo gate vermelho).
+  - A `main` do servidor avançou para `1001da7ab562` em 2026-11-21 e para `2e610c7e81e3` em 2026-11-23 (pré-voo aditivo, código 11; o ambiente mudou só em `docker/gate/`). O pin fica em `8c563cda0575` até o fim do marco.
 
 ---
 
