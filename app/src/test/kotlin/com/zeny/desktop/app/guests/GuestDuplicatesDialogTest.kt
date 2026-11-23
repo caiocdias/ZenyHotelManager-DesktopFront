@@ -102,7 +102,8 @@ class GuestDuplicatesDialogTest {
             press("duplicate-merge")
 
             onNodeWithText(
-                "Fica o perfil de Ana P. Souza; o de Ana Souza será absorvido. " +
+                "Fica o perfil de Ana P. Souza, à direita (CPF ***.456.789-**); " +
+                    "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. " +
                     "O perfil absorvido fica como unificado e não volta.",
             ).assertExists()
             assertTrue(source.mergeCalls.isEmpty())

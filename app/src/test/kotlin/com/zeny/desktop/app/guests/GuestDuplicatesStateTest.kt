@@ -271,7 +271,11 @@ class GuestDuplicatesStateTest {
             state.requestMerge()
             val first = assertNotNull(state.confirmation)
             assertTrue(source.mergeCalls.isEmpty(), "pedir não mescla: só a confirmação mescla")
-            assertEquals("Fica o perfil de Ana Souza; o de Ana P. Souza será absorvido. $IRREVERSIBLE", first)
+            assertEquals(
+                "Fica o perfil de Ana Souza, à esquerda (CPF ***.456.789-**); " +
+                    "o de Ana P. Souza, à direita (Passaporte *****1234), será absorvido. $IRREVERSIBLE",
+                first,
+            )
 
             state.cancelMerge()
             assertNull(state.confirmation)
@@ -279,11 +283,40 @@ class GuestDuplicatesStateTest {
             state.requestMerge()
 
             assertEquals(
-                "Fica o perfil de Ana P. Souza; o de Ana Souza será absorvido. $IRREVERSIBLE",
+                "Fica o perfil de Ana P. Souza, à direita (Passaporte *****1234); " +
+                    "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. $IRREVERSIBLE",
                 state.confirmation,
             )
             runCurrent()
             assertTrue(source.mergeCalls.isEmpty())
+        }
+
+    @Test
+    fun confirmationDistinguishesProfilesWithTheSameName() =
+        runTest {
+            val twin = guest(fullName = "Ana Souza")
+            val source =
+                source().apply {
+                    candidatePages[null] = Page(listOf(candidate(ana, twin)), null)
+                    profiles[twin.id.toString()] = GuestVersion(twin, "\"9\"")
+                }
+            val state = compared(source)
+
+            state.requestMerge()
+            assertEquals(
+                "Fica o perfil de Ana Souza, à esquerda (CPF ***.456.789-**); " +
+                    "o de Ana Souza, à direita (sem documento), será absorvido. $IRREVERSIBLE",
+                state.confirmation,
+            )
+            state.cancelMerge()
+            state.swapSurvivor()
+            state.requestMerge()
+
+            assertEquals(
+                "Fica o perfil de Ana Souza, à direita (sem documento); " +
+                    "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. $IRREVERSIBLE",
+                state.confirmation,
+            )
         }
 
     @Test
@@ -414,6 +447,74 @@ class GuestDuplicatesStateTest {
                 assertTrue(state.message.orEmpty().endsWith("A lista de duplicados foi relida."), state.message)
                 assertTrue(state.searchIsStale, "o resultado pode ter mudado a busca")
                 assertEquals(1, source.mergeCalls.size)
+            }
+        }
+
+    @Test
+    fun unknownOutcomeFollowsTheCoreWriteFailureClassification() =
+        runTest {
+            val unknown =
+                listOf(
+                    ApiError.Problem(500, "INTERNAL_ERROR", null, emptyList()),
+                    ApiError.Problem(503, null, null, emptyList()),
+                    ApiError.SessionEnded(null),
+                    ApiError.Unexpected(502),
+                    ApiError.IncompatibleResponse(IllegalStateException("ilegível")),
+                )
+            for (failure in unknown) {
+                val source = source()
+                source.mergeFailures += failure
+                val state = compared(source)
+
+                mergeConfirmed(state)
+
+                assertEquals(listOf<String?>(null, null), source.candidateCalls, failure::class.simpleName)
+                assertNull(state.comparison, failure::class.simpleName)
+                assertTrue(state.searchIsStale, failure::class.simpleName)
+            }
+            val definitive =
+                listOf(
+                    ApiError.Unexpected(418),
+                    ApiError.Problem(404, "GUEST_NOT_FOUND", null, emptyList()),
+                    ApiError.Problem(409, "GUEST_MERGE_SAME_PROFILE", null, emptyList()),
+                )
+            for (failure in definitive) {
+                val source = source()
+                source.mergeFailures += failure
+                val state = compared(source)
+
+                mergeConfirmed(state)
+
+                assertEquals(listOf<String?>(null), source.candidateCalls, failure::class.simpleName)
+                assertNotNull(state.comparison, failure::class.simpleName)
+                assertEquals(failure.userMessage, state.message)
+                assertFalse(state.searchIsStale, failure::class.simpleName)
+            }
+        }
+
+    @Test
+    fun theOldPairsDisappearWhileTheListIsReread() =
+        runTest {
+            for (failure in listOf(null, ApiError.Network(IOException("caiu")))) {
+                val source = source()
+                failure?.let { source.mergeFailures += it }
+                val state = compared(source)
+                val old = state.pairs.single()
+                val gate = CompletableDeferred<Unit>()
+                source.candidatesGate = gate
+
+                mergeConfirmed(state)
+
+                assertTrue(state.pairs.isEmpty(), "o par antigo não fica clicável durante a releitura")
+                assertFalse(state.hasMore)
+                assertFalse(state.noPairs, "ainda não se sabe se há pares")
+                state.compare(old)
+                runCurrent()
+                assertNull(state.comparison)
+
+                gate.complete(Unit)
+                runCurrent()
+                assertFalse(state.loading)
             }
         }
 

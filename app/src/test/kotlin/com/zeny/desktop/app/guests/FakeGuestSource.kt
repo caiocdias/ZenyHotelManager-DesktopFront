@@ -251,6 +251,9 @@ internal class FakeGuestSource : GuestSource {
     /** A falha da próxima leitura dos candidatos (uma vez). */
     var candidatesFailure: ApiError? = null
 
+    /** Com o portão, a leitura dos candidatos espera o teste soltá-lo. */
+    var candidatesGate: CompletableDeferred<Unit>? = null
+
     val mergeCalls = mutableListOf<MergeCall>()
 
     /** As falhas da mesclagem, uma por chamada, na ordem; sem falha, o absorvido fica `MERGED`. */
@@ -478,6 +481,7 @@ internal class FakeGuestSource : GuestSource {
 
     override suspend fun duplicateCandidates(cursor: String?): Page<DuplicateCandidateResponse> {
         candidateCalls += cursor
+        candidatesGate?.await()
         candidatesFailure?.let {
             candidatesFailure = null
             throw it

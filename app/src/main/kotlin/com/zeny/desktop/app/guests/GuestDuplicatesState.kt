@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.WriteFailure
+import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.GuestResponse
@@ -104,9 +106,11 @@ private fun DuplicateCandidateResponse.toPair() =
  * `If-Match` ao outro perfil e limpa as escolhas do `takeFromMerged`, que eram do outro absorvido.
  *
  * "Mesclar" só existe com `guests.profiles.merge` ([mergeOffered]) e pede confirmação ([requestMerge], depois
- * [confirmMerge]). No `412`, relê os dois perfis e avisa, sem reenviar. Falha de rede, resposta ilegível, erro
- * inesperado ou `409 GUEST_ALREADY_MERGED` deixam o resultado desconhecido: a lista é relida. No êxito (perfil inteiro
- * ou resumo), avisa "Perfis unificados." e relê a lista, sem ler campos do perfil. Com a mesclagem em voo, nada fecha
+ * [confirmMerge]); a confirmação diz o nome, a coluna e os documentos mascarados de cada um. No `412`, relê os dois
+ * perfis e avisa, sem reenviar. A falha que o `core` não classifica como definitiva (`classifyWriteFailure`) ou o
+ * `409 GUEST_ALREADY_MERGED` deixam o resultado desconhecido: a lista é relida. No êxito (perfil inteiro ou resumo),
+ * avisa "Perfis unificados." e relê a lista, sem ler campos do perfil; nos dois casos, os pares antigos saem da tela
+ * até a lista nova chegar. Com a mesclagem em voo, nada fecha
  * o diálogo nem dispara outra escrita. Depois de uma mesclagem (ou de um resultado desconhecido), [searchIsStale] pede
  * a busca da área refeita. O `toString` não mostra dado do hóspede.
  */
@@ -199,9 +203,10 @@ class GuestDuplicatesState(
         loadPage(append = true)
     }
 
-    /** Lê os dois perfis do [pair]; o primeiro do par vem marcado como sobrevivente. */
+    /** Lê os dois perfis do [pair] da lista atual; o primeiro do par vem marcado como sobrevivente. */
     fun compare(pair: DuplicatePair) {
-        if (!canRead || closed || merging) return
+        val blocked = !canRead || closed || merging
+        if (blocked || pair.key !in pairsByKey) return
         val mine = ++compareGeneration
         comparison = null
         takeFromMerged = emptySet()
@@ -253,7 +258,8 @@ class GuestDuplicatesState(
     fun requestMerge() {
         val current = comparison
         if (!canMerge || current == null) return
-        confirmation = GuestText.mergeConfirmation(current.survivor.guest.fullName, current.absorbed.guest.fullName)
+        confirmation =
+            GuestText.mergeConfirmation(current.survivor.guest, current.survivorIsFirst, current.absorbed.guest)
     }
 
     fun cancelMerge() {
@@ -294,9 +300,18 @@ class GuestDuplicatesState(
 
     private fun merged(text: String) {
         notice = text
+        rereadAfterMerge()
+    }
+
+    /** O par mesclado (ou talvez mesclado) sai da tela até a lista nova chegar: nada antigo fica clicável. */
+    private fun rereadAfterMerge() {
         searchIsStale = true
         comparison = null
         takeFromMerged = emptySet()
+        pairsByKey.clear()
+        pairs = emptyList()
+        hasMore = false
+        loaded = false
         reload()
     }
 
@@ -310,11 +325,8 @@ class GuestDuplicatesState(
             }
 
             unknownOutcome(failure) -> {
-                searchIsStale = true
-                comparison = null
-                takeFromMerged = emptySet()
                 message = "${failure.userMessage} ${GuestText.DUPLICATES_REREAD}"
-                reload()
+                rereadAfterMerge()
             }
 
             else -> {
@@ -346,11 +358,13 @@ class GuestDuplicatesState(
         }
     }
 
-    /** Sem `Idempotency-Key`, o resultado destas falhas é desconhecido: a mesclagem pode ter acontecido. */
+    /**
+     * O resultado é desconhecido quando o `core` não classifica a falha como definitiva (rede, resposta ilegível,
+     * sessão encerrada, `5xx`): sem `Idempotency-Key`, a mesclagem pode ter acontecido. `GUEST_ALREADY_MERGED` também
+     * relê.
+     */
     private fun unknownOutcome(failure: ApiError): Boolean =
-        failure is ApiError.Network ||
-            failure is ApiError.IncompatibleResponse ||
-            failure is ApiError.Unexpected ||
+        classifyWriteFailure(failure) != WriteFailure.DEFINITIVE ||
             (failure as? ApiError.Problem)?.code == ALREADY_MERGED
 
     private fun loadPage(append: Boolean) {

@@ -76,11 +76,25 @@ internal object GuestText {
         "Alguém alterou este registro, e não foi possível reler os perfis. Compare de novo."
     const val DUPLICATES_REREAD = "A lista de duplicados foi relida."
 
-    /** A confirmação da mesclagem: nomeia o perfil que fica e o que será absorvido. */
+    /**
+     * A confirmação da mesclagem: nomeia o perfil que fica e o que será absorvido e, como duplicados costumam ter o
+     * mesmo nome, diz a coluna de cada um na comparação e os documentos mascarados.
+     */
     fun mergeConfirmation(
-        survivor: String,
-        absorbed: String,
-    ): String = "Fica o perfil de $survivor; o de $absorbed será absorvido. $MERGE_IRREVERSIBLE"
+        survivor: GuestResponse,
+        survivorIsFirst: Boolean,
+        absorbed: GuestResponse,
+    ): String =
+        "Fica o perfil de ${mergeSide(survivor, survivorIsFirst)}; " +
+            "o de ${mergeSide(absorbed, !survivorIsFirst)}, será absorvido. $MERGE_IRREVERSIBLE"
+
+    private fun mergeSide(
+        guest: GuestResponse,
+        left: Boolean,
+    ): String {
+        val side = if (left) "à esquerda" else "à direita"
+        return "${guest.fullName}, $side (${documents(guest).ifEmpty { "sem documento" }})"
+    }
 
     fun reason(reason: DuplicateCandidateResponse.ReasonsItem): String =
         when (reason) {
