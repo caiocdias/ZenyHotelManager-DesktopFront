@@ -114,6 +114,15 @@ class ErrorCatalogTest {
     }
 
     @Test
+    fun mergeDocumentConflictTellsToRemoveTheWrongDocumentFirst() {
+        assertEquals(
+            "Os perfis têm documentos do mesmo tipo com números diferentes. " +
+                "Retire o documento errado de um deles antes de unificar.",
+            ErrorCatalog.message("GUEST_MERGE_DOCUMENT_CONFLICT"),
+        )
+    }
+
+    @Test
     fun concurrentUpdateInvitesTheUserToTryAgain() {
         assertEquals(
             "Outra operação mexeu neste registro ao mesmo tempo. Tente de novo.",

@@ -192,7 +192,9 @@ object ErrorCatalog {
             "GUEST_DATA_INCOMPLETE" to "Os dados do hóspede estão incompletos.",
             "GUEST_DOCUMENT_NOT_FOUND" to "O documento do hóspede não foi encontrado.",
             "GUEST_HAS_ACTIVE_STAY" to "O hóspede tem uma estadia em andamento.",
-            "GUEST_MERGE_DOCUMENT_CONFLICT" to "Os perfis têm documentos em conflito e não podem ser unificados.",
+            "GUEST_MERGE_DOCUMENT_CONFLICT" to
+                "Os perfis têm documentos do mesmo tipo com números diferentes. " +
+                "Retire o documento errado de um deles antes de unificar.",
             "GUEST_MERGE_SAME_PROFILE" to "Não é possível unificar um perfil com ele mesmo.",
             "GUEST_NAME_TOO_BROAD" to "O nome informado é amplo demais. Refine a busca.",
             "DOCUMENT_ALREADY_RECORDED" to "Este documento já está cadastrado.",
