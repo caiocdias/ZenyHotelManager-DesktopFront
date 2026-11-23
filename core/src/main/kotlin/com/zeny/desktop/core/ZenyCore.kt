@@ -11,6 +11,7 @@ import com.zeny.desktop.core.facade.CompaniesFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.FoliosFacade
 import com.zeny.desktop.core.facade.GuestAttachmentsFacade
+import com.zeny.desktop.core.facade.GuestCurationFacade
 import com.zeny.desktop.core.facade.GuestPrivacyFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
@@ -99,6 +100,7 @@ class ZenyCore internal constructor(
     val guests: GuestsFacade = GuestsFacade(sdkApis.guests, sdkExecutor)
     val guestPrivacy: GuestPrivacyFacade = GuestPrivacyFacade(sdkApis.guests, sdkApis.fnrh, sdkExecutor)
     val guestAttachments: GuestAttachmentsFacade = GuestAttachmentsFacade(sdkApis.guests, sdkApis.files, sdkExecutor)
+    val guestCuration: GuestCurationFacade = GuestCurationFacade(sdkApis.guests, sdkExecutor)
     val rates: RatesFacade = RatesFacade(sdkApis.rates, sdkExecutor)
     val traces: TracesFacade = TracesFacade(sdkApis.frontdesk, sdkApis.staff, sdkExecutor)
     val documents: DocumentsFacade =
