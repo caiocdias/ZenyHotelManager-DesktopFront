@@ -39,7 +39,8 @@ private val COUNTRY_WIDTH = 140.dp
  * A área Hóspedes: a busca por nome ou por documento e a lista de resultados, só com o número mascarado. Abrir um
  * resultado abre o perfil ([GuestProfileDialog]); ao fechar um perfil salvo, a última busca é refeita, para a linha
  * mostrar o nome e o VIP novos. Não há "Novo hóspede": o cadastro continua no seletor da Recepção. As peças de arquivo
- * ([files]) seguem para o perfil, para a aba Anexos.
+ * ([files]) seguem para o perfil, para a aba Anexos. Com `guests.profiles.read`, "Duplicados" abre a lista de pares
+ * ([GuestDuplicatesDialog]); ao fechá-la depois de uma mesclagem, a busca é refeita (o absorvido some dela).
  */
 @Composable
 internal fun GuestsScreen(
@@ -49,8 +50,17 @@ internal fun GuestsScreen(
     files: GuestFileTools? = null,
 ) {
     var opened by remember(search) { mutableStateOf<String?>(null) }
+    var duplicates by remember(search) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Hóspedes", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Hóspedes", style = MaterialTheme.typography.titleLarge)
+            if (GuestDuplicatesState.offered(permissions)) {
+                OutlinedButton(
+                    onClick = { duplicates = true },
+                    modifier = Modifier.testTag("guest-duplicates-open"),
+                ) { Text(GuestText.DUPLICATES) }
+            }
+        }
         NameSearch(search)
         DocumentSearch(search)
         search.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -64,6 +74,12 @@ internal fun GuestsScreen(
             onClosedAfterSave = search::refresh,
             files = files,
         ) { opened = null }
+    }
+    if (duplicates) {
+        GuestDuplicatesDialog(source, permissions) { searchIsStale ->
+            duplicates = false
+            if (searchIsStale) search.refresh()
+        }
     }
 }
 
