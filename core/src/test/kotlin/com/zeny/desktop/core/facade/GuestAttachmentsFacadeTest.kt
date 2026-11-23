@@ -10,6 +10,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
@@ -35,6 +36,9 @@ private const val GUEST_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
 private const val FILE_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f01"
 private const val OTHER_FILE_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f02"
 private const val PHOTO = "guests.id-document-photo"
+private const val ACCESS = "A-TESTE"
+private const val SESSION_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c01"
+private const val USER_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c02"
 private const val TWENTY_MB = 20 * 1024 * 1024
 private val CONTENT = "conteudo-fictício-do-anexo".encodeToByteArray()
 
@@ -69,6 +73,30 @@ class GuestAttachmentsFacadeTest {
     private fun file(purpose: String = PHOTO) =
         """{"contentType":"image/jpeg","createdAt":"2026-11-20T09:59:00Z","id":"$FILE_ID","purpose":"$purpose",
         "sensitive":true,"sizeBytes":1234}"""
+
+    /** O login e o `/auth/me` de uma sessão fictícia com o access [ACCESS]; `null` para as outras rotas. */
+    private fun MockRequestHandleScope.session(request: HttpRequestData): HttpResponseData? =
+        when (request.url.encodedPath) {
+            "/api/v1/auth/login" -> {
+                json(
+                    """{"accessToken":"$ACCESS","accessTokenExpiresAt":"2026-11-20T13:15:00Z",
+                    "passwordChangeRequired":false,"refreshToken":"R-TESTE",
+                    "refreshTokenExpiresAt":"2026-12-20T13:00:00Z","sessionId":"$SESSION_ID",
+                    "tokenType":"Bearer","userId":"$USER_ID"}""",
+                )
+            }
+
+            "/api/v1/auth/me" -> {
+                json(
+                    """{"login":"maria.silva","name":"Maria Silva","permissions":[],"roles":[],""" +
+                        """"sessionId":"$SESSION_ID","userId":"$USER_ID"}""",
+                )
+            }
+
+            else -> {
+                null
+            }
+        }
 
     private fun signed(url: String) = """{"expiresAt":"2026-11-20T10:05:00Z","url":"$url"}"""
 
@@ -211,6 +239,31 @@ class GuestAttachmentsFacadeTest {
         }
 
     @Test
+    fun uploadRefusesAnExtensionThatDoesNotMatchThePurposeBeforeTheNetwork() =
+        runTest {
+            core { json(file()) }.use { core ->
+                val mismatched =
+                    listOf(
+                        "guests.id-document-photo" to "pdf",
+                        "guests.minor-authorization-photo" to "PDF",
+                        "guests.document-pdf" to "jpg",
+                        "guests.document-pdf" to "jpeg",
+                        "guests.document-pdf" to "png",
+                    )
+                for ((purpose, extension) in mismatched) {
+                    assertFailsWith<IllegalArgumentException>("$purpose/$extension") {
+                        core.guestAttachments.upload(
+                            GUEST_ID,
+                            AttachmentUpload(purpose, extension, CONTENT),
+                            AttachmentIntent(),
+                        )
+                    }
+                }
+            }
+            assertEquals(0, requests.size)
+        }
+
+    @Test
     fun removeCallsTheRemoveEndpoint() =
         runTest {
             core { respond(ByteArray(0), HttpStatusCode.NoContent) }.use { core ->
@@ -252,7 +305,43 @@ class GuestAttachmentsFacadeTest {
             assertEquals(HttpMethod.Get, download.method)
             assertEquals("/api/v1/files/$FILE_ID/content", download.url.encodedPath)
             assertEquals("a+b/c=%41", download.url.parameters["token"])
-            assertNull(download.headers[HttpHeaders.Authorization], "o conteúdo é público: o token autoriza")
+        }
+
+    @Test
+    fun downloadUrlCarriesTheSessionAndTheContentDoesNot() =
+        runTest {
+            val url = "http://servidor.teste/api/v1/files/$FILE_ID/content?token=abc"
+            core { session(it) ?: downloadFlow(it, url) }.use { core ->
+                core.session.login("maria.silva", "senha-longa-123")
+                core.guestAttachments.download(FILE_ID)
+            }
+            val issue = requests.single { it.url.encodedPath == "/api/v1/files/$FILE_ID/download-url" }
+            val content = requests.single { it.url.encodedPath == "/api/v1/files/$FILE_ID/content" }
+            assertEquals("Bearer $ACCESS", issue.headers[HttpHeaders.Authorization], "a URL assinada exige a sessão")
+            assertNull(content.headers[HttpHeaders.Authorization], "o conteúdo é público: o token autoriza")
+        }
+
+    @Test
+    fun downloadTimeoutKeepsTheTokenAndUrlOutOfTheError() =
+        runTest {
+            val secret = "TOKEN-SECRETO"
+            val url = "http://servidor.teste/api/v1/files/$FILE_ID/content?token=$secret"
+            core { request ->
+                if (request.url.encodedPath.endsWith("/download-url")) {
+                    json(signed(url))
+                } else {
+                    throw HttpRequestTimeoutException(request.url.toString(), 1L)
+                }
+            }.use { core ->
+                val error = assertFailsWith<ApiError.Network> { core.guestAttachments.download(FILE_ID) }
+                val texts = mutableListOf(error.toString(), error.userMessage)
+                var cause: Throwable? = error
+                while (cause != null) {
+                    texts += listOfNotNull(cause.message, cause.toString())
+                    cause = cause.cause
+                }
+                assertTrue(texts.none { secret in it || "servidor.teste" in it || "/content" in it }, "$texts")
+            }
         }
 
     @Test
