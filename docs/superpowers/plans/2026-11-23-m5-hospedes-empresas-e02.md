@@ -49,7 +49,9 @@
 
 ## Revisão de arquitetura
 
-(preenchida depois da revisão)
+- **Veredito:** aprovado (rodada 2), `revisor-arquitetura`, modelo opus.
+- **Rodadas:** 2. Rodada 0: bloqueado (I1 a releitura do `ETag` na confirmação anulava o `If-Match`; I2 o par do seed esbarrava na identidade por CPF e na idempotência depois da mesclagem; I3 a passagem da reserva é assíncrona; I4 nenhuma conferência do par do seed contra o servidor; I5 `Riscos:` sem parsing de entrada externa; I6 caixas do `takeFromMerged` sem lista e sem campo visível; I7 filtro `guestId` sem consumidor; 10 Menores). Rodada 1: bloqueado (N1 o sobrevivente já semeado ficaria sem e-mail e o par nunca seria apontado; 3 Menores). Rodada 2: aprovado.
+- **Divisão e critério revisto:** julgados coerentes pelo revisor (o contrato fixado não declara aprovação na mesclagem; o servidor só exige `guests.profiles.merge`).
 
 ---
 
