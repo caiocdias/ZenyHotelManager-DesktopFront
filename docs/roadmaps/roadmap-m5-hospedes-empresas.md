@@ -104,7 +104,7 @@ O app passa a cuidar do cadastro de hóspedes e empresas com LGPD de verdade:
 
 | # | Hipótese ou decisão | Impacto se errada / sem decisão | Etapa afetada |
 |---|---|---|---|
-| H1 | Os domínios oficiais da FNRH (`GET /api/v1/fnrh/domains/{domain}`) servem para os campos de seleção dos dados sensíveis sem credencial do Serpro, a partir da semente local do servidor | Os campos viram texto livre validado pelo servidor | E06 |
+| H1 | Os domínios oficiais da FNRH (`GET /api/v1/fnrh/domains/{domain}`) servem para os campos de seleção dos dados sensíveis sem credencial do Serpro, a partir da semente local do servidor. **Confirmada na E06** (2026-11-23): Gerente e Recepcionista têm `fnrh.domains.read`, e a verificação ao vivo mostrou as escolhas | Os campos viram texto livre validado pelo servidor (plano B implementado na E06) | E06 |
 | H2 | As URLs assinadas abrem do app com `ZENY_STORAGE_PUBLIC_ENDPOINT` configurado como no design §6.4. Conferido no servidor em 2026-11-23: os três tipos de anexo de hóspede são sensíveis, e a URL deles é do próprio servidor (o endereço que o app usou), não do armazenamento | O anexo não abre; corrigir o `.env` do ambiente, sem mudar o app | E07 |
 
 ## Definição global de pronto
@@ -202,7 +202,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
-| E06 | Dados sensíveis, consentimentos e dados complementares | #em-andamento | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
+| E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
 | E07 | Anexos do hóspede | #pendente | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
@@ -309,7 +309,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E06 — Dados sensíveis, consentimentos e dados complementares — #em-andamento
+## E06 — Dados sensíveis, consentimentos e dados complementares — #concluida
 
 **Objetivo:** o perfil do hóspede ganha duas abas e completa a aba Dados:
 
@@ -336,9 +336,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] Os dados sensíveis gravados não aparecem em nenhuma listagem.
-- [ ] Um consentimento concedido aparece na aba e, revogado, mostra a revogação.
-- [ ] Editar o endereço, as preferências e a restrição alimentar (com o consentimento ativo) grava e reaparece no perfil, sem apagar o resto (o `vip` e os demais campos reenviados).
+- [x] Os dados sensíveis gravados não aparecem em nenhuma listagem.
+- [x] Um consentimento concedido aparece na aba e, revogado, mostra a revogação.
+- [x] Editar o endereço, as preferências e a restrição alimentar (com o consentimento ativo) grava e reaparece no perfil, sem apagar o resto (o `vip` e os demais campos reenviados).
 
 **Validação obrigatória:**
 
@@ -358,12 +358,37 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-23): `#concluida`.** Revisão final com uma rodada de correção e re-revisão escopada **aprovada**. Captura no brain: não se aplica (o `CLAUDE.md` não tem a seção do Second Brain).
+- **Plano:** [`docs/superpowers/plans/2026-11-23-m5-hospedes-empresas-e06.md`](../superpowers/plans/2026-11-23-m5-hospedes-empresas-e06.md), em 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueada na rodada 0 (I1 corrida de versão na releitura depois do consentimento; I2 restrição alimentar travada podia ir `null` e apagar dado de saúde; I3 revogação escondida fora de `ACTIVE`, contra a regra de LGPD do contrato; I4 UF sem regra de enum fechado; 10 Menores) e aprovada com notas na rodada 1.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `53ee553`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `98759bb` (início), `a395fe1` (plano e divisão da E07), `4a4d955` (correção do plano), `b2f85e1` (aprovação);
+  - **Task 1** (`core`: `GuestPrivacyFacade`, tipos de entrada, `PUT` com endereço, preferências e restrição da edição, `SENSITIVE_DATA_INVALID` no catálogo), `b2f85e1..a81ee0d`. Revisão de fatia (sonnet): aprovada; a lacuna Importante (o reenvio dos valores lidos ficou no `app` sem teste) foi coberta na Task 2;
+  - **Task 2** (aba Consentimentos, trava única de escrita, edição de endereço, preferências e restrição alimentar), `a81ee0d..33b2980`. Revisão de fatia (opus): aprovada, 0 Críticos e 0 Importantes;
+  - **Task 3** (aba Dados FNRH, busca refeita depois de salvar, `LiveGuestPrivacyCheck` e 5 Menores da Task 2), `33b2980..422e10a`. Revisão de fatia (opus): aprovada, 0 Críticos e 0 Importantes;
+  - testador de etapa: `d4edd7c` e `0261dbe` (26 testes: `GuestPrivacyFacadeAtaqueTest` 9 e `GuestPrivacyAtaqueTest` 17), com 2 defeitos (D1 a falha da gravação sensível sumia ao trocar de aba; D2 o sobrevivente aberto na aba Dados FNRH não lia as escolhas);
+  - rodada 1 do fim da etapa: `0efafaa` (desenvolvedor: D1, D2 e 4 Menores).
+- **Gate do projeto:** em `422e10a`, verde; **em `0efafaa`, verde**: BUILD SUCCESSFUL e `tests/run.sh` com 73 arquivos, 0 falhas e 1 com casos pulados (`test_gen_env_ataque.sh`, sem busybox).
+- **Verificação mecânica** (`--base 53ee553`, em `0efafaa`): exit 1, com 3 `ASSERCAO_REMOVIDA` em `GuestProfileFacadeTest.kt` (o `PUT` deixou de copiar do perfil lido endereço, preferências e restrição; substituídos por testes mais fortes), julgados justificados na revisão de fatia e na final.
+- **Scanner** (em `422e10a`; a rodada não mexeu em dependência): `osv-scanner scan source -r --no-ignore .` leu os 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes): "No issues found".
+- **Revisão final** (`revisor-seguranca`, opus): em `422e10a`, aprovada com ressalvas (1 Importante: a falha da gravação dos dados sensíveis sumia ao trocar de aba); **aprovada** na re-revisão escopada de `422e10a..0efafaa`.
+- **Verificação ao vivo** (`LiveGuestPrivacyCheck`, `ZENY_LIVE_GUESTS=1`, contra o `zeny-front` em `8c563cda0575`): **passou em `422e10a`** (1 teste, 0 pulados, 0 falhas, hóspede `01a20945-8c8b-70fd-b0cd-9f4b487f204f`). As capturas `app/build/live/guest-privacy-data.png`, `guest-privacy-sensitive.png` e `guest-privacy-revoked.png` mostram o endereço, as preferências e a restrição relidos com o VIP mantido, só "Dados sensíveis gravados" com o formulário em branco, e a restrição vazia depois da revogação. O proxy do `zeny-front` estava parado (saiu há 2 dias) e foi subido com `tools/server-env/up.sh`, sem mexer nos volumes.
+- **Critérios verificados:**
+  1. Dados sensíveis fora de qualquer listagem: `GuestsAreaTest.theRecordedSensitiveLabelAppearsNowhere` (as quatro abas e a busca relida) e a captura `guest-privacy-sensitive.png`.
+  2. Consentimento concedido aparece e, revogado, mostra a revogação: `GuestConsentsStateTest` e a verificação ao vivo.
+  3. Endereço, preferências e restrição (com o consentimento ativo) gravam e reaparecem sem apagar o resto: `GuestEditStateTest` (`savingWithoutTouchingTheNewFieldsResendsTheReadValues`, VIP preservado, restrição travada reenvia o lido) e a verificação ao vivo.
+- **Decisões para o usuário** (tomadas pela opção recomendada):
+  - **Divisão da E06** em E06 e E07 (anexos), porque não cabia em 3 fatias; a E05 passou a depender da E07.
+  - **Revogar consentimento em qualquer situação do perfil** (inclusive anonimizado e unificado), como o contrato permite (LGPD art. 8º §5º); conceder só no perfil ativo.
+  - **Restrição alimentar travada reenvia o valor lido** no `PUT` (sem consentimento ativo conhecido, nunca apaga).
+  - **Escolhas de deficiência** = opções da FNRH sem o "Sim", seguidas dos tipos (o servidor faz o inverso no envio à FNRH); sem `fnrh.domains.read` ou com os domínios fora do ar, campo de código validado pelo servidor.
+  - **Valores sensíveis ficam no formulário quando a gravação falha** (para corrigir o código recusado) e somem ao gravar, sair da aba, reler ou fechar.
+- **Notas para a próxima etapa (E07, que mexe nas mesmas abas e no `GuestProfileState`):**
+  - Resíduo do D1: no plano B (campo de código), a recusa `SENSITIVE_DATA_INVALID` vai para o `disabilityError`, que ainda é zerado ao trocar de aba; com o usuário em outra aba durante a gravação, a recusa some (copiar o erro pendente para o `error` antes de zerar).
+  - O aviso de releitura falha diz "recarregue antes de editar", mas não há botão de recarregar com o perfil carregado; trocar o texto (ou criar a ação) e zerar o aviso no `replaceVersion`.
+  - A aba Consentimentos não mostra "Gravando…" durante a própria escrita; o rótulo "Consentimentos" quebra em duas linhas.
+  - A busca refeita depois de salvar volta à primeira página; a coluna de documentos da linha fica velha depois de acrescentar ou retirar documento (só a edição dos Dados refaz a busca).
+  - O código de deficiência digitado no plano B vai só sem os espaços das pontas; passar para maiúsculas evitaria a recusa de "fisica".
+  - A verificação ao vivo confere a busca sem relê-la depois de gravar os dados sensíveis (a prova unitária relê). Na próxima rodada ao vivo, guardar o XML antes do gate, que o sobrescreve.
 
 ---
 
