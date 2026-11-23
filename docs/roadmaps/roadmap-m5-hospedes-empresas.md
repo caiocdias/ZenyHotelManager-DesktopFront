@@ -770,3 +770,10 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
   - A E05 também valida no Windows a M0 E04.
   - Nenhuma tag mudou.
 - 2026-11-21 — primeiro lote do M5 (`claude --agent orquestrador`), interrompido a pedido do usuário antes da revisão final da E01. A E01 foi dividida em E01 (busca, perfil, dados e documentos) e E06 (dados sensíveis, anexos e consentimentos), porque não cabia nas 3 fatias de um plano; a E05 passa a depender também da E06, e as hipóteses H1 e H2 passam à E06. O marco tem 6 etapas. A E01 entrou `#em-andamento`.
+- 2026-11-23 — segundo lote do M5 (`claude --agent orquestrador`). Pré-voo aditivo (código 11; a `main` do servidor em `2e610c7e81e3`); o pin fica em `8c563cda0575`.
+  - A E01 foi retomada (testador de etapa, revisão final com uma rodada de correção) e fechou `#concluida`.
+  - A E06 foi dividida: os anexos viraram a nova **E07**. A E06 (dados sensíveis, consentimentos e endereço/preferências/restrição) e a E07 (anexos) fecharam `#concluida`.
+  - A E02 foi dividida: a restrição na tela e o "Ver perfil" da recepção viraram a nova **E08**. O critério da aprovação na mesclagem foi revisto, porque o contrato fixado não a declara. A E02 (duplicados e mesclagem, com a escolha do ramo do `oneOf` do ADR 0010 e o par de duplicados no seed) fechou `#concluida`.
+  - O marco tem 8 etapas; a E05 depende da E02, E03, E04, E06, E07 e E08. A H1 foi confirmada; a H2 deixou de valer para os anexos de hóspede.
+  - A partir de 2026-11-23, por instrução do usuário, as decisões que esperariam a revisão humana foram tomadas pela opção recomendada e estão em "Decisões para o usuário" de cada etapa.
+  - Próxima elegível: a **E08** (depende da E02); depois E03 e E04.
