@@ -61,7 +61,7 @@ class GuestSensitiveTabTest {
             assertEquals(id to SensitiveDataInput("BROWN", "FISICA"), source.sensitiveCalls.single())
             onNodeWithTag("guest-sensitive-status").assertExists()
             onNodeWithText("Dados sensíveis gravados").assertExists()
-            onNodeWithText("Dados sensíveis gravados.").assertExists()
+            onNodeWithText("Gravação concluída.").assertExists()
         }
 
     @Test

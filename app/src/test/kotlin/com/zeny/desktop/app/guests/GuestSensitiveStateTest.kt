@@ -114,7 +114,7 @@ class GuestSensitiveStateTest {
             assertEquals(RECORDED, sensitive.recordedStatus)
             assertEquals("", sensitive.raceColor)
             assertEquals("", sensitive.disability)
-            assertEquals("Dados sensíveis gravados.", sensitive.notice)
+            assertEquals("Gravação concluída.", sensitive.notice)
             assertFalse(sensitive.busy)
             assertFalse(state.writeBusy)
         }

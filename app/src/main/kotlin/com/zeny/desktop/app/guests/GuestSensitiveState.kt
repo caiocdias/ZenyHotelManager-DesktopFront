@@ -28,9 +28,9 @@ private const val DISABILITY = "disability"
  * sem a permissão, ou com a leitura em falha ou vazia, a deficiência é um campo de texto com o código, que o servidor
  * valida (`SENSITIVE_DATA_INVALID` vai ao campo).
  *
- * LGPD: os valores escolhidos só existem aqui até a gravação dar certo, até sair da aba ([clear]) ou até fechar o
- * perfil ([close]), e o `toString` não os mostra. A escrita passa pela trava única do perfil: nenhuma com a edição dos
- * Dados aberta ou com outra escrita em voo. Só com `guests.profiles.manage` e o perfil `ACTIVE`.
+ * LGPD: os valores escolhidos só existem aqui até a gravação dar certo, até sair da aba ([clearChoices]) ou até fechar
+ * o perfil ([close]), e o `toString` não os mostra. A escrita passa pela trava única do perfil: nenhuma com a edição
+ * dos Dados aberta ou com outra escrita em voo. Só com `guests.profiles.manage` e o perfil `ACTIVE`.
  *
  * Nasce com o [GuestProfileState], que o fecha.
  */
@@ -79,7 +79,9 @@ class GuestSensitiveState(
         private set
 
     private var choices by mutableStateOf<List<FnrhChoice>>(emptyList())
-    private var requested = false
+
+    /** As escolhas já foram pedidas: antes disso, a lista vazia não quer dizer "sem a lista da FNRH". */
+    private var requested by mutableStateOf(false)
     private var closed = false
 
     private val guest: GuestResponse? get() = profile.version?.guest
@@ -93,7 +95,10 @@ class GuestSensitiveState(
             guest?.let { if (it.hasSensitiveData) GuestText.SENSITIVE_RECORDED else GuestText.NO_SENSITIVE_RECORDED }
 
     /** Sem a permissão, ou com a lista da FNRH em falha ou vazia: o código da deficiência em texto. */
-    val disabilityAsText: Boolean get() = !mayReadDomains || (!choicesLoading && choices.isEmpty())
+    val disabilityAsText: Boolean get() = !mayReadDomains || (requested && !choicesLoading && choices.isEmpty())
+
+    /** Sem `fnrh.domains.read`, ou com as escolhas já lidas (com ou sem sucesso). */
+    private val choicesReady: Boolean get() = !mayReadDomains || (requested && !choicesLoading)
 
     /** As escolhas de deficiência, com "Em branco" na frente; vazia no campo de texto. */
     val disabilityOptions: List<FnrhChoice>
@@ -106,7 +111,7 @@ class GuestSensitiveState(
     /** Com algo a gravar (ou dados gravados a apagar), sem escrita em voo e com as escolhas da FNRH já lidas. */
     val canSave: Boolean
         get() =
-            canRecord && profile.edit == null && !profile.writeBusy && !choicesLoading &&
+            canRecord && profile.edit == null && !profile.writeBusy && choicesReady &&
                 (hasValue || guest?.hasSensitiveData == true)
 
     /** Por que gravar está fora do ar: a edição dos Dados aberta ou outra escrita do perfil em voo. */
@@ -160,7 +165,10 @@ class GuestSensitiveState(
         confirmingErase = false
     }
 
-    /** Ao abrir a aba: na primeira vez, e com o formulário e `fnrh.domains.read`, lê as escolhas de deficiência. */
+    /**
+     * Com a aba aberta: na primeira vez com o formulário e `fnrh.domains.read`, lê as escolhas de deficiência. O perfil
+     * chama de novo quando uma versão chega com a aba aberta (o sobrevivente de um perfil unificado, por exemplo).
+     */
     internal fun open() {
         val wanted = canRecord && mayReadDomains
         if (requested || !wanted) return
@@ -181,12 +189,20 @@ class GuestSensitiveState(
         }
     }
 
-    /** Ao sair da aba: os valores escolhidos somem. */
-    internal fun clear() {
+    /**
+     * Ao sair da aba: os valores escolhidos somem. A recusa e o aviso da última gravação ficam, para quem volta à aba
+     * saber se ela foi feita (ela pode terminar com o usuário em outra aba).
+     */
+    internal fun clearChoices() {
         raceColor = ""
         disability = ""
         disabilityError = null
         confirmingErase = false
+    }
+
+    /** Ao reler o perfil: os valores escolhidos, a recusa e o aviso somem. */
+    internal fun clear() {
+        clearChoices()
         error = null
         notice = null
     }

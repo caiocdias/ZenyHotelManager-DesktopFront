@@ -253,7 +253,7 @@ class GuestsAreaTest {
             click("guest-race-BROWN")
             click("guest-disability-FISICA")
             click("guest-sensitive-save")
-            onNodeWithText("Dados sensíveis gravados.").assertExists()
+            onNodeWithText("Gravação concluída.").assertExists()
 
             // Na aba, "Parda" e "Física" só existem como escolhas, nenhuma marcada.
             onNodeWithTag("guest-race-BROWN").assertIsNotSelected()

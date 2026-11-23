@@ -94,8 +94,18 @@ class GuestConsentsState(
 
     val canRevoke: Boolean get() = mayManage && free && profile.version != null
 
-    /** Por que conceder e revogar estão fora do ar: a edição dos Dados aberta. */
-    val manageHint: String? get() = GuestText.FINISH_EDIT_FIRST.takeIf { mayManage && profile.edit != null }
+    /** A escrita em voo é deste estado (o POST ou a releitura do perfil que o segue). */
+    private var ownWrite by mutableStateOf(false)
+
+    /** Por que conceder e revogar estão fora do ar: a edição dos Dados aberta ou outra escrita do perfil em voo. */
+    val manageHint: String?
+        get() =
+            when {
+                !mayManage -> null
+                profile.edit != null -> GuestText.FINISH_EDIT_FIRST
+                profile.writeBusy && !ownWrite -> GuestText.WAIT_OTHER_WRITE
+                else -> null
+            }
 
     /** Só com a lista lida e um `DIETARY_RESTRICTIONS` ativo; carregando ou em falha, a restrição fica travada. */
     val hasActiveDietaryConsent: Boolean
@@ -122,7 +132,10 @@ class GuestConsentsState(
         ownScope.launch {
             try {
                 val read = source.consents(guestId)
-                if (mine == loadGeneration) items = read
+                if (mine == loadGeneration) {
+                    items = read
+                    loading = false
+                }
                 if (zone == null) zone = hotelZone()
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -212,6 +225,7 @@ class GuestConsentsState(
         onDone: () -> Unit = {},
     ) {
         if (!profile.tryBeginWrite()) return
+        ownWrite = true
         val guestId = profile.guestId
         error = null
         busy = true
@@ -229,9 +243,10 @@ class GuestConsentsState(
             } finally {
                 busy = false
                 if (written) {
-                    profile.rereadVersion(guestId)
+                    profile.rereadVersion(guestId) { ownWrite = false }
                     load(guestId)
                 } else {
+                    ownWrite = false
                     profile.endWrite()
                 }
             }

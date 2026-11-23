@@ -556,4 +556,71 @@ class GuestConsentsStateTest {
             assertFalse(state.writeBusy)
             assertEquals(calls, source.profileCalls.size, "releu sem a trava reservada")
         }
+
+    @Test
+    fun consentActionsExplainAnotherProfileWriteButNotTheirOwnReread() =
+        runTest {
+            val source = FakeGuestSource()
+            val sensitiveGate = CompletableDeferred<Unit>()
+            source.sensitiveGate = sensitiveGate
+            val state = profile(source, active)
+            state.selectTab(GuestTab.SENSITIVE)
+            runCurrent()
+            state.sensitive.chooseRaceColor("WHITE")
+            state.sensitive.save()
+            runCurrent()
+            state.selectTab(GuestTab.CONSENTS)
+
+            assertFalse(state.consents.canGrant)
+            assertEquals("Aguarde a outra gravação do perfil terminar.", state.consents.manageHint)
+            sensitiveGate.complete(Unit)
+            runCurrent()
+            assertNull(state.consents.manageHint)
+
+            val reread = CompletableDeferred<Unit>()
+            source.profileGates += reread
+            state.grant()
+            runCurrent()
+            assertFalse(state.consents.busy, "o POST terminou")
+            assertTrue(state.writeBusy, "a releitura do próprio consentimento terminou cedo")
+
+            assertNull(state.consents.manageHint, "a própria releitura virou \"outra gravação\"")
+            reread.complete(Unit)
+            runCurrent()
+            assertNull(state.consents.manageHint)
+        }
+
+    @Test
+    fun listLoadingEndsWithoutWaitingForTheHotelZone() =
+        runTest {
+            val source = FakeGuestSource()
+            val zoneGate = CompletableDeferred<Unit>()
+            source.zoneGate = zoneGate
+            source.withConsents(active, consent(active.guest.id))
+            val state = profile(source, active)
+
+            assertEquals(1, state.consents.items.size)
+            assertFalse(state.consents.loading, "a lista esperou o fuso do hotel")
+            zoneGate.complete(Unit)
+            runCurrent()
+            assertFalse(state.consents.loading)
+        }
+
+    @Test
+    fun failedRereadAfterAConsentWarnsInTheNotice() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = profile(source, active)
+            val reread = CompletableDeferred<Unit>()
+            source.profileGates += reread
+
+            state.grant()
+            runCurrent()
+            source.profileFailure = ApiError.Problem(503, "SERVICE_UNAVAILABLE", "down", emptyList())
+            reread.complete(Unit)
+            runCurrent()
+
+            assertEquals("Não foi possível reler o perfil; recarregue antes de editar.", state.notice)
+            assertFalse(state.writeBusy)
+        }
 }

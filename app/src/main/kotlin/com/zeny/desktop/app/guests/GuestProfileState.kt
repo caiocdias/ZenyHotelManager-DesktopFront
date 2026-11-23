@@ -146,7 +146,10 @@ class GuestProfileState(
         ownScope.launch {
             try {
                 val read = source.profile(id)
-                if (mine == generation) version = read
+                if (mine == generation) {
+                    version = read
+                    if (tab == GuestTab.SENSITIVE) sensitive.open()
+                }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -172,12 +175,20 @@ class GuestProfileState(
     /**
      * Relê o perfil [guestId] depois de uma escrita sem `ETag` e só então termina a escrita em voo. Só vale com a trava
      * reservada por [tryBeginWrite]: sem ela, não faz nada. A releitura é descartada se uma troca de versão mais nova
-     * chegar antes, ou se o perfil mostrado for outro.
+     * chegar antes, ou se o perfil mostrado for outro; a falha avisa em [notice]. [onDone] roda quando a trava se
+     * solta.
      */
-    internal fun rereadVersion(guestId: String) {
-        if (!writeBusy) return
+    internal fun rereadVersion(
+        guestId: String,
+        onDone: () -> Unit = {},
+    ) {
+        if (!writeBusy) {
+            onDone()
+            return
+        }
         if (closed) {
             writeBusy = false
+            onDone()
             return
         }
         val mine = ++generation
@@ -189,10 +200,12 @@ class GuestProfileState(
             } catch (
                 @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
             ) {
-                // A versão guardada fica: uma edição aberta depois que dê 412 relê o perfil.
+                // A versão guardada fica (uma edição aberta depois que dê 412 relê o perfil), e o aviso diz isso.
                 currentCoroutineContext().ensureActive()
+                if (mine == generation && guestId == this@GuestProfileState.guestId) notice = GuestText.REREAD_FAILED
             } finally {
                 writeBusy = false
+                onDone()
             }
         }
     }
@@ -212,7 +225,7 @@ class GuestProfileState(
     fun selectTab(tab: GuestTab) {
         if (tab != this.tab) {
             documents.hide()
-            sensitive.clear()
+            sensitive.clearChoices()
         }
         this.tab = tab
         if (tab == GuestTab.SENSITIVE) sensitive.open()

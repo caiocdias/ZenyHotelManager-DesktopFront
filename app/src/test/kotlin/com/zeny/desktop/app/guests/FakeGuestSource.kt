@@ -158,6 +158,9 @@ internal class FakeGuestSource : GuestSource {
 
     var zone: ZoneId? = HOTEL_ZONE
 
+    /** Com o portão, o dia operacional (com o fuso) espera o teste soltá-lo. */
+    var zoneGate: CompletableDeferred<Unit>? = null
+
     /** Os dados sensíveis gravados: só o pedido; a resposta, como no servidor, só traz `hasSensitiveData`. */
     val sensitiveCalls = mutableListOf<Pair<String, SensitiveDataInput>>()
     var sensitiveFailure: ApiError? = null
@@ -328,7 +331,10 @@ internal class FakeGuestSource : GuestSource {
         return disabilities
     }
 
-    override suspend fun businessDay(): BusinessDay = BusinessDay(BusinessDate.parse("2026-11-23"), zone)
+    override suspend fun businessDay(): BusinessDay {
+        zoneGate?.await()
+        return BusinessDay(BusinessDate.parse("2026-11-23"), zone)
+    }
 
     private suspend fun consentWrite() {
         consentGate?.await()
