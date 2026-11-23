@@ -109,7 +109,8 @@ class GuestProfileFacadeAtaqueTest {
     fun firstSearchPageSendsNoCursor() =
         runTest {
             core { json("""{"items":[]}""") }.use { it.guests.searchPage("Fulana", null) }
-            assertFalse("cursor" in requests.single().url.parameters.names())
+            val sent = requests.single().url.parameters
+            assertFalse("cursor" in sent.names())
         }
 
     @Test
