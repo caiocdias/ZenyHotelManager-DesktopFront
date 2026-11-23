@@ -30,6 +30,9 @@ private const val MAX_NAME = 200
 private const val MAX_GENDER_DESCRIPTION = 100
 private const val GENDER_DESCRIPTION_REQUIRES_OTHER = "GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER"
 private const val ADDRESS_REQUIRES_BRAZIL = "ADDRESS_REQUIRES_BRAZIL_RESIDENCE"
+private const val DIETARY_REQUIRES_CONSENT = "DIETARY_RESTRICTIONS_REQUIRE_CONSENT"
+private const val DIETARY = "dietaryRestrictions"
+private const val MAX_DIETARY = 500
 private val COUNTRY = Regex("^[A-Za-z]{2}$")
 private const val BAD_COUNTRY = "Use 2 letras, como BR."
 
@@ -52,6 +55,7 @@ class GuestEditState(
     scope: CoroutineScope,
     private val onSaved: (GuestVersion) -> Unit = {},
     private val onReread: (GuestVersion) -> Unit = {},
+    private val dietaryAllowed: () -> Boolean = { false },
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -93,6 +97,14 @@ class GuestEditState(
                 version.guest.address.valueOrNull() != null &&
                     field("residenceCountry").text.trim().uppercase() != BRAZIL
             }
+
+    /**
+     * A restrição alimentar só se edita com o consentimento `DIETARY_RESTRICTIONS` ativo; travada (sem ele, ou com a
+     * lista de consentimentos carregando ou em falha), o `PUT` leva o valor lido do perfil, nunca `null` por omissão.
+     */
+    val dietaryLocked: Boolean get() = !dietaryAllowed()
+
+    val dietaryHint: String? get() = GuestText.DIETARY_NEEDS_CONSENT.takeIf { dietaryLocked }
 
     val canSave: Boolean
         get() = canManage && !busy && !saved && !closed && version.guest.status == GuestResponse.Status.ACTIVE
@@ -141,6 +153,7 @@ class GuestEditState(
             failure is ApiError.PreconditionFailed -> reread()
             code == GENDER_DESCRIPTION_REQUIRES_OTHER -> onField(genderTarget(), failure)
             code == ADDRESS_REQUIRES_BRAZIL -> onField("residenceCountry", failure)
+            code == DIETARY_REQUIRES_CONSENT -> onField(DIETARY, failure)
             failure is ApiError.Problem && failure.fieldErrors.isNotEmpty() -> form.applyServerErrors(failure)
             else -> message = failure.userMessage
         }
@@ -193,9 +206,13 @@ class GuestEditState(
             vip = vip,
             address = readAddress(),
             preferences = readPreferences(),
-            dietaryRestrictions = (version.guest.dietaryRestrictions as? Option.Some)?.value,
+            dietaryRestrictions = dietary(),
         )
     }
+
+    /** Travada, a restrição vai com o valor lido; editável, com o digitado (em branco vira `null`). */
+    private fun dietary(): String? =
+        if (dietaryLocked) version.guest.dietaryRestrictions.valueOrNull() else optional(DIETARY)
 
     // A tela ainda não edita endereço, preferências nem restrição alimentar: o `PUT` leva o valor lido do perfil.
     private fun readAddress(): GuestAddressInput? =
@@ -244,6 +261,7 @@ class GuestEditState(
                     genderDescriptionError(it)
                 },
                 FormField("notes", "Observações", guest.notes.text()),
+                FormField(DIETARY, "Restrição alimentar", guest.dietaryRestrictions.text()) { dietaryError(it) },
             ),
         )
 
@@ -255,6 +273,9 @@ class GuestEditState(
 
     private fun countryError(text: String): String? =
         BAD_COUNTRY.takeIf { text.isNotBlank() && !COUNTRY.matches(text.trim()) }
+
+    private fun dietaryError(text: String): String? =
+        GuestText.DIETARY_TOO_LONG.takeIf { !dietaryLocked && text.trim().length > MAX_DIETARY }
 
     private fun genderDescriptionError(text: String): String? =
         when {

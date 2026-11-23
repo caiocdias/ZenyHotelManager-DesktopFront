@@ -1,18 +1,45 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.http.Page
+import com.zeny.desktop.core.types.BusinessDate
+import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
+import java.time.ZoneId
 import kotlin.uuid.Uuid
+
+internal val HOTEL_ZONE: ZoneId = ZoneId.of("America/Sao_Paulo")
+
+/** Um consentimento para os testes; concedido em 20/11/2026 10:00 no fuso do hotel. */
+@Suppress("LongParameterList") // um parâmetro por campo que os testes variam
+internal fun consent(
+    guestId: Uuid,
+    purpose: ConsentResponse.Purpose = ConsentResponse.Purpose.MARKETING,
+    active: Boolean = true,
+    revokedAt: String? = null,
+    revokedSource: ConsentResponse.RevokedSource? = null,
+    supersededAt: String? = null,
+) = ConsentResponse(
+    active = active,
+    grantedAt = "2026-11-20T13:00:00Z",
+    grantedSource = ConsentResponse.GrantedSource.IN_PERSON,
+    guestId = guestId,
+    id = Uuid.random(),
+    purpose = purpose,
+    revokedAt = Option.Some(revokedAt),
+    revokedSource = Option.Some(revokedSource),
+    supersededAt = Option.Some(supersededAt),
+)
 
 internal val SAMPLE_ADDRESS =
     GuestAddressDto(
@@ -100,6 +127,25 @@ internal class FakeGuestSource : GuestSource {
     /** Com o portão, acrescentar e retirar esperam o teste soltá-lo. */
     var writeGate: CompletableDeferred<Unit>? = null
 
+    /** Os portões das leituras do perfil, na ordem: cada leitura espera o primeiro que houver. */
+    val profileGates = ArrayDeque<CompletableDeferred<Unit>>()
+
+    /** Os consentimentos por id de hóspede; conceder e revogar mudam esta lista e sobem o `ETag` do perfil. */
+    val consentLists = mutableMapOf<String, MutableList<ConsentResponse>>()
+    val consentCalls = mutableListOf<String>()
+    var consentsFailure: ApiError? = null
+    var consentsGate: CompletableDeferred<Unit>? = null
+    val grantCalls = mutableListOf<Triple<String, String, String>>()
+    val revokeCalls = mutableListOf<Triple<String, String, String>>()
+
+    /** A falha da próxima escrita de consentimento (conceder ou revogar). */
+    var consentFailure: ApiError? = null
+
+    /** Com o portão, conceder e revogar esperam o teste soltá-lo. */
+    var consentGate: CompletableDeferred<Unit>? = null
+
+    var zone: ZoneId? = HOTEL_ZONE
+
     override suspend fun searchByName(
         name: String,
         cursor: String?,
@@ -121,6 +167,7 @@ internal class FakeGuestSource : GuestSource {
 
     override suspend fun profile(id: String): GuestVersion {
         profileCalls += id
+        profileGates.removeFirstOrNull()?.await()
         profileFailure?.let { throw it }
         return profiles[id] ?: throw ApiError.Problem(404, "GUEST_NOT_FOUND", null, emptyList())
     }
@@ -192,6 +239,60 @@ internal class FakeGuestSource : GuestSource {
                 .guest.documents
                 .first { it.id.toString() == documentId }
         return RevealedDocument(documentId, document.type.value, document.issuingCountry, numbers.getValue(documentId))
+    }
+
+    override suspend fun consents(guestId: String): List<ConsentResponse> {
+        consentCalls += guestId
+        consentsGate?.await()
+        consentsFailure?.let { throw it }
+        return consentLists[guestId].orEmpty().toList()
+    }
+
+    override suspend fun grantConsent(
+        guestId: String,
+        purpose: String,
+        source: String,
+    ): ConsentResponse {
+        grantCalls += Triple(guestId, purpose, source)
+        consentWrite()
+        val granted =
+            consent(Uuid.parse(guestId), ConsentResponse.Purpose.fromSerial(purpose)).copy(
+                grantedSource = ConsentResponse.GrantedSource.fromSerial(source),
+            )
+        consentLists.getOrPut(guestId) { mutableListOf() } += granted
+        bump(guestId) { it }
+        return granted
+    }
+
+    override suspend fun revokeConsent(
+        guestId: String,
+        consentId: String,
+        source: String,
+    ): ConsentResponse {
+        revokeCalls += Triple(guestId, consentId, source)
+        consentWrite()
+        val list = consentLists.getValue(guestId)
+        val index = list.indexOfFirst { it.id.toString() == consentId }
+        val revoked =
+            list[index].copy(
+                active = false,
+                revokedAt = Option.Some("2026-11-21T12:00:00Z"),
+                revokedSource = Option.Some(ConsentResponse.RevokedSource.fromSerial(source)),
+            )
+        list[index] = revoked
+        val dietary = revoked.purpose == ConsentResponse.Purpose.DIETARY_RESTRICTIONS
+        bump(guestId) { if (dietary) it.copy(dietaryRestrictions = Option.Some(null)) else it }
+        return revoked
+    }
+
+    override suspend fun businessDay(): BusinessDay = BusinessDay(BusinessDate.parse("2026-11-23"), zone)
+
+    private suspend fun consentWrite() {
+        consentGate?.await()
+        consentFailure?.let {
+            consentFailure = null
+            throw it
+        }
     }
 
     /** A versão guardada de [guestId], mudada por [change] e com o `ETag` seguinte. */

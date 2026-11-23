@@ -22,13 +22,19 @@ enum class GuestTab(
 ) {
     DATA("Dados"),
     DOCUMENTS("Documentos"),
+    CONSENTS("Consentimentos"),
 }
 
 /**
- * O perfil de um hóspede aberto pelo id: carrega ao nascer, guarda a [version] com o `ETag`, e toda escrita a troca
- * ([replaceVersion]). Um perfil `MERGED` ou `ANONYMIZED` é só leitura, sem edição nem ações; o `MERGED` oferece abrir
- * o sobrevivente ([openMergedInto]). A edição ([startEdit]) só existe com `guests.profiles.manage` e o perfil `ACTIVE`;
+ * O perfil de um hóspede aberto pelo id: carrega ao nascer, com os consentimentos, guarda a [version] com o `ETag`, e
+ * toda escrita a troca ([replaceVersion], ou [rereadVersion] depois de uma escrita sem `ETag`). Um perfil `MERGED` ou
+ * `ANONYMIZED` é só leitura, sem edição nem ações (menos revogar consentimento); o `MERGED` oferece abrir o
+ * sobrevivente ([openMergedInto]). A edição ([startEdit]) só existe com `guests.profiles.manage` e o perfil `ACTIVE`;
  * o servidor continua decidindo. Depois de [close], nenhuma resposta muda o estado.
+ *
+ * A trava única de escrita ([writeBusy]): uma escrita de aba por vez (documento ou consentimento), nenhuma com a
+ * edição dos Dados aberta, e nenhuma edição, releitura ([reload]) nem sobrevivente aberto com escrita em voo, porque
+ * toda escrita sobe o `ETag`. Trocar e reler a versão compartilham a geração: a leitura mais velha é descartada.
  */
 @Suppress("TooManyFunctions") // carga, abas, edição e o sobrevivente do perfil unificado
 class GuestProfileState(
@@ -42,6 +48,9 @@ class GuestProfileState(
 
     /** A aba Documentos; o número revelado nela some ao trocar de aba, ao reler e ao fechar o perfil. */
     val documents = GuestDocumentsState(this, source, permissions, ownScope)
+
+    /** A aba Consentimentos; a lista é lida junto com o perfil. */
+    val consents = GuestConsentsState(this, source, permissions, ownScope)
 
     /** O id do perfil mostrado; muda ao abrir o sobrevivente de um perfil unificado. */
     var guestId by mutableStateOf(guestId)
@@ -67,23 +76,31 @@ class GuestProfileState(
     var edit by mutableStateOf<GuestEditState?>(null)
         private set
 
+    /** A única escrita do perfil em voo (documento ou consentimento), até o perfil ter a versão nova. */
+    var writeBusy by mutableStateOf(false)
+        private set
+
     private var generation = 0
     private var closed = false
 
     private val status: GuestResponse.Status? get() = version?.guest?.status
 
+    private val mayEdit: Boolean get() = MANAGE in permissions && status == GuestResponse.Status.ACTIVE
+
     /**
-     * Com `guests.profiles.manage`, o perfil `ACTIVE` e nenhuma escrita de documento em voo: ela sobe o `ETag`, e uma
-     * edição aberta antes dela salvaria com o `If-Match` velho (inverso da trava documento→edição).
+     * Com `guests.profiles.manage`, o perfil `ACTIVE` e nenhuma escrita em voo: ela sobe o `ETag`, e uma edição aberta
+     * antes de o perfil ter a versão nova salvaria com o `If-Match` velho.
      */
-    val canEdit: Boolean
-        get() = MANAGE in permissions && status == GuestResponse.Status.ACTIVE && !documents.busy
+    val canEdit: Boolean get() = mayEdit && !writeBusy
+
+    /** No lugar do "Editar", por que ele não está: uma escrita em voo. */
+    val editHint: String? get() = GuestText.WAIT_WRITE.takeIf { mayEdit && writeBusy && edit == null }
 
     /**
      * Clicar fora ou o Esc só fecham o perfil sem edição aberta (ela se fecha pelo "Cancelar", nunca em silêncio) e sem
-     * escrita de documento em curso (o resultado ficaria desconhecido).
+     * escrita em curso (o resultado ficaria desconhecido).
      */
-    val canDismiss: Boolean get() = edit == null && !documents.busy
+    val canDismiss: Boolean get() = edit == null && !writeBusy
 
     /** Por que o perfil é só leitura; nulo no perfil ativo. */
     val statusNotice: String?
@@ -107,7 +124,7 @@ class GuestProfileState(
     }
 
     fun reload() {
-        if (closed) return
+        if (closed || writeBusy) return
         closeEdit()
         documents.hide()
         notice = null
@@ -115,6 +132,7 @@ class GuestProfileState(
         val id = guestId
         loading = true
         error = null
+        consents.load(id)
         ownScope.launch {
             try {
                 val read = source.profile(id)
@@ -130,9 +148,54 @@ class GuestProfileState(
         }
     }
 
-    /** Toda escrita do perfil devolve a versão nova: ela passa a ser a guardada. */
+    /**
+     * Toda escrita do perfil devolve a versão nova: ela passa a ser a guardada, e uma leitura em curso, mais velha, é
+     * descartada (sem deixar o `loading` preso).
+     */
     fun replaceVersion(v: GuestVersion) {
-        if (!closed) version = v
+        if (closed) return
+        generation++
+        loading = false
+        version = v
+    }
+
+    /**
+     * Relê o perfil [guestId] depois de uma escrita sem `ETag` e só então termina a escrita em voo. A releitura é
+     * descartada se uma troca de versão mais nova chegar antes, ou se o perfil mostrado for outro.
+     */
+    fun rereadVersion(guestId: String) {
+        if (closed) {
+            writeBusy = false
+            return
+        }
+        writeBusy = true
+        val mine = ++generation
+        loading = false
+        ownScope.launch {
+            try {
+                val read = source.profile(guestId)
+                if (mine == generation && guestId == this@GuestProfileState.guestId) version = read
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                // A versão guardada fica: uma edição aberta depois que dê 412 relê o perfil.
+                currentCoroutineContext().ensureActive()
+            } finally {
+                writeBusy = false
+            }
+        }
+    }
+
+    /** Reserva a trava para uma escrita de aba: falso com a edição aberta, outra escrita em voo ou o perfil fechado. */
+    internal fun tryBeginWrite(): Boolean {
+        if (closed || edit != null || writeBusy) return false
+        writeBusy = true
+        return true
+    }
+
+    /** Solta a trava de uma escrita que terminou com a versão nova já guardada, ou que falhou. */
+    internal fun endWrite() {
+        writeBusy = false
     }
 
     fun selectTab(tab: GuestTab) {
@@ -141,6 +204,7 @@ class GuestProfileState(
     }
 
     fun openMergedInto() {
+        if (writeBusy) return
         val survivor = mergedInto ?: return
         guestId = survivor
         version = null
@@ -163,6 +227,7 @@ class GuestProfileState(
                     notice = GuestText.SAVED
                 },
                 onReread = ::replaceVersion,
+                dietaryAllowed = { consents.hasActiveDietaryConsent },
             )
     }
 
@@ -172,6 +237,7 @@ class GuestProfileState(
         closed = true
         closeEdit()
         documents.close()
+        consents.close()
         jobs.cancel()
     }
 

@@ -3,7 +3,10 @@ package com.zeny.desktop.app.guests
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.sdk.model.GuestResponse
 
-/** Os textos da área Hóspedes. O gênero, o tipo de documento e a situação são enums fechados do contrato. */
+/**
+ * Os textos da área Hóspedes. O gênero, o tipo de documento, a situação, a UF, a finalidade e a origem do
+ * consentimento são enums fechados do contrato.
+ */
 internal object GuestText {
     const val SHORT_NAME = "Digite ao menos 2 letras do nome."
     const val NEED_NUMBER = "Informe o número do documento."
@@ -24,6 +27,16 @@ internal object GuestText {
     const val REVEAL_AUDITED = "Este acesso fica registrado na trilha de auditoria"
     const val FINISH_EDIT_FIRST = "Conclua ou cancele a edição dos Dados."
     const val NOT_FILLED = "—"
+    const val WAIT_WRITE = "Aguarde a gravação terminar para editar."
+    const val NEED_ADDRESS_FIELD = "Preencha para gravar o endereço, ou remova o endereço."
+    const val BAD_POSTAL_CODE = "Use o CEP com 8 dígitos, como 88010-000."
+    const val BAD_IBGE_CODE = "Use os 7 dígitos do código IBGE do município."
+    const val PREFERENCE_TOO_LONG = "Use até 60 caracteres."
+    const val DIETARY_TOO_LONG = "Use até 500 caracteres."
+    const val DIETARY_NEEDS_CONSENT = "Exige o consentimento \"Restrições alimentares\" ativo."
+    const val DIETARY_REVOKE_WARNING = "Revogar apaga as restrições alimentares gravadas."
+    const val CHOOSE_PURPOSE_AND_SOURCE = "Escolha a finalidade e a origem."
+    const val NO_CONSENTS = "Nenhum consentimento registrado."
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
     const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."
@@ -46,6 +59,29 @@ internal object GuestText {
 
     /** O rótulo de uma escolha de gênero na edição; vazio é "Não preenchido". */
     fun genderChoice(value: String): String = if (value.isEmpty()) "Não preenchido" else gender(value)
+
+    /** As UFs do endereço, na ordem do contrato (`GuestAddressDto.State`), mostradas pela sigla. */
+    val STATES: List<String> =
+        "RO AC AM RR PA AP TO MA PI CE RN PB PE AL SE BA MG ES RJ SP PR SC RS MS MT GO DF".split(" ")
+
+    private val purposes = mapOf("MARKETING" to "Marketing", "DIETARY_RESTRICTIONS" to "Restrições alimentares")
+
+    private val sources =
+        mapOf(
+            "IN_PERSON" to "Presencial",
+            "PAPER_FORM" to "Formulário em papel",
+            "PHONE" to "Telefone",
+            "EMAIL" to "E-mail",
+            "WEBSITE" to "Site",
+        )
+
+    /** As finalidades e as origens do consentimento, na ordem da tela. */
+    val PURPOSES: List<String> = purposes.keys.toList()
+    val SOURCES: List<String> = sources.keys.toList()
+
+    fun purpose(value: String): String = purposes[value] ?: NOT_FILLED
+
+    fun source(value: String): String = sources[value] ?: NOT_FILLED
 
     fun documentType(type: String): String = ReceptionText.document(type, "").trim()
 

@@ -26,9 +26,9 @@ import com.zeny.desktop.design.feedback.LoadingState
 private val PROFILE_WIDTH = 720.dp
 
 /**
- * O perfil do hóspede [guestId] em diálogo, com as abas Dados e Documentos. O estado nasce aqui, com a chave da
- * [source], do [guestId] e das [permissions], e fecha quando o diálogo sai. Usado pela área Hóspedes e pelo seletor da
- * Recepção.
+ * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos e Consentimentos. O estado nasce aqui, com a
+ * chave da [source], do [guestId] e das [permissions], e fecha quando o diálogo sai. Usado pela área Hóspedes e pelo
+ * seletor da Recepção.
  */
 @Composable
 fun GuestProfileDialog(
@@ -68,12 +68,16 @@ internal fun GuestProfileContent(
                         modifier = Modifier.testTag("guest-save"),
                     ) { Text("Salvar") }
                 } else {
-                    if (profile.canEdit && profile.tab == GuestTab.DATA) {
-                        Button(onClick = profile::startEdit, modifier = Modifier.testTag("guest-edit")) {
-                            Text("Editar")
+                    if (profile.tab == GuestTab.DATA) {
+                        if (profile.canEdit) {
+                            Button(onClick = profile::startEdit, modifier = Modifier.testTag("guest-edit")) {
+                                Text("Editar")
+                            }
+                        } else {
+                            profile.editHint?.let { Text(it, modifier = Modifier.testTag("guest-edit-wait")) }
                         }
                     }
-                    // Como o dismiss: com escrita de documento em curso, o resultado ficaria desconhecido.
+                    // Como o dismiss: com escrita em curso, o resultado ficaria desconhecido.
                     OutlinedButton(
                         onClick = onClose,
                         enabled = profile.canDismiss,
@@ -129,6 +133,10 @@ private fun ProfileBody(profile: GuestProfileState) {
 
                 GuestTab.DOCUMENTS -> {
                     GuestDocumentsTab(guest, profile.documents)
+                }
+
+                GuestTab.CONSENTS -> {
+                    GuestConsentsTab(profile.consents)
                 }
             }
         }

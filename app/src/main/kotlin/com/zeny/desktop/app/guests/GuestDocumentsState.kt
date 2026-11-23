@@ -175,11 +175,15 @@ class GuestDocumentsState(
 
     override fun toString(): String = "GuestDocumentsState(busy=$busy, revealed=${revealed != null})"
 
-    /** Uma escrita de documento: a versão devolvida passa a ser a do perfil, e a lista mascarada vem dela. */
+    /**
+     * Uma escrita de documento, sob a trava única do perfil (nenhuma outra escrita em voo): a versão devolvida passa a
+     * ser a do perfil, e a lista mascarada vem dela.
+     */
     private fun write(
         call: suspend (guestId: String) -> GuestVersion,
         onDone: () -> Unit = {},
     ) {
+        if (!profile.tryBeginWrite()) return
         val guestId = profile.guestId
         busy = true
         ownScope.launch {
@@ -195,6 +199,7 @@ class GuestDocumentsState(
                 if (!closed) fail(e as? ApiError ?: ApiError.Network(e))
             } finally {
                 busy = false
+                profile.endWrite()
             }
         }
     }

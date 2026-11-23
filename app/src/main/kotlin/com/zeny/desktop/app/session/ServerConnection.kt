@@ -81,6 +81,7 @@ import com.zeny.desktop.sdk.model.CashPointResponse
 import com.zeny.desktop.sdk.model.CashierShiftReportResponse
 import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
+import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
 import com.zeny.desktop.sdk.model.FolioResponse
@@ -792,9 +793,28 @@ class CoreConnection(
                 guestId: String,
                 documentId: String,
             ): RevealedDocument = core.guests.revealDocument(guestId, documentId)
+
+            override suspend fun consents(guestId: String): List<ConsentResponse> = core.guestPrivacy.consents(guestId)
+
+            override suspend fun grantConsent(
+                guestId: String,
+                purpose: String,
+                source: String,
+            ): ConsentResponse = core.guestPrivacy.grantConsent(guestId, purpose, source)
+
+            override suspend fun revokeConsent(
+                guestId: String,
+                consentId: String,
+                source: String,
+            ): ConsentResponse = core.guestPrivacy.revokeConsent(guestId, consentId, source)
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
         }
 
-    /** A busca, o perfil, a edição e os documentos de hóspedes sobre `core.guests`. */
+    /**
+     * A busca, o perfil, a edição, os documentos e os consentimentos de hóspedes sobre `core.guests`,
+     * `core.guestPrivacy` e `core.hotel`.
+     */
     override fun guestSource(): GuestSource = guests
 
     override fun close() = core.close()
