@@ -398,12 +398,12 @@ class GuestAttachmentsStateTest {
     @Test
     fun fileThatIsNotRegularIsRefusedAsUnreadable() =
         runTest {
+            assumeTrue(posix(), "sistema sem FIFO POSIX")
             val source = FakeGuestSource()
             val state = profile(source)
             val directory = Files.createDirectory(folder.resolve("pasta.png"))
             val link = Files.createSymbolicLink(folder.resolve("atalho.png"), file("real.png"))
             val fifo = folder.resolve("fila.png")
-            assumeTrue(posix(), "sistema sem FIFO POSIX")
             val made =
                 try {
                     ProcessBuilder("mkfifo", fifo.toString()).start()
