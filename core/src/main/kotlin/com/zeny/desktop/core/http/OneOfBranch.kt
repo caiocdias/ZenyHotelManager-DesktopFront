@@ -33,8 +33,10 @@ internal fun <R> decodeOneOf(
     if (fields == null || branch == null) throw incompatible(IllegalStateException("nenhum ramo ou mais de um"))
     return try {
         branch.decode(fields)
-    } catch (e: IllegalArgumentException) {
-        // A SerializationException é uma IllegalArgumentException; a mensagem dela ecoa o corpo e fica de fora.
+    } catch (
+        @Suppress("TooGenericExceptionCaught") e: Exception,
+    ) {
+        // Qualquer falha do serializer ou da conversão falha fechado; a mensagem dela ecoa o corpo e fica de fora.
         throw incompatible(e)
     }
 }

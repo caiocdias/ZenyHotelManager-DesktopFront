@@ -3,6 +3,9 @@ package com.zeny.desktop.core.http
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.GuestWriteSummaryResponse
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
@@ -105,6 +108,45 @@ class OneOfBranchTest {
         assertIncompatible("""{"id":"nao-uuid","restricted":true}""")
         assertIncompatible("""{"id":"$ID","restricted":"Segredo"}""")
         assertIncompatible("""{"id":"$ID","restricted":null}""")
+    }
+
+    /** O ramo escolhido que falha com outra exceção, no serializer ou na conversão, também falha fechado. */
+    @Test
+    fun branchFailingWithAnotherExceptionIsIncompatibleWithoutTheMessage() {
+        val exceptions =
+            listOf(
+                IllegalStateException("estado $SECRET_NAME"),
+                IndexOutOfBoundsException("indice $SECRET_NAME"),
+                UnsupportedOperationException("sem suporte $SECRET_NAME"),
+            )
+        for (exception in exceptions) {
+            val failure: () -> Nothing = { throw exception }
+            val failingSerializer =
+                object : DeserializationStrategy<GuestWriteSummaryResponse> {
+                    override val descriptor: SerialDescriptor = GuestWriteSummaryResponse.serializer().descriptor
+
+                    override fun deserialize(decoder: Decoder): GuestWriteSummaryResponse = failure()
+                }
+            val branches =
+                listOf(
+                    OneOfBranch("restricted", failingSerializer) { Choice.Summary(it) },
+                    OneOfBranch<GuestWriteSummaryResponse, Choice>(
+                        "restricted",
+                        GuestWriteSummaryResponse.serializer(),
+                    ) { failure() },
+                )
+            for (branch in branches) {
+                val error =
+                    assertFailsWith<ApiError.IncompatibleResponse> {
+                        decodeOneOf(parse("""{"id":"$ID","restricted":true}"""), full, branch)
+                    }
+
+                assertIs<ResponseFormatException>(error.cause)
+                assertFalse(SECRET_NAME in error.message.orEmpty())
+                assertFalse(SECRET_NAME in error.cause?.message.orEmpty())
+                assertFalse(SECRET_NAME in error.stackTraceToString())
+            }
+        }
     }
 
     @Test
