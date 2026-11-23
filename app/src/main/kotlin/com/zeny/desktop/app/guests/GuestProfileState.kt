@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private const val MANAGE = "guests.profiles.manage"
+private const val ATTACHMENTS_READ = "guests.attachments.read"
 
 /** As abas do perfil, na ordem da tela. */
 enum class GuestTab(
@@ -24,6 +25,7 @@ enum class GuestTab(
     DOCUMENTS("Documentos"),
     SENSITIVE("Dados FNRH"),
     CONSENTS("Consentimentos"),
+    ATTACHMENTS("Anexos"),
 }
 
 /**
@@ -36,7 +38,10 @@ enum class GuestTab(
  * A trava única de escrita ([writeBusy]): uma escrita de aba por vez (documento, dados sensíveis ou consentimento),
  * nenhuma com a edição dos Dados aberta, e nenhuma edição, releitura ([reload]) nem sobrevivente aberto com escrita em
  * voo, porque toda escrita sobe o `ETag`. Trocar e reler a versão compartilham a geração: a leitura mais velha é
- * descartada.
+ * descartada. O envio e a retirada de anexo também passam pela trava, mas não mudam a versão.
+ *
+ * A aba Anexos só existe com `guests.attachments.read` ([tabs]); as peças de arquivo ([files]) vêm do `AppRoot`, e
+ * sem elas a aba não envia.
  */
 @Suppress("TooManyFunctions") // carga, abas, edição e o sobrevivente do perfil unificado
 class GuestProfileState(
@@ -44,6 +49,7 @@ class GuestProfileState(
     guestId: String,
     private val permissions: Set<String>,
     scope: CoroutineScope,
+    files: GuestFileTools? = null,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -56,6 +62,12 @@ class GuestProfileState(
 
     /** A aba Dados FNRH; os valores escolhidos somem ao trocar de aba, ao reler e ao fechar o perfil. */
     val sensitive = GuestSensitiveState(this, source, permissions, ownScope)
+
+    /** A aba Anexos; a lista é lida ao abrir a aba pela primeira vez e depois da releitura do perfil. */
+    val attachments = GuestAttachmentsState(this, source, permissions, files, ownScope)
+
+    /** As abas que este usuário vê, na ordem da tela. */
+    val tabs: List<GuestTab> = GuestTab.entries.filter { it != GuestTab.ATTACHMENTS || ATTACHMENTS_READ in permissions }
 
     /** O id do perfil mostrado; muda ao abrir o sobrevivente de um perfil unificado. */
     var guestId by mutableStateOf(guestId)
@@ -143,6 +155,8 @@ class GuestProfileState(
         loading = true
         error = null
         consents.load(id)
+        attachments.reset(id)
+        if (tab == GuestTab.ATTACHMENTS) attachments.open()
         ownScope.launch {
             try {
                 val read = source.profile(id)
@@ -223,12 +237,14 @@ class GuestProfileState(
     }
 
     fun selectTab(tab: GuestTab) {
+        if (tab !in tabs) return
         if (tab != this.tab) {
             documents.hide()
             sensitive.clearChoices()
         }
         this.tab = tab
         if (tab == GuestTab.SENSITIVE) sensitive.open()
+        if (tab == GuestTab.ATTACHMENTS) attachments.open()
     }
 
     fun openMergedInto() {
@@ -268,6 +284,7 @@ class GuestProfileState(
         documents.close()
         sensitive.close()
         consents.close()
+        attachments.close()
         jobs.cancel()
     }
 

@@ -2,11 +2,16 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.sdk.model.GuestResponse
+import java.util.Locale
+
+private const val KILOBYTE = 1024.0
+private const val MEGABYTE = KILOBYTE * 1024
 
 /**
  * Os textos da área Hóspedes. O gênero, o tipo de documento, a situação, a UF, a raça/cor, a finalidade e a origem do
- * consentimento são enums fechados do contrato.
+ * consentimento são enums fechados do contrato; a finalidade do anexo é texto do servidor.
  */
+@Suppress("TooManyFunctions") // um rótulo por enum ou texto do contrato
 internal object GuestText {
     const val SHORT_NAME = "Digite ao menos 2 letras do nome."
     const val NEED_NUMBER = "Informe o número do documento."
@@ -45,6 +50,15 @@ internal object GuestText {
     const val SENSITIVE_OVERWRITE = "Gravar substitui os dois valores; o que ficar em branco é apagado."
     const val SENSITIVE_ERASE = "Apagar os dados sensíveis gravados?"
     const val BLANK = "Em branco"
+    const val NO_ATTACHMENTS = "Nenhum anexo registrado."
+    const val ATTACHMENT_SENT = "Arquivo enviado."
+    const val ATTACHMENT_REMOVE_CONFIRM = "Retirar o anexo? O arquivo é apagado e não pode ser recuperado."
+    const val CHOOSE_ATTACHMENT_PURPOSE = "Escolha a finalidade do arquivo."
+    const val ATTACHMENT_TOO_LARGE = "O arquivo passa de 10 MB."
+    const val ATTACHMENT_EMPTY = "O arquivo está vazio."
+    const val ATTACHMENT_UNREADABLE = "Não foi possível ler o arquivo escolhido."
+    const val ATTACHMENT_PHOTO_EXTENSION = "Para esta finalidade, escolha um arquivo JPG, JPEG ou PNG."
+    const val ATTACHMENT_PDF_EXTENSION = "Para esta finalidade, escolha um arquivo PDF."
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
     const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."
@@ -105,6 +119,29 @@ internal object GuestText {
     fun purpose(value: String): String = purposes[value] ?: NOT_FILLED
 
     fun source(value: String): String = sources[value] ?: NOT_FILLED
+
+    private val attachmentPurposes =
+        mapOf(
+            "guests.id-document-photo" to "Foto de documento",
+            "guests.minor-authorization-photo" to "Foto de autorização de menor",
+            "guests.document-pdf" to "Documento em PDF",
+        )
+
+    /** As finalidades de anexo oferecidas no envio, na ordem da tela. */
+    val ATTACHMENT_PURPOSES: List<String> = attachmentPurposes.keys.toList()
+
+    /** O rótulo da finalidade do anexo; a desconhecida aparece como "Outro (`VALOR`)". */
+    fun attachmentPurpose(value: String): String = attachmentPurposes[value] ?: "Outro ($value)"
+
+    /** O tamanho legível: bytes abaixo de 1 KB, depois KB e MB com uma casa decimal. */
+    fun size(bytes: Long): String {
+        val locale = Locale.forLanguageTag("pt-BR")
+        return when {
+            bytes < KILOBYTE -> "$bytes bytes"
+            bytes < MEGABYTE -> String.format(locale, "%.1f KB", bytes / KILOBYTE)
+            else -> String.format(locale, "%.1f MB", bytes / MEGABYTE)
+        }
+    }
 
     fun documentType(type: String): String = ReceptionText.document(type, "").trim()
 

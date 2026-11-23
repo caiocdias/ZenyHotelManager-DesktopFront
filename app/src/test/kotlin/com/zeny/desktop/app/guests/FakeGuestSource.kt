@@ -1,6 +1,9 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.AttachmentContent
+import com.zeny.desktop.core.facade.AttachmentIntent
+import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
@@ -12,6 +15,7 @@ import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.GuestAddressDto
+import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
@@ -41,6 +45,32 @@ internal fun consent(
     revokedAt = Option.Some(revokedAt),
     revokedSource = Option.Some(revokedSource),
     supersededAt = Option.Some(supersededAt),
+)
+
+/** Um anexo para os testes; vinculado em 20/11/2026 10:00 no fuso do hotel. */
+internal fun attachment(
+    guestId: Uuid,
+    purpose: String = "guests.id-document-photo",
+    sizeBytes: Long = 1536,
+    contentType: String = "image/png",
+    fileId: Uuid = Uuid.random(),
+) = GuestAttachmentResponse(
+    attachedAt = "2026-11-20T13:00:00Z",
+    contentType = contentType,
+    fileId = fileId,
+    guestId = guestId,
+    purpose = purpose,
+    sizeBytes = sizeBytes,
+    uploadedAt = "2026-11-20T13:00:00Z",
+)
+
+/** Um envio de anexo como a porta o recebeu: a finalidade, a extensão, os bytes e o `clientFileId` da intenção. */
+internal class UploadCall(
+    val guestId: String,
+    val purpose: String,
+    val extension: String,
+    val bytes: ByteArray,
+    val clientFileId: String,
 )
 
 /** As escolhas de deficiência como a fachada as monta: as opções sem o `SIM`, depois os tipos. */
@@ -172,6 +202,26 @@ internal class FakeGuestSource : GuestSource {
     var disabilities: List<FnrhChoice> = DISABILITIES
     var disabilitiesFailure: Exception? = null
     var disabilityCalls = 0
+
+    /** Os anexos por id de hóspede; enviar acrescenta (o mesmo `clientFileId` não duplica) e retirar tira. */
+    val attachmentLists = mutableMapOf<String, MutableList<GuestAttachmentResponse>>()
+    val attachmentCalls = mutableListOf<String>()
+    var attachmentsFailure: ApiError? = null
+    val uploadCalls = mutableListOf<UploadCall>()
+    val removeAttachmentCalls = mutableListOf<Pair<String, String>>()
+    val downloadCalls = mutableListOf<String>()
+
+    /** O conteúdo de cada anexo por id de arquivo, que só o download devolve. */
+    val contents = mutableMapOf<String, AttachmentContent>()
+
+    /** A falha do próximo envio e a da próxima retirada (uma vez cada). */
+    var uploadFailure: ApiError? = null
+    var removeAttachmentFailure: ApiError? = null
+
+    /** Com o portão, enviar e retirar anexo esperam o teste soltá-lo. */
+    var attachmentGate: CompletableDeferred<Unit>? = null
+
+    private val uploadedByClientId = mutableMapOf<String, GuestAttachmentResponse>()
 
     override suspend fun searchByName(
         name: String,
@@ -334,6 +384,50 @@ internal class FakeGuestSource : GuestSource {
     override suspend fun businessDay(): BusinessDay {
         zoneGate?.await()
         return BusinessDay(BusinessDate.parse("2026-11-23"), zone)
+    }
+
+    override suspend fun attachments(guestId: String): List<GuestAttachmentResponse> {
+        attachmentCalls += guestId
+        attachmentsFailure?.let { throw it }
+        return attachmentLists[guestId].orEmpty().toList()
+    }
+
+    override suspend fun uploadAttachment(
+        guestId: String,
+        input: AttachmentUpload,
+        intent: AttachmentIntent,
+    ): GuestAttachmentResponse {
+        uploadCalls += UploadCall(guestId, input.purpose, input.extension, input.bytes, intent.clientFileId)
+        attachmentGate?.await()
+        uploadFailure?.let {
+            uploadFailure = null
+            throw it
+        }
+        val list = attachmentLists.getOrPut(guestId) { mutableListOf() }
+        val existing = uploadedByClientId[intent.clientFileId]
+        if (existing != null) return existing
+        val added = attachment(Uuid.parse(guestId), input.purpose, input.bytes.size.toLong())
+        uploadedByClientId[intent.clientFileId] = added
+        list += added
+        return added
+    }
+
+    override suspend fun removeAttachment(
+        guestId: String,
+        fileId: String,
+    ) {
+        removeAttachmentCalls += guestId to fileId
+        attachmentGate?.await()
+        removeAttachmentFailure?.let {
+            removeAttachmentFailure = null
+            throw it
+        }
+        attachmentLists[guestId]?.removeAll { it.fileId.toString() == fileId }
+    }
+
+    override suspend fun downloadAttachment(fileId: String): AttachmentContent {
+        downloadCalls += fileId
+        return contents[fileId] ?: throw ApiError.Problem(404, "FILE_NOT_FOUND", null, emptyList())
     }
 
     private suspend fun consentWrite() {

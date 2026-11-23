@@ -31,6 +31,9 @@ import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ApprovalInput
+import com.zeny.desktop.core.facade.AttachmentContent
+import com.zeny.desktop.core.facade.AttachmentIntent
+import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CaptureInput
@@ -88,6 +91,7 @@ import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
+import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
@@ -817,12 +821,29 @@ class CoreConnection(
 
             override suspend fun disabilityChoices(): List<FnrhChoice> = core.guestPrivacy.disabilityChoices()
 
+            override suspend fun attachments(guestId: String): List<GuestAttachmentResponse> =
+                core.guestAttachments.attachments(guestId)
+
+            override suspend fun uploadAttachment(
+                guestId: String,
+                input: AttachmentUpload,
+                intent: AttachmentIntent,
+            ): GuestAttachmentResponse = core.guestAttachments.upload(guestId, input, intent)
+
+            override suspend fun removeAttachment(
+                guestId: String,
+                fileId: String,
+            ) = core.guestAttachments.remove(guestId, fileId)
+
+            override suspend fun downloadAttachment(fileId: String): AttachmentContent =
+                core.guestAttachments.download(fileId)
+
             override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
         }
 
     /**
-     * A busca, o perfil, a edição, os documentos, os dados sensíveis e os consentimentos de hóspedes sobre
-     * `core.guests`, `core.guestPrivacy` e `core.hotel`.
+     * A busca, o perfil, a edição, os documentos, os dados sensíveis, os consentimentos e os anexos de hóspedes sobre
+     * `core.guests`, `core.guestPrivacy`, `core.guestAttachments` e `core.hotel`.
      */
     override fun guestSource(): GuestSource = guests
 

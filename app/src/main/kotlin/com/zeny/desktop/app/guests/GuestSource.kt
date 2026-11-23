@@ -1,5 +1,8 @@
 package com.zeny.desktop.app.guests
 
+import com.zeny.desktop.core.facade.AttachmentContent
+import com.zeny.desktop.core.facade.AttachmentIntent
+import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
@@ -9,11 +12,13 @@ import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.ConsentResponse
+import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 
 /**
  * A porta da área Hóspedes: a busca, o perfil com o `ETag`, a edição da aba Dados, os documentos da aba Documentos,
- * os dados sensíveis da aba Dados FNRH e os consentimentos da aba Consentimentos. Os testes usam um falso.
+ * os dados sensíveis da aba Dados FNRH, os consentimentos da aba Consentimentos e os anexos da aba Anexos. Os testes
+ * usam um falso.
  */
 @Suppress("TooManyFunctions") // porta que espelha as operações de hóspede sobre o `core`
 interface GuestSource {
@@ -85,6 +90,28 @@ interface GuestSource {
         source: String,
     ): ConsentResponse
 
-    /** O dia operacional e o fuso do hotel, para mostrar os instantes dos consentimentos. */
+    /** Os anexos do perfil; `purpose` e `contentType` são texto do servidor. */
+    suspend fun attachments(guestId: String): List<GuestAttachmentResponse>
+
+    /**
+     * Envia o arquivo e o vincula ao perfil com o `clientFileId` da [intent]: a nova tentativa da mesma intenção não
+     * duplica o anexo. Não muda a versão do perfil.
+     */
+    suspend fun uploadAttachment(
+        guestId: String,
+        input: AttachmentUpload,
+        intent: AttachmentIntent,
+    ): GuestAttachmentResponse
+
+    /** Retira o anexo: o servidor apaga o arquivo do armazenamento. Não muda a versão do perfil. */
+    suspend fun removeAttachment(
+        guestId: String,
+        fileId: String,
+    )
+
+    /** O conteúdo do anexo, pela URL assinada contra o servidor configurado; só em memória. */
+    suspend fun downloadAttachment(fileId: String): AttachmentContent
+
+    /** O dia operacional e o fuso do hotel, para mostrar os instantes dos consentimentos e dos anexos. */
     suspend fun businessDay(): BusinessDay
 }

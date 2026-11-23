@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.zeny.desktop.design.feedback.ErrorState
 import com.zeny.desktop.design.feedback.LoadingState
+import com.zeny.desktop.sdk.model.GuestResponse
 
 private val PROFILE_WIDTH = 720.dp
 
@@ -118,8 +119,8 @@ private fun ProfileBody(profile: GuestProfileState) {
                 ) { Text("Abrir o perfil atual") }
             }
             profile.notice?.let { Text(it, modifier = Modifier.testTag("guest-notice")) }
-            PrimaryTabRow(selectedTabIndex = profile.tab.ordinal) {
-                GuestTab.entries.forEach { tab ->
+            PrimaryTabRow(selectedTabIndex = profile.tabs.indexOf(profile.tab)) {
+                profile.tabs.forEach { tab ->
                     Tab(
                         selected = profile.tab == tab,
                         onClick = { profile.selectTab(tab) },
@@ -128,25 +129,35 @@ private fun ProfileBody(profile: GuestProfileState) {
                     )
                 }
             }
-            when (profile.tab) {
-                GuestTab.DATA -> {
-                    val edit = profile.edit
-                    if (edit == null) GuestDataView(guest) else GuestDataForm(edit)
-                    GuestReadOnlyData(guest)
-                }
-
-                GuestTab.DOCUMENTS -> {
-                    GuestDocumentsTab(guest, profile.documents)
-                }
-
-                GuestTab.SENSITIVE -> {
-                    GuestSensitiveTab(profile.sensitive)
-                }
-
-                GuestTab.CONSENTS -> {
-                    GuestConsentsTab(profile.consents)
-                }
-            }
+            TabBody(profile, guest)
         }
+    }
+}
+
+@Composable
+private fun TabBody(
+    profile: GuestProfileState,
+    guest: GuestResponse,
+) {
+    when (profile.tab) {
+        GuestTab.DATA -> {
+            val edit = profile.edit
+            if (edit == null) GuestDataView(guest) else GuestDataForm(edit)
+            GuestReadOnlyData(guest)
+        }
+
+        GuestTab.DOCUMENTS -> {
+            GuestDocumentsTab(guest, profile.documents)
+        }
+
+        GuestTab.SENSITIVE -> {
+            GuestSensitiveTab(profile.sensitive)
+        }
+
+        GuestTab.CONSENTS -> {
+            GuestConsentsTab(profile.consents)
+        }
+
+        GuestTab.ATTACHMENTS -> {}
     }
 }
