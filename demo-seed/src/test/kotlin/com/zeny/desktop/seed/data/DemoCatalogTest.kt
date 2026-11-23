@@ -4,6 +4,9 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DemoCatalogTest {
@@ -130,5 +133,37 @@ class DemoCatalogTest {
         assertEquals(d, s.first().startsOn)
         assertEquals(d.plusDays(59), s.last().endsOn)
         s.zipWithNext().forEach { (a, b) -> assertEquals(a.endsOn.plusDays(1), b.startsOn) }
+    }
+
+    @Test
+    fun duplicatePairIsDedicatedAndPointableByTheEmail() {
+        val pair = data.duplicatePair
+        val survivor = pair.survivor
+        val absorbed = pair.absorbed
+        assertTrue(FictitiousDocuments.isValidCpf(survivor.cpf))
+        assertTrue(data.guests.none { it.cpf == survivor.cpf || it.key == survivor.key }, "sobrevivente dedicado")
+        assertTrue(data.guests.all { it.email == null }, "os hóspedes da demo continuam sem e-mail")
+        val email = assertNotNull(survivor.email)
+        assertTrue(Regex("""[^@\s]+@[^@\s]+\.[^@\s]+""").matches(email))
+        assertEquals(email, absorbed.email, "o mesmo e-mail aponta o par")
+        assertNull(survivor.companyCnpj)
+        assertTrue(absorbed.passport.length in 4..20 && absorbed.passport.all { it.isLetterOrDigit() })
+        assertTrue(absorbed.country.length == 2 && absorbed.country != "BR", "passaporte estrangeiro")
+        assertTrue(absorbed.key != survivor.key && data.guests.none { it.key == absorbed.key })
+    }
+
+    @Test
+    fun duplicatePairReservationIsAFutureStayOfTheAbsorbed() {
+        val pair = data.duplicatePair
+        val reservation = pair.reservation
+        assertEquals(pair.absorbed.key, reservation.holderGuestKey)
+        assertTrue(reservation.arrival.isAfter(d) && reservation.departure.isAfter(reservation.arrival))
+        assertTrue(!reservation.departure.isAfter(data.seasons.last().endsOn), "dentro das temporadas com preço")
+        assertTrue(reservation.roomTypeCode in data.roomTypes.map { it.code })
+        assertNull(reservation.roomNumber)
+        assertFalse(reservation.checkIn)
+        assertTrue(data.reservations.none { it.externalId == reservation.externalId })
+        val later = DemoCatalog.build(d.plusDays(3)).duplicatePair
+        assertEquals(reservation.externalId, later.reservation.externalId, "a marca não muda com a data")
     }
 }

@@ -17,11 +17,12 @@ import com.zeny.desktop.sdk.model.ReservationListItemResponse
 import com.zeny.desktop.sdk.model.ReservationRequest
 import com.zeny.desktop.sdk.model.RoomAssignRequest
 import com.zeny.desktop.sdk.model.StayGuestRequest
-import com.zeny.desktop.seed.booking.BookingGateway
+import com.zeny.desktop.seed.booking.DuplicatePairGateway
 import com.zeny.desktop.seed.booking.InventoryDay
 import com.zeny.desktop.seed.booking.ReservationRef
 import com.zeny.desktop.seed.data.CompanySpec
 import com.zeny.desktop.seed.data.GuestSpec
+import com.zeny.desktop.seed.data.PassportGuestSpec
 import com.zeny.desktop.seed.data.ReservationSpec
 import de.quati.kotlin.util.Option
 import java.time.LocalDate
@@ -30,7 +31,8 @@ import kotlin.uuid.Uuid
 /**
  * Empresas, hóspedes e reservas sobre o `sdk`. `createBooking` e `checkInReservation` exigem `Idempotency-Key`:
  * cada chamada deste gateway cria a sua `Intent` (chave nova); uma repetição decidida pelo semeador é chamada
- * nova, porque o servidor guarda por 24 h a resposta de cada chave, a de erro também. O CPF vai só no corpo.
+ * nova, porque o servidor guarda por 24 h a resposta de cada chave, a de erro também. O CPF e o passaporte vão só
+ * no corpo.
  *
  * A reserva é achada por `searchReservations(externalId)`; como o contrato só descreve `externalId` como número
  * da OTA, o filtro do servidor não é garantia e o gateway confere o `externalId` de cada item devolvido.
@@ -39,7 +41,7 @@ import kotlin.uuid.Uuid
 @Suppress("TooManyFunctions") // porta que espelha as operações do contrato usadas pelo seed
 class SdkBookingGateway(
     private val seed: SeedCore,
-) : BookingGateway {
+) : DuplicatePairGateway {
     private val executor get() = seed.executor
     private val guestsApi get() = seed.apis.guests
     private val reservationsApi get() = seed.apis.reservations
@@ -112,13 +114,63 @@ class SdkBookingGateway(
                     GuestProfileRequest(
                         birthDate = Option.Some(spec.birthDate.toString()),
                         companyId = if (companyId == null) Option.Undefined else Option.Some(Uuid.parse(companyId)),
+                        email = spec.email?.let { Option.Some(it) } ?: Option.Undefined,
                         fullName = spec.fullName,
                         nationality = Option.Some(BRAZIL),
                         residenceCountry = Option.Some(BRAZIL),
                         vip = Option.Some(false),
                     ),
             )
-        return redactingValues(listOf(spec.cpf, spec.fullName)) {
+        return redactingValues(listOfNotNull(spec.cpf, spec.fullName, spec.email)) {
+            executor
+                .execute { guestsApi.createGuest(request, it.headers) }
+                .value.id
+                .toString()
+        }
+    }
+
+    override suspend fun guestIdByPassport(
+        number: String,
+        country: String,
+    ): String? {
+        val request =
+            GuestDocumentSearchRequest(
+                issuingCountry = Option.Some(country),
+                number = number,
+                type = GuestDocumentSearchRequest.Type.PASSPORT,
+            )
+        return redactingValues(listOf(number)) {
+            executor
+                .execute { guestsApi.searchGuestsByDocument(request, it.headers) }
+                .value.items
+                .firstOrNull()
+                ?.id
+                ?.toString()
+        }
+    }
+
+    /** Estrangeiro sem CPF: o passaporte com o país emissor, que também é a nacionalidade e a residência. */
+    override suspend fun createPassportGuest(spec: PassportGuestSpec): String {
+        val passport =
+            GuestDocumentRequest(
+                issuingCountry = Option.Some(spec.country),
+                number = spec.passport,
+                type = GuestDocumentRequest.Type.PASSPORT,
+            )
+        val request =
+            CreateGuestRequest(
+                documents = Option.Some(listOf(passport)),
+                profile =
+                    GuestProfileRequest(
+                        birthDate = Option.Some(spec.birthDate.toString()),
+                        email = Option.Some(spec.email),
+                        fullName = spec.fullName,
+                        nationality = Option.Some(spec.country),
+                        residenceCountry = Option.Some(spec.country),
+                        vip = Option.Some(false),
+                    ),
+            )
+        return redactingValues(listOf(spec.passport, spec.fullName, spec.email)) {
             executor
                 .execute { guestsApi.createGuest(request, it.headers) }
                 .value.id

@@ -3,6 +3,7 @@ package com.zeny.desktop.seed.sdk
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.seed.data.CompanySpec
 import com.zeny.desktop.seed.data.GuestSpec
+import com.zeny.desktop.seed.data.PassportGuestSpec
 import com.zeny.desktop.seed.data.ReservationSpec
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -39,6 +40,7 @@ private const val ROOM = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c06"
 private const val COMPANY = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c07"
 private const val STAMP = "2026-11-12T10:00:00Z"
 private const val CPF = "52998224725"
+private const val PASSPORT = "ZD2026001"
 private val TODAY = LocalDate.of(2026, 11, 12)
 
 private fun MockRequestHandleScope.ok(
@@ -162,6 +164,59 @@ class SdkBookingGatewayTest {
             assertEquals("CPF", document.getValue("type").jsonPrimitive.content)
             assertEquals(CPF, document.getValue("number").jsonPrimitive.content)
             assertFalse(CPF in requests.single().url.toString())
+        }
+
+    @Test
+    fun createGuestSendsTheEmailOnlyWhenTheSpecHasOne() =
+        runTest {
+            val gateway = gateway { ok(guestJson(G1), HttpStatusCode.Created) }
+            val plain = GuestSpec("G1", "Fulano de Tal", LocalDate.of(1985, 3, 9), CPF, null)
+            gateway.createGuest(plain, null)
+            gateway.createGuest(plain.copy(email = "fulano@demo.invalid"), null)
+            val profiles = listOf(body(0), body(1)).map { it.getValue("profile").jsonObject }
+            assertFalse("email" in profiles[0])
+            assertEquals("fulano@demo.invalid", profiles[1].getValue("email").jsonPrimitive.content)
+        }
+
+    @Test
+    fun passportSearchSendsTypeCountryAndNumberInBodyOnly() =
+        runTest {
+            val gateway = gateway { ok("""{"items":[${guestJson(G2)}]}""") }
+            assertEquals(G2, gateway.guestIdByPassport(PASSPORT, "PT"))
+            assertNull(gateway { ok("""{"items":[]}""") }.guestIdByPassport(PASSPORT, "PT"))
+            val sent = body(0)
+            assertEquals("PASSPORT", sent.getValue("type").jsonPrimitive.content)
+            assertEquals("PT", sent.getValue("issuingCountry").jsonPrimitive.content)
+            assertEquals(PASSPORT, sent.getValue("number").jsonPrimitive.content)
+            assertTrue(requests.none { PASSPORT in it.url.toString() }, "passaporte na URL")
+        }
+
+    @Test
+    fun createPassportGuestSendsPassportCountryNationalityAndEmailWithoutCpf() =
+        runTest {
+            val gateway = gateway { ok(guestJson(G2), HttpStatusCode.Created) }
+            val birth = LocalDate.of(1975, 6, 15)
+            val spec = PassportGuestSpec("D2", "Fulana Estrangeira", birth, PASSPORT, "PT", "x@demo.invalid")
+            assertEquals(G2, gateway.createPassportGuest(spec))
+            val sent = body(0)
+            val profile = sent.getValue("profile").jsonObject
+            assertEquals("Fulana Estrangeira", profile.getValue("fullName").jsonPrimitive.content)
+            assertEquals("1975-06-15", profile.getValue("birthDate").jsonPrimitive.content)
+            assertEquals("PT", profile.getValue("nationality").jsonPrimitive.content)
+            assertEquals("PT", profile.getValue("residenceCountry").jsonPrimitive.content)
+            assertEquals("x@demo.invalid", profile.getValue("email").jsonPrimitive.content)
+            assertFalse(profile.getValue("vip").jsonPrimitive.boolean)
+            assertFalse("companyId" in profile)
+            val document =
+                sent
+                    .getValue("documents")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            assertEquals("PASSPORT", document.getValue("type").jsonPrimitive.content)
+            assertEquals("PT", document.getValue("issuingCountry").jsonPrimitive.content)
+            assertEquals(PASSPORT, document.getValue("number").jsonPrimitive.content)
+            assertFalse(PASSPORT in requests.single().url.toString())
         }
 
     @Test

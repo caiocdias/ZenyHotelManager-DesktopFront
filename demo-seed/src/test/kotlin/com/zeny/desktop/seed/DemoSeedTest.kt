@@ -50,6 +50,7 @@ class DemoSeedTest {
     private var adminSession: FakeIam.FakeSession? = null
     private var pending: PendingGateway? = null
     private var future: FutureGateway? = null
+    private var withPair = false
     private val lines = mutableListOf<String>()
 
     /** Os ids do falso de configuração são determinísticos: um falso descartável dá o `SeededConfig` esperado. */
@@ -62,6 +63,7 @@ class DemoSeedTest {
         val session = iam.open().also { adminSession = it }
         session.signIn("admin", config.adminNewPassword ?: config.adminPassword)
         return AdminContext(session, { date }, configGateway, iam, bookings, traces, iam, pending, future)
+            .also { if (withPair) it.duplicates = bookings }
     }
 
     private val ticks = longArrayOf(1_000_000_000L, 2_500_000_000L)
@@ -273,6 +275,31 @@ class DemoSeedTest {
             without.pending = pending
             assertEquals(0, without.execute())
             assertEquals(without.lines, lines, "a saída impressa é a mesma de sem a porta")
+        }
+
+    @Test
+    fun seedListsTheDuplicatePairWhenPortIsPresent() =
+        runTest {
+            val pair = data.duplicatePair
+            withPair = true
+            readyAdmin()
+            assertEquals(0, execute())
+            assertTrue("par de duplicados: criado" in lines, lines.toString())
+            assertTrue(lines.any { it.startsWith("hóspedes: 14 criados") }, lines.toString())
+            assertTrue(lines.any { it.startsWith("reservas: 12 criados") }, lines.toString())
+            assertEquals(
+                bookings.passports.getValue(pair.absorbed.passport to pair.absorbed.country),
+                bookings.holders[pair.reservation.externalId],
+            )
+            val text = lines.joinToString("\n")
+            listOf(pair.survivor.cpf, pair.absorbed.fullName, pair.absorbed.passport, pair.absorbed.email)
+                .plus(pair.survivor.fullName)
+                .forEach { assertFalse(it in text, "vazou um dado do par") }
+
+            lines.clear()
+            assertEquals(0, execute())
+            assertTrue("par de duplicados: já existia" in lines, lines.toString())
+            assertFalse(lines.any { Regex("""^[^:]+: [1-9]\d* criados""").containsMatchIn(it) }, lines.toString())
         }
 
     private fun cli(args: List<String>): Triple<Int, String, String> {

@@ -2,6 +2,7 @@ package com.zeny.desktop.seed.booking
 
 import com.zeny.desktop.seed.data.CompanySpec
 import com.zeny.desktop.seed.data.GuestSpec
+import com.zeny.desktop.seed.data.PassportGuestSpec
 import com.zeny.desktop.seed.data.ReservationSpec
 import java.time.LocalDate
 
@@ -58,4 +59,14 @@ interface BookingGateway {
         roomId: String,
         guestIds: List<String>,
     )
+}
+
+/** A porta de reservas mais o hóspede estrangeiro, achado e criado pelo passaporte (o absorvido do par). */
+interface DuplicatePairGateway : BookingGateway {
+    suspend fun guestIdByPassport(
+        number: String,
+        country: String,
+    ): String?
+
+    suspend fun createPassportGuest(spec: PassportGuestSpec): String
 }

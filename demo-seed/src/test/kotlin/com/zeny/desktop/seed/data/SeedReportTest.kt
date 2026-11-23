@@ -53,4 +53,19 @@ class SeedReportTest {
         assertEquals(setOf('2', '0', '1'), text.filter { it.isDigit() }.toSet())
         assertEquals(text, report.toString())
     }
+
+    @Test
+    fun duplicatePairLineSaysCreatedOrKeptAfterTheItemsAndBeforeWarnings() {
+        val report = SeedReport()
+        report.created(SeedItem.GUEST)
+        report.warn("algo")
+        report.duplicatePair(created = true)
+        assertEquals(
+            listOf("hóspedes: 1 criados, 0 já existiam", "par de duplicados: criado", "aviso: algo"),
+            report.lines(),
+        )
+        val again = SeedReport()
+        again.duplicatePair(created = false)
+        assertEquals(listOf("par de duplicados: já existia"), again.lines())
+    }
 }

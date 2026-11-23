@@ -4,6 +4,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.seed.config.SeededConfig
 import com.zeny.desktop.seed.data.CompanySpec
 import com.zeny.desktop.seed.data.GuestSpec
+import com.zeny.desktop.seed.data.PassportGuestSpec
 import com.zeny.desktop.seed.data.ReservationSpec
 import java.time.LocalDate
 
@@ -13,14 +14,33 @@ data class CheckInCall(
     val guestIds: List<String>,
 )
 
-/** Falso em memória que recusa CPF, CNPJ e `externalId` repetidos e as regras de check-in do servidor. */
+/**
+ * Falso em memória que recusa CPF, CNPJ, passaporte e `externalId` repetidos e as regras de check-in do servidor.
+ * [merge] faz o que a mesclagem faz no servidor: o absorvido some das buscas, e os documentos e as reservas dele
+ * passam ao sobrevivente.
+ */
 @Suppress("TooManyFunctions") // porta que espelha as operações do contrato usadas pelo seed
 class FakeBookingGateway(
     private val config: SeededConfig,
     private val businessDate: LocalDate,
-) : BookingGateway {
+) : DuplicatePairGateway {
     val companies = mutableMapOf<String, String>()
     val guests = mutableMapOf<String, String>()
+
+    /** (número, país) do passaporte → id do perfil. */
+    val passports = mutableMapOf<Pair<String, String>, String>()
+
+    /** id do perfil → e-mail com que foi criado. */
+    val emails = mutableMapOf<String, String?>()
+
+    /** `externalId` → titular e tipo de UH de cada reserva criada. */
+    val holders = mutableMapOf<String, String>()
+    val reservationTypes = mutableMapOf<String, String>()
+    var passportCreateCalls = 0
+        private set
+
+    /** Erros lançados, em ordem, pelas próximas chamadas de `createPassportGuest`. */
+    val passportCreateFailures = ArrayDeque<ApiError>()
     val guestCompany = mutableMapOf<String, String?>()
     val reservations = mutableMapOf<String, ReservationRef>()
     val checkIns = mutableListOf<CheckInCall>()
@@ -57,7 +77,32 @@ class FakeBookingGateway(
         return nextId("gu").also {
             guests[spec.cpf] = it
             guestCompany[it] = companyId
+            emails[it] = spec.email
         }
+    }
+
+    override suspend fun guestIdByPassport(
+        number: String,
+        country: String,
+    ) = passports[number to country]
+
+    override suspend fun createPassportGuest(spec: PassportGuestSpec): String {
+        passportCreateCalls++
+        passportCreateFailures.removeFirstOrNull()?.let { throw it }
+        val key = spec.passport to spec.country
+        check(key !in passports) { "409 passaporte duplicado" }
+        return nextId("gu").also {
+            passports[key] = it
+            emails[it] = spec.email
+        }
+    }
+
+    fun merge(
+        survivor: String,
+        absorbed: String,
+    ) {
+        passports.replaceAll { _, id -> if (id == absorbed) survivor else id }
+        holders.replaceAll { _, id -> if (id == absorbed) survivor else id }
     }
 
     override suspend fun inventory(
@@ -91,7 +136,9 @@ class FakeBookingGateway(
         createReservationCalls++
         createFailures.removeFirstOrNull()?.let { throw it }
         check(spec.externalId !in reservations) { "409 externalId duplicado" }
-        check(holderGuestId in guests.values) { "404 hóspede" }
+        check(holderGuestId in guests.values || holderGuestId in passports.values) { "404 hóspede" }
+        holders[spec.externalId] = holderGuestId
+        reservationTypes[spec.externalId] = roomTypeId
         return ReservationRef(nextId("re"), "CONFIRMED", null).also { reservations[spec.externalId] = it }
     }
 
