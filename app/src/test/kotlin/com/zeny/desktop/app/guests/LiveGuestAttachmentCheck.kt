@@ -84,6 +84,8 @@ class LiveGuestAttachmentCheck {
     fun attachmentFlowAgainstTheServer() {
         val opened = mutableListOf<Actor>()
         val folder = createTempDirectory("live-anexo")
+        // O anexo enviado e ainda não retirado: o finally o retira se a verificação cair no meio.
+        var leftover: Pair<Actor, Pair<String, String>>? = null
         try {
             val viewer = login("ZENY_LIVE_VIEWER_LOGIN", listOf("ZENY_LIVE_VIEWER_PASSWORD")).also { opened += it }
             val needed = setOf(READ, MANAGE, ATTACH_READ, ATTACH_MANAGE)
@@ -117,6 +119,7 @@ class LiveGuestAttachmentCheck {
                 assertTrue(exists("guest-attachments-notice"), "o envio foi recusado")
 
                 val listed = runBlocking { manager.source.attachments(guestId) }
+                listed.firstOrNull()?.let { leftover = manager to (guestId to it.fileId.toString()) }
                 assertTrue(listed.size == 1 && listed.single().purpose == PHOTO, "a lista não tem a foto enviada")
                 val fileId = listed.single().fileId.toString()
                 println("LiveGuestAttachmentCheck: anexo $fileId")
@@ -134,9 +137,14 @@ class LiveGuestAttachmentCheck {
                 press("guest-attachment-remove-confirm")
                 waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) { !exists("guest-attachment-$fileId") }
                 assertTrue(runBlocking { manager.source.attachments(guestId) }.isEmpty(), "o anexo não saiu")
+                leftover = null
                 println("LiveGuestAttachmentCheck: E07 conferida no hóspede $guestId, anexo $fileId")
             }
         } finally {
+            leftover?.let { (actor, ids) ->
+                val removed = runCatching { runBlocking { actor.source.removeAttachment(ids.first, ids.second) } }
+                println("LiveGuestAttachmentCheck: retirada de limpeza do anexo ${ids.second}: ${removed.isSuccess}")
+            }
             folder.deleteRecursively()
             opened.forEach { actor ->
                 runCatching { runBlocking { actor.connection.logout() } }
