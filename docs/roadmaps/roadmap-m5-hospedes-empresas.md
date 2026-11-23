@@ -204,7 +204,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
 | E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
 | E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
-| E02 | Duplicados e mesclagem | #em-andamento | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
+| E02 | Duplicados e mesclagem | #concluida | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
 | E08 | Restrição e o perfil a partir da recepção | #pendente | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
@@ -471,7 +471,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E02 — Duplicados e mesclagem — #em-andamento
+## E02 — Duplicados e mesclagem — #concluida
 
 **Objetivo:** o gerente vê os candidatos a duplicado, compara dois perfis lado a lado e mescla um no outro, e as reservas passam ao perfil que fica. O `core` passa a escolher o ramo da resposta que varia com a permissão (ADR 0010) nas três escritas (mesclagem, restrição e retirada da restrição).
 
@@ -494,13 +494,13 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] O seed tem um par de duplicados. Ele aparece nos candidatos e, depois de mesclado, as reservas do perfil absorvido passam ao perfil que fica (conferido pela reserva, cujo hóspede passa a ser o sobrevivente).
-- [ ] Sem `guests.profiles.merge`, a mesclagem não é oferecida, e o `403` mostra a mensagem do catálogo.
-- [ ] Teste da fachada do `core` ([ADR 0010](../adr/0010-resposta-que-varia-com-a-permissao.md)), nas três escritas:
+- [x] O seed tem um par de duplicados. Ele aparece nos candidatos e, depois de mesclado, as reservas do perfil absorvido passam ao perfil que fica (conferido pela reserva, cujo hóspede passa a ser o sobrevivente).
+- [x] Sem `guests.profiles.merge`, a mesclagem não é oferecida, e o `403` mostra a mensagem do catálogo.
+- [x] Teste da fachada do `core` ([ADR 0010](../adr/0010-resposta-que-varia-com-a-permissao.md)), nas três escritas:
   - um corpo com `fullName` vira o perfil completo, com o `ETag`;
   - `{id, restricted}` vira o resumo, com o `ETag`;
   - um corpo que não casa com nenhum ramo, ou casa com os dois, dá `IncompatibleResponse`.
-- [ ] Com o resumo (quem não tem `guests.profiles.read`), a tela da mesclagem conclui a ação sem erro e sem tentar mostrar campos do perfil.
+- [x] Com o resumo (quem não tem `guests.profiles.read`), a tela da mesclagem conclui a ação sem erro e sem tentar mostrar campos do perfil.
 
 **Validação obrigatória:**
 
@@ -526,12 +526,37 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-23): `#concluida`.** Revisão final aprovada (0 Críticos, 0 Importantes), com duas rodadas no fim da etapa (o `tests/run.sh` do gate e os Menores da revisão final) e a re-revisão escopada **aprovada**. Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-23-m5-hospedes-empresas-e02.md`](../superpowers/plans/2026-11-23-m5-hospedes-empresas-e02.md), em 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueada nas rodadas 0 (I1 a releitura do `ETag` na confirmação anulava o `If-Match`; I2 o par do seed esbarrava na identidade por CPF e na idempotência; I3 a passagem da reserva é assíncrona; I4 nenhuma conferência do par do seed no servidor; I5 `Riscos:` sem parsing; I6 caixas do `takeFromMerged` sem lista; I7 filtro `guestId` sem consumidor) e 1 (N1 o sobrevivente já semeado ficaria sem e-mail) e aprovada na rodada 2.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `fc7bcb4`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `1785457` (início), `5259ba8` (plano e divisão da E08), `2d090ab` e `c5b82e0` (correções do plano), `364d0db` (aprovação);
+  - **Task 1** (`core`: escolha `internal` do ramo do `oneOf`, ADR 0010; `GuestCurationFacade`; mensagem do `GUEST_MERGE_DOCUMENT_CONFLICT`), `364d0db..aedcbb2`;
+  - **Task 2** (diálogo "Duplicados": lista, comparação, troca, caixas, confirmação e mesclagem; três Menores do `core`), `aedcbb2..88f1f1b`, com a rodada 1 da fatia (I1: a confirmação não distinguia perfis de mesmo nome);
+  - **Task 3** (par de duplicados no seed e `LiveGuestMergeCheck`), `88f1f1b..e22dbef`;
+  - rodada 1 do fim da etapa (gate): `c7a0d17` e `10283be` (o par saiu do `DemoCatalog` para o `DuplicatePairCatalog`, porque os testes dos roteiros leem o catálogo por regex; o par roda por último; contagem simétrica; mensagem da verificação ao vivo);
+  - testador de etapa: `e44127d` (29 testes em 5 `*AtaqueTest.kt` e a trava `tests/test_live_guest_merge_ataque.sh`), sem defeito;
+  - rodada 2 do fim da etapa: `7b0ff28` (aviso de que os campos vazios do perfil que fica recebem os do absorvido; recusa local tratada como definitiva).
+- **Gate do projeto:** em `e22dbef`, `tests/run.sh` vermelho (7 scripts dos roteiros); em `10283be`, verde; **em `7b0ff28`, verde**: BUILD SUCCESSFUL e `tests/run.sh` com 74 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base fc7bcb4`, em `7b0ff28`): exit 0, nenhum apontamento.
+- **Scanner** (em `10283be`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+- **Seed contra o `zeny-front`:** em `e22dbef`, "par de duplicados: criado"; em `10283be`, a repetição deu 14 hóspedes e 12 reservas já existentes e "par de duplicados: já existia".
+- **Verificação ao vivo** (`LiveGuestMergeCheck`, contra o `zeny-front` em `8c563cda0575`): passou em `e22dbef` e em `10283be` (2 testes, 0 pulados, 0 falhas): o par do seed aparece nos candidatos pelo `guestId` com o motivo "Mesmo e-mail"; a mesclagem pela tela deixa o absorvido `MERGED` com `mergedInto` = sobrevivente, e a reserva do absorvido passa ao sobrevivente (passagem assíncrona, relida com prazo).
+- **Critérios verificados:**
+  1. O par do seed aparece nos candidatos e, depois de mesclado, a reserva passa ao perfil que fica: verificação ao vivo acima.
+  2. Sem `guests.profiles.merge`, a mesclagem não é oferecida e o `403` mostra a mensagem do catálogo: `GuestDuplicatesStateTest`.
+  3. Fachada nas três escritas (completo, resumo, nenhum ou os dois ramos): `GuestCurationFacadeTest`, `OneOfBranchTest` e `GuestCurationFacadeAtaqueTest`.
+  4. Com o resumo, a tela conclui sem ler campos do perfil: `summaryResultConcludesWithoutProfileFields`.
+- **Decisões para o usuário** (tomadas pela opção recomendada, pela instrução de 2026-11-23):
+  - **Divisão da E02** em E02 e E08 (restrição na tela e "Ver perfil" na recepção); a E05 passou a depender da E08.
+  - **Critério da aprovação revisto:** o contrato fixado não declara aprovação na mesclagem; sem `guests.profiles.merge`, a mesclagem não é oferecida e o `403` mostra o catálogo. Quando o servidor ganhar aprovação na mesclagem, uma etapa liga o diálogo do M1.
+  - **Caixas do `takeFromMerged`:** dez campos visíveis na comparação; `COMPANY`, `SENSITIVE_DATA` e `DIETARY_RESTRICTIONS` fora das caixas. Pela regra do servidor, os campos vazios do sobrevivente recebem os do absorvido mesmo sem marcar (inclusive esses três); a tela avisa isso.
+  - **Par do seed por e-mail igual** (sobrevivente dedicado com CPF; absorvido com passaporte), com a reserva do absorvido como marca de idempotência: depois que a demo mescla o par, o seed não o recria (é preciso recriar a demo); uma reserva da marca cancelada também conta como semeada.
+  - **A passagem das reservas é conferida pela reserva**, não por uma seção nova no perfil.
+- **Notas para a próxima etapa:**
+  - **Para a E08:** a comparação não mostra a restrição, que se propaga na mesclagem; funções de texto de endereço e preferências duplicadas entre `GuestText` e `GuestDataTab`; o `catch` de `IllegalArgumentException` na mesclagem pega mais que a recusa local (sugestão: um tipo próprio de validação local); o texto "Compare os perfis de novo" com a comparação ainda aberta; botão "Tentar de novo" quando a releitura da lista falha; o limite de 500 caracteres do motivo da restrição não é conferido na fachada.
+  - **Para a E05:** os roteiros do M1 ao M3 mostram o seed com 12 hóspedes e 11 reservas; o seed agora imprime 14 e 12 e a linha "par de duplicados"; o roteiro do M5 deve usar o par do seed (e lembrar que, mesclado, só volta recriando a demo).
+  - Cada rodada da `LiveGuestMergeCheck` deixa no `zeny-front` dois hóspedes (um `MERGED`, irreversível) e uma reserva futura "ENSAIO E02".
+  - Os testes dos roteiros leem o `DemoCatalog.kt` por expressão regular (frágil); trocar por uma fonte estruturada numa etapa futura.
 
 ---
 
