@@ -6,6 +6,7 @@ import java.util.Locale
 
 private const val KILOBYTE = 1024.0
 private const val MEGABYTE = KILOBYTE * 1024
+private const val DECIMAL = 10
 
 /**
  * Os textos da área Hóspedes. O gênero, o tipo de documento, a situação, a UF, a raça/cor, a finalidade e a origem do
@@ -133,12 +134,17 @@ internal object GuestText {
     /** O rótulo da finalidade do anexo; a desconhecida aparece como "Outro (`VALOR`)". */
     fun attachmentPurpose(value: String): String = attachmentPurposes[value] ?: "Outro ($value)"
 
-    /** O tamanho legível: bytes abaixo de 1 KB, depois KB e MB com uma casa decimal. */
+    /**
+     * O tamanho legível: bytes abaixo de 1 KB ("1 byte" no singular), depois KB e MB com uma casa decimal; o que
+     * arredondaria para "1024,0 KB" já aparece em MB.
+     */
     fun size(bytes: Long): String {
         val locale = Locale.forLanguageTag("pt-BR")
+        val kilobytes = bytes / KILOBYTE
         return when {
+            bytes == 1L -> "1 byte"
             bytes < KILOBYTE -> "$bytes bytes"
-            bytes < MEGABYTE -> String.format(locale, "%.1f KB", bytes / KILOBYTE)
+            Math.round(kilobytes * DECIMAL) < KILOBYTE * DECIMAL -> String.format(locale, "%.1f KB", kilobytes)
             else -> String.format(locale, "%.1f MB", bytes / MEGABYTE)
         }
     }

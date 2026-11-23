@@ -36,7 +36,7 @@ internal fun GuestAttachmentsTab(attachments: GuestAttachmentsState) {
         attachments.notice?.let { Text(it, modifier = Modifier.testTag("guest-attachments-notice")) }
         attachments.error?.let { ErrorText(it, "guest-attachments-error") }
         attachments.manageHint?.let { Text(it, modifier = Modifier.testTag("guest-attachments-hint")) }
-        if (attachments.canUpload || attachments.busy) NewAttachment(attachments)
+        if (attachments.canUpload || attachments.uploading) NewAttachment(attachments)
     }
     attachments.pendingRemoval?.let { RemoveDialog(attachments) }
 }
@@ -78,7 +78,7 @@ private fun NewAttachment(attachments: GuestAttachmentsState) {
             onClick = attachments::upload,
             enabled = attachments.canUpload,
             modifier = Modifier.testTag("guest-attachment-upload"),
-        ) { Text(if (attachments.busy) "Enviando…" else "Enviar arquivo") }
+        ) { Text(if (attachments.uploading) "Enviando…" else "Enviar arquivo") }
         if (attachments.canRetry) {
             OutlinedButton(
                 onClick = attachments::retry,
@@ -93,10 +93,18 @@ private fun RemoveDialog(attachments: GuestAttachmentsState) {
     AlertDialog(
         onDismissRequest = attachments::cancelRemoval,
         title = { Text("Retirar") },
-        text = { Text(GuestText.ATTACHMENT_REMOVE_CONFIRM) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(GuestText.ATTACHMENT_REMOVE_CONFIRM)
+                attachments.manageHint?.let {
+                    Text(it, modifier = Modifier.testTag("guest-attachment-remove-hint"))
+                }
+            }
+        },
         confirmButton = {
             Button(
                 onClick = attachments::confirmRemoval,
+                enabled = attachments.canRemove,
                 modifier = Modifier.testTag("guest-attachment-remove-confirm"),
             ) { Text("Retirar") }
         },

@@ -11,8 +11,14 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import java.awt.HeadlessException
+import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.TimeUnit
@@ -45,8 +51,15 @@ private class FakeOpenChooser : OpenFileChooser {
     val requests = mutableListOf<Set<String>>()
     val answers = ArrayDeque<Path?>()
 
+    /** A falha do próximo pedido (uma vez), no lugar da resposta. */
+    var failure: Exception? = null
+
     override fun choose(extensions: Set<String>): Path? {
         requests += extensions
+        failure?.let {
+            failure = null
+            throw it
+        }
         return answers.removeFirstOrNull()
     }
 }
@@ -81,6 +94,8 @@ class GuestAttachmentsStateTest {
         @OptIn(kotlin.io.path.ExperimentalPathApi::class)
         folder.deleteRecursively()
     }
+
+    private fun posix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
 
     private fun file(
         name: String,
@@ -318,7 +333,9 @@ class GuestAttachmentsStateTest {
             val big = folder.resolve("grande.png")
             RandomAccessFile(big.toFile(), "rw").use { it.setLength(TEN_MEGABYTES + 1) }
             // Sem permissão de leitura: se o arquivo fosse lido, a recusa seria "ilegível", não o tamanho.
+            assumeTrue(posix(), "sistema de arquivos sem permissões POSIX")
             Files.setPosixFilePermissions(big, PosixFilePermissions.fromString("-w-------"))
+            assumeFalse(Files.isReadable(big), "o arquivo continua legível (root?): a prova não vale")
 
             send(state, big)
 
@@ -386,8 +403,14 @@ class GuestAttachmentsStateTest {
             val directory = Files.createDirectory(folder.resolve("pasta.png"))
             val link = Files.createSymbolicLink(folder.resolve("atalho.png"), file("real.png"))
             val fifo = folder.resolve("fila.png")
-            val made = ProcessBuilder("mkfifo", fifo.toString()).start()
-            assertTrue(made.waitFor(10, TimeUnit.SECONDS) && made.exitValue() == 0, "mkfifo falhou")
+            assumeTrue(posix(), "sistema sem FIFO POSIX")
+            val made =
+                try {
+                    ProcessBuilder("mkfifo", fifo.toString()).start()
+                } catch (_: IOException) {
+                    null
+                }
+            assumeTrue(made != null && made.waitFor(10, TimeUnit.SECONDS) && made.exitValue() == 0, "sem mkfifo")
             val missing = folder.resolve("sumiu.png")
 
             listOf(directory, link, fifo, missing).forEach {
@@ -398,6 +421,96 @@ class GuestAttachmentsStateTest {
             assertTrue(source.uploadCalls.isEmpty())
             assertFalse(state.writeBusy)
         }
+
+    @Test
+    fun chooserOrPathFailureIsShownAsUnreadable() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = profile(source)
+
+            listOf(
+                HeadlessException(),
+                InvalidPathException("x\u0000", "nulo"),
+                UnsupportedOperationException(),
+            ).forEach {
+                chooser.failure = it
+                send(state, file("foto.png"))
+
+                assertEquals("Não foi possível ler o arquivo escolhido.", state.attachments.error, "$it")
+                assertFalse(state.writeBusy)
+                assertFalse(state.attachments.busy)
+            }
+            assertTrue(source.uploadCalls.isEmpty())
+        }
+
+    @Test
+    fun removalSaysToWaitWhenAnotherWriteStartsBeforeTheConfirmation() =
+        runTest {
+            val source = FakeGuestSource()
+            source.attachmentLists[guestId] = mutableListOf(attachment(active.guest.id))
+            val state = profile(source)
+            val item = state.attachments.items.single()
+
+            state.attachments.remove(item.fileId.toString())
+            source.writeGate = CompletableDeferred()
+            state.documents.draftNumber = "12345678900"
+            state.documents.add()
+            runCurrent()
+            state.attachments.confirmRemoval()
+            runCurrent()
+
+            assertTrue(source.removeAttachmentCalls.isEmpty())
+            assertEquals(item, state.attachments.pendingRemoval, "a confirmação sumiu sem retirar")
+            assertEquals("Aguarde a outra gravação do perfil terminar.", state.attachments.manageHint)
+
+            source.writeGate?.complete(Unit)
+            runCurrent()
+            state.attachments.confirmRemoval()
+            runCurrent()
+
+            assertEquals(listOf(guestId to item.fileId.toString()), source.removeAttachmentCalls)
+            assertNull(state.attachments.pendingRemoval)
+        }
+
+    @Test
+    fun removalInFlightIsNotAnUpload() =
+        runTest {
+            val source = FakeGuestSource()
+            source.attachmentLists[guestId] = mutableListOf(attachment(active.guest.id))
+            source.attachmentGate = CompletableDeferred()
+            val state = profile(source)
+
+            state.attachments.remove(
+                state.attachments.items
+                    .single()
+                    .fileId
+                    .toString(),
+            )
+            state.attachments.confirmRemoval()
+            runCurrent()
+
+            assertTrue(state.attachments.busy)
+            assertFalse(state.attachments.uploading)
+            source.attachmentGate?.complete(Unit)
+            runCurrent()
+
+            source.attachmentGate = CompletableDeferred()
+            send(state, file("foto.png"))
+            assertTrue(state.attachments.uploading)
+            source.attachmentGate?.complete(Unit)
+            runCurrent()
+            assertFalse(state.attachments.uploading)
+        }
+
+    @Test
+    fun sizeIsReadableAtTheEdges() {
+        assertEquals("0 bytes", GuestText.size(0))
+        assertEquals("1 byte", GuestText.size(1))
+        assertEquals("1023 bytes", GuestText.size(1023))
+        assertEquals("1,0 KB", GuestText.size(1024))
+        assertEquals("1,0 MB", GuestText.size(1_048_575))
+        assertEquals("1,0 MB", GuestText.size(1_048_576))
+    }
 
     @Test
     fun readingRunsOnTheIoDispatcher() =

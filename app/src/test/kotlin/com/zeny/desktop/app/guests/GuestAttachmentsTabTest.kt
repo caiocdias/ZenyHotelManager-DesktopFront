@@ -17,6 +17,7 @@ import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.design.pdf.OpenFileChooser
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.GuestResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import java.nio.file.Path
@@ -173,6 +174,42 @@ class GuestAttachmentsTabTest {
 
             onNodeWithTag("guest-attachment-remove-${item.fileId}").assertExists()
             onNodeWithTag("guest-attachment-upload").assertDoesNotExist()
+        }
+
+    @Test
+    fun removalInFlightShowsNoUploadOnAMergedProfile() =
+        runComposeUiTest {
+            val source = source(GuestResponse.Status.MERGED)
+            val item = attachment(maria.id)
+            source.attachmentLists[maria.id.toString()] = mutableListOf(item)
+            source.attachmentGate = CompletableDeferred()
+            open(source)
+            click("guest-tab-attachments")
+
+            click("guest-attachment-remove-${item.fileId}")
+            press("guest-attachment-remove-confirm")
+
+            onNodeWithTag("guest-attachment-upload").assertDoesNotExist()
+            source.attachmentGate?.complete(Unit)
+            waitForIdle()
+        }
+
+    @Test
+    fun removalInFlightDoesNotSayUploading() =
+        runComposeUiTest {
+            val source = source()
+            val item = attachment(maria.id)
+            source.attachmentLists[maria.id.toString()] = mutableListOf(item)
+            source.attachmentGate = CompletableDeferred()
+            open(source)
+            click("guest-tab-attachments")
+
+            click("guest-attachment-remove-${item.fileId}")
+            press("guest-attachment-remove-confirm")
+
+            onNodeWithText("Enviando…").assertDoesNotExist()
+            source.attachmentGate?.complete(Unit)
+            waitForIdle()
         }
 
     @Test

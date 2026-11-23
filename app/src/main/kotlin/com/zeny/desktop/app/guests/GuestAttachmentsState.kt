@@ -94,6 +94,10 @@ class GuestAttachmentsState(
     var busy by mutableStateOf(false)
         private set
 
+    /** Um envio deste estado em curso (o seletor, a leitura ou a rede); a retirada não conta. */
+    var uploading by mutableStateOf(false)
+        private set
+
     /** A recusa da última ação, já em texto de pessoa. */
     var error by mutableStateOf<String?>(null)
         private set
@@ -174,7 +178,7 @@ class GuestAttachmentsState(
         val tools = files?.takeIf { canUpload && profile.tryBeginWrite() } ?: return
         pending = null
         val guestId = profile.guestId
-        start()
+        start(upload = true)
         ownScope.launch {
             var next: PendingUpload? = null
             try {
@@ -185,10 +189,11 @@ class GuestAttachmentsState(
                     is ChosenFile.Read -> next = PendingUpload(guestId, chosen.upload(purpose), AttachmentIntent())
                 }
             } catch (
-                @Suppress("TooGenericExceptionCaught") e: Exception,
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
             ) {
+                // O seletor ou o acesso ao arquivo (sem tela, caminho inválido, link sem suporte): não é falha de rede.
                 currentCoroutineContext().ensureActive()
-                if (!closed) error = (e as? ApiError ?: ApiError.Network(e)).userMessage
+                if (!closed) error = GuestText.ATTACHMENT_UNREADABLE
             } finally {
                 if (next == null) finish()
             }
@@ -200,7 +205,7 @@ class GuestAttachmentsState(
     fun retry() {
         val again = pending ?: return
         if (!canRetry || !profile.tryBeginWrite()) return
-        start()
+        start(upload = true)
         ownScope.launch { send(again) }
     }
 
@@ -214,12 +219,16 @@ class GuestAttachmentsState(
         pendingRemoval = null
     }
 
+    /**
+     * Retira o anexo pedido em [remove]. Com outra escrita começada depois do pedido, a confirmação fica aberta, com o
+     * aviso de espera ([manageHint]), para o usuário confirmar de novo quando ela terminar.
+     */
     fun confirmRemoval() {
         val fileId = pendingRemoval?.fileId?.toString() ?: return
-        pendingRemoval = null
         if (!canRemove || !profile.tryBeginWrite()) return
+        pendingRemoval = null
         val guestId = profile.guestId
-        start()
+        start(upload = false)
         ownScope.launch {
             try {
                 source.removeAttachment(guestId, fileId)
@@ -250,14 +259,16 @@ class GuestAttachmentsState(
 
     override fun toString(): String = "GuestAttachmentsState(items=${items.size}, busy=$busy)"
 
-    private fun start() {
+    private fun start(upload: Boolean) {
         error = null
         notice = null
         busy = true
+        uploading = upload
     }
 
     private fun finish() {
         busy = false
+        uploading = false
         profile.endWrite()
     }
 
