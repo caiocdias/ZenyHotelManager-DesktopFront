@@ -204,7 +204,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
 | E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
 | E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
-| E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
+| E02 | Duplicados, mesclagem e restrição | #em-andamento | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
 | E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
@@ -470,7 +470,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E02 — Duplicados, mesclagem e restrição — #pendente
+## E02 — Duplicados, mesclagem e restrição — #em-andamento
 
 **Objetivo:** o gerente vê os candidatos a duplicado, compara dois perfis lado a lado e mescla um no outro (com aprovação, se exigida), e as reservas passam ao perfil que fica. Também inclui ou retira um hóspede da lista de restrição, com motivo.
 
