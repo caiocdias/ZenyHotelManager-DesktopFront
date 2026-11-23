@@ -202,7 +202,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
-| E06 | Dados sensíveis, anexos e consentimentos | #pendente | E01 | Abas de dados sensíveis da FNRH, anexos (envio e download assinado) e consentimentos no perfil |
+| E06 | Dados sensíveis, anexos e consentimentos | #em-andamento | E01 | Abas de dados sensíveis da FNRH, anexos (envio e download assinado) e consentimentos no perfil |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
@@ -308,7 +308,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E06 — Dados sensíveis, anexos e consentimentos — #pendente
+## E06 — Dados sensíveis, anexos e consentimentos — #em-andamento
 
 **Objetivo:** o perfil do hóspede ganha as três abas que faltam:
 
