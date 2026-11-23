@@ -10,6 +10,7 @@ import com.zeny.desktop.core.facade.CheckOutFacade
 import com.zeny.desktop.core.facade.CompaniesFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.FoliosFacade
+import com.zeny.desktop.core.facade.GuestPrivacyFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
 import com.zeny.desktop.core.facade.PaymentsFacade
@@ -29,6 +30,7 @@ import com.zeny.desktop.core.session.SessionManager
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.session.TokenStore
 import com.zeny.desktop.sdk.client.BillingApi
+import com.zeny.desktop.sdk.client.FNRHApi
 import com.zeny.desktop.sdk.client.FrontdeskApi
 import com.zeny.desktop.sdk.client.GuestsApi
 import com.zeny.desktop.sdk.client.HotelApi
@@ -93,6 +95,7 @@ class ZenyCore internal constructor(
     val bookings: BookingsFacade = BookingsFacade(sdkApis.reservations, sdkExecutor)
     val pending: PendingFacade = PendingFacade(sdkApis.reservations, sdkExecutor)
     val guests: GuestsFacade = GuestsFacade(sdkApis.guests, sdkExecutor)
+    val guestPrivacy: GuestPrivacyFacade = GuestPrivacyFacade(sdkApis.guests, sdkApis.fnrh, sdkExecutor)
     val rates: RatesFacade = RatesFacade(sdkApis.rates, sdkExecutor)
     val traces: TracesFacade = TracesFacade(sdkApis.frontdesk, sdkApis.staff, sdkExecutor)
     val documents: DocumentsFacade =
@@ -152,6 +155,7 @@ class Apis(
     val stream: StreamApi by lazy { StreamApi(base) }
     val rates: RatesApi by lazy { RatesApi(base) }
     val guests: GuestsApi by lazy { GuestsApi(base) }
+    val fnrh: FNRHApi by lazy { FNRHApi(base) }
     val staff: StaffApi by lazy { StaffApi(base) }
     val billing: BillingApi by lazy { BillingApi(base) }
 }

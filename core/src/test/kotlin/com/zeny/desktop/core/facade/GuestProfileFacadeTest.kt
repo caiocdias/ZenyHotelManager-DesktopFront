@@ -43,6 +43,9 @@ private const val ADDRESS =
     """{"city":"Cidade","district":"Bairro","ibgeCityCode":"3550308","number":"10","postalCode":"01001000",
     "state":"SP","street":"Rua Fictícia"}"""
 
+private val EDIT_ADDRESS =
+    GuestAddressInput("Rua Nova", "20", "  ", "Centro", "Campinas", "3509502", "SP", "13010-000")
+
 /** Perfil, edição e documentos do hóspede contra o `MockEngine`, pelo `ZenyCore` real; só dados fictícios. */
 class GuestProfileFacadeTest {
     private val requests = CopyOnWriteArrayList<HttpRequestData>()
@@ -91,6 +94,7 @@ class GuestProfileFacadeTest {
         vip: Boolean = false,
         email: String? = "novo@teste.invalid",
         gender: String? = "OTHER",
+        address: GuestAddressInput? = EDIT_ADDRESS,
     ) = GuestProfileEdit(
         fullName = "Fulana Editada",
         socialName = "  ",
@@ -103,6 +107,9 @@ class GuestProfileFacadeTest {
         genderDescription = "outra descrição",
         notes = "",
         vip = vip,
+        address = address,
+        preferences = GuestPreferencesInput("queen", "  ", "firme"),
+        dietaryRestrictions = "vegano",
     )
 
     private fun body(request: HttpRequestData): JsonObject =
@@ -174,20 +181,73 @@ class GuestProfileFacadeTest {
             val sent = body(requests.single())
             assertEquals("Fulana Editada", sent["fullName"]!!.jsonPrimitive.content)
             assertEquals(COMPANY_ID, sent["companyId"]!!.jsonPrimitive.content)
-            assertEquals("sem glúten", sent["dietaryRestrictions"]!!.jsonPrimitive.content)
-            assertEquals("king", sent["preferences"]!!.jsonObject["bed"]!!.jsonPrimitive.content)
-            assertEquals("Rua Fictícia", sent["address"]!!.jsonObject["street"]!!.jsonPrimitive.content)
             assertEquals("1991-01-02", sent["birthDate"]!!.jsonPrimitive.content)
             assertEquals("OTHER", sent["gender"]!!.jsonPrimitive.content)
             assertEquals("outra descrição", sent["genderDescription"]!!.jsonPrimitive.content)
         }
 
     @Test
+    fun updateSendsAddressPreferencesAndDietaryFromTheEdit() =
+        runTest {
+            val read = current()
+            core { json(guest(), HttpStatusCode.OK, "ETag" to NEW_ETAG) }.use { it.guests.update(read, edit()) }
+            val sent = body(requests.single())
+            val address = sent["address"]!!.jsonObject
+            assertEquals("Rua Nova", address["street"]!!.jsonPrimitive.content)
+            assertEquals("20", address["number"]!!.jsonPrimitive.content)
+            assertEquals("Centro", address["district"]!!.jsonPrimitive.content)
+            assertEquals("Campinas", address["city"]!!.jsonPrimitive.content)
+            assertEquals("3509502", address["ibgeCityCode"]!!.jsonPrimitive.content)
+            assertEquals("SP", address["state"]!!.jsonPrimitive.content)
+            assertEquals("13010-000", address["postalCode"]!!.jsonPrimitive.content)
+            assertEquals(JsonNull, address["complement"], "complemento em branco vai como null")
+            val preferences = sent["preferences"]!!.jsonObject
+            assertEquals("queen", preferences["bed"]!!.jsonPrimitive.content)
+            assertEquals(JsonNull, preferences["floor"], "preferência em branco vai como null")
+            assertEquals("firme", preferences["pillow"]!!.jsonPrimitive.content)
+            assertEquals("vegano", sent["dietaryRestrictions"]!!.jsonPrimitive.content)
+        }
+
+    @Test
+    fun blankDietaryAndNullAddressGoAsExplicitNull() =
+        runTest {
+            val read = current()
+            core { json(guest(), HttpStatusCode.OK, "ETag" to NEW_ETAG) }.use {
+                it.guests.update(read, edit(address = null).copy(dietaryRestrictions = "  "))
+            }
+            val sent = body(requests.single())
+            assertTrue("address" in sent && sent["address"] == JsonNull)
+            assertEquals(JsonNull, sent["dietaryRestrictions"])
+        }
+
+    @Test
+    fun invalidStateIsRejectedBeforeTheNetwork() =
+        runTest {
+            val read = current()
+            core { json(guest()) }.use { core ->
+                for (state in listOf("XX", "sp", "", "São Paulo")) {
+                    assertFailsWith<IllegalArgumentException>(state) {
+                        core.guests.update(read, edit(address = EDIT_ADDRESS.copy(state = state)))
+                    }
+                }
+            }
+            assertEquals(0, requests.size)
+        }
+
+    @Test
+    fun editAddressAndPreferencesToStringHideTheData() {
+        assertFalse("Rua Nova" in EDIT_ADDRESS.toString())
+        assertFalse("13010" in EDIT_ADDRESS.toString())
+        assertFalse("firme" in GuestPreferencesInput("queen", null, "firme").toString())
+        assertFalse("queen" in GuestPreferencesInput("queen", null, "firme").toString())
+    }
+
+    @Test
     fun blankOptionalTextIsExplicitNullNeverEmptyString() =
         runTest {
             val read = current(fullAddress = false)
             core { json(guest(), HttpStatusCode.OK, "ETag" to NEW_ETAG) }.use {
-                it.guests.update(read, edit(email = "   "))
+                it.guests.update(read, edit(email = "   ", address = null))
             }
             val sent = body(requests.single())
             for (field in listOf("socialName", "email", "notes", "address")) {

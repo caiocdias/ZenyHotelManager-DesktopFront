@@ -77,6 +77,9 @@ class GuestProfileConflictAtaqueTest {
             genderDescription = null,
             notes = null,
             vip = false,
+            address = null,
+            preferences = GuestPreferencesInput(null, null, null),
+            dietaryRestrictions = null,
         )
 
     private fun Throwable.chain(): Sequence<Throwable> = generateSequence(this) { it.cause }

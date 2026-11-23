@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.FieldError
+import com.zeny.desktop.core.facade.GuestAddressInput
+import com.zeny.desktop.core.facade.GuestPreferencesInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.types.BusinessDate
@@ -189,6 +191,33 @@ class GuestEditState(
             genderDescription = if (showsGenderDescription) optional("genderDescription") else null,
             notes = optional("notes"),
             vip = vip,
+            address = readAddress(),
+            preferences = readPreferences(),
+            dietaryRestrictions = (version.guest.dietaryRestrictions as? Option.Some)?.value,
+        )
+    }
+
+    // A tela ainda não edita endereço, preferências nem restrição alimentar: o `PUT` leva o valor lido do perfil.
+    private fun readAddress(): GuestAddressInput? =
+        (version.guest.address as? Option.Some)?.value?.let {
+            GuestAddressInput(
+                street = it.street,
+                number = it.number,
+                complement = (it.complement as? Option.Some)?.value,
+                district = it.district,
+                city = it.city,
+                ibgeCityCode = it.ibgeCityCode,
+                state = it.state.value,
+                postalCode = it.postalCode,
+            )
+        }
+
+    private fun readPreferences(): GuestPreferencesInput {
+        val read = version.guest.preferences
+        return GuestPreferencesInput(
+            bed = (read.bed as? Option.Some)?.value,
+            floor = (read.floor as? Option.Some)?.value,
+            pillow = (read.pillow as? Option.Some)?.value,
         )
     }
 

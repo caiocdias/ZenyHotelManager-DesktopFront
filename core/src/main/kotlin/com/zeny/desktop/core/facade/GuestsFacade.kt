@@ -8,8 +8,10 @@ import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.client.GuestsApi
 import com.zeny.desktop.sdk.model.CreateGuestRequest
+import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestDocumentRequest
 import com.zeny.desktop.sdk.model.GuestDocumentSearchRequest
+import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestProfileRequest
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
@@ -124,8 +126,8 @@ class GuestsFacade internal constructor(
 
     /**
      * Troca o perfil inteiro (`PUT`) com o `ETag` lido no `If-Match`. O corpo leva os campos de `edit` e, dos demais
-     * (endereço, preferências, empresa, restrição alimentar), o valor de `current`; "sem valor" vai como `null`
-     * explícito, nunca `""`, e o `vip` sempre vai (ADR 0014).
+     * (a empresa), o valor de `current`; "sem valor" vai como `null` explícito, nunca `""`, e o `vip` sempre vai
+     * (ADR 0014). UF fora das 27 lança `IllegalArgumentException` antes da rede.
      */
     suspend fun update(
         current: GuestVersion,
@@ -134,12 +136,13 @@ class GuestsFacade internal constructor(
         val read = current.guest
         val gender =
             edit.gender?.let { GuestProfileRequest.Gender.fromSerialOrNull(it) ?: throw invalidGender() }
+        val address = edit.address?.toDto()
         val request =
             GuestProfileRequest(
-                address = Option.Some((read.address as? Option.Some)?.value),
+                address = Option.Some(address),
                 birthDate = Option.Some(edit.birthDate?.toApi()),
                 companyId = Option.Some((read.companyId as? Option.Some)?.value),
-                dietaryRestrictions = Option.Some((read.dietaryRestrictions as? Option.Some)?.value),
+                dietaryRestrictions = Option.Some(edit.dietaryRestrictions.blankToNull()),
                 email = Option.Some(edit.email.blankToNull()),
                 fullName = edit.fullName,
                 gender = Option.Some(gender),
@@ -147,7 +150,7 @@ class GuestsFacade internal constructor(
                 nationality = Option.Some(edit.nationality.blankToNull()),
                 notes = Option.Some(edit.notes.blankToNull()),
                 phone = Option.Some(edit.phone.blankToNull()),
-                preferences = Option.Some(read.preferences),
+                preferences = Option.Some(edit.preferences.toDto()),
                 residenceCountry = Option.Some(edit.residenceCountry.blankToNull()),
                 socialName = Option.Some(edit.socialName.blankToNull()),
                 vip = Option.Some(edit.vip),
@@ -214,6 +217,25 @@ class GuestsFacade internal constructor(
                 ?: throw ApiError.IncompatibleResponse(ResponseFormatException(IllegalStateException("sem ETag")))
         return GuestVersion(value, etag)
     }
+
+    private fun GuestAddressInput.toDto() =
+        GuestAddressDto(
+            city = city,
+            complement = Option.Some(complement.blankToNull()),
+            district = district,
+            ibgeCityCode = ibgeCityCode,
+            number = number,
+            postalCode = postalCode,
+            state = GuestAddressDto.State.fromSerialOrNull(state) ?: throw IllegalArgumentException("UF inválida"),
+            street = street,
+        )
+
+    private fun GuestPreferencesInput.toDto() =
+        GuestPreferencesDto(
+            bed = Option.Some(bed.blankToNull()),
+            floor = Option.Some(floor.blankToNull()),
+            pillow = Option.Some(pillow.blankToNull()),
+        )
 
     private fun invalidGender() = IllegalArgumentException("gênero inválido")
 
