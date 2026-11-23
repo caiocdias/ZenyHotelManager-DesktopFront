@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.AreaContent
+import com.zeny.desktop.app.guestFileTools
 import com.zeny.desktop.app.session.CoreConnection
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.Area
@@ -28,6 +29,8 @@ import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
+import com.zeny.desktop.design.pdf.FileDialogOpenChooser
+import com.zeny.desktop.design.pdf.FileDialogSaveChooser
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
@@ -38,6 +41,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -142,6 +146,27 @@ class GuestsAreaTest {
             onNodeWithText("Gênero: Feminino").assertExists()
             onNodeWithTag("guest-edit").assertExists()
         }
+
+    @Test
+    fun theAreaHandsTheFileToolsToTheProfile() =
+        runComposeUiTest {
+            area(source(), setOf(READ, "guests.attachments.read", "guests.attachments.manage"))
+
+            searchMaria()
+            onNodeWithText("Maria Teste").performClick()
+            waitForIdle()
+            click("guest-tab-attachments")
+
+            onNodeWithTag("guest-attachment-upload").assertExists()
+        }
+
+    @Test
+    fun fileToolsUseTheAttachmentTitles() {
+        val tools = guestFileTools(null)
+
+        assertEquals("Enviar arquivo", assertIs<FileDialogOpenChooser>(tools.open).title)
+        assertEquals("Salvar anexo", assertIs<FileDialogSaveChooser>(tools.save).title)
+    }
 
     @Test
     fun withoutManageThereIsNoEditButton() =

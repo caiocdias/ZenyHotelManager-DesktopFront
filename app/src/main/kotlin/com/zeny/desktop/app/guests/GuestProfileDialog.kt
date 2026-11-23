@@ -10,7 +10,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +27,10 @@ import com.zeny.desktop.sdk.model.GuestResponse
 private val PROFILE_WIDTH = 720.dp
 
 /**
- * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos, Dados FNRH e Consentimentos. O estado nasce
- * aqui, com a chave da [source], do [guestId] e das [permissions], e fecha quando o diálogo sai. Usado pela área
- * Hóspedes e pelo seletor da Recepção. Ao fechar um perfil que a edição salvou, chama também [onClosedAfterSave].
+ * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos, Dados FNRH, Consentimentos e Anexos. O
+ * estado nasce aqui, com a chave da [source], do [guestId], das [permissions] e das [files], e fecha quando o diálogo
+ * sai. Usado pela área Hóspedes e pelo seletor da Recepção. Ao fechar um perfil que a edição salvou, chama também
+ * [onClosedAfterSave]. Sem as peças de arquivo ([files]), a aba Anexos não envia.
  */
 @Composable
 fun GuestProfileDialog(
@@ -37,10 +38,14 @@ fun GuestProfileDialog(
     guestId: String,
     permissions: Set<String>,
     onClosedAfterSave: () -> Unit = {},
+    files: GuestFileTools? = null,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val profile = remember(source, guestId, permissions) { GuestProfileState(source, guestId, permissions, scope) }
+    val profile =
+        remember(source, guestId, permissions, files) {
+            GuestProfileState(source, guestId, permissions, scope, files)
+        }
     DisposableEffect(profile) { onDispose { profile.close() } }
     GuestProfileContent(profile) {
         onClose()
@@ -119,7 +124,8 @@ private fun ProfileBody(profile: GuestProfileState) {
                 ) { Text("Abrir o perfil atual") }
             }
             profile.notice?.let { Text(it, modifier = Modifier.testTag("guest-notice")) }
-            PrimaryTabRow(selectedTabIndex = profile.tabs.indexOf(profile.tab)) {
+            // Rolável: com cinco abas na largura do diálogo, rótulos como "Consentimentos" quebrariam em duas linhas.
+            PrimaryScrollableTabRow(selectedTabIndex = profile.tabs.indexOf(profile.tab), edgePadding = 0.dp) {
                 profile.tabs.forEach { tab ->
                     Tab(
                         selected = profile.tab == tab,
@@ -158,6 +164,8 @@ private fun TabBody(
             GuestConsentsTab(profile.consents)
         }
 
-        GuestTab.ATTACHMENTS -> {}
+        GuestTab.ATTACHMENTS -> {
+            GuestAttachmentsTab(profile.attachments)
+        }
     }
 }

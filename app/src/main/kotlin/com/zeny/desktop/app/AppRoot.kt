@@ -40,6 +40,7 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.FolioWiring
 import com.zeny.desktop.app.folio.pdfKind
 import com.zeny.desktop.app.folio.statementCards
+import com.zeny.desktop.app.guests.GuestFileTools
 import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
@@ -93,6 +94,7 @@ import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.design.approval.ApprovalDialog
 import com.zeny.desktop.design.feedback.EmptyState
+import com.zeny.desktop.design.pdf.FileDialogOpenChooser
 import com.zeny.desktop.design.pdf.FileDialogSaveChooser
 import com.zeny.desktop.design.pdf.PdfActions
 import com.zeny.desktop.design.pdf.PdfDocumentState
@@ -993,6 +995,8 @@ private fun GuestsArea(
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
+    val window = LocalWindowFrame.current
+    val files = remember(window) { guestFileTools(window) }
     when {
         source == null -> {
             Unavailable(GuestText.UNAVAILABLE)
@@ -1001,9 +1005,22 @@ private fun GuestsArea(
         sessionId != null && sessionId == activeSessionId -> {
             val search = remember(source, sessionId, permissions) { GuestSearchState(source, permissions, scope) }
             DisposableEffect(search) { onDispose { search.close() } }
-            GuestsScreen(search, source, permissions)
+            GuestsScreen(search, source, permissions, files)
         }
     }
+}
+
+/** As peças de arquivo da aba Anexos com a janela: os seletores nativos, o pool de E/S e a EDT, como na ficha. */
+internal fun guestFileTools(window: Frame?): GuestFileTools {
+    @Suppress("InjectDispatcher") // a leitura do arquivo escolhido vai para o pool de E/S, sem injeção nesta fábrica
+    val io = Dispatchers.IO
+    val awt = Executor { EventQueue.invokeLater(it) }.asCoroutineDispatcher()
+    return GuestFileTools(
+        open = FileDialogOpenChooser(window, "Enviar arquivo"),
+        save = FileDialogSaveChooser(window, "Salvar anexo"),
+        io = io,
+        ui = awt,
+    )
 }
 
 @Composable

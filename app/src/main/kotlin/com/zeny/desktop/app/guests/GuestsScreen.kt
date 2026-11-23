@@ -38,13 +38,15 @@ private val COUNTRY_WIDTH = 140.dp
 /**
  * A área Hóspedes: a busca por nome ou por documento e a lista de resultados, só com o número mascarado. Abrir um
  * resultado abre o perfil ([GuestProfileDialog]); ao fechar um perfil salvo, a última busca é refeita, para a linha
- * mostrar o nome e o VIP novos. Não há "Novo hóspede": o cadastro continua no seletor da Recepção.
+ * mostrar o nome e o VIP novos. Não há "Novo hóspede": o cadastro continua no seletor da Recepção. As peças de arquivo
+ * ([files]) seguem para o perfil, para a aba Anexos.
  */
 @Composable
 internal fun GuestsScreen(
     search: GuestSearchState,
     source: GuestSource,
     permissions: Set<String>,
+    files: GuestFileTools? = null,
 ) {
     var opened by remember(search) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -54,7 +56,15 @@ internal fun GuestsScreen(
         search.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Results(search) { opened = it }
     }
-    opened?.let { GuestProfileDialog(source, it, permissions, onClosedAfterSave = search::refresh) { opened = null } }
+    opened?.let {
+        GuestProfileDialog(
+            source,
+            it,
+            permissions,
+            onClosedAfterSave = search::refresh,
+            files = files,
+        ) { opened = null }
+    }
 }
 
 @Composable
