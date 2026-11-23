@@ -24,6 +24,7 @@ import com.zeny.desktop.sdk.model.DuplicateCandidateResponse.ReasonsItem as Reas
 
 private const val READ = "guests.profiles.read"
 private const val MERGE = "guests.profiles.merge"
+private const val EMPTY_FIELDS = "Os campos vazios do perfil que fica recebem os do absorvido, mesmo sem marcar."
 private const val IRREVERSIBLE = "O perfil absorvido fica como unificado e não volta."
 
 /** O diálogo "Duplicados": a lista de pares pelo cursor, a comparação lado a lado e a mesclagem com confirmação. */
@@ -273,7 +274,7 @@ class GuestDuplicatesStateTest {
             assertTrue(source.mergeCalls.isEmpty(), "pedir não mescla: só a confirmação mescla")
             assertEquals(
                 "Fica o perfil de Ana Souza, à esquerda (CPF ***.456.789-**); " +
-                    "o de Ana P. Souza, à direita (Passaporte *****1234), será absorvido. $IRREVERSIBLE",
+                    "o de Ana P. Souza, à direita (Passaporte *****1234), será absorvido. $EMPTY_FIELDS $IRREVERSIBLE",
                 first,
             )
 
@@ -284,7 +285,7 @@ class GuestDuplicatesStateTest {
 
             assertEquals(
                 "Fica o perfil de Ana P. Souza, à direita (Passaporte *****1234); " +
-                    "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. $IRREVERSIBLE",
+                    "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. $EMPTY_FIELDS $IRREVERSIBLE",
                 state.confirmation,
             )
             runCurrent()
@@ -305,7 +306,7 @@ class GuestDuplicatesStateTest {
             state.requestMerge()
             assertEquals(
                 "Fica o perfil de Ana Souza, à esquerda (CPF ***.456.789-**); " +
-                    "o de Ana Souza, à direita (sem documento), será absorvido. $IRREVERSIBLE",
+                    "o de Ana Souza, à direita (sem documento), será absorvido. $EMPTY_FIELDS $IRREVERSIBLE",
                 state.confirmation,
             )
             state.cancelMerge()
@@ -314,7 +315,7 @@ class GuestDuplicatesStateTest {
 
             assertEquals(
                 "Fica o perfil de Ana Souza, à direita (sem documento); " +
-                    "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. $IRREVERSIBLE",
+                    "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. $EMPTY_FIELDS $IRREVERSIBLE",
                 state.confirmation,
             )
         }
@@ -333,6 +334,31 @@ class GuestDuplicatesStateTest {
 
             assertNull(state.confirmation)
             assertTrue(source.mergeCalls.isEmpty())
+        }
+
+    @Test
+    fun localRejectionBeforeTheNetworkIsDefinitive() =
+        runTest {
+            val fake = source()
+            val rejecting =
+                object : GuestSource by fake {
+                    override suspend fun mergeGuests(
+                        survivor: GuestVersion,
+                        mergedGuestId: String,
+                        takeFromMerged: Set<String>,
+                    ) = throw IllegalArgumentException("o sobrevivente não tem ETag")
+                }
+            val state = GuestDuplicatesState(rejecting, setOf(READ, MERGE), backgroundScope).also { runCurrent() }
+            state.compare(state.pairs.first())
+            runCurrent()
+
+            mergeConfirmed(state)
+
+            assertEquals("A mesclagem não foi enviada. Compare os perfis de novo.", state.message)
+            assertNotNull(state.comparison, "a comparação continua aberta")
+            assertEquals(listOf<String?>(null), fake.candidateCalls, "a lista não é relida")
+            assertFalse(state.searchIsStale, "nada foi ao servidor")
+            assertFalse(state.merging)
         }
 
     @Test

@@ -71,6 +71,13 @@ internal object GuestText {
     const val NO_DUPLICATES = "Nenhum par de duplicados."
     const val MERGED_OK = "Perfis unificados."
     const val MERGE_IRREVERSIBLE = "O perfil absorvido fica como unificado e não volta."
+
+    /** Regra do servidor (`takeFromMerged`): vale também para os campos sem caixa, como os sensíveis. */
+    const val MERGE_FILLS_EMPTY_FIELDS =
+        "Os campos vazios do perfil que fica recebem os do absorvido, mesmo sem marcar."
+
+    /** A fachada recusou o pedido antes da rede: nada foi enviado. */
+    const val MERGE_NOT_SENT = "A mesclagem não foi enviada. Compare os perfis de novo."
     const val MERGE_STALE = "Alguém alterou este registro; os dois perfis foram relidos. Revise e mescle de novo."
     const val MERGE_STALE_NOT_RELOADED =
         "Alguém alterou este registro, e não foi possível reler os perfis. Compare de novo."
@@ -78,7 +85,8 @@ internal object GuestText {
 
     /**
      * A confirmação da mesclagem: nomeia o perfil que fica e o que será absorvido e, como duplicados costumam ter o
-     * mesmo nome, diz a coluna de cada um na comparação e os documentos mascarados.
+     * mesmo nome, diz a coluna de cada um na comparação e os documentos mascarados. Lembra que os campos vazios do
+     * sobrevivente recebem os do absorvido mesmo sem caixa marcada.
      */
     fun mergeConfirmation(
         survivor: GuestResponse,
@@ -86,7 +94,8 @@ internal object GuestText {
         absorbed: GuestResponse,
     ): String =
         "Fica o perfil de ${mergeSide(survivor, survivorIsFirst)}; " +
-            "o de ${mergeSide(absorbed, !survivorIsFirst)}, será absorvido. $MERGE_IRREVERSIBLE"
+            "o de ${mergeSide(absorbed, !survivorIsFirst)}, será absorvido. " +
+            "$MERGE_FILLS_EMPTY_FIELDS $MERGE_IRREVERSIBLE"
 
     private fun mergeSide(
         guest: GuestResponse,

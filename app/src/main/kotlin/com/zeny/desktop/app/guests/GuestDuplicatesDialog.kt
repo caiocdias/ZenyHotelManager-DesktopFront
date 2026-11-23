@@ -174,6 +174,11 @@ private fun Comparison(
                 Text(label)
             }
         }
+        Text(
+            GuestText.MERGE_FILLS_EMPTY_FIELDS,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("duplicate-empty-fields-note"),
+        )
         if (state.merging) Text("Mesclando…")
     }
 }

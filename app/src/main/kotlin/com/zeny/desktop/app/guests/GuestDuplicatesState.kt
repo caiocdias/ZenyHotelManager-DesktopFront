@@ -107,12 +107,13 @@ private fun DuplicateCandidateResponse.toPair() =
  *
  * "Mesclar" só existe com `guests.profiles.merge` ([mergeOffered]) e pede confirmação ([requestMerge], depois
  * [confirmMerge]); a confirmação diz o nome, a coluna e os documentos mascarados de cada um. No `412`, relê os dois
- * perfis e avisa, sem reenviar. A falha que o `core` não classifica como definitiva (`classifyWriteFailure`) ou o
- * `409 GUEST_ALREADY_MERGED` deixam o resultado desconhecido: a lista é relida. No êxito (perfil inteiro ou resumo),
- * avisa "Perfis unificados." e relê a lista, sem ler campos do perfil; nos dois casos, os pares antigos saem da tela
- * até a lista nova chegar. Com a mesclagem em voo, nada fecha
- * o diálogo nem dispara outra escrita. Depois de uma mesclagem (ou de um resultado desconhecido), [searchIsStale] pede
- * a busca da área refeita. O `toString` não mostra dado do hóspede.
+ * perfis e avisa, sem reenviar. A recusa local da fachada (`IllegalArgumentException`, antes da rede) é definitiva:
+ * avisa que nada foi enviado e mantém a comparação. A falha que o `core` não classifica como definitiva
+ * (`classifyWriteFailure`) ou o `409 GUEST_ALREADY_MERGED` deixam o resultado desconhecido: a lista é relida. No êxito
+ * (perfil inteiro ou resumo), avisa "Perfis unificados." e relê a lista, sem ler campos do perfil; nos dois casos, os
+ * pares antigos saem da tela até a lista nova chegar. Com a mesclagem em voo, nada fecha o diálogo nem dispara outra
+ * escrita. Depois de uma mesclagem (ou de um resultado desconhecido), [searchIsStale] pede a busca da área refeita. O
+ * `toString` não mostra dado do hóspede.
  */
 @Suppress("TooManyFunctions") // lista, comparação, escolhas e mesclagem do mesmo diálogo
 class GuestDuplicatesState(
@@ -280,6 +281,11 @@ class GuestDuplicatesState(
                 source.mergeGuests(current.survivor, current.absorbed.guestId, fields)
                 // Perfil inteiro ou resumo: a tela conclui sem ler campos do perfil.
                 merged(GuestText.MERGED_OK)
+            } catch (
+                // A recusa local da fachada (antes da rede) é definitiva: nada foi enviado, a comparação fica.
+                @Suppress("SwallowedException") e: IllegalArgumentException,
+            ) {
+                message = GuestText.MERGE_NOT_SENT
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {

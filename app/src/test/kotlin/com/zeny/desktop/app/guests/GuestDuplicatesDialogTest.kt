@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -99,11 +100,14 @@ class GuestDuplicatesDialogTest {
             onNodeWithTag("duplicate-take-EMAIL").assertIsOn()
             onNodeWithText("Gênero (com a descrição)").assertExists()
             onNodeWithTag("duplicate-take-COMPANY").assertDoesNotExist()
+            onNodeWithTag("duplicate-empty-fields-note")
+                .assertTextEquals("Os campos vazios do perfil que fica recebem os do absorvido, mesmo sem marcar.")
             press("duplicate-merge")
 
             onNodeWithText(
                 "Fica o perfil de Ana P. Souza, à direita (CPF ***.456.789-**); " +
                     "o de Ana Souza, à esquerda (CPF ***.456.789-**), será absorvido. " +
+                    "Os campos vazios do perfil que fica recebem os do absorvido, mesmo sem marcar. " +
                     "O perfil absorvido fica como unificado e não volta.",
             ).assertExists()
             assertTrue(source.mergeCalls.isEmpty())
