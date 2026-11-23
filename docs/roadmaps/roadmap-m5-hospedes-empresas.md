@@ -204,10 +204,11 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
 | E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
 | E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
-| E02 | Duplicados, mesclagem e restrição | #em-andamento | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
+| E02 | Duplicados e mesclagem | #em-andamento | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
+| E08 | Restrição e o perfil a partir da recepção | #pendente | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
-| E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
+| E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
 
@@ -470,9 +471,13 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E02 — Duplicados, mesclagem e restrição — #em-andamento
+## E02 — Duplicados e mesclagem — #em-andamento
 
-**Objetivo:** o gerente vê os candidatos a duplicado, compara dois perfis lado a lado e mescla um no outro (com aprovação, se exigida), e as reservas passam ao perfil que fica. Também inclui ou retira um hóspede da lista de restrição, com motivo.
+**Objetivo:** o gerente vê os candidatos a duplicado, compara dois perfis lado a lado e mescla um no outro, e as reservas passam ao perfil que fica. O `core` passa a escolher o ramo da resposta que varia com a permissão (ADR 0010) nas três escritas (mesclagem, restrição e retirada da restrição).
+
+> **Divisão (2026-11-23, orquestrador):** a E02 original somava a escolha do ramo do `oneOf`, os candidatos, a comparação e a mesclagem, o par de duplicados no seed, a restrição no perfil e na recepção e o "Ver perfil" nos três diálogos da M2, e não cabia nas 3 fatias de até ~60 min e 12 arquivos de produção. Ficaram aqui o `core` das três escritas, os duplicados e a mesclagem; a restrição na tela e o perfil a partir da recepção foram para a nova **E08**.
+>
+> **Critério revisto (2026-11-23, orquestrador, pela instrução do usuário de substituir a revisão humana):** o contrato fixado não declara aprovação na mesclagem (sem `X-Approval-Token` nem `APPROVAL_REQUIRED`; o servidor só exige `guests.profiles.merge`, dada ao Gerente). O critério "sem permissão, a mesclagem abre o diálogo de aprovação" virou "sem `guests.profiles.merge`, a mesclagem não é oferecida, e o `403` mostra a mensagem do catálogo". Vai para "Decisões para o usuário".
 
 **Por que agora:** mostra o cuidado com a qualidade do cadastro.
 
@@ -481,23 +486,21 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 **Escopo:**
 
 - **Duplicados:** `GET /api/v1/guests/duplicate-candidates`.
-- **Mesclagem:** `POST /api/v1/guests/{id}/merge`.
-- **Restrição:** `POST /api/v1/guests/{id}/restrict` e `/lift-restriction`.
-- **Perfil a partir da recepção** (vindo da E01): "Ver perfil" no diálogo de hóspede da M2. Nota da E01: o parâmetro novo não pode ir por último em `WalkInDialog` e `NewReservationDialog`, que têm chamadas com lambda final para o `onClose` (inclusive em testes de ataque do testador); ele entra logo antes do `onClose`.
+- **Mesclagem:** `POST /api/v1/guests/{id}/merge`, com o `If-Match` do sobrevivente.
+- **Restrição no `core`:** `POST /api/v1/guests/{id}/restrict` e `/lift-restriction` na fachada, pela mesma escolha de ramo (a tela é da E08).
+- **Seed:** um par de duplicados, com uma reserva futura no perfil que será absorvido.
 
-**Fora de escopo:** nenhuma regra de deduplicação no cliente.
+**Fora de escopo:** nenhuma regra de deduplicação no cliente; a restrição na tela e o "Ver perfil" da recepção (E08).
 
 **Critérios de aceite:**
 
-- [ ] O seed tem um par de duplicados. Ele aparece nos candidatos e, depois de mesclado, as reservas do perfil absorvido aparecem no perfil que fica.
-- [ ] Sem permissão, a mesclagem abre o diálogo de aprovação.
-- [ ] O hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção.
-- [ ] O diálogo de hóspede da recepção (`GuestPickerPanel`, no check-in, no walk-in e na nova reserva) abre o perfil completo por "Ver perfil", com o `GuestProfileOpener` entregue por parâmetro (ADR 0013) só quando a conexão tem a fonte de hóspedes e a sessão tem `guests.profiles.read`; teste de casca pelo `AppRoot` nos dois caminhos (check-in e nova reserva).
+- [ ] O seed tem um par de duplicados. Ele aparece nos candidatos e, depois de mesclado, as reservas do perfil absorvido passam ao perfil que fica (conferido pela reserva, cujo hóspede passa a ser o sobrevivente).
+- [ ] Sem `guests.profiles.merge`, a mesclagem não é oferecida, e o `403` mostra a mensagem do catálogo.
 - [ ] Teste da fachada do `core` ([ADR 0010](../adr/0010-resposta-que-varia-com-a-permissao.md)), nas três escritas:
   - um corpo com `fullName` vira o perfil completo, com o `ETag`;
   - `{id, restricted}` vira o resumo, com o `ETag`;
   - um corpo que não casa com nenhum ramo, ou casa com os dois, dá `IncompatibleResponse`.
-- [ ] Com o resumo (quem não tem `guests.profiles.read`), a tela conclui a ação sem erro e sem tentar mostrar campos do perfil.
+- [ ] Com o resumo (quem não tem `guests.profiles.read`), a tela da mesclagem conclui a ação sem erro e sem tentar mostrar campos do perfil.
 
 **Validação obrigatória:**
 
@@ -508,11 +511,63 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Notas para o plano:**
 
-- Desde o pin `5e06f16d51ff` (M0 E03), `restrictGuest`, `liftGuestRestriction` e `mergeGuests` respondem `oneOf: [GuestResponse, GuestWriteSummaryResponse]`, sem discriminador (M6 E17 do servidor; ARCHITECTURE §7 dele). Com `guests.profiles.read` vem o perfil inteiro; sem ela, só `{id, restricted}`. A versão vai no `ETag` nos dois casos.
+- Desde o pin `5e06f16d51ff` (M0 E03), `restrictGuest`, `liftGuestRestriction` e `mergeGuests` respondem `oneOf: [GuestResponse, GuestWriteSummaryResponse]`, sem discriminador (M6 E17 do servidor; ARCHITECTURE §7 dele). Com `guests.profiles.read` vem o perfil inteiro; sem ela, só `{id, restricted}`. A versão vai no `ETag`. O SDK gerado devolve `HttpResponseTyped<JsonElement>` nas três.
 - O tratamento está decidido no ADR 0010. O `core` escolhe o ramo pelo `required`: o completo exige `fullName`, e o resumo exige `restricted`. Ele decodifica com o serializer gerado e devolve um resultado tipado, falhando fechado. Esta é a primeira etapa que implementa a regra. Faça a escolha do ramo reaproveitável para as próximas respostas desse tipo.
 - O tipo que o ogen gera para essas respostas está caracterizado no teste do `sdk` da M0 E03 (ver o handoff dela).
 - Desde o pin `8c563cda0575`, o `takeFromMerged` do `MergeGuestRequest` é opcional no contrato, e o padrão do servidor é nenhum dado do absorvido. A fachada o envia sempre explícito, `[]` quando o gerente não escolheu nenhum (ADR 0014).
+- Mesclar com documento do mesmo tipo e país e números diferentes dá `409 GUEST_MERGE_DOCUMENT_CONFLICT`: o par do seed não pode cair nisso.
 - Partes independentes, para as ondas do plano: a escolha do ramo do ADR 0010 é a peça comum das três escritas e vem antes. Depois dela, a mesclagem (com a lista de candidatos) e a restrição não dependem uma da outra.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:** nenhum relevante.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E08 — Restrição e o perfil a partir da recepção — #pendente
+
+**Objetivo:** o gerente inclui ou retira um hóspede da lista de restrição, com motivo, no perfil; o hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção; e esse diálogo abre o perfil completo por "Ver perfil".
+
+> Criada em 2026-11-23 pela divisão da E02 (ver a nota na E02).
+
+**Por que agora:** completa o cuidado com o cadastro e liga a recepção ao perfil.
+
+**Dependências:** E02 (as escritas de restrição no `core`).
+
+**Escopo:**
+
+- **Restrição na tela:** incluir e retirar, com motivo, pela fachada da E02.
+- **Perfil a partir da recepção** (vindo da E01): "Ver perfil" no diálogo de hóspede da M2. Nota da E01: o parâmetro novo não pode ir por último em `WalkInDialog` e `NewReservationDialog`, que têm chamadas com lambda final para o `onClose` (inclusive em testes de ataque do testador); ele entra logo antes do `onClose`.
+
+**Fora de escopo:** nenhuma regra de deduplicação no cliente.
+
+**Critérios de aceite:**
+
+- [ ] O hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção.
+- [ ] O diálogo de hóspede da recepção (`GuestPickerPanel`, no check-in, no walk-in e na nova reserva) abre o perfil completo por "Ver perfil", com o `GuestProfileOpener` entregue por parâmetro (ADR 0013) só quando a conexão tem a fonte de hóspedes e a sessão tem `guests.profiles.read`; teste de casca pelo `AppRoot` nos dois caminhos (check-in e nova reserva).
+- [ ] Com o resumo (quem não tem `guests.profiles.read`), a tela da restrição conclui a ação sem erro e sem tentar mostrar campos do perfil.
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front`.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Da E01 (Task 2 m4): o `GuestProfileDialog` não confere `guests.profiles.read` sozinho; o `GuestProfileOpener` só é entregue com essa permissão, e o teste de casca cobre o caso sem ela.
+- Da E07: a busca refeita depois de salvar volta à primeira página, e a coluna de documentos da linha fica velha depois de escrever documento (só a edição dos Dados refaz a busca).
+- A escrita de restrição sobe a versão do perfil: entra na trava única de escrita do `GuestProfileState` (E06).
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -628,7 +683,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Por que agora:** fecha o marco e passa a ser a build da demo.
 
-**Dependências:** E02, E03, E04, E06, E07.
+**Dependências:** E02, E03, E04, E06, E07, E08.
 
 **Escopo:**
 
