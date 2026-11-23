@@ -518,4 +518,42 @@ class GuestConsentsStateTest {
                     .second.dietaryRestrictions,
             )
         }
+
+    @Test
+    fun grantChoicesOutsideTheClosedListsAreIgnored() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = profile(source, active)
+
+            state.consents.grantPurpose = "NEWSLETTER"
+            state.consents.grantSource = "FAX"
+            assertNull(state.consents.grantPurpose)
+            assertNull(state.consents.grantSource)
+            state.consents.grant()
+            runCurrent()
+
+            assertTrue(source.grantCalls.isEmpty())
+            assertEquals("Escolha a finalidade e a origem.", state.consents.error)
+
+            state.consents.grantPurpose = DIETARY
+            state.consents.grantSource = "PHONE"
+            state.consents.grantPurpose = "NEWSLETTER"
+            assertEquals(DIETARY, state.consents.grantPurpose, "um valor fora da lista apagou a escolha")
+            state.consents.grantPurpose = null
+            assertNull(state.consents.grantPurpose)
+        }
+
+    @Test
+    fun rereadWithoutTheReservedLockDoesNothing() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = profile(source, active)
+            val calls = source.profileCalls.size
+
+            state.rereadVersion(active.guest.id.toString())
+            runCurrent()
+
+            assertFalse(state.writeBusy)
+            assertEquals(calls, source.profileCalls.size, "releu sem a trava reservada")
+        }
 }

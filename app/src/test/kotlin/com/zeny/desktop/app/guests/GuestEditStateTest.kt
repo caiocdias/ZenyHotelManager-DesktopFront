@@ -324,7 +324,7 @@ class GuestEditStateTest {
             withAddress.field("residenceCountry").onChange("AR")
 
             assertEquals(
-                "O endereço gravado é brasileiro: com outro país de residência, o servidor recusa a alteração.",
+                "O endereço é brasileiro: com outro país de residência, o servidor recusa a alteração.",
                 withAddress.residenceCountryWarning,
             )
 

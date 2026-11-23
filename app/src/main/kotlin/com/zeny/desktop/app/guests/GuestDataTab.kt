@@ -102,6 +102,7 @@ internal fun GuestDataForm(edit: GuestEditState) {
                     .text,
             )
             edit.dietaryHint?.let { Text(it, modifier = Modifier.testTag("guest-dietary-hint")) }
+            fields.getValue("dietaryRestrictions").error?.let { Warning(it, "error-dietaryRestrictions") }
         } else {
             FormTextField(fields.getValue("dietaryRestrictions"), Modifier.fillMaxWidth())
         }

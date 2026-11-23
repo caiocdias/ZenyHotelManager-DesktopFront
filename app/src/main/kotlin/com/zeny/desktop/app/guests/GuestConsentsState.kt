@@ -56,9 +56,24 @@ class GuestConsentsState(
     var error by mutableStateOf<String?>(null)
         private set
 
-    /** A finalidade e a origem escolhidas para conceder (valores seriais); nulas sem escolha. */
-    var grantPurpose by mutableStateOf<String?>(null)
-    var grantSource by mutableStateOf<String?>(null)
+    private var chosenPurpose by mutableStateOf<String?>(null)
+    private var chosenSource by mutableStateOf<String?>(null)
+
+    /**
+     * A finalidade e a origem escolhidas para conceder (valores seriais); nulas sem escolha. Só aceitam os valores de
+     * [GuestText.PURPOSES] e [GuestText.SOURCES] (ou nulo): um valor fora deles é ignorado e nunca vai à porta.
+     */
+    var grantPurpose: String?
+        get() = chosenPurpose
+        set(value) {
+            if (value == null || value in GuestText.PURPOSES) chosenPurpose = value
+        }
+
+    var grantSource: String?
+        get() = chosenSource
+        set(value) {
+            if (value == null || value in GuestText.SOURCES) chosenSource = value
+        }
 
     /** O consentimento que "Revogar" pediu para revogar, à espera da origem e da confirmação. */
     var pendingRevoke by mutableStateOf<ConsentResponse?>(null)

@@ -409,4 +409,45 @@ class GuestDocumentsStateTest {
             assertTrue(documents.canManage)
             assertNull(documents.manageHint)
         }
+
+    @Test
+    fun documentActionsWaitForAnotherProfileWrite() =
+        runTest {
+            val source = source()
+            val profile = profile(source)
+            val documents = profile.documents
+            val gate = CompletableDeferred<Unit>()
+            source.consentGate = gate
+            profile.consents.grantPurpose = "MARKETING"
+            profile.consents.grantSource = "PHONE"
+            profile.consents.grant()
+            runCurrent()
+            assertTrue(profile.writeBusy)
+
+            assertFalse(documents.canManage, "acrescentar e retirar seguem oferecidos com outra escrita em voo")
+            assertEquals("Aguarde a outra gravação do perfil terminar.", documents.manageHint)
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertTrue(documents.canManage)
+            assertNull(documents.manageHint)
+        }
+
+    @Test
+    fun ownDocumentWriteKeepsTheActionsWithoutTheHint() =
+        runTest {
+            val source = source().apply { writeGate = CompletableDeferred() }
+            val documents = profile(source).documents
+            documents.draftNumber = NUMBER
+
+            documents.add()
+            runCurrent()
+            assertTrue(documents.busy)
+
+            assertTrue(documents.canManage)
+            assertNull(documents.manageHint)
+            assertNotNull(source.writeGate).complete(Unit)
+            runCurrent()
+        }
 }

@@ -77,14 +77,25 @@ class GuestDocumentsState(
 
     private val active: Boolean get() = !closed && profile.version?.guest?.status == GuestResponse.Status.ACTIVE
 
+    /** Outra escrita do perfil (consentimento ou dados sensíveis) em voo; a do próprio documento não conta. */
+    private val otherWrite: Boolean get() = profile.writeBusy && !busy
+
     /**
      * Acrescentar e retirar sobem o `ETag` do perfil: com a edição dos Dados aberta, ela salvaria sobre a versão velha
-     * e provocaria o `412`. Por isso esperam a edição terminar ([manageHint]); revelar não muda a versão.
+     * e provocaria o `412`, e com outra escrita em voo a trava única os recusaria. Por isso esperam ([manageHint]);
+     * revelar não muda a versão.
      */
-    val canManage: Boolean get() = mayManage && active && profile.edit == null
+    val canManage: Boolean get() = mayManage && active && profile.edit == null && !otherWrite
 
-    /** Por que acrescentar e retirar estão fora do ar: a edição dos Dados aberta. */
-    val manageHint: String? get() = GuestText.FINISH_EDIT_FIRST.takeIf { mayManage && active && profile.edit != null }
+    /** Por que acrescentar e retirar estão fora do ar: a edição dos Dados aberta ou outra escrita do perfil em voo. */
+    val manageHint: String?
+        get() =
+            when {
+                !mayManage || !active -> null
+                profile.edit != null -> GuestText.FINISH_EDIT_FIRST
+                otherWrite -> GuestText.WAIT_OTHER_WRITE
+                else -> null
+            }
 
     val canReveal: Boolean get() = mayReveal && active
 

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.ConsentResponse
@@ -127,5 +128,23 @@ class GuestConsentsTabTest {
             onNodeWithText("revogado em 21/11/2026 09:00 (Site)", substring = true).assertExists()
             onNodeWithText("substituído numa unificação de perfis em 22/11/2026 08:30", substring = true)
                 .assertExists()
+        }
+
+    @Test
+    fun lockedDietaryFieldShowsTheServerRefusal() =
+        runComposeUiTest {
+            val source = FakeGuestSource()
+            source.profiles[maria.id.toString()] =
+                GuestVersion(maria.copy(dietaryRestrictions = Option.Some("Sem glúten")), "\"1\"")
+            source.updateFailures +=
+                ApiError.Problem(422, "DIETARY_RESTRICTIONS_REQUIRE_CONSENT", "Unprocessable", emptyList())
+            open(source)
+            press("guest-edit")
+            onNodeWithTag("guest-dietary-hint").assertExists()
+
+            press("guest-save")
+
+            onNodeWithTag("error-dietaryRestrictions").assertExists()
+            onNodeWithText("Restrições alimentares exigem o consentimento do hóspede.").assertExists()
         }
 }

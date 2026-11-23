@@ -160,15 +160,16 @@ class GuestProfileState(
     }
 
     /**
-     * Relê o perfil [guestId] depois de uma escrita sem `ETag` e só então termina a escrita em voo. A releitura é
-     * descartada se uma troca de versão mais nova chegar antes, ou se o perfil mostrado for outro.
+     * Relê o perfil [guestId] depois de uma escrita sem `ETag` e só então termina a escrita em voo. Só vale com a trava
+     * reservada por [tryBeginWrite]: sem ela, não faz nada. A releitura é descartada se uma troca de versão mais nova
+     * chegar antes, ou se o perfil mostrado for outro.
      */
-    fun rereadVersion(guestId: String) {
+    internal fun rereadVersion(guestId: String) {
+        if (!writeBusy) return
         if (closed) {
             writeBusy = false
             return
         }
-        writeBusy = true
         val mine = ++generation
         loading = false
         ownScope.launch {

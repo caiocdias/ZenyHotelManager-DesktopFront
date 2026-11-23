@@ -19,7 +19,7 @@ internal object GuestText {
     const val GENDER_DESCRIPTION_TOO_LONG = "Use até 100 caracteres."
     const val GENDER_DESCRIPTION_WILL_BE_CLEARED = "Ao salvar, a descrição do gênero será apagada."
     const val ADDRESS_NEEDS_BRAZIL =
-        "O endereço gravado é brasileiro: com outro país de residência, o servidor recusa a alteração."
+        "O endereço é brasileiro: com outro país de residência, o servidor recusa a alteração."
     const val UNAVAILABLE = "Hóspedes indisponível nesta conexão."
     const val MERGED = "Este perfil foi unificado a outro e não pode ser alterado."
     const val ANONYMIZED = "Os dados deste hóspede foram anonimizados; o perfil não pode ser alterado."
@@ -28,6 +28,7 @@ internal object GuestText {
     const val FINISH_EDIT_FIRST = "Conclua ou cancele a edição dos Dados."
     const val NOT_FILLED = "—"
     const val WAIT_WRITE = "Aguarde a gravação terminar para editar."
+    const val WAIT_OTHER_WRITE = "Aguarde a outra gravação do perfil terminar."
     const val NEED_ADDRESS_FIELD = "Preencha para gravar o endereço, ou remova o endereço."
     const val BAD_POSTAL_CODE = "Use o CEP com 8 dígitos, como 88010-000."
     const val BAD_IBGE_CODE = "Use os 7 dígitos do código IBGE do município."
