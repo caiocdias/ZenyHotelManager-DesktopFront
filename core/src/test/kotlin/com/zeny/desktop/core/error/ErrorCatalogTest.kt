@@ -99,10 +99,26 @@ class ErrorCatalogTest {
     }
 
     @Test
+    fun sensitiveDataInvalidHasAPortugueseMessage() {
+        val message = assertNotNull(ErrorCatalog.message("SENSITIVE_DATA_INVALID"))
+        assertTrue(message.contains("deficiência"), message)
+        assertFalse(message.contains("SENSITIVE_DATA_INVALID"), message)
+    }
+
+    @Test
     fun reservationChangedAsksToCheckAndRetry() {
         assertEquals(
             "A reserva mudou enquanto você concluía. Confira e tente de novo.",
             ErrorCatalog.message("RESERVATION_CHANGED"),
+        )
+    }
+
+    @Test
+    fun mergeDocumentConflictTellsToRemoveTheWrongDocumentFirst() {
+        assertEquals(
+            "Os perfis têm documentos do mesmo tipo com números diferentes. " +
+                "Retire o documento errado de um deles antes de unificar.",
+            ErrorCatalog.message("GUEST_MERGE_DOCUMENT_CONFLICT"),
         )
     }
 

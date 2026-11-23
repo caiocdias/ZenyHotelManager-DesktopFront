@@ -106,12 +106,14 @@ data class CashPointSpec(
     val blindClose: Boolean,
 )
 
+/** Hóspede brasileiro, achado pelo CPF; os da demo não têm e-mail, só o sobrevivente do par de duplicados. */
 data class GuestSpec(
     val key: String,
     val fullName: String,
     val birthDate: LocalDate,
     val cpf: String,
     val companyCnpj: String?,
+    val email: String? = null,
 )
 
 data class ReservationSpec(
@@ -150,6 +152,7 @@ data class DemoData(
     val guests: List<GuestSpec>,
     val reservations: List<ReservationSpec>,
     val consumptions: List<ConsumptionSpec>,
+    val duplicatePair: DuplicatePairSpec,
 )
 
 /** Catálogo fictício e determinístico da demo: mesma data operacional, mesmos dados. */
@@ -218,6 +221,7 @@ object DemoCatalog {
             reservations = reservations(businessDate),
             consumptions =
                 listOf(ConsumptionSpec("Jantar no restaurante", "86.50"), ConsumptionSpec("Frigobar", "32.00")),
+            duplicatePair = DuplicatePairCatalog.build(businessDate),
         )
     }
 

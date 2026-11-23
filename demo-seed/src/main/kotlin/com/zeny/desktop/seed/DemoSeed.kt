@@ -3,6 +3,8 @@ package com.zeny.desktop.seed
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.seed.booking.BookingGateway
 import com.zeny.desktop.seed.booking.BookingSeeder
+import com.zeny.desktop.seed.booking.DuplicatePairGateway
+import com.zeny.desktop.seed.booking.DuplicatePairSeeder
 import com.zeny.desktop.seed.cli.SeedConfig
 import com.zeny.desktop.seed.config.ConfigGateway
 import com.zeny.desktop.seed.config.ConfigSeeder
@@ -52,6 +54,9 @@ data class AdminContext(
      * fica fora de `copy()`, `equals` e `toString`: não sobrevive a um `copy`, que o devolve a `null`.
      */
     var folios: FolioGateway? = null
+
+    /** A porta do par de duplicados, no corpo pelo mesmo motivo de [folios]; sem ela, o par não é semeado. */
+    var duplicates: DuplicatePairGateway? = null
 }
 
 /** O programa: abre o administrador, semeia configuração, usuários e reservas e imprime o relatório. */
@@ -69,6 +74,7 @@ object DemoSeed {
         val session = AdminSignIn(factory).open(config)
         val seed = session.seed
         val pending = SdkPendingGateway(seed)
+        val bookings = SdkBookingGateway(seed)
         return AdminContext(
             session = session,
             businessDate = {
@@ -78,12 +84,15 @@ object DemoSeed {
             },
             config = SdkConfigGateway(seed),
             users = SdkUserGateway(seed),
-            bookings = SdkBookingGateway(seed),
+            bookings = bookings,
             traces = SdkTraceGateway(seed),
             sessions = factory,
             pending = pending,
             future = pending,
-        ).also { it.folios = SdkFolioGateway(seed) }
+        ).also {
+            it.folios = SdkFolioGateway(seed)
+            it.duplicates = bookings
+        }
     }
 
     /** `clock` em nanossegundos. Falhas viram uma linha em pt-BR e o código 1, nunca pilha nem a causa do erro. */
@@ -148,6 +157,8 @@ object DemoSeed {
             TraceSeeder(admin.traces, admin.bookings, report).seed(seeded, admin.businessDate())
             admin.pending?.let { PendingSeeder(it).seed(data, seeded, admin.businessDate()) }
             admin.future?.let { FutureSeeder(it).seed(data, seeded, admin.businessDate()) }
+            // Por último: uma recusa no par não impede as contas, os recados, as pendências e as futuras.
+            admin.duplicates?.let { DuplicatePairSeeder(it, report).seed(data.duplicatePair, seeded) }
             return report
         } finally {
             admin.session.shutDown()

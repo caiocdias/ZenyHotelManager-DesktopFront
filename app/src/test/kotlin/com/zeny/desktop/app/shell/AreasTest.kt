@@ -131,7 +131,10 @@ class AreasTest {
     }
 
     @Test
-    fun receptionReservationsAccountsAndHousekeepingAreImplemented() {
-        assertEquals(setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.HOUSEKEEPING), IMPLEMENTED_AREAS)
+    fun receptionReservationsAccountsGuestsAndHousekeepingAreImplemented() {
+        assertEquals(
+            setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING),
+            IMPLEMENTED_AREAS,
+        )
     }
 }

@@ -192,13 +192,17 @@ object ErrorCatalog {
             "GUEST_DATA_INCOMPLETE" to "Os dados do hóspede estão incompletos.",
             "GUEST_DOCUMENT_NOT_FOUND" to "O documento do hóspede não foi encontrado.",
             "GUEST_HAS_ACTIVE_STAY" to "O hóspede tem uma estadia em andamento.",
-            "GUEST_MERGE_DOCUMENT_CONFLICT" to "Os perfis têm documentos em conflito e não podem ser unificados.",
+            "GUEST_MERGE_DOCUMENT_CONFLICT" to
+                "Os perfis têm documentos do mesmo tipo com números diferentes. " +
+                "Retire o documento errado de um deles antes de unificar.",
             "GUEST_MERGE_SAME_PROFILE" to "Não é possível unificar um perfil com ele mesmo.",
             "GUEST_NAME_TOO_BROAD" to "O nome informado é amplo demais. Refine a busca.",
             "DOCUMENT_ALREADY_RECORDED" to "Este documento já está cadastrado.",
             "DOCUMENT_COUNTRY_INVALID" to "O país do documento é inválido.",
             "DOCUMENT_NUMBER_INVALID" to "O número do documento é inválido.",
             "ADDRESS_REQUIRES_BRAZIL_RESIDENCE" to "O endereço brasileiro exige residência no Brasil.",
+            "GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER" to "A descrição do gênero só vale quando o gênero é \"Outro\".",
+            "SENSITIVE_DATA_INVALID" to "O código de deficiência informado é inválido.",
             "INVALID_ADDRESS" to "O endereço informado é inválido.",
             "INVALID_TIMEZONE" to "O fuso horário informado é inválido.",
             "CONSENT_NOT_FOUND" to "O consentimento não foi encontrado.",

@@ -323,7 +323,7 @@ labels_in_order="$(awk '
   /^    [A-Z_]+\("[a-z]+", "[^"]+"/ { match($0, /", "[^"]+"/); print substr($0, RSTART + 4, RLENGTH - 5); next }
   /^    [A-Z_]+\($/ { want = 2; next }
   want > 0 && /^        "[^"]+",$/ { want--; if (want == 0) { gsub(/^ +"|",$/, ""); print } }' "$areas_kt")"
-impl_names="$(grep -oE 'IMPLEMENTED_AREAS[^=]*= *setOf\([^)]*\)' "$areas_kt" | grep -oE 'Area\.[A-Z_]+' | cut -d. -f2)"
+impl_names="$(tr '\n' ' ' <"$areas_kt" | grep -oE 'val IMPLEMENTED_AREAS[^=]*= *setOf\([^)]*\)' | grep -oE 'Area\.[A-Z_]+' | cut -d. -f2)"
 impl_labels="$(for nm in $impl_names; do
   awk -v n="$nm" '$0 ~ "^    " n "\\(" { if (match($0, /", "[^"]+"/)) { print substr($0, RSTART + 4, RLENGTH - 5); exit } want = 2; next }
     want > 0 && /^        "[^"]+",$/ { want--; if (want == 0) { gsub(/^ +"|",$/, ""); print; exit } }' "$areas_kt"

@@ -30,6 +30,7 @@ class SeedReport {
     private val kept = IntArray(SeedItem.entries.size)
     private val warnings = mutableListOf<String>()
     private var serviceChargeLine: String? = null
+    private var duplicatePairLine: String? = null
 
     /** Consumos de exemplo lançados e já presentes nas contas. Contados à parte dos `SeedItem`: não são cadastro. */
     var consumptionsCreated = 0
@@ -58,6 +59,11 @@ class SeedReport {
         if (created) consumptionsCreated++ else consumptionsKept++
     }
 
+    /** Linha do par de duplicados: `created` é `true` se esta execução o completou, `false` se já existia. */
+    fun duplicatePair(created: Boolean) {
+        duplicatePairLine = "par de duplicados: ${if (created) "criado" else "já existia"}"
+    }
+
     /** Aviso que não falha o seed; texto fixo, sem dado de hóspede ou empresa (LGPD). */
     fun warn(message: String) {
         warnings += message
@@ -71,7 +77,7 @@ class SeedReport {
 
     /**
      * A taxa de serviço vem logo depois do hotel (primeiro item), onde o seed a configura; a linha dos consumos
-     * fecha os itens, e os avisos vêm por último.
+     * fecha os itens, seguida da do par de duplicados, e os avisos vêm por último.
      */
     fun lines(): List<String> {
         val consumptions =
@@ -83,7 +89,7 @@ class SeedReport {
                 .map { "${it.label}: ${createdCount(it)} criados, ${keptCount(it)} já existiam" } + consumptions
         val afterHotel = if (createdCount(SeedItem.HOTEL) + keptCount(SeedItem.HOTEL) > 0) 1 else 0
         return items.take(afterHotel) + listOfNotNull(serviceChargeLine) + items.drop(afterHotel) +
-            warnings.map { "aviso: $it" }
+            listOfNotNull(duplicatePairLine) + warnings.map { "aviso: $it" }
     }
 
     /** Só rótulos e contagens; nunca o hash de identidade do objeto. */

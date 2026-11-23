@@ -25,18 +25,15 @@ fun interface SaveLocationChooser {
 /** Diálogo "Salvar como…" nativo (`FileDialog` em modo `SAVE`); o diálogo cuida de sobrescrever. */
 class FileDialogSaveChooser(
     private val parent: Frame?,
+    val title: String = "Salvar ficha de registro",
 ) : SaveLocationChooser {
     override fun choose(suggestedName: String): Path? {
-        val dialog = FileDialog(parent, SAVE_TITLE, FileDialog.SAVE)
+        val dialog = FileDialog(parent, title, FileDialog.SAVE)
         dialog.file = suggestedName
         dialog.isVisible = true
         val result = saveDialogResult(dialog.directory, dialog.file)
         dialog.dispose()
         return result
-    }
-
-    private companion object {
-        const val SAVE_TITLE = "Salvar ficha de registro"
     }
 }
 

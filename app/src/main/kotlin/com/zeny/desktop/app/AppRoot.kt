@@ -40,6 +40,10 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.FolioWiring
 import com.zeny.desktop.app.folio.pdfKind
 import com.zeny.desktop.app.folio.statementCards
+import com.zeny.desktop.app.guests.GuestFileTools
+import com.zeny.desktop.app.guests.GuestSearchState
+import com.zeny.desktop.app.guests.GuestText
+import com.zeny.desktop.app.guests.GuestsScreen
 import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
@@ -90,6 +94,7 @@ import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.design.approval.ApprovalDialog
 import com.zeny.desktop.design.feedback.EmptyState
+import com.zeny.desktop.design.pdf.FileDialogOpenChooser
 import com.zeny.desktop.design.pdf.FileDialogSaveChooser
 import com.zeny.desktop.design.pdf.PdfActions
 import com.zeny.desktop.design.pdf.PdfDocumentState
@@ -214,11 +219,12 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
 
 /**
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
- * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; a Governança, o mapa de UHs; as demais ainda
- * mostram só o nome. [sessionId] e [permissions] são os da casca (ADR 0013): a Recepção, as Reservas e o caixa, que os
- * recebem, só desenham quando a sessão ativa da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama
- * quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas Reservas
- * (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o atalho troca para a aba "Caixa".
+ * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
+ * Governança, o mapa de UHs; as demais ainda mostram só o nome. [sessionId] e [permissions] são os da casca
+ * (ADR 0013): a Recepção, as Reservas, o caixa e os Hóspedes, que os recebem, só desenham quando a sessão ativa
+ * da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o
+ * topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e
+ * caixa"); dentro de "Contas e caixa", o atalho troca para a aba "Caixa".
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -234,6 +240,7 @@ internal fun AreaContent(
         Area.RECEPTION -> ReceptionArea(connection, sessionId, permissions, onOpenShift)
         Area.RESERVATIONS -> ReservationsArea(connection, sessionId, permissions, onOpenShift)
         Area.ACCOUNTS -> CashierArea(connection, sessionId, permissions, onShiftChanged)
+        Area.GUESTS -> GuestsArea(connection, sessionId, permissions)
         Area.HOUSEKEEPING -> HousekeepingMap(connection)
         else -> EmptyState(area.label)
     }
@@ -971,6 +978,49 @@ private fun HousekeepingMap(connection: ServerConnection) {
             RoomMapScreen(map)
         }
     }
+}
+
+/**
+ * A busca e o perfil de hóspedes, com as [permissions] da casca. O estado nasce com a chave da porta, do [sessionId] e
+ * das [permissions] e fecha ao sair da área ou da sessão; enquanto a sessão ativa da conexão não é a [sessionId] da
+ * casca, o quadro fica vazio. Sem a porta na conexão, só o aviso.
+ */
+@Composable
+private fun GuestsArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+) {
+    val source = remember(connection) { connection.guestSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    val scope = rememberCoroutineScope()
+    val window = LocalWindowFrame.current
+    val files = remember(window) { guestFileTools(window) }
+    when {
+        source == null -> {
+            Unavailable(GuestText.UNAVAILABLE)
+        }
+
+        sessionId != null && sessionId == activeSessionId -> {
+            val search = remember(source, sessionId, permissions) { GuestSearchState(source, permissions, scope) }
+            DisposableEffect(search) { onDispose { search.close() } }
+            GuestsScreen(search, source, permissions, files)
+        }
+    }
+}
+
+/** As peças de arquivo da aba Anexos com a janela: os seletores nativos, o pool de E/S e a EDT, como na ficha. */
+internal fun guestFileTools(window: Frame?): GuestFileTools {
+    @Suppress("InjectDispatcher") // a leitura do arquivo escolhido vai para o pool de E/S, sem injeção nesta fábrica
+    val io = Dispatchers.IO
+    val awt = Executor { EventQueue.invokeLater(it) }.asCoroutineDispatcher()
+    return GuestFileTools(
+        open = FileDialogOpenChooser(window, "Enviar arquivo"),
+        save = FileDialogSaveChooser(window, "Salvar anexo"),
+        io = io,
+        ui = awt,
+    )
 }
 
 @Composable

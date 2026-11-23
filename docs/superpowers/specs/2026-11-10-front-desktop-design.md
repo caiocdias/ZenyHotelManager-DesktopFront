@@ -193,7 +193,7 @@ flowchart LR
   4. **abrir o app:** `java -jar zeny-desktop.jar`.
 
   O `.env` real é gerado uma vez com as chaves, conforme o README do servidor, e nunca é versionado. `ZENY_SERVER_REPO` tem padrão `../ZenyHotelManager`.
-- **Rede.** `ZENY_HTTP_ADDRESS=0.0.0.0`, para o mobile e para o notebook, e `ZENY_STORAGE_PUBLIC_ENDPOINT=http://<IP do Windows>:8088`. Sem isso, as URLs assinadas de anexos e fotos não abrem. Também é preciso liberar a porta 8088 no firewall do Windows. Demo só em rede confiável (HTTP).
+- **Rede.** `ZENY_HTTP_ADDRESS=0.0.0.0`, para o mobile e para o notebook, e `ZENY_STORAGE_PUBLIC_ENDPOINT=http://<IP do Windows>:8088`. Sem isso, as URLs assinadas de anexos e fotos não abrem. Nota (M5 E07, 2026-11-23): os anexos de hóspede são sensíveis e a URL deles é do próprio servidor; o app só tira dela o `token` e baixa pelo servidor configurado (ADR 0004), então não depende de `ZENY_STORAGE_PUBLIC_ENDPOINT` (alternativa descartada: seguir a URL quando o host fosse o do servidor configurado). Também é preciso liberar a porta 8088 no firewall do Windows. Demo só em rede confiável (HTTP).
 - **Pacote do front:** um JAR executável com as bibliotecas nativas do Skia para Linux x64 e Windows x64, rodado com `java -jar` no JDK 25 do Windows (usuário vai instalar). É hipótese a confirmar na M1 E01 (o jpackage não gera instalador de outro sistema operacional). Se não der, a alternativa é `./gradlew run` num clone no Windows.
 
 ### 6.5 Testes e definição de pronto

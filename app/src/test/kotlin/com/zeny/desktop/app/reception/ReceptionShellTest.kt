@@ -334,7 +334,7 @@ class ReceptionShellTest {
     fun areaHiddenWithoutPermission() {
         val reception = FakeReceptionSource()
         shell(Fake(permissions = setOf("guests.profiles.read"), reception = reception), devMode = true) {
-            onNodeWithText("Hóspedes (em breve)").assertExists()
+            onNodeWithText("Hóspedes").assertExists()
             onNodeWithText("Recepção", substring = true).assertDoesNotExist()
             assertEquals(0, reception.subscriptions)
             assertEquals(0, reception.businessDayCalls)

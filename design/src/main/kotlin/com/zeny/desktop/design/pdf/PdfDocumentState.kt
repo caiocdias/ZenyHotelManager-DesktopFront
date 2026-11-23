@@ -24,13 +24,15 @@ import org.apache.pdfbox.rendering.PDFRenderer
  * Todo acesso ao `PDDocument` (abrir, renderizar, fechar) passa por [documentDispatcher], que precisa ser
  * confinado (uma thread por vez). Os comandos ([next], [zoomIn], [close]...) vêm da thread de UI; o resultado de
  * uma renderização que chega depois de [close], ou depois de um pedido mais novo, é descartado. Os bytes, as
- * páginas e o texto nunca saem daqui em log, mensagem ou [toString].
+ * páginas e o texto nunca saem daqui em log, mensagem ou [toString]. O PDF que não abre ou não renderiza mostra
+ * [unreadableMessage] no lugar da página.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PdfDocumentState(
     private val bytes: ByteArray,
     private val scope: CoroutineScope,
     private val documentDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    private val unreadableMessage: String = "Não foi possível abrir a ficha.",
 ) {
     var pageCount: Int by mutableIntStateOf(0)
         private set
@@ -72,7 +74,7 @@ class PdfDocumentState(
         synchronized(lock) {
             if (closed) return false
             firstOpen = pageCount == 0
-            if (count == 0) error = OPEN_ERROR else pageCount = count
+            if (count == 0) error = unreadableMessage else pageCount = count
         }
         // Uma segunda chamada com o documento já aberto não abre outro nem renderiza de novo.
         if (count > 0 && firstOpen) requestRender()
@@ -163,7 +165,7 @@ class PdfDocumentState(
                 if (generation == ticket) {
                     rendering = false
                     image = bitmap
-                    error = if (bitmap == null) OPEN_ERROR else null
+                    error = if (bitmap == null) unreadableMessage else null
                     if (bitmap != null) {
                         renderedPage = targetPage
                         renderCount++
@@ -185,7 +187,6 @@ class PdfDocumentState(
     }
 
     private companion object {
-        const val OPEN_ERROR = "Não foi possível abrir a ficha."
         const val DEFAULT_ZOOM = 100
         const val MIN_ZOOM = 50
         const val MAX_ZOOM = 200

@@ -201,7 +201,7 @@ class RoomMapShellTest {
     fun areaWithoutPermissionHidden() {
         val rooms = FakeRoomsSource()
         shell(Fake(permissions = setOf("guests.profiles.read"), rooms = rooms), devMode = true) {
-            onNodeWithText("Hóspedes (em breve)").assertExists()
+            onNodeWithText("Hóspedes").assertExists()
             onNodeWithText("Governança", substring = true).assertDoesNotExist()
             assertEquals(0, rooms.subscriptions)
         }

@@ -6,6 +6,7 @@ import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
 import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
+import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
@@ -30,6 +31,9 @@ import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ApprovalInput
+import com.zeny.desktop.core.facade.AttachmentContent
+import com.zeny.desktop.core.facade.AttachmentIntent
+import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CaptureInput
@@ -41,6 +45,11 @@ import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.GuestDocumentInput
+import com.zeny.desktop.core.facade.GuestProfileEdit
+import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.Me
@@ -54,7 +63,9 @@ import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.ReservationChangeInput
 import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
+import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomMoveInput
+import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.facade.TraceChange
@@ -76,10 +87,14 @@ import com.zeny.desktop.sdk.model.CashPointResponse
 import com.zeny.desktop.sdk.model.CashierShiftReportResponse
 import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
+import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
+import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
+import com.zeny.desktop.sdk.model.GuestAttachmentResponse
+import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
 import com.zeny.desktop.sdk.model.PostingResponse
@@ -198,6 +213,9 @@ interface ServerConnection : AutoCloseable {
      * conexão que os ofereça.
      */
     fun folioAccountSource(): FolioAccountSource? = null
+
+    /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
+    fun guestSource(): GuestSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -748,6 +766,98 @@ class CoreConnection(
 
     /** O pagador, o limite e a reabertura da conta sobre `core.folios` e `core.companies`. */
     override fun folioAccountSource(): FolioAccountSource = account
+
+    private val guests =
+        object : GuestSource {
+            override suspend fun searchByName(
+                name: String,
+                cursor: String?,
+            ): Page<GuestResponse> = core.guests.searchPage(name, cursor)
+
+            override suspend fun searchByDocument(
+                type: String,
+                number: String,
+                issuingCountry: String?,
+            ): List<GuestResponse> = core.guests.searchByDocument(type, number, issuingCountry)
+
+            override suspend fun profile(id: String): GuestVersion = core.guests.profile(id)
+
+            override suspend fun update(
+                current: GuestVersion,
+                edit: GuestProfileEdit,
+            ): GuestVersion = core.guests.update(current, edit)
+
+            override suspend fun addDocument(
+                guestId: String,
+                input: GuestDocumentInput,
+            ): GuestVersion = core.guests.addDocument(guestId, input)
+
+            override suspend fun removeDocument(
+                guestId: String,
+                documentId: String,
+            ): GuestVersion = core.guests.removeDocument(guestId, documentId)
+
+            override suspend fun revealDocument(
+                guestId: String,
+                documentId: String,
+            ): RevealedDocument = core.guests.revealDocument(guestId, documentId)
+
+            override suspend fun consents(guestId: String): List<ConsentResponse> = core.guestPrivacy.consents(guestId)
+
+            override suspend fun grantConsent(
+                guestId: String,
+                purpose: String,
+                source: String,
+            ): ConsentResponse = core.guestPrivacy.grantConsent(guestId, purpose, source)
+
+            override suspend fun revokeConsent(
+                guestId: String,
+                consentId: String,
+                source: String,
+            ): ConsentResponse = core.guestPrivacy.revokeConsent(guestId, consentId, source)
+
+            override suspend fun recordSensitiveData(
+                guestId: String,
+                input: SensitiveDataInput,
+            ): GuestVersion = core.guestPrivacy.recordSensitiveData(guestId, input)
+
+            override suspend fun disabilityChoices(): List<FnrhChoice> = core.guestPrivacy.disabilityChoices()
+
+            override suspend fun attachments(guestId: String): List<GuestAttachmentResponse> =
+                core.guestAttachments.attachments(guestId)
+
+            override suspend fun uploadAttachment(
+                guestId: String,
+                input: AttachmentUpload,
+                intent: AttachmentIntent,
+            ): GuestAttachmentResponse = core.guestAttachments.upload(guestId, input, intent)
+
+            override suspend fun removeAttachment(
+                guestId: String,
+                fileId: String,
+            ) = core.guestAttachments.remove(guestId, fileId)
+
+            override suspend fun downloadAttachment(fileId: String): AttachmentContent =
+                core.guestAttachments.download(fileId)
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override suspend fun duplicateCandidates(cursor: String?): Page<DuplicateCandidateResponse> =
+                core.guestCuration.duplicateCandidates(cursor)
+
+            override suspend fun mergeGuests(
+                survivor: GuestVersion,
+                mergedGuestId: String,
+                takeFromMerged: Set<String>,
+            ): GuestWriteResult = core.guestCuration.merge(survivor, mergedGuestId, takeFromMerged)
+        }
+
+    /**
+     * A busca, o perfil, a edição, os documentos, os dados sensíveis, os consentimentos, os anexos, os candidatos a
+     * duplicado e a mesclagem de hóspedes sobre `core.guests`, `core.guestPrivacy`, `core.guestAttachments`,
+     * `core.guestCuration` e `core.hotel`.
+     */
+    override fun guestSource(): GuestSource = guests
 
     override fun close() = core.close()
 }

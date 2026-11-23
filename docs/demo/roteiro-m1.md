@@ -316,10 +316,10 @@ Em **Login**, digite `recepcao`; em **Senha**, a senha da Recepção (item 3 da 
   1. Recepção
   2. Reservas
   3. Contas e caixa
-  4. Hóspedes (em breve)
+  4. Hóspedes
   5. Governança
 - Não aparece "Gestão".
-- No centro: "Selecione uma área no menu." Clicar numa área "(em breve)" não abre nada.
+- No centro: "Selecione uma área no menu."
 
 Clique em **Sair**. A tela volta ao login.
 
@@ -335,7 +335,7 @@ Em **Login**, digite `gerente`; em **Senha**, a senha do Gerente (item 2 da folh
   1. Recepção
   2. Reservas
   3. Contas e caixa
-  4. Hóspedes (em breve)
+  4. Hóspedes
   5. Governança
   6. Gestão (em breve)
 - A diferença para a Recepcionista é a área "Gestão", que só o Gerente vê.

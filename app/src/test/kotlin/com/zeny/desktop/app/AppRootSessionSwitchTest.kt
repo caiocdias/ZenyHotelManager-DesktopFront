@@ -95,7 +95,7 @@ class AppRootSessionSwitchTest {
 
             onNodeWithText("Bia Lima").assertExists()
             onNodeWithText("Ana Souza").assertDoesNotExist()
-            onNodeWithText("Hóspedes (em breve)").assertExists()
+            onNodeWithText("Hóspedes").assertExists()
             onNodeWithText("Governança", substring = true).assertDoesNotExist()
         }
 }
