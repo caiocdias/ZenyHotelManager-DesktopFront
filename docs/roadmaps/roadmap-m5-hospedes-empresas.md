@@ -105,7 +105,7 @@ O app passa a cuidar do cadastro de hóspedes e empresas com LGPD de verdade:
 | # | Hipótese ou decisão | Impacto se errada / sem decisão | Etapa afetada |
 |---|---|---|---|
 | H1 | Os domínios oficiais da FNRH (`GET /api/v1/fnrh/domains/{domain}`) servem para os campos de seleção dos dados sensíveis sem credencial do Serpro, a partir da semente local do servidor | Os campos viram texto livre validado pelo servidor | E06 |
-| H2 | As URLs assinadas abrem do app com `ZENY_STORAGE_PUBLIC_ENDPOINT` configurado como no design §6.4 | O anexo não abre; corrigir o `.env` do ambiente, sem mudar o app | E06 |
+| H2 | As URLs assinadas abrem do app com `ZENY_STORAGE_PUBLIC_ENDPOINT` configurado como no design §6.4. Conferido no servidor em 2026-11-23: os três tipos de anexo de hóspede são sensíveis, e a URL deles é do próprio servidor (o endereço que o app usou), não do armazenamento | O anexo não abre; corrigir o `.env` do ambiente, sem mudar o app | E07 |
 
 ## Definição global de pronto
 
@@ -202,11 +202,12 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E01 | Busca e perfil do hóspede | #concluida | — | Busca, perfil com a aba de dados e edição, documentos com revelação; o diálogo de hóspede da M2 abre o perfil |
-| E06 | Dados sensíveis, anexos e consentimentos | #em-andamento | E01 | Abas de dados sensíveis da FNRH, anexos (envio e download assinado) e consentimentos no perfil |
+| E06 | Dados sensíveis, consentimentos e dados complementares | #em-andamento | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
+| E07 | Anexos do hóspede | #pendente | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados, mesclagem e restrição | #pendente | E01 | Candidatos a duplicado, mesclagem com aprovação e lista de restrição |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
-| E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
+| E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
 
@@ -308,15 +309,17 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E06 — Dados sensíveis, anexos e consentimentos — #em-andamento
+## E06 — Dados sensíveis, consentimentos e dados complementares — #em-andamento
 
-**Objetivo:** o perfil do hóspede ganha as três abas que faltam:
+**Objetivo:** o perfil do hóspede ganha duas abas e completa a aba Dados:
 
 - **dados sensíveis da FNRH**, com as seleções vindas dos domínios oficiais;
-- **anexos**, com envio, remoção e abertura pelo download assinado;
-- **consentimentos**, com concessão e revogação.
+- **consentimentos**, com concessão e revogação;
+- na aba **Dados**, a edição do endereço, das preferências e da restrição alimentar.
 
 > Criada em 2026-11-21 pela divisão da E01 (ver a nota na E01).
+>
+> **Divisão (2026-11-23, orquestrador):** os anexos foram para a nova **E07**, com o critério do anexo e a hipótese H2. Eles somam um envio multipart, o vínculo, a remoção, o download pela URL assinada, a abertura em memória e o "salvar como", e não cabiam nas 3 fatias de até ~60 min e 12 arquivos de produção ao lado do resto. O objetivo do marco não mudou.
 
 **Por que agora:** completa o perfil antes da mesclagem e da LGPD, que mostram os mesmos dados.
 
@@ -326,17 +329,13 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 - **Dados sensíveis:** `PUT /api/v1/guests/{id}/sensitive-data`.
 - **Seleções da FNRH:** valores de `GET /api/v1/fnrh/domains/{domain}` (H1).
-- **Anexos:**
-  - `GET`/`POST /api/v1/guests/{id}/attachments` e `/remove`;
-  - `POST /api/v1/files`, `GET /api/v1/files/{id}/download-url` e `/content`.
 - **Consentimentos:** `GET`/`POST /api/v1/guests/{id}/consents` e `/revoke`.
 - **Endereço, preferências e restrição alimentar** na aba Dados (vindos da E01, que os mostra só para leitura): edição pelo `PUT /api/v1/guests/{id}`, com o `If-Match` e todo o resto do perfil reenviado com o valor lido (ADR 0014). A restrição alimentar exige o consentimento ativo `DIETARY_RESTRICTIONS` (`422 DIETARY_RESTRICTIONS_REQUIRE_CONSENT`), e o endereço exige residência no Brasil (`400 ADDRESS_REQUIRES_BRAZIL_RESIDENCE`).
 
-**Fora de escopo:** mesclagem (E02) e exportação e anonimização (E03).
+**Fora de escopo:** anexos (E07); mesclagem (E02) e exportação e anonimização (E03).
 
 **Critérios de aceite:**
 
-- [ ] O anexo enviado aparece no perfil e abre pelo download assinado contra `zeny-front`.
 - [ ] Os dados sensíveis gravados não aparecem em nenhuma listagem.
 - [ ] Um consentimento concedido aparece na aba e, revogado, mostra a revogação.
 - [ ] Editar o endereço, as preferências e a restrição alimentar (com o consentimento ativo) grava e reaparece no perfil, sem apagar o resto (o `vip` e os demais campos reenviados).
@@ -350,8 +349,57 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Notas para o plano:**
 
-- Partes independentes: dados sensíveis (`…/sensitive-data`), anexos (`…/attachments` e `/api/v1/files`) e consentimentos (`…/consents`) usam operações distintas e não dependem umas das outras.
+- Partes independentes: dados sensíveis (`…/sensitive-data`) e consentimentos (`…/consents`) usam operações distintas e não dependem uma da outra; a restrição alimentar depende do consentimento.
+- Da E01 (revisão final e re-revisão): depois de salvar o perfil e fechar o diálogo, a linha da busca continua com o nome e o VIP antigos até uma nova busca; e o "Editar" some sem explicação enquanto um documento é gravado.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:** nenhum relevante (H1 tem o plano B na própria hipótese).
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E07 — Anexos do hóspede — #pendente
+
+**Objetivo:** o perfil do hóspede ganha a aba Anexos, com envio, remoção e abertura pelo download assinado.
+
+> Criada em 2026-11-23 pela divisão da E06 (ver a nota na E06).
+
+**Por que agora:** completa o perfil antes da mesclagem e da LGPD, que mostram os mesmos dados.
+
+**Dependências:** E06 (mexe nas mesmas abas do perfil).
+
+**Escopo:**
+
+- **Anexos:**
+  - `GET`/`POST /api/v1/guests/{id}/attachments` e `/remove`;
+  - `POST /api/v1/files`, `GET /api/v1/files/{id}/download-url` e `/content`.
+
+**Fora de escopo:** mesclagem (E02) e exportação e anonimização (E03).
+
+**Critérios de aceite:**
+
+- [ ] O anexo enviado aparece no perfil e abre pelo download assinado contra `zeny-front`.
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front`.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
 - As restrições de LGPD e de anexos valem inteiras: download sensível pela URL assinada ou pelo conteúdo da API, sem cópia persistente fora do destino escolhido pelo usuário.
+- Conferido no servidor fixado (2026-11-23): as finalidades de hóspede são `guests.id-document-photo` e `guests.minor-authorization-photo` (JPEG ou PNG, reencodadas) e `guests.document-pdf` (PDF), todas sensíveis e de até 10 MB. O anexo sensível sai por uma URL do próprio servidor (`/api/v1/files/{id}/content?token=…`), e cada emissão e download vão para a trilha. Listar e baixar exigem `guests.attachments.read`; enviar, vincular e retirar, `guests.attachments.manage`.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -528,7 +576,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Por que agora:** fecha o marco e passa a ser a build da demo.
 
-**Dependências:** E02, E03, E04, E06.
+**Dependências:** E02, E03, E04, E06, E07.
 
 **Escopo:**
 
