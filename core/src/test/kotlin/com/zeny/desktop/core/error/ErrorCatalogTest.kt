@@ -99,6 +99,13 @@ class ErrorCatalogTest {
     }
 
     @Test
+    fun sensitiveDataInvalidHasAPortugueseMessage() {
+        val message = assertNotNull(ErrorCatalog.message("SENSITIVE_DATA_INVALID"))
+        assertTrue(message.contains("deficiência"), message)
+        assertFalse(message.contains("SENSITIVE_DATA_INVALID"), message)
+    }
+
+    @Test
     fun reservationChangedAsksToCheckAndRetry() {
         assertEquals(
             "A reserva mudou enquanto você concluía. Confira e tente de novo.",
