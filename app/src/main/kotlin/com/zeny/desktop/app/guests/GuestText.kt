@@ -4,7 +4,7 @@ import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.sdk.model.GuestResponse
 
 /**
- * Os textos da área Hóspedes. O gênero, o tipo de documento, a situação, a UF, a finalidade e a origem do
+ * Os textos da área Hóspedes. O gênero, o tipo de documento, a situação, a UF, a raça/cor, a finalidade e a origem do
  * consentimento são enums fechados do contrato.
  */
 internal object GuestText {
@@ -38,6 +38,12 @@ internal object GuestText {
     const val DIETARY_REVOKE_WARNING = "Revogar apaga as restrições alimentares gravadas."
     const val CHOOSE_PURPOSE_AND_SOURCE = "Escolha a finalidade e a origem."
     const val NO_CONSENTS = "Nenhum consentimento registrado."
+    const val SENSITIVE_RECORDED = "Dados sensíveis gravados"
+    const val NO_SENSITIVE_RECORDED = "Nenhum dado sensível gravado"
+    const val SENSITIVE_SAVED = "Dados sensíveis gravados."
+    const val SENSITIVE_OVERWRITE = "Gravar substitui os dois valores; o que ficar em branco é apagado."
+    const val SENSITIVE_ERASE = "Apagar os dados sensíveis gravados?"
+    const val BLANK = "Em branco"
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
     const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."
@@ -60,6 +66,21 @@ internal object GuestText {
 
     /** O rótulo de uma escolha de gênero na edição; vazio é "Não preenchido". */
     fun genderChoice(value: String): String = if (value.isEmpty()) "Não preenchido" else gender(value)
+
+    private val raceColors =
+        mapOf(
+            "WHITE" to "Branca",
+            "BLACK" to "Preta",
+            "BROWN" to "Parda",
+            "YELLOW" to "Amarela",
+            "INDIGENOUS" to "Indígena",
+            "NOT_DECLARED" to "Não declarada",
+        )
+
+    /** As escolhas de raça/cor da FNRH, na ordem da tela; vazio é "Em branco" (`null` na gravação). */
+    val RACE_COLORS: List<String> = listOf("") + raceColors.keys
+
+    fun raceColor(value: String): String = if (value.isEmpty()) BLANK else raceColors[value] ?: NOT_FILLED
 
     /** As UFs do endereço, na ordem do contrato (`GuestAddressDto.State`), mostradas pela sigla. */
     val STATES: List<String> =

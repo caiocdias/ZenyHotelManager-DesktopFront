@@ -26,9 +26,9 @@ import com.zeny.desktop.design.feedback.LoadingState
 private val PROFILE_WIDTH = 720.dp
 
 /**
- * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos e Consentimentos. O estado nasce aqui, com a
- * chave da [source], do [guestId] e das [permissions], e fecha quando o diálogo sai. Usado pela área Hóspedes e pelo
- * seletor da Recepção.
+ * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos, Dados FNRH e Consentimentos. O estado nasce
+ * aqui, com a chave da [source], do [guestId] e das [permissions], e fecha quando o diálogo sai. Usado pela área
+ * Hóspedes e pelo seletor da Recepção.
  */
 @Composable
 fun GuestProfileDialog(
@@ -133,6 +133,10 @@ private fun ProfileBody(profile: GuestProfileState) {
 
                 GuestTab.DOCUMENTS -> {
                     GuestDocumentsTab(guest, profile.documents)
+                }
+
+                GuestTab.SENSITIVE -> {
+                    GuestSensitiveTab(profile.sensitive)
                 }
 
                 GuestTab.CONSENTS -> {

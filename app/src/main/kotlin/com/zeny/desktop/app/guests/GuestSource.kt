@@ -1,18 +1,21 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.facade.BusinessDay
+import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.RevealedDocument
+import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 
 /**
- * A porta da área Hóspedes: a busca, o perfil com o `ETag`, a edição da aba Dados, os documentos da aba Documentos e
- * os consentimentos da aba Consentimentos. Os testes usam um falso.
+ * A porta da área Hóspedes: a busca, o perfil com o `ETag`, a edição da aba Dados, os documentos da aba Documentos,
+ * os dados sensíveis da aba Dados FNRH e os consentimentos da aba Consentimentos. Os testes usam um falso.
  */
+@Suppress("TooManyFunctions") // porta que espelha as operações de hóspede sobre o `core`
 interface GuestSource {
     /** Uma página da busca por nome a partir do [cursor] (nulo é a primeira). */
     suspend fun searchByName(
@@ -52,6 +55,18 @@ interface GuestSource {
         guestId: String,
         documentId: String,
     ): RevealedDocument
+
+    /**
+     * Grava raça/cor e deficiência; os dois vão sempre, e o vazio (`null`) apaga o gravado. Os valores nunca voltam:
+     * a versão nova do perfil, com o `ETag` novo, só traz `hasSensitiveData`.
+     */
+    suspend fun recordSensitiveData(
+        guestId: String,
+        input: SensitiveDataInput,
+    ): GuestVersion
+
+    /** As escolhas de deficiência dos domínios da FNRH (exige `fnrh.domains.read`). */
+    suspend fun disabilityChoices(): List<FnrhChoice>
 
     /** Todos os consentimentos do hóspede, ativos, revogados e substituídos. */
     suspend fun consents(guestId: String): List<ConsentResponse>

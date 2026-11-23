@@ -22,6 +22,7 @@ enum class GuestTab(
 ) {
     DATA("Dados"),
     DOCUMENTS("Documentos"),
+    SENSITIVE("Dados FNRH"),
     CONSENTS("Consentimentos"),
 }
 
@@ -32,9 +33,10 @@ enum class GuestTab(
  * sobrevivente ([openMergedInto]). A edição ([startEdit]) só existe com `guests.profiles.manage` e o perfil `ACTIVE`;
  * o servidor continua decidindo. Depois de [close], nenhuma resposta muda o estado.
  *
- * A trava única de escrita ([writeBusy]): uma escrita de aba por vez (documento ou consentimento), nenhuma com a
- * edição dos Dados aberta, e nenhuma edição, releitura ([reload]) nem sobrevivente aberto com escrita em voo, porque
- * toda escrita sobe o `ETag`. Trocar e reler a versão compartilham a geração: a leitura mais velha é descartada.
+ * A trava única de escrita ([writeBusy]): uma escrita de aba por vez (documento, dados sensíveis ou consentimento),
+ * nenhuma com a edição dos Dados aberta, e nenhuma edição, releitura ([reload]) nem sobrevivente aberto com escrita em
+ * voo, porque toda escrita sobe o `ETag`. Trocar e reler a versão compartilham a geração: a leitura mais velha é
+ * descartada.
  */
 @Suppress("TooManyFunctions") // carga, abas, edição e o sobrevivente do perfil unificado
 class GuestProfileState(
@@ -51,6 +53,9 @@ class GuestProfileState(
 
     /** A aba Consentimentos; a lista é lida junto com o perfil. */
     val consents = GuestConsentsState(this, source, permissions, ownScope)
+
+    /** A aba Dados FNRH; os valores escolhidos somem ao trocar de aba, ao reler e ao fechar o perfil. */
+    val sensitive = GuestSensitiveState(this, source, permissions, ownScope)
 
     /** O id do perfil mostrado; muda ao abrir o sobrevivente de um perfil unificado. */
     var guestId by mutableStateOf(guestId)
@@ -76,7 +81,7 @@ class GuestProfileState(
     var edit by mutableStateOf<GuestEditState?>(null)
         private set
 
-    /** A única escrita do perfil em voo (documento ou consentimento), até o perfil ter a versão nova. */
+    /** A única escrita do perfil em voo (documento, dados sensíveis ou consentimento), até ter a versão nova. */
     var writeBusy by mutableStateOf(false)
         private set
 
@@ -127,6 +132,7 @@ class GuestProfileState(
         if (closed || writeBusy) return
         closeEdit()
         documents.hide()
+        sensitive.clear()
         notice = null
         val mine = ++generation
         val id = guestId
@@ -200,8 +206,12 @@ class GuestProfileState(
     }
 
     fun selectTab(tab: GuestTab) {
-        if (tab != this.tab) documents.hide()
+        if (tab != this.tab) {
+            documents.hide()
+            sensitive.clear()
+        }
         this.tab = tab
+        if (tab == GuestTab.SENSITIVE) sensitive.open()
     }
 
     fun openMergedInto() {
@@ -238,6 +248,7 @@ class GuestProfileState(
         closed = true
         closeEdit()
         documents.close()
+        sensitive.close()
         consents.close()
         jobs.cancel()
     }

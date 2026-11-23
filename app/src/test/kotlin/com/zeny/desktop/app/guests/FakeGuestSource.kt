@@ -2,10 +2,12 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.BusinessDay
+import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.RevealedDocument
+import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.ConsentResponse
@@ -41,6 +43,15 @@ internal fun consent(
     supersededAt = Option.Some(supersededAt),
 )
 
+/** As escolhas de deficiência como a fachada as monta: as opções sem o `SIM`, depois os tipos. */
+internal val DISABILITIES =
+    listOf(
+        FnrhChoice("NAO", "Não possui"),
+        FnrhChoice("NAOINFORMAR", "Não informar"),
+        FnrhChoice("FISICA", "Física"),
+        FnrhChoice("VISUAL", "Visual"),
+    )
+
 internal val SAMPLE_ADDRESS =
     GuestAddressDto(
         city = "Florianópolis",
@@ -65,6 +76,7 @@ internal fun guest(
     status: GuestResponse.Status = GuestResponse.Status.ACTIVE,
     mergedInto: Uuid? = null,
     documents: List<Pair<GuestDocumentResponse.Type, String>> = emptyList(),
+    hasSensitiveData: Boolean = false,
 ) = GuestResponse(
     address = Option.Some(address),
     createdAt = "2026-11-01T10:00:00Z",
@@ -81,7 +93,7 @@ internal fun guest(
     fullName = fullName,
     gender = Option.Some(gender),
     genderDescription = Option.Some(genderDescription),
-    hasSensitiveData = false,
+    hasSensitiveData = hasSensitiveData,
     id = id,
     mergedInto = Option.Some(mergedInto),
     preferences = GuestPreferencesDto(),
@@ -145,6 +157,18 @@ internal class FakeGuestSource : GuestSource {
     var consentGate: CompletableDeferred<Unit>? = null
 
     var zone: ZoneId? = HOTEL_ZONE
+
+    /** Os dados sensíveis gravados: só o pedido; a resposta, como no servidor, só traz `hasSensitiveData`. */
+    val sensitiveCalls = mutableListOf<Pair<String, SensitiveDataInput>>()
+    var sensitiveFailure: ApiError? = null
+
+    /** Com o portão, a gravação dos dados sensíveis espera o teste soltá-lo. */
+    var sensitiveGate: CompletableDeferred<Unit>? = null
+
+    /** As escolhas de deficiência dos domínios da FNRH, e a falha da leitura delas. */
+    var disabilities: List<FnrhChoice> = DISABILITIES
+    var disabilitiesFailure: Exception? = null
+    var disabilityCalls = 0
 
     override suspend fun searchByName(
         name: String,
@@ -283,6 +307,25 @@ internal class FakeGuestSource : GuestSource {
         val dietary = revoked.purpose == ConsentResponse.Purpose.DIETARY_RESTRICTIONS
         bump(guestId) { if (dietary) it.copy(dietaryRestrictions = Option.Some(null)) else it }
         return revoked
+    }
+
+    override suspend fun recordSensitiveData(
+        guestId: String,
+        input: SensitiveDataInput,
+    ): GuestVersion {
+        sensitiveCalls += guestId to input
+        sensitiveGate?.await()
+        sensitiveFailure?.let {
+            sensitiveFailure = null
+            throw it
+        }
+        return bump(guestId) { it.copy(hasSensitiveData = input.raceColor != null || input.disability != null) }
+    }
+
+    override suspend fun disabilityChoices(): List<FnrhChoice> {
+        disabilityCalls++
+        disabilitiesFailure?.let { throw it }
+        return disabilities
     }
 
     override suspend fun businessDay(): BusinessDay = BusinessDay(BusinessDate.parse("2026-11-23"), zone)

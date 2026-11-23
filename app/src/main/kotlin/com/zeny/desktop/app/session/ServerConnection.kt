@@ -42,6 +42,7 @@ import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
@@ -60,6 +61,7 @@ import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomMoveInput
+import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.facade.TraceChange
@@ -808,12 +810,19 @@ class CoreConnection(
                 source: String,
             ): ConsentResponse = core.guestPrivacy.revokeConsent(guestId, consentId, source)
 
+            override suspend fun recordSensitiveData(
+                guestId: String,
+                input: SensitiveDataInput,
+            ): GuestVersion = core.guestPrivacy.recordSensitiveData(guestId, input)
+
+            override suspend fun disabilityChoices(): List<FnrhChoice> = core.guestPrivacy.disabilityChoices()
+
             override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
         }
 
     /**
-     * A busca, o perfil, a edição, os documentos e os consentimentos de hóspedes sobre `core.guests`,
-     * `core.guestPrivacy` e `core.hotel`.
+     * A busca, o perfil, a edição, os documentos, os dados sensíveis e os consentimentos de hóspedes sobre
+     * `core.guests`, `core.guestPrivacy` e `core.hotel`.
      */
     override fun guestSource(): GuestSource = guests
 
