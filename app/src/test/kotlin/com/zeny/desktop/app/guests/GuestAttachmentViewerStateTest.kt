@@ -369,4 +369,55 @@ class GuestAttachmentViewerStateTest {
                 assertFalse(Uuid.parse(guestId).toString() in text, "hóspede no toString: $text")
             }
         }
+
+    @Test
+    fun imageOverTheSideLimitIsNotDecoded() {
+        assertNotNull(decodeImage(wideImage(8192)), "8192 px de lado é aceito")
+        assertNull(decodeImage(wideImage(8193)), "8193 px de lado foi decodificado")
+    }
+
+    @Test
+    fun headerDeclaringHugeDimensionsIsRefusedWithoutDecoding() =
+        runTest {
+            val source = FakeGuestSource()
+            val bomb = withDeclaredSize(samplePng(), 100_000, 100_000)
+            val fileId = source.stored(PHOTO, bomb, "image/png")
+            val state = profile(source)
+
+            open(state, fileId)
+
+            val picture = assertIs<GuestAttachmentViewer.Picture>(state.attachments.viewer)
+            assertNull(picture.image)
+            assertEquals(NOT_OPENED, picture.message)
+            assertEquals("anexo-foto-documento.png", picture.suggestedName, "sem imagem, ainda oferece salvar")
+        }
+
+    /** Um PNG real de [width] x 1, pequeno em memória. */
+    private fun wideImage(width: Int): ByteArray =
+        org.jetbrains.skia.Surface.makeRasterN32Premul(width, 1).use { surface ->
+            surface.makeImageSnapshot().use {
+                checkNotNull(it.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)).bytes
+            }
+        }
+
+    /** O [png] com o cabeçalho (IHDR) declarando [width] x [height], com o CRC refeito; os dados não mudam. */
+    private fun withDeclaredSize(
+        png: ByteArray,
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        val bytes = png.copyOf()
+        val buffer = java.nio.ByteBuffer.wrap(bytes)
+        // Assinatura (8), tamanho (4) e "IHDR" (4): a largura começa no byte 16.
+        buffer.putInt(IHDR_WIDTH_OFFSET, width)
+        buffer.putInt(IHDR_WIDTH_OFFSET + Int.SIZE_BYTES, height)
+        val crc = java.util.zip.CRC32()
+        crc.update(bytes, IHDR_TYPE_OFFSET, IHDR_TYPE_AND_DATA_BYTES)
+        buffer.putInt(IHDR_TYPE_OFFSET + IHDR_TYPE_AND_DATA_BYTES, crc.value.toInt())
+        return bytes
+    }
 }
+
+private const val IHDR_TYPE_OFFSET = 12
+private const val IHDR_WIDTH_OFFSET = 16
+private const val IHDR_TYPE_AND_DATA_BYTES = 17

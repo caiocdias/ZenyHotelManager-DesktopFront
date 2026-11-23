@@ -37,6 +37,7 @@ private const val MAX_UPLOAD_BYTES = 10L * 1024 * 1024
 private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png")
 private const val PDF_PURPOSE = "guests.document-pdf"
 private const val PDF_TYPE = "application/pdf"
+private val IMAGE_TYPES = setOf("image/png", "image/jpeg")
 
 /** O anexo não oferece "Imprimir": o visualizador recebe esta impressão, que nunca é chamada. */
 private val NO_PRINT = PrintDialog { PrintOutcome.CANCELLED }
@@ -277,7 +278,8 @@ class GuestAttachmentsState(
         val tools = files?.takeIf { canOpen } ?: return
         val item = items.firstOrNull { it.fileId.toString() == fileId } ?: return
         hideViewer()
-        error = null
+        // O porquê de um envio que falhou fica enquanto houver "Tentar de novo".
+        if (pending == null) error = null
         notice = null
         opening = fileId
         val mine = openGeneration
@@ -326,7 +328,8 @@ class GuestAttachmentsState(
             val actions = PdfActions(bytes, name, tools.save, NO_PRINT, tools.ui, tools.io)
             return GuestAttachmentViewer.Document(title, name, document, actions)
         }
-        val image = withContext(tools.io) { decodeImage(bytes) }
+        // Só PNG e JPEG vão ao decodificador: outro tipo declarado não é aberto como imagem, mesmo que o conteúdo seja.
+        val image = if (type in IMAGE_TYPES) withContext(tools.io) { decodeImage(bytes) } else null
         return GuestAttachmentViewer.Picture(title, name, image, bytes, tools)
     }
 

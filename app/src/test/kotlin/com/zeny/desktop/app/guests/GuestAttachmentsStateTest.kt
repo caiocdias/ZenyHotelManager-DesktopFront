@@ -698,6 +698,34 @@ class GuestAttachmentsStateTest {
         }
 
     @Test
+    fun openingKeepsTheFailedUploadReasonWhileRetryIsOffered() =
+        runTest {
+            val source = FakeGuestSource()
+            val stored = attachment(active.guest.id)
+            source.attachmentLists[guestId] = mutableListOf(stored)
+            source.contents[stored.fileId.toString()] =
+                com.zeny.desktop.core.facade.AttachmentContent(samplePng(), "image/png")
+            source.uploadFailure = ApiError.Problem(422, "GUEST_ATTACHMENT_INVALID", null, emptyList())
+            val state = profile(source)
+            send(state, file("foto.png"))
+            assertTrue(state.attachments.canRetry)
+
+            state.attachments.openAttachment(stored.fileId.toString())
+            runCurrent()
+
+            assertNotNull(state.attachments.viewer)
+            assertEquals("O anexo do hóspede é inválido.", state.attachments.error, "abrir apagou o porquê da falha")
+            assertTrue(state.attachments.canRetry)
+
+            state.attachments.closeViewer()
+            source.downloadFailure = ApiError.Problem(403, "DOWNLOAD_URL_EXPIRED", "expirou", emptyList())
+            state.attachments.openAttachment(stored.fileId.toString())
+            runCurrent()
+
+            assertEquals("O link de download expirou. Peça um novo.", state.attachments.error)
+        }
+
+    @Test
     fun networkFailureKeepsTheIntentForTheRetry() =
         runTest {
             val source = FakeGuestSource()
