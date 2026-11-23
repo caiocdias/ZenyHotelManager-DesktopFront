@@ -184,6 +184,12 @@ class GuestProfileState(
         generation++
         loading = false
         version = v
+        clearRereadFailure()
+    }
+
+    /** O aviso de releitura falha some quando uma escrita seguinte troca a versão. */
+    private fun clearRereadFailure() {
+        if (notice == GuestText.REREAD_FAILED) notice = null
     }
 
     /**
@@ -210,7 +216,10 @@ class GuestProfileState(
         ownScope.launch {
             try {
                 val read = source.profile(guestId)
-                if (mine == generation && guestId == this@GuestProfileState.guestId) version = read
+                if (mine == generation && guestId == this@GuestProfileState.guestId) {
+                    version = read
+                    clearRereadFailure()
+                }
             } catch (
                 @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
             ) {

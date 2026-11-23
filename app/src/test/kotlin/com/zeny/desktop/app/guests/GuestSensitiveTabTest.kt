@@ -93,7 +93,7 @@ class GuestSensitiveTabTest {
             click("guest-sensitive-save")
 
             assertEquals(0, source.disabilityCalls)
-            assertEquals(SensitiveDataInput(null, "fisica"), source.sensitiveCalls.single().second)
+            assertEquals(SensitiveDataInput(null, "FISICA"), source.sensitiveCalls.single().second)
             onNodeWithText("O código de deficiência informado é inválido.").assertExists()
         }
 }

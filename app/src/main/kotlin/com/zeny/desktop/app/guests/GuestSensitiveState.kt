@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private const val MANAGE = "guests.profiles.manage"
 private const val DOMAINS = "fnrh.domains.read"
@@ -146,7 +147,9 @@ class GuestSensitiveState(
     fun save() {
         if (!canSave) return
         val race = raceColor.takeIf { it.isNotEmpty() }
-        val code = disability.trim().takeIf { it.isNotEmpty() }
+        val typed = disability.trim()
+        // O código digitado vai em maiúsculas, como os da FNRH ("fisica" é FISICA).
+        val code = (if (disabilityAsText) typed.uppercase(Locale.ROOT) else typed).takeIf { it.isNotEmpty() }
         if (race == null && code == null) {
             confirmingErase = true
             return
@@ -191,9 +194,11 @@ class GuestSensitiveState(
 
     /**
      * Ao sair da aba: os valores escolhidos somem. A recusa e o aviso da última gravação ficam, para quem volta à aba
-     * saber se ela foi feita (ela pode terminar com o usuário em outra aba).
+     * saber se ela foi feita (ela pode terminar com o usuário em outra aba): a recusa do código passa do campo, que
+     * some, para o [error].
      */
     internal fun clearChoices() {
+        disabilityError?.let { error = it }
         raceColor = ""
         disability = ""
         disabilityError = null

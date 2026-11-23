@@ -35,7 +35,7 @@ internal object GuestText {
     const val NOT_FILLED = "—"
     const val WAIT_WRITE = "Aguarde a gravação terminar para editar."
     const val WAIT_OTHER_WRITE = "Aguarde a outra gravação do perfil terminar."
-    const val REREAD_FAILED = "Não foi possível reler o perfil; recarregue antes de editar."
+    const val REREAD_FAILED = "Não foi possível reler o perfil. Feche e abra de novo antes de editar."
     const val NEED_ADDRESS_FIELD = "Preencha para gravar o endereço, ou remova o endereço."
     const val BAD_POSTAL_CODE = "Use o CEP com 8 dígitos, como 88010-000."
     const val BAD_IBGE_CODE = "Use os 7 dígitos do código IBGE do município."

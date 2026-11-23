@@ -147,4 +147,25 @@ class GuestConsentsTabTest {
             onNodeWithTag("error-dietaryRestrictions").assertExists()
             onNodeWithText("Restrições alimentares exigem o consentimento do hóspede.").assertExists()
         }
+
+    @Test
+    fun consentWriteSaysSaving() =
+        runComposeUiTest {
+            val source = FakeGuestSource()
+            source.profiles[maria.id.toString()] = GuestVersion(maria, "\"1\"")
+            val gate = CompletableDeferred<Unit>()
+            source.consentGate = gate
+            open(source)
+            click("guest-tab-consents")
+            onNodeWithText("Gravando…").assertDoesNotExist()
+
+            click("guest-consent-purpose-MARKETING")
+            click("guest-consent-source-PHONE")
+            click("guest-consent-grant")
+            onNodeWithText("Gravando…").assertExists()
+
+            gate.complete(Unit)
+            waitForIdle()
+            onNodeWithText("Gravando…").assertDoesNotExist()
+        }
 }

@@ -620,7 +620,43 @@ class GuestConsentsStateTest {
             reread.complete(Unit)
             runCurrent()
 
-            assertEquals("Não foi possível reler o perfil; recarregue antes de editar.", state.notice)
+            assertEquals("Não foi possível reler o perfil. Feche e abra de novo antes de editar.", state.notice)
             assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun failedRereadNoticeLeavesWhenTheNextWriteChangesTheVersion() =
+        runTest {
+            val stale = "Não foi possível reler o perfil. Feche e abra de novo antes de editar."
+            val down = ApiError.Problem(503, "SERVICE_UNAVAILABLE", "down", emptyList())
+            val source = FakeGuestSource()
+            val state = profile(source, active)
+
+            fun failReread() {
+                val reread = CompletableDeferred<Unit>()
+                source.profileGates += reread
+                state.grant()
+                runCurrent()
+                source.profileFailure = down
+                reread.complete(Unit)
+                runCurrent()
+                source.profileFailure = null
+                assertEquals(stale, state.notice)
+            }
+
+            // Uma escrita sem ETag que relê o perfil com sucesso.
+            failReread()
+            state.grant(purpose = "DIETARY_RESTRICTIONS")
+            runCurrent()
+            assertNull(state.notice, "a releitura que deu certo deixou o aviso")
+
+            // Uma escrita que devolve a versão nova.
+            failReread()
+            state.selectTab(GuestTab.SENSITIVE)
+            state.sensitive.chooseRaceColor("WHITE")
+            state.sensitive.save()
+            runCurrent()
+            assertEquals(1, source.sensitiveCalls.size)
+            assertNull(state.notice, "a versão nova deixou o aviso")
         }
 }

@@ -34,6 +34,7 @@ internal fun GuestConsentsTab(consents: GuestConsentsState) {
         consents.items.forEach { ConsentRow(it, consents) }
         consents.error?.let { ErrorText(it, "guest-consents-error") }
         consents.manageHint?.let { Text(it, modifier = Modifier.testTag("guest-consents-hint")) }
+        if (consents.busy) Text("Gravando…")
         if (consents.canGrant) NewConsent(consents)
     }
     consents.pendingRevoke?.let { RevokeDialog(it, consents) }

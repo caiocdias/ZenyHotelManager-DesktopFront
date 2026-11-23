@@ -245,7 +245,7 @@ class GuestSensitiveStateTest {
                 sensitive.save()
                 runCurrent()
 
-                assertEquals(SensitiveDataInput(null, "fisica x"), source.sensitiveCalls.single().second)
+                assertEquals(SensitiveDataInput(null, "FISICA X"), source.sensitiveCalls.single().second)
                 assertEquals("O código de deficiência informado é inválido.", sensitive.disabilityError)
                 assertNull(sensitive.error)
                 assertEquals("fisica x", sensitive.disability, "o código digitado sumiu com a recusa")
@@ -475,5 +475,53 @@ class GuestSensitiveStateTest {
             assertFalse(text.contains("INDIGENOUS"), text)
             assertFalse(text.contains("VISUAL"), text)
             assertFalse(state.toString().contains("INDIGENOUS"))
+        }
+
+    @Test
+    fun typedDisabilityCodeGoesInUppercase() =
+        runTest {
+            val source = FakeGuestSource()
+            val sensitive = onTab(source, permissions = setOf(READ, MANAGE)).sensitive
+
+            sensitive.typeDisability("  fisica ")
+            sensitive.save()
+            runCurrent()
+
+            assertEquals(SensitiveDataInput(null, "FISICA"), source.sensitiveCalls.single().second)
+        }
+
+    @Test
+    fun fieldRefusalSurvivesLeavingTheTab() =
+        runTest {
+            val source = FakeGuestSource()
+            val state = onTab(source, permissions = setOf(READ, MANAGE))
+            source.sensitiveFailure =
+                ApiError.Problem(400, "SENSITIVE_DATA_INVALID", "invalid", emptyList())
+            val gate = CompletableDeferred<Unit>()
+            source.sensitiveGate = gate
+
+            state.sensitive.typeDisability("xx")
+            state.sensitive.save()
+            runCurrent()
+            state.selectTab(GuestTab.DATA)
+            gate.complete(Unit)
+            runCurrent()
+            state.selectTab(GuestTab.SENSITIVE)
+
+            assertEquals("O código de deficiência informado é inválido.", state.sensitive.error)
+            assertNull(state.sensitive.disabilityError)
+            assertEquals("", state.sensitive.disability, "o código digitado ficou depois de sair da aba")
+
+            // A recusa vista na aba também fica ao sair e voltar.
+            source.sensitiveFailure =
+                ApiError.Problem(400, "SENSITIVE_DATA_INVALID", "invalid", emptyList())
+            source.sensitiveGate = null
+            state.sensitive.typeDisability("yy")
+            state.sensitive.save()
+            runCurrent()
+            assertEquals("O código de deficiência informado é inválido.", state.sensitive.disabilityError)
+            state.selectTab(GuestTab.DATA)
+
+            assertEquals("O código de deficiência informado é inválido.", state.sensitive.error)
         }
 }
