@@ -74,6 +74,13 @@ class LiveGuestAttachmentCheck {
         val source: GuestSource = checkNotNull(connection.guestSource()) { "a conexão não tem hóspedes" }
     }
 
+    /** Um anexo enviado pela verificação, de [guestId], por [actor]. */
+    private class Sent(
+        val actor: Actor,
+        val guestId: String,
+        val fileId: String,
+    )
+
     @BeforeTest
     fun requireOptIn() {
         assumeTrue(System.getenv("ZENY_LIVE_GUESTS") == "1", "sem ZENY_LIVE_GUESTS=1: verificação real pulada")
@@ -85,7 +92,7 @@ class LiveGuestAttachmentCheck {
         val opened = mutableListOf<Actor>()
         val folder = createTempDirectory("live-anexo")
         // O anexo enviado e ainda não retirado: o finally o retira se a verificação cair no meio.
-        var leftover: Pair<Actor, Pair<String, String>>? = null
+        var leftover: Sent? = null
         try {
             val viewer = login("ZENY_LIVE_VIEWER_LOGIN", listOf("ZENY_LIVE_VIEWER_PASSWORD")).also { opened += it }
             val needed = setOf(READ, MANAGE, ATTACH_READ, ATTACH_MANAGE)
@@ -119,38 +126,46 @@ class LiveGuestAttachmentCheck {
                 assertTrue(exists("guest-attachments-notice"), "o envio foi recusado")
 
                 val listed = runBlocking { manager.source.attachments(guestId) }
-                listed.firstOrNull()?.let { leftover = manager to (guestId to it.fileId.toString()) }
+                listed.firstOrNull()?.let { leftover = Sent(manager, guestId, it.fileId.toString()) }
                 assertTrue(listed.size == 1 && listed.single().purpose == PHOTO, "a lista não tem a foto enviada")
                 val fileId = listed.single().fileId.toString()
                 println("LiveGuestAttachmentCheck: anexo $fileId")
                 waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) { exists("guest-attachment-$fileId") }
 
-                click("guest-attachment-open-$fileId")
-                waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) {
-                    exists("guest-attachment-image") || exists("guest-attachment-unreadable") ||
-                        exists("guest-attachments-error")
-                }
-                assertTrue(exists("guest-attachment-image"), "o conteúdo baixado não decodificou como imagem")
-                press("guest-attachment-close")
-
-                click("guest-attachment-remove-$fileId")
-                press("guest-attachment-remove-confirm")
-                waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) { !exists("guest-attachment-$fileId") }
+                openAndRemove(fileId)
                 assertTrue(runBlocking { manager.source.attachments(guestId) }.isEmpty(), "o anexo não saiu")
                 leftover = null
                 println("LiveGuestAttachmentCheck: E07 conferida no hóspede $guestId, anexo $fileId")
             }
         } finally {
-            leftover?.let { (actor, ids) ->
-                val removed = runCatching { runBlocking { actor.source.removeAttachment(ids.first, ids.second) } }
-                println("LiveGuestAttachmentCheck: retirada de limpeza do anexo ${ids.second}: ${removed.isSuccess}")
-            }
+            leftover?.let(::removeLeftover)
             folder.deleteRecursively()
             opened.forEach { actor ->
                 runCatching { runBlocking { actor.connection.logout() } }
                 actor.connection.close()
             }
         }
+    }
+
+    /** Abre o anexo (a imagem precisa decodificar), fecha o visualizador e o retira pela tela. */
+    private fun DesktopComposeUiTest.openAndRemove(fileId: String) {
+        click("guest-attachment-open-$fileId")
+        waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) {
+            exists("guest-attachment-image") || exists("guest-attachment-unreadable") ||
+                exists("guest-attachments-error")
+        }
+        assertTrue(exists("guest-attachment-image"), "o conteúdo baixado não decodificou como imagem")
+        press("guest-attachment-close")
+
+        click("guest-attachment-remove-$fileId")
+        press("guest-attachment-remove-confirm")
+        waitUntil(timeoutMillis = LOAD_TIMEOUT_MILLIS) { !exists("guest-attachment-$fileId") }
+    }
+
+    /** A retirada de limpeza de um anexo que a verificação enviou e não chegou a retirar; a saída leva só o id. */
+    private fun removeLeftover(sent: Sent) {
+        val removed = runCatching { runBlocking { sent.actor.source.removeAttachment(sent.guestId, sent.fileId) } }
+        println("LiveGuestAttachmentCheck: retirada de limpeza do anexo ${sent.fileId}: ${removed.isSuccess}")
     }
 
     private fun DesktopComposeUiTest.click(tag: String) {

@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.design.pdf.OpenFileChooser
 import com.zeny.desktop.sdk.model.GuestResponse
@@ -703,8 +704,7 @@ class GuestAttachmentsStateTest {
             val source = FakeGuestSource()
             val stored = attachment(active.guest.id)
             source.attachmentLists[guestId] = mutableListOf(stored)
-            source.contents[stored.fileId.toString()] =
-                com.zeny.desktop.core.facade.AttachmentContent(samplePng(), "image/png")
+            source.contents[stored.fileId.toString()] = AttachmentContent(samplePng(), "image/png")
             source.uploadFailure = ApiError.Problem(422, "GUEST_ATTACHMENT_INVALID", null, emptyList())
             val state = profile(source)
             send(state, file("foto.png"))
