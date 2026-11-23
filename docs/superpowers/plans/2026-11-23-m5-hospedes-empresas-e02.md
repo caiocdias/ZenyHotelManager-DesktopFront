@@ -10,14 +10,17 @@
 
 **Spec:** `docs/roadmaps/roadmap-m5-hospedes-empresas.md`, seção "E02 — Duplicados e mesclagem" (com a divisão e o critério revisto, "Contexto confirmado" e "Restrições e invariantes"); design `docs/superpowers/specs/2026-11-10-front-desktop-design.md` §6.2; ADRs 0007, 0008, 0010, 0013 e 0014. Contrato: `api/openapi.yaml` (`listGuestDuplicateCandidates`, `mergeGuests`, `restrictGuest`, `liftGuestRestriction`). Base: os planos e o código da E01, E06 e E07.
 
-**Riscos:** autenticação ou autorização (`guests.profiles.read` para os candidatos e para o perfil completo na resposta; `guests.profiles.merge` para mesclar; `guests.restrictions.manage` para a restrição); dado pessoal ou segredo (a comparação mostra os dois perfis; documentos sempre mascarados); migração ou escrita destrutiva de dados (a mesclagem não tem volta: o absorvido fica `MERGED`); concorrência (`If-Match`/`412` do sobrevivente).
+**Riscos:** autenticação ou autorização (`guests.profiles.read` para os candidatos e para o perfil completo na resposta; `guests.profiles.merge` para mesclar; `guests.restrictions.manage` para a restrição); dado pessoal ou segredo (a comparação mostra os dois perfis; documentos sempre mascarados); migração ou escrita destrutiva de dados (a mesclagem não tem volta: o absorvido fica `MERGED`); concorrência (`If-Match`/`412` do sobrevivente); parsing de entrada externa não confiável (o `core` escolhe e decodifica à mão o `JsonElement` das três escritas, falhando fechado, e decodifica os enums fechados `reasons`, `documentTypes` e `takeFromMerged`).
 
 ## Fatos do servidor fixado (`8c563cda0575`), conferidos em 2026-11-23
 
 - `GET /api/v1/guests/duplicate-candidates` (`guestId`, `cursor`, `limit`): pares de perfis ativos com um documento igual (índice cego) ou o mesmo e-mail, cada par uma vez, o de menor id primeiro; `reasons` ⊂ {`DOCUMENT`, `EMAIL`} e `documentTypes` (enums fechados); `first` e `second` são `GuestResponse` com documentos mascarados. Exige `guests.profiles.read`.
 - `POST /api/v1/guests/{id}/merge` (`If-Match` do sobrevivente obrigatório: ausente `428`, versão diferente `412`): o caminho é o sobrevivente, `mergedGuestId` fica `MERGED` com `mergedInto`, nunca apagado; o evento `GuestsMerged` move as reservas. `takeFromMerged` (enum fechado de campos do perfil) opcional, padrão nenhum. Recusas: `409 GUEST_MERGE_SAME_PROFILE`, `409 GUEST_ALREADY_MERGED`, `409 GUEST_MERGE_DOCUMENT_CONFLICT` (documento do mesmo tipo e país com números diferentes), `404 GUEST_NOT_FOUND`. Exige `guests.profiles.merge` (só o Gerente); **não declara aprovação** (sem `X-Approval-Token`) nem `Idempotency-Key`.
 - `POST …/restrict` (`{reason}` até 500) e `POST …/lift-restriction` (sem corpo): exigem `guests.restrictions.manage`; perfil `MERGED`/`ANONYMIZED` → `409`. Sem `If-Match`.
-- As três escritas respondem `oneOf: [GuestResponse, GuestWriteSummaryResponse]` sem discriminador; o completo exige `fullName`, o resumo exige `id` e `restricted`; a versão vai no `ETag` nos dois. O SDK gerado devolve `JsonElement`.
+- As três escritas respondem `oneOf: [GuestResponse, GuestWriteSummaryResponse]` sem discriminador; o completo exige `fullName`, o resumo exige `id` e `restricted`; a versão vai no `ETag` nos dois. O SDK gerado devolve `JsonElement` (que pode ser objeto, array, `null` ou escalar; o teste do `sdk` da M0 E03 caracteriza isso).
+- A passagem das reservas ao sobrevivente é **assíncrona**: o evento `GuestsMerged` sai pelo outbox e é consumido por um listener do módulo de reservas. Logo depois da mesclagem, a reserva ainda pode apontar para o absorvido.
+- O perfil `MERGED` não volta nas buscas (por nome nem por documento).
+- Os códigos de erro da mesclagem já estão no `ErrorCatalog`; a mensagem de `GUEST_MERGE_DOCUMENT_CONFLICT` hoje não orienta a retirar o documento errado.
 
 ## Global Constraints
 
@@ -25,9 +28,10 @@
 - Escolha do ramo (ADR 0010): pelo `required` que só um ramo exige (`fullName` → completo; `restricted` sem `fullName` → resumo); decodifica o ramo com o serializer gerado e o mesmo `Json` do `sdk`; nenhum ramo, os dois, ou ramo que não decodifica → `ApiError.IncompatibleResponse`, sem palpite. A função é genérica e reaproveitável pelas próximas respostas desse tipo; nem o corpo nem o motivo da falha levam dado do hóspede.
 - Enums fechados (ADR 0007): `reasons`, `documentTypes` e `takeFromMerged`; valor fora deles na leitura dá `IncompatibleResponse`; na escrita, a fachada converte com `fromSerialOrNull` e lança `IllegalArgumentException` antes da rede.
 - ADR 0014: o `takeFromMerged` vai sempre explícito, `[]` quando o gerente não escolheu nenhum.
-- Concorrência: a mesclagem usa o `ETag` do sobrevivente lido logo antes (releitura do perfil do sobrevivente ao confirmar); no `412`, relê o par e avisa "alguém alterou este registro", sem reenviar sozinho.
+- Concorrência (design §6.2): "Comparar" lê os dois perfis (`GuestVersion` de cada um, com o `ETag`), e a comparação mostra esses dados; a mesclagem usa o `ETag` do sobrevivente lido em "Comparar" (trocar o sobrevivente passa a usar o do outro). No `412`, relê os dois perfis e avisa "alguém alterou este registro", sem reenviar sozinho. Falha de rede ou `409 GUEST_ALREADY_MERGED` na mesclagem (sem `Idempotency-Key`, o resultado pode ser desconhecido) relê a lista de candidatos em vez de só mostrar o erro.
 - Permissões efetivas pelo construtor (ADR 0013): a entrada "Duplicados" só aparece com `guests.profiles.read`; "Mesclar" só com `guests.profiles.merge`. Sem `guests.profiles.merge`, a mesclagem não é oferecida, e um `403` mostra a mensagem do catálogo (critério revisto: o contrato não tem aprovação na mesclagem).
 - Resultado resumo (sem `guests.profiles.read`): a tela conclui a ação sem erro e sem tentar mostrar campos do perfil.
+- Caixas do `takeFromMerged` (cada uma com o campo visível na comparação): `FULL_NAME` "Nome completo", `SOCIAL_NAME` "Nome social", `NATIONALITY` "Nacionalidade", `BIRTH_DATE` "Nascimento", `GENDER` "Gênero (com a descrição)", `EMAIL` "E-mail", `PHONE` "Telefone", `RESIDENCE` "País de residência e endereço", `PREFERENCES` "Preferências", `NOTES` "Observações". Excluídas, com o motivo: `COMPANY` (o vínculo com a empresa só ganha nome legível na E04), `SENSITIVE_DATA` (os valores nunca voltam pela API; não dá para ver o que se escolhe), `DIETARY_RESTRICTIONS` (dado de saúde preso ao consentimento do perfil; fica o do sobrevivente).
 - Mesclar é irreversível: confirmação explícita que nomeia o perfil que fica e o que será absorvido ("O perfil absorvido fica como unificado e não volta.").
 - LGPD: documentos só mascarados; nenhum dado de hóspede em log, cache ou `toString`.
 - Features não chamam o `sdk` (ADR 0008): só fachadas do `core`; modelos gerados de leitura (`GuestResponse`, `DuplicateCandidateResponse`) podem ser usados.
@@ -37,10 +41,10 @@
 
 ## Review Focus
 
-1. **Corpo que casa com os dois ramos ou com nenhum** (por exemplo, um completo que passasse a ter `restricted`, ou `{}`): falha fechado, nunca escolhe por ordem. Teste na Task 1 (`bodyMatchingBothBranchesIsIncompatible`, `bodyMatchingNoBranchIsIncompatible`).
+1. **Corpo que casa com os dois ramos ou com nenhum** (por exemplo, um completo que passasse a ter `restricted`, `{}`, um array, `null` ou um escalar): falha fechado, nunca escolhe por ordem. Teste na Task 1 (`bodyMatchingBothBranchesIsIncompatible`, `bodyMatchingNoBranchIsIncompatible`).
 2. **Escolher o sobrevivente errado ou mesclar sem querer:** a comparação deixa claro qual fica (marcado) e qual é absorvido, a troca é explícita, e a confirmação repete os dois nomes. Teste na Task 2 (`confirmationNamesSurvivorAndAbsorbed`, `swapSurvivorChangesTheMergePath`).
-3. **`412` na mesclagem** (alguém editou o sobrevivente entre a leitura e a confirmação): relê e avisa, sem reenviar. Teste na Task 2 (`preconditionFailedOnMergeRereadsAndWarns`).
-4. **`409 GUEST_MERGE_DOCUMENT_CONFLICT`:** mensagem do catálogo que diz para retirar o documento errado antes; o par continua na lista. Teste na Task 2 (`documentConflictShowsTheCatalogMessage`).
+3. **Edição do sobrevivente entre "Comparar" e "Mesclar"**: o `If-Match` lido em "Comparar" dá `412`; relê os dois perfis e avisa, sem reenviar. Teste na Task 2 (`editBetweenCompareAndMergeGivesPreconditionFailed`).
+4. **`409 GUEST_MERGE_DOCUMENT_CONFLICT`:** a mensagem do catálogo passa a dizer para retirar o documento errado antes (Task 1); o par continua na lista. Teste na Task 2 (`documentConflictShowsTheCatalogMessage`).
 5. **Lista de candidatos longa ou que muda** (cursor; o par some depois de mesclado): a lista é relida depois da mesclagem e carrega mais pelo cursor. Teste na Task 2 (`pairDisappearsAfterMergeAndListPagesByCursor`).
 
 ## Revisão de arquitetura
@@ -54,12 +58,12 @@
 **Objetivo:** o `core` lê o `JsonElement` das três escritas, escolhe o ramo pelo `required` e devolve um resultado tipado com o `ETag`; e expõe os candidatos a duplicado, a mesclagem e as duas escritas de restrição.
 
 **Critérios de aceite:**
-- Teste da função genérica de escolha (ADR 0010): ramo único escolhido pela propriedade exclusiva; `bodyMatchingBothBranchesIsIncompatible`; `bodyMatchingNoBranchIsIncompatible`; ramo escolhido que não decodifica → `IncompatibleResponse`; a mensagem e a causa sem dado do corpo.
-- `GuestCurationFacadeTest`, nas três escritas (mesclagem, restrição, retirada): um corpo com `fullName` vira o perfil completo, com o `ETag`; `{id, restricted}` vira o resumo, com o `ETag`; um corpo que não casa com nenhum ramo, ou casa com os dois, dá `IncompatibleResponse`; sem `ETag`, `IncompatibleResponse`.
+- Teste da função de escolha (ADR 0010; `internal` ao `core`, para o `JsonElement` nunca sair dele): ramo único escolhido pela propriedade exclusiva; `bodyMatchingBothBranchesIsIncompatible`; `bodyMatchingNoBranchIsIncompatible` com `{}`, array, `null` e escalar; ramo escolhido que não decodifica → `IncompatibleResponse`; a mensagem e a causa sem dado do corpo.
+- `GuestCurationFacadeTest`, nas três escritas (mesclagem, restrição, retirada): um corpo com `fullName` vira o perfil completo, com o `ETag`; `{id, restricted}` vira o resumo (com o modelo gerado `GuestWriteSummaryResponse`), com o `ETag`; um corpo que não casa com nenhum ramo, ou casa com os dois, dá `IncompatibleResponse`; sem `ETag`, `IncompatibleResponse`.
 - Mesclagem: `If-Match` do sobrevivente, `mergedGuestId` e `takeFromMerged` sempre explícito (`[]` sem escolha); campo fora do enum lança antes da rede; mesmo perfil nos dois lados lança antes da rede; `409 GUEST_MERGE_DOCUMENT_CONFLICT` e `412` tipados.
-- Candidatos: página com cursor (`nextCursor` ausente ou em branco → `null`), filtro opcional por `guestId`, `reasons` e `documentTypes` decodificados.
-- Restrição: o motivo aparado vai no corpo; motivo em branco lança antes da rede (o servidor exige motivo); retirada sem corpo.
-- Códigos de erro da mesclagem no `ErrorCatalog` (`GUEST_MERGE_SAME_PROFILE`, `GUEST_MERGE_DOCUMENT_CONFLICT` e o que faltar), com teste do catálogo.
+- Candidatos: página com cursor (`nextCursor` ausente ou em branco → `null`), filtro opcional por `guestId` (consumido pela verificação ao vivo da Task 3), `reasons` e `documentTypes` decodificados; valor fora do enum → `IncompatibleResponse`.
+- Restrição: o motivo aparado vai no corpo; motivo em branco lança antes da rede; retirada sem corpo.
+- A mensagem de `GUEST_MERGE_DOCUMENT_CONFLICT` no `ErrorCatalog` passa a orientar: "Os perfis têm documentos do mesmo tipo com números diferentes. Retire o documento errado de um deles antes de unificar." (teste do catálogo).
 - Verificação: trio do `core` (`--tests '*Curation*' --tests '*OneOf*' --tests '*ErrorCatalog*'`, mais `detektMain`), e os trios do `app`, do `design` e do `demo-seed` (que usam o `core`), verdes.
 
 **Áreas tocadas:** `core/src/main/kotlin/com/zeny/desktop/core/http/` (a escolha de ramo, arquivo novo), `core/src/main/kotlin/com/zeny/desktop/core/facade/GuestCurationFacade.kt` (novo, com os tipos do resultado), `core/src/main/kotlin/com/zeny/desktop/core/ZenyCore.kt`, `core/src/main/kotlin/com/zeny/desktop/core/error/ErrorCatalog.kt`; testes em `core/src/test/...`.
@@ -70,34 +74,37 @@
 
 ### Task 2: Duplicados na área Hóspedes — lista, comparação e mesclagem
 
-**Objetivo:** a área Hóspedes abre o diálogo "Duplicados" com os pares, compara um par lado a lado, escolhe o sobrevivente e os dados que vêm do absorvido e mescla com confirmação.
+**Objetivo:** a área Hóspedes abre o diálogo "Duplicados" com os pares, compara um par lado a lado com os dois perfis lidos, escolhe o sobrevivente e os dados que vêm do absorvido e mescla com confirmação.
 
 **Critérios de aceite:**
-- `GuestDuplicatesStateTest`: a entrada só existe com `guests.profiles.read`; a lista carrega os pares com os motivos pelos rótulos fixos e os documentos mascarados, e carrega mais pelo cursor; "Comparar" mostra os dois perfis lado a lado (nome, nome social, nascimento, nacionalidade, e-mail, telefone, residência, documentos mascarados, VIP), com o sobrevivente marcado e a troca explícita (`swapSurvivorChangesTheMergePath`); os campos de `takeFromMerged` escolhidos por caixas com rótulos em pt-BR; sem nenhuma escolha, vai `[]`.
+- `GuestDuplicatesStateTest`: a entrada só existe com `guests.profiles.read`; a lista carrega os pares com os motivos pelos rótulos fixos e os documentos mascarados, e carrega mais pelo cursor.
+- "Comparar" lê os dois perfis pela porta (`GuestVersion` de cada um) e mostra lado a lado: nome, nome social, nascimento, nacionalidade, gênero (com a descrição), e-mail, telefone, país de residência e endereço, preferências, observações, documentos mascarados e VIP; o sobrevivente vem marcado e a troca é explícita (`swapSurvivorChangesTheMergePath`: o caminho e o `If-Match` passam ao outro perfil); as caixas do `takeFromMerged` são exatamente as das Global Constraints, com os rótulos fixos (teste fixa o mapeamento rótulo → valor); sem nenhuma escolha, vai `[]`.
 - "Mesclar" só com `guests.profiles.merge`; sem ela, o botão não aparece, e um `403` mostra a mensagem do catálogo; a confirmação nomeia o sobrevivente e o absorvido e diz "O perfil absorvido fica como unificado e não volta." (`confirmationNamesSurvivorAndAbsorbed`).
-- Ao confirmar, relê o perfil do sobrevivente para o `ETag` e mescla; `preconditionFailedOnMergeRereadsAndWarns`; `documentConflictShowsTheCatalogMessage`; sucesso com perfil completo ou resumo avisa "Perfis unificados." sem ler campos do perfil no caso do resumo (`summaryResultConcludesWithoutProfileFields`); `pairDisappearsAfterMergeAndListPagesByCursor`.
+- A mesclagem usa o `ETag` lido em "Comparar"; `editBetweenCompareAndMergeGivesPreconditionFailed` (relê os dois e avisa, sem reenviar); `documentConflictShowsTheCatalogMessage`; falha de rede e `409 GUEST_ALREADY_MERGED` releem a lista de candidatos; sucesso com perfil completo ou resumo avisa "Perfis unificados." sem ler campos do perfil no caso do resumo (`summaryResultConcludesWithoutProfileFields`); `pairDisappearsAfterMergeAndListPagesByCursor`; ao fechar o diálogo depois de uma mesclagem, a busca da área é refeita (o absorvido some dela).
 - A mesclagem em voo não deixa fechar o diálogo nem disparar outra escrita.
 - Verificação: trio do `app` (`--tests '*Guest*'`, mais `detektMain`), verde.
 
 **Áreas tocadas:** `app/src/main/kotlin/com/zeny/desktop/app/guests/` (`GuestSource.kt`, `GuestsScreen.kt`, `GuestDuplicatesState.kt` novo, `GuestDuplicatesDialog.kt` novo, `GuestText.kt`), `app/src/main/kotlin/com/zeny/desktop/app/session/ServerConnection.kt`; testes em `app/src/test/.../guests/`.
 
-**Tamanho:** ~60 min; 6 arquivos de produção.
+**Tamanho:** ~60 min; 6 arquivos de produção. Se passar, o desenvolvedor para e relata (a comparação e a mesclagem podem virar duas entregas na mesma fatia).
 
 **Depende de:** Task 1.
 
 ### Task 3: O par de duplicados no seed e a verificação ao vivo
 
-**Objetivo:** o `demo-seed` cria um par de duplicados que a demo mostra e mescla, com uma reserva futura no perfil que será absorvido; e uma verificação ao vivo prova a mesclagem e a passagem da reserva contra o `zeny-front`.
+**Objetivo:** o `demo-seed` cria um par de duplicados que a demo mostra e mescla, com uma reserva futura no perfil que será absorvido; e uma verificação ao vivo prova, contra o `zeny-front`, que o par do seed aparece nos candidatos e que a mesclagem passa a reserva ao sobrevivente.
 
 **Critérios de aceite:**
-- O seed cria, de forma idempotente (rodar de novo não duplica), dois perfis fictícios que o servidor aponta como candidatos e que **não** caem em `GUEST_MERGE_DOCUMENT_CONFLICT` (por exemplo, o mesmo e-mail fictício, sem documento do mesmo tipo e país com números diferentes), e uma reserva futura no perfil que será absorvido; teste do seeder com o gateway falso, no molde dos seeders existentes; o relatório do seed lista o par.
-- O tempo do seed continua medido (a E05 confere o limite de 2 minutos).
-- `LiveGuestMergeCheck` (opt-in por `ZENY_LIVE_GUESTS=1`, no molde das verificações ao vivo da área): cria um par próprio com e-mail único da rodada e uma reserva no que será absorvido (pelas fachadas do `core`, como as verificações ao vivo do M3), acha o par em "Duplicados", mescla pela tela, confere o absorvido `MERGED` com `mergedInto` = sobrevivente e a reserva com o hóspede = sobrevivente; nada do hóspede vai para a saída além dos ids.
-- Verificação: trio do `demo-seed` (`--tests '*Seed*'`, mais `detektMain`) e do `app` (`--tests '*Guest*'`), verdes; a verificação ao vivo roda pelo orquestrador.
+- Receita do par (sem `GUEST_MERGE_DOCUMENT_CONFLICT` e sem ambiguidade na busca do seeder): o sobrevivente é um hóspede do seed com CPF e um e-mail fictício; o absorvido tem o **mesmo e-mail** e um **passaporte** fictício (tipo diferente, sem CPF), e o seeder o acha pelo passaporte. O `GuestSpec` ganha o e-mail.
+- Idempotência, inclusive depois que a demo mesclou o par: a reserva futura do absorvido tem um `externalId` fixo; se ela já existe, o par já foi semeado e o seeder não cria nada (`reseedAfterTheDemoMergedThePairCreatesNothing`, com o gateway falso); sem ela, cria o par e a reserva. O relatório do seed lista o par.
+- `LiveGuestMergeCheck` (opt-in por `ZENY_LIVE_GUESTS=1`, no molde das verificações ao vivo da área; o KDoc avisa que cada rodada deixa no `zeny-front` um perfil `MERGED`, irreversível):
+  - **o par do seed:** acha o sobrevivente do seed pelo CPF fictício fixo e confere, sem mesclar, que `duplicateCandidates(guestId = <sobrevivente>)` traz o absorvido com o motivo `EMAIL` (o orquestrador roda o seed contra o `zeny-front` antes);
+  - **a mesclagem:** cria um par próprio com o mesmo receituário (e-mail único da rodada) e uma reserva no que será absorvido (pelas fachadas do `core`, como as verificações ao vivo do M3), acha o par em "Duplicados" (paginando se preciso), mescla pela tela, confere o absorvido `MERGED` com `mergedInto` = sobrevivente e relê a reserva **com prazo limitado** (a passagem é assíncrona, pelo outbox) até o hóspede ser o sobrevivente, falhando com mensagem clara no fim do prazo. A regra "sem laço de espera" vale para os comandos de quem desenvolve, não para essa conferência; nada do hóspede vai para a saída além dos ids.
+- Verificação: trio do `demo-seed` (`--tests '*Seed*'`, mais `detektMain`) e do `app` (`--tests '*Guest*'`), verdes; a verificação ao vivo roda pelo orquestrador. O tempo do seed é medido de novo na E05 (nota, não critério desta fatia).
 
 **Áreas tocadas:** `demo-seed/src/main/kotlin/com/zeny/desktop/seed/` (o seeder de hóspedes e reservas, o gateway e a sua implementação pelo SDK, os dados fictícios e o relatório); a verificação ao vivo em `app/src/test/.../guests/`.
 
-**Tamanho:** ~50 min; até 5 arquivos de produção.
+**Tamanho:** ~55 min; até 5 arquivos de produção.
 
 **Depende de:** Task 1 (a fachada) e Task 2 (a tela que a verificação ao vivo usa).
 
@@ -106,14 +113,14 @@
 Produzidas pela Task 1 (`core`):
 
 ```kotlin
-// com.zeny.desktop.core.http — a escolha genérica (o nome final é do construtor; ADR 0010 deixa a forma com ele)
+// com.zeny.desktop.core.http — a escolha genérica, internal ao core (o nome final é do construtor; ADR 0010 deixa a forma com ele)
 // recebe o JsonElement, os ramos (propriedade exclusiva + serializer) e devolve o ramo decodificado ou lança IncompatibleResponse
 
 // com.zeny.desktop.core.facade
 sealed interface GuestWriteResult {
     val etag: String
     data class Full(val version: GuestVersion) : GuestWriteResult      // etag = version.etag
-    data class Summary(val guestId: String, val restricted: Boolean, override val etag: String) : GuestWriteResult
+    data class Summary(val summary: GuestWriteSummaryResponse, override val etag: String) : GuestWriteResult
 }
 class GuestCurationFacade internal constructor(/* GuestsApi, ApiExecutor */) {
     suspend fun duplicateCandidates(cursor: String?, guestId: String? = null): Page<DuplicateCandidateResponse>

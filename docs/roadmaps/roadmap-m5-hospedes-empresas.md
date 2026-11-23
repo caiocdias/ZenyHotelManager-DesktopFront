@@ -1,6 +1,6 @@
 # Roadmap — M5 Hóspedes e empresas
 
-> Arquivo: `docs/roadmaps/roadmap-m5-hospedes-empresas.md` · branch de execução: `roadmap/m5-hospedes-empresas` · criado em 2026-11-10 · última revisão 2026-11-20
+> Arquivo: `docs/roadmaps/roadmap-m5-hospedes-empresas.md` · branch de execução: `roadmap/m5-hospedes-empresas` · criado em 2026-11-10 · última revisão 2026-11-23
 
 > **Pré-requisito:** a etapa E05 ("Gate do marco M4") de `docs/roadmaps/roadmap-m4-contas-caixa-checkout.md` precisa estar `#concluida`, ou aguardando o Windows pela regra 7. Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). Para este marco, essa rodada é a M0 E04 (servidor em `8c563cda0575`), que precisa estar `#concluida` ou aguardando o Windows antes da E01.
 
@@ -520,7 +520,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
-**Riscos e mitigação:** nenhum relevante.
+**Riscos e mitigação:**
+
+- Mesclar por engano na demo (a mesclagem não tem volta). Confirmação que nomeia os dois perfis, e o roteiro usa o par do seed criado para isso.
 
 **Evidências e handoff:**
 
