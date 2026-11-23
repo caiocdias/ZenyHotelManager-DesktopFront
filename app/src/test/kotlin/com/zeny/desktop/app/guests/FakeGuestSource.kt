@@ -9,16 +9,19 @@ import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.ConsentResponse
+import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
+import com.zeny.desktop.sdk.model.GuestWriteSummaryResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
 import java.time.ZoneId
@@ -133,6 +136,22 @@ internal fun guest(
     vip = vip,
 )
 
+/** Um par candidato a duplicado para os testes. */
+internal fun candidate(
+    first: GuestResponse,
+    second: GuestResponse,
+    reasons: List<DuplicateCandidateResponse.ReasonsItem> = listOf(DuplicateCandidateResponse.ReasonsItem.DOCUMENT),
+    documentTypes: List<DuplicateCandidateResponse.DocumentTypesItem> =
+        listOf(DuplicateCandidateResponse.DocumentTypesItem.CPF),
+) = DuplicateCandidateResponse(documentTypes = documentTypes, first = first, reasons = reasons, second = second)
+
+/** Uma mesclagem como a porta a recebeu: o sobrevivente lido (com o `ETag`), o absorvido e os campos escolhidos. */
+internal class MergeCall(
+    val survivor: GuestVersion,
+    val mergedGuestId: String,
+    val takeFromMerged: Set<String>,
+)
+
 /** A porta falsa: guarda as chamadas e responde do que o teste preparou. */
 internal class FakeGuestSource : GuestSource {
     val nameCalls = mutableListOf<Pair<String, String?>>()
@@ -224,6 +243,24 @@ internal class FakeGuestSource : GuestSource {
     /** A falha do próximo download (uma vez) e o portão que o faz esperar o teste. */
     var downloadFailure: ApiError? = null
     var downloadGate: CompletableDeferred<Unit>? = null
+
+    /** As páginas dos candidatos a duplicado, pelo cursor pedido; a mesclagem tira delas os pares do absorvido. */
+    val candidatePages = mutableMapOf<String?, Page<DuplicateCandidateResponse>>()
+    val candidateCalls = mutableListOf<String?>()
+
+    /** A falha da próxima leitura dos candidatos (uma vez). */
+    var candidatesFailure: ApiError? = null
+
+    val mergeCalls = mutableListOf<MergeCall>()
+
+    /** As falhas da mesclagem, uma por chamada, na ordem; sem falha, o absorvido fica `MERGED`. */
+    val mergeFailures = ArrayDeque<ApiError>()
+
+    /** Com o portão, a mesclagem espera o teste soltá-lo. */
+    var mergeGate: CompletableDeferred<Unit>? = null
+
+    /** Sem `guests.profiles.read`, o servidor responde só o resumo. */
+    var mergeAnswersSummary = false
 
     private val uploadedByClientId = mutableMapOf<String, GuestAttachmentResponse>()
 
@@ -437,6 +474,49 @@ internal class FakeGuestSource : GuestSource {
             throw it
         }
         return contents[fileId] ?: throw ApiError.Problem(404, "FILE_NOT_FOUND", null, emptyList())
+    }
+
+    override suspend fun duplicateCandidates(cursor: String?): Page<DuplicateCandidateResponse> {
+        candidateCalls += cursor
+        candidatesFailure?.let {
+            candidatesFailure = null
+            throw it
+        }
+        return candidatePages[cursor] ?: Page(emptyList(), null)
+    }
+
+    override suspend fun mergeGuests(
+        survivor: GuestVersion,
+        mergedGuestId: String,
+        takeFromMerged: Set<String>,
+    ): GuestWriteResult {
+        mergeCalls += MergeCall(survivor, mergedGuestId, takeFromMerged)
+        mergeGate?.await()
+        mergeFailures.removeFirstOrNull()?.let { throw it }
+        val survivorId = survivor.guest.id.toString()
+        profiles[mergedGuestId]?.let {
+            profiles[mergedGuestId] =
+                it.copy(
+                    guest =
+                        it.guest.copy(
+                            status = GuestResponse.Status.MERGED,
+                            mergedInto = Option.Some(survivor.guest.id),
+                        ),
+                )
+        }
+        for ((cursor, page) in candidatePages.toMap()) {
+            val left =
+                page.items.filter {
+                    it.first.id.toString() != mergedGuestId && it.second.id.toString() != mergedGuestId
+                }
+            candidatePages[cursor] = Page(left, page.nextCursor)
+        }
+        val saved = if (survivorId in profiles) bump(survivorId) { it } else survivor
+        return if (mergeAnswersSummary) {
+            GuestWriteResult.Summary(GuestWriteSummaryResponse(survivor.guest.id, false), saved.etag)
+        } else {
+            GuestWriteResult.Full(saved)
+        }
     }
 
     private suspend fun consentWrite() {

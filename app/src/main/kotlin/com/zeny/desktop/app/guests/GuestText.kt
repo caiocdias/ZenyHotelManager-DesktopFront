@@ -1,7 +1,10 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.app.reception.ReceptionText
+import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
+import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestResponse
+import de.quati.kotlin.util.Option
 import java.util.Locale
 
 private const val KILOBYTE = 1024.0
@@ -10,7 +13,8 @@ private const val DECIMAL = 10
 
 /**
  * Os textos da área Hóspedes. O gênero, o tipo de documento, a situação, a UF, a raça/cor, a finalidade e a origem do
- * consentimento são enums fechados do contrato; a finalidade do anexo é texto do servidor.
+ * consentimento, o motivo do par de duplicados e os campos da mesclagem são enums fechados do contrato; a finalidade do
+ * anexo é texto do servidor.
  */
 @Suppress("TooManyFunctions") // um rótulo por enum ou texto do contrato
 internal object GuestText {
@@ -62,6 +66,68 @@ internal object GuestText {
     const val ATTACHMENT_PDF_EXTENSION = "Para esta finalidade, escolha um arquivo PDF."
     const val ATTACHMENT_NOT_OPENED = "Não foi possível abrir o arquivo."
     const val ATTACHMENT_SAVE_NOTICE = "O arquivo contém dados pessoais do hóspede. Guarde-o só em local protegido."
+
+    const val DUPLICATES = "Duplicados"
+    const val NO_DUPLICATES = "Nenhum par de duplicados."
+    const val MERGED_OK = "Perfis unificados."
+    const val MERGE_IRREVERSIBLE = "O perfil absorvido fica como unificado e não volta."
+    const val MERGE_STALE = "Alguém alterou este registro; os dois perfis foram relidos. Revise e mescle de novo."
+    const val MERGE_STALE_NOT_RELOADED =
+        "Alguém alterou este registro, e não foi possível reler os perfis. Compare de novo."
+    const val DUPLICATES_REREAD = "A lista de duplicados foi relida."
+
+    /** A confirmação da mesclagem: nomeia o perfil que fica e o que será absorvido. */
+    fun mergeConfirmation(
+        survivor: String,
+        absorbed: String,
+    ): String = "Fica o perfil de $survivor; o de $absorbed será absorvido. $MERGE_IRREVERSIBLE"
+
+    fun reason(reason: DuplicateCandidateResponse.ReasonsItem): String =
+        when (reason) {
+            DuplicateCandidateResponse.ReasonsItem.DOCUMENT -> "Documento igual"
+            DuplicateCandidateResponse.ReasonsItem.EMAIL -> "Mesmo e-mail"
+        }
+
+    /**
+     * As caixas do `takeFromMerged`, na ordem da tela: o valor serial e o rótulo, cada uma com o campo visível na
+     * comparação. Ficam de fora `COMPANY` (a empresa ainda não tem nome legível), `SENSITIVE_DATA` (os valores nunca
+     * voltam pela API) e `DIETARY_RESTRICTIONS` (dado de saúde preso ao consentimento do perfil).
+     */
+    val TAKE_FROM_MERGED: List<Pair<String, String>> =
+        listOf(
+            "FULL_NAME" to "Nome completo",
+            "SOCIAL_NAME" to "Nome social",
+            "NATIONALITY" to "Nacionalidade",
+            "BIRTH_DATE" to "Nascimento",
+            "GENDER" to "Gênero (com a descrição)",
+            "EMAIL" to "E-mail",
+            "PHONE" to "Telefone",
+            "RESIDENCE" to "País de residência e endereço",
+            "PREFERENCES" to "Preferências",
+            "NOTES" to "Observações",
+        )
+
+    /** O gênero com a descrição, quando há: "Outro (descrição)". */
+    fun genderWithDescription(guest: GuestResponse): String? {
+        val gender = (guest.gender as? Option.Some)?.value ?: return null
+        val description = (guest.genderDescription as? Option.Some)?.value?.takeIf { it.isNotBlank() }
+        return gender(gender.value) + description?.let { " ($it)" }.orEmpty()
+    }
+
+    fun address(address: GuestAddressDto): String {
+        val complement = (address.complement as? Option.Some)?.value?.let { " - $it" }.orEmpty()
+        return "${address.street}, ${address.number}$complement, ${address.district}, " +
+            "${address.city}/${address.state.value}, CEP ${address.postalCode}"
+    }
+
+    fun preferences(guest: GuestResponse): String? {
+        val preferences = guest.preferences
+        return listOfNotNull(
+            (preferences.floor as? Option.Some)?.value?.let { "Andar: $it" },
+            (preferences.bed as? Option.Some)?.value?.let { "Cama: $it" },
+            (preferences.pillow as? Option.Some)?.value?.let { "Travesseiro: $it" },
+        ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
     const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."

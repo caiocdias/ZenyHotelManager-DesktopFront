@@ -8,17 +8,19 @@ import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.ConsentResponse
+import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 
 /**
  * A porta da área Hóspedes: a busca, o perfil com o `ETag`, a edição da aba Dados, os documentos da aba Documentos,
- * os dados sensíveis da aba Dados FNRH, os consentimentos da aba Consentimentos e os anexos da aba Anexos. Os testes
- * usam um falso.
+ * os dados sensíveis da aba Dados FNRH, os consentimentos da aba Consentimentos, os anexos da aba Anexos e os
+ * candidatos a duplicado com a mesclagem do diálogo "Duplicados". Os testes usam um falso.
  */
 @Suppress("TooManyFunctions") // porta que espelha as operações de hóspede sobre o `core`
 interface GuestSource {
@@ -114,4 +116,18 @@ interface GuestSource {
 
     /** O dia operacional e o fuso do hotel, para mostrar os instantes dos consentimentos e dos anexos. */
     suspend fun businessDay(): BusinessDay
+
+    /** Uma página dos pares candidatos a duplicado a partir do [cursor] (nulo é a primeira); documentos mascarados. */
+    suspend fun duplicateCandidates(cursor: String?): Page<DuplicateCandidateResponse>
+
+    /**
+     * Absorve [mergedGuestId] no [survivor], com o `ETag` dele no `If-Match`; [takeFromMerged] são os campos (valores
+     * seriais) que vêm do absorvido, `[]` sem escolha. Irreversível. Devolve o perfil inteiro ou o resumo, conforme a
+     * permissão.
+     */
+    suspend fun mergeGuests(
+        survivor: GuestVersion,
+        mergedGuestId: String,
+        takeFromMerged: Set<String>,
+    ): GuestWriteResult
 }

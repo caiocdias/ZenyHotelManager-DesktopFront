@@ -193,6 +193,23 @@ class GuestsAreaTest {
             }
         }
 
+    @Test
+    fun coreConnectionMergesThroughTheCurationFacade() =
+        runTest {
+            val core = ZenyCore(checkNotNull(ServerUrl.parse("http://servidor.teste")), Settings())
+            CoreConnection(core).use { connection ->
+                val source = assertNotNull(connection.guestSource())
+
+                // A fachada de curadoria valida antes de ir à rede: id inválido e sobrevivente sem ETag.
+                assertFailsWith<IllegalArgumentException> {
+                    source.mergeGuests(GuestVersion(maria, "\"1\""), "não-é-uuid", emptySet())
+                }
+                assertFailsWith<IllegalArgumentException> {
+                    source.mergeGuests(GuestVersion(maria, " "), UUID.randomUUID().toString(), emptySet())
+                }
+            }
+        }
+
     private fun ComposeUiTest.click(tag: String) {
         onNodeWithTag(tag).performScrollTo().performClick()
         waitForIdle()

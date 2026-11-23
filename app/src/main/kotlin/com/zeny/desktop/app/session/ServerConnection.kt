@@ -49,6 +49,7 @@ import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.Me
@@ -88,6 +89,7 @@ import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
+import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
@@ -839,11 +841,21 @@ class CoreConnection(
                 core.guestAttachments.download(fileId)
 
             override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override suspend fun duplicateCandidates(cursor: String?): Page<DuplicateCandidateResponse> =
+                core.guestCuration.duplicateCandidates(cursor)
+
+            override suspend fun mergeGuests(
+                survivor: GuestVersion,
+                mergedGuestId: String,
+                takeFromMerged: Set<String>,
+            ): GuestWriteResult = core.guestCuration.merge(survivor, mergedGuestId, takeFromMerged)
         }
 
     /**
-     * A busca, o perfil, a edição, os documentos, os dados sensíveis, os consentimentos e os anexos de hóspedes sobre
-     * `core.guests`, `core.guestPrivacy`, `core.guestAttachments` e `core.hotel`.
+     * A busca, o perfil, a edição, os documentos, os dados sensíveis, os consentimentos, os anexos, os candidatos a
+     * duplicado e a mesclagem de hóspedes sobre `core.guests`, `core.guestPrivacy`, `core.guestAttachments`,
+     * `core.guestCuration` e `core.hotel`.
      */
     override fun guestSource(): GuestSource = guests
 
