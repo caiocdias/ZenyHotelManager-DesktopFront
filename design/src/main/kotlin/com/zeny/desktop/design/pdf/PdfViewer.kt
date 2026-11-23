@@ -36,9 +36,10 @@ private const val SAVED_MESSAGE = "Arquivo salvo."
 private const val PRINTED_MESSAGE = "Enviado para a impressora."
 
 /**
- * Visualizador da ficha: barra de comandos, página renderizada com rolagem e linha de status. Abre o
- * [document] ao entrar na composição e o fecha ao sair dela. "Salvar como…" e "Imprimir" ficam desabilitados
- * enquanto uma das duas ações corre.
+ * Visualizador de PDF (a ficha, por padrão): barra de comandos, página renderizada com rolagem e linha de status.
+ * Abre o [document] ao entrar na composição e o fecha ao sair dela. "Salvar como…" e "Imprimir" ficam desabilitados
+ * enquanto uma das duas ações corre. Sem [printable], não há "Imprimir"; com [saveNotice], "Salvar como…" mostra o
+ * aviso antes e só abre o diálogo de salvar em "Continuar".
  */
 @Composable
 @Suppress("LongMethod") // a barra e a área da página são uma peça só
@@ -47,10 +48,13 @@ fun PdfViewer(
     document: PdfDocumentState,
     actions: PdfActions,
     onClose: () -> Unit,
+    printable: Boolean = true,
+    saveNotice: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var noticeOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(document) { document.open() }
     DisposableEffect(document) { onDispose { document.close() } }
@@ -67,6 +71,8 @@ fun PdfViewer(
             }
         }
     }
+
+    fun save() = run { actions.saveStatus() }
 
     Column(Modifier.fillMaxSize().testTag("pdf-viewer")) {
         // A barra quebra de linha em janela estreita: o "Fechar" nunca fica espremido para fora.
@@ -92,35 +98,69 @@ fun PdfViewer(
             Text("${document.zoom}%")
             OutlinedButton(onClick = document::zoomIn, modifier = Modifier.testTag("pdf-zoom-in")) { Text("+") }
             OutlinedButton(
-                onClick = {
-                    run {
-                        when (val result = actions.save()) {
-                            SaveResult.Saved -> SAVED_MESSAGE
-                            SaveResult.Cancelled -> null
-                            is SaveResult.Failed -> result.message
-                        }
-                    }
-                },
+                onClick = { if (saveNotice != null) noticeOpen = true else save() },
                 enabled = !busy,
                 modifier = Modifier.testTag("pdf-save"),
             ) { Text("Salvar como…") }
-            OutlinedButton(
-                onClick = {
-                    run {
-                        when (val result = actions.print()) {
-                            PrintResult.Printed -> PRINTED_MESSAGE
-                            PrintResult.Cancelled -> null
-                            is PrintResult.Failed -> result.message
-                        }
-                    }
-                },
-                enabled = !busy,
-                modifier = Modifier.testTag("pdf-print"),
-            ) { Text("Imprimir") }
+            if (printable) {
+                OutlinedButton(
+                    onClick = { run { actions.printStatus() } },
+                    enabled = !busy,
+                    modifier = Modifier.testTag("pdf-print"),
+                ) { Text("Imprimir") }
+            }
             Button(onClick = onClose, modifier = Modifier.testTag("pdf-close")) { Text("Fechar") }
+        }
+        if (saveNotice != null && noticeOpen) {
+            SaveNotice(
+                saveNotice,
+                enabled = !busy,
+                onConfirm = {
+                    noticeOpen = false
+                    save()
+                },
+                onCancel = { noticeOpen = false },
+            )
         }
         status?.let { Text(it, Modifier.padding(horizontal = 8.dp).testTag("pdf-status")) }
         PageArea(document, Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+/** A linha de status depois do "Salvar como…"; cancelado não mostra nada. */
+private suspend fun PdfActions.saveStatus(): String? =
+    when (val result = save()) {
+        SaveResult.Saved -> SAVED_MESSAGE
+        SaveResult.Cancelled -> null
+        is SaveResult.Failed -> result.message
+    }
+
+/** A linha de status depois do "Imprimir"; cancelado não mostra nada. */
+private suspend fun PdfActions.printStatus(): String? =
+    when (val result = print()) {
+        PrintResult.Printed -> PRINTED_MESSAGE
+        PrintResult.Cancelled -> null
+        is PrintResult.Failed -> result.message
+    }
+
+/** O aviso antes de gravar: o texto, "Cancelar" e "Continuar" (que abre o diálogo de salvar; parado com outra ação). */
+@Composable
+private fun SaveNotice(
+    notice: String,
+    enabled: Boolean,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("pdf-save-notice"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(notice)
+        OutlinedButton(onClick = onCancel, modifier = Modifier.testTag("pdf-save-notice-cancel")) { Text("Cancelar") }
+        Button(onClick = onConfirm, enabled = enabled, modifier = Modifier.testTag("pdf-save-notice-confirm")) {
+            Text("Continuar")
+        }
     }
 }
 
