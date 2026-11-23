@@ -221,6 +221,10 @@ internal class FakeGuestSource : GuestSource {
     /** Com o portão, enviar e retirar anexo esperam o teste soltá-lo. */
     var attachmentGate: CompletableDeferred<Unit>? = null
 
+    /** A falha do próximo download (uma vez) e o portão que o faz esperar o teste. */
+    var downloadFailure: ApiError? = null
+    var downloadGate: CompletableDeferred<Unit>? = null
+
     private val uploadedByClientId = mutableMapOf<String, GuestAttachmentResponse>()
 
     override suspend fun searchByName(
@@ -427,6 +431,11 @@ internal class FakeGuestSource : GuestSource {
 
     override suspend fun downloadAttachment(fileId: String): AttachmentContent {
         downloadCalls += fileId
+        downloadGate?.await()
+        downloadFailure?.let {
+            downloadFailure = null
+            throw it
+        }
         return contents[fileId] ?: throw ApiError.Problem(404, "FILE_NOT_FOUND", null, emptyList())
     }
 

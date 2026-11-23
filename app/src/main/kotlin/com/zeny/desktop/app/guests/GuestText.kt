@@ -60,6 +60,8 @@ internal object GuestText {
     const val ATTACHMENT_UNREADABLE = "Não foi possível ler o arquivo escolhido."
     const val ATTACHMENT_PHOTO_EXTENSION = "Para esta finalidade, escolha um arquivo JPG, JPEG ou PNG."
     const val ATTACHMENT_PDF_EXTENSION = "Para esta finalidade, escolha um arquivo PDF."
+    const val ATTACHMENT_NOT_OPENED = "Não foi possível abrir o arquivo."
+    const val ATTACHMENT_SAVE_NOTICE = "O arquivo contém dados pessoais do hóspede. Guarde-o só em local protegido."
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
     const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."
@@ -133,6 +135,36 @@ internal object GuestText {
 
     /** O rótulo da finalidade do anexo; a desconhecida aparece como "Outro (`VALOR`)". */
     fun attachmentPurpose(value: String): String = attachmentPurposes[value] ?: "Outro ($value)"
+
+    private val attachmentShortNames =
+        mapOf(
+            "guests.id-document-photo" to "foto-documento",
+            "guests.minor-authorization-photo" to "autorizacao-menor",
+            "guests.document-pdf" to "documento",
+        )
+
+    private val attachmentExtensions =
+        mapOf("image/png" to "png", "image/jpeg" to "jpg", "application/pdf" to "pdf")
+
+    /**
+     * O nome neutro do anexo salvo, sem nada do hóspede nem do arquivo original: `anexo-<finalidade curta>.<ext>`,
+     * com a extensão pelo tipo do conteúdo (`bin` para o desconhecido) e só `anexo.<ext>` para a finalidade
+     * desconhecida.
+     */
+    fun attachmentFileName(
+        purpose: String,
+        contentType: String?,
+    ): String {
+        val extension = attachmentExtensions[mediaType(contentType)] ?: "bin"
+        return attachmentShortNames[purpose]?.let { "anexo-$it.$extension" } ?: "anexo.$extension"
+    }
+
+    /** O tipo do conteúdo sem parâmetros, em minúsculas. */
+    fun mediaType(contentType: String?): String? =
+        contentType
+            ?.substringBefore(';')
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
 
     /**
      * O tamanho legível: bytes abaixo de 1 KB ("1 byte" no singular), depois KB e MB com uma casa decimal; o que

@@ -7,6 +7,10 @@ import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
+import com.zeny.desktop.design.pdf.PdfActions
+import com.zeny.desktop.design.pdf.PdfDocumentState
+import com.zeny.desktop.design.pdf.PrintDialog
+import com.zeny.desktop.design.pdf.PrintOutcome
 import com.zeny.desktop.design.pdf.hasAllowedExtension
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
@@ -32,6 +36,10 @@ private const val MAX_UPLOAD_BYTES = 10L * 1024 * 1024
 
 private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png")
 private const val PDF_PURPOSE = "guests.document-pdf"
+private const val PDF_TYPE = "application/pdf"
+
+/** O anexo não oferece "Imprimir": o visualizador recebe esta impressão, que nunca é chamada. */
+private val NO_PRINT = PrintDialog { PrintOutcome.CANCELLED }
 
 /** As extensões aceitas por finalidade: foto só `jpg`/`jpeg`/`png`, documento só `pdf`. */
 private fun extensionsOf(purpose: String): Set<String> = if (purpose == PDF_PURPOSE) setOf("pdf") else PHOTO_EXTENSIONS
@@ -66,9 +74,12 @@ private sealed interface ChosenFile {
  * despachante de E/S. Um envio que falha guarda a intenção e os bytes para "Tentar de novo"; eles somem com o sucesso,
  * ao escolher outro arquivo ou outra finalidade e ao fechar o perfil. O `toString` não mostra arquivo nem bytes.
  *
+ * "Abrir" ([openAttachment]) baixa o anexo e o mostra no [viewer], só em memória; ele some ao fechar o visualizador,
+ * trocar de aba, reler e fechar o perfil (trocar de sessão fecha o perfil).
+ *
  * Nasce com o [GuestProfileState], que o fecha.
  */
-@Suppress("TooManyFunctions") // carga, envio e nova tentativa, retirada com confirmação, a linha e fechar
+@Suppress("TooManyFunctions") // carga, envio e nova tentativa, retirada com confirmação, abrir, a linha e fechar
 class GuestAttachmentsState(
     private val profile: GuestProfileState,
     private val source: GuestSource,
@@ -124,6 +135,16 @@ class GuestAttachmentsState(
     var pendingRemoval by mutableStateOf<GuestAttachmentResponse?>(null)
         private set
 
+    /** O anexo aberto, só em memória; some ao fechar o visualizador, trocar de aba, reler e fechar o perfil. */
+    var viewer by mutableStateOf<GuestAttachmentViewer?>(null)
+        private set
+
+    /** O id do anexo que "Abrir" está baixando. */
+    var opening by mutableStateOf<String?>(null)
+        private set
+
+    private var openJob: Job? = null
+    private var openGeneration = 0
     private var pending by mutableStateOf<PendingUpload?>(null)
     private var zone by mutableStateOf<ZoneId?>(null)
     private var loadGeneration = 0
@@ -136,6 +157,9 @@ class GuestAttachmentsState(
         get() = mayManage && files != null && free && profile.version?.guest?.status == GuestResponse.Status.ACTIVE
 
     val canRemove: Boolean get() = mayManage && free && profile.version != null
+
+    /** "Abrir" baixa um anexo por vez; sem as [files] (o salvar e os despachantes), a aba não abre. */
+    val canOpen: Boolean get() = files != null && !closed && opening == null
 
     /** Um envio que falhou guarda a intenção e os bytes: "Tentar de novo" os reusa. */
     val canRetry: Boolean get() = pending != null && canUpload
@@ -166,6 +190,7 @@ class GuestAttachmentsState(
         }
         loadedFor = null
         pendingRemoval = null
+        hideViewer()
     }
 
     /** "Enviar arquivo": escolhe o arquivo, confere, lê fora da thread de UI e envia com uma intenção nova. */
@@ -244,6 +269,67 @@ class GuestAttachmentsState(
         }
     }
 
+    /**
+     * "Abrir": baixa o anexo (cada abertura pede uma URL assinada nova) e o mostra em memória, o PDF pelo visualizador
+     * do `design` e o resto como imagem decodificada pelo Skia. Não é escrita: não passa pela trava do perfil.
+     */
+    fun openAttachment(fileId: String) {
+        val tools = files?.takeIf { canOpen } ?: return
+        val item = items.firstOrNull { it.fileId.toString() == fileId } ?: return
+        hideViewer()
+        error = null
+        notice = null
+        opening = fileId
+        val mine = openGeneration
+        openJob =
+            ownScope.launch {
+                try {
+                    val content = source.downloadAttachment(fileId)
+                    val type = GuestText.mediaType(content.contentType ?: item.contentType)
+                    val shown = viewerOf(item.purpose, type, content.bytes, tools)
+                    currentCoroutineContext().ensureActive()
+                    if (mine == openGeneration) viewer = shown
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    if (mine == openGeneration) error = (e as? ApiError ?: ApiError.Network(e)).userMessage
+                } finally {
+                    if (mine == openGeneration) opening = null
+                }
+            }
+    }
+
+    /** "Fechar" do visualizador: os bytes saem da memória deste estado. */
+    fun closeViewer() = hideViewer()
+
+    /** Solta o anexo aberto (e descarta o download em voo): ao fechar, trocar de aba, reler e fechar o perfil. */
+    internal fun hideViewer() {
+        openGeneration++
+        openJob?.cancel()
+        openJob = null
+        opening = null
+        (viewer as? GuestAttachmentViewer.Document)?.document?.close()
+        viewer = null
+    }
+
+    private suspend fun viewerOf(
+        purpose: String,
+        type: String?,
+        bytes: ByteArray,
+        tools: GuestFileTools,
+    ): GuestAttachmentViewer {
+        val title = GuestText.attachmentPurpose(purpose)
+        val name = GuestText.attachmentFileName(purpose, type)
+        if (type == PDF_TYPE) {
+            val document = PdfDocumentState(bytes, ownScope, unreadableMessage = GuestText.ATTACHMENT_NOT_OPENED)
+            val actions = PdfActions(bytes, name, tools.save, NO_PRINT, tools.ui, tools.io)
+            return GuestAttachmentViewer.Document(title, name, document, actions)
+        }
+        val image = withContext(tools.io) { decodeImage(bytes) }
+        return GuestAttachmentViewer.Picture(title, name, image, bytes, tools)
+    }
+
     /** O anexo em texto: a finalidade, o tamanho e quando foi vinculado, no fuso do hotel. */
     fun line(item: GuestAttachmentResponse): String {
         val attached = ReceptionText.instant(item.attachedAt, zone) ?: GuestText.NOT_FILLED
@@ -252,6 +338,7 @@ class GuestAttachmentsState(
 
     internal fun close() {
         closed = true
+        hideViewer()
         pending = null
         pendingRemoval = null
         jobs.cancel()

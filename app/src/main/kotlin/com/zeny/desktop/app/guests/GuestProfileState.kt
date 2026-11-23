@@ -241,6 +241,7 @@ class GuestProfileState(
         if (tab != this.tab) {
             documents.hide()
             sensitive.clearChoices()
+            attachments.hideViewer()
         }
         this.tab = tab
         if (tab == GuestTab.SENSITIVE) sensitive.open()

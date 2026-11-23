@@ -20,9 +20,9 @@ import com.zeny.desktop.design.feedback.LoadingState
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 
 /**
- * A aba Anexos: cada anexo com a finalidade, o tamanho e quando foi vinculado; com as permissões, "Retirar" (com
- * confirmação) e "Enviar arquivo" (a finalidade e o arquivo do disco), e "Tentar de novo" depois de um envio que
- * falhou.
+ * A aba Anexos: cada anexo com a finalidade, o tamanho e quando foi vinculado, e "Abrir" (o visualizador em memória);
+ * com as permissões, "Retirar" (com confirmação) e "Enviar arquivo" (a finalidade e o arquivo do disco), e "Tentar de
+ * novo" depois de um envio que falhou.
  */
 @Composable
 internal fun GuestAttachmentsTab(attachments: GuestAttachmentsState) {
@@ -39,6 +39,7 @@ internal fun GuestAttachmentsTab(attachments: GuestAttachmentsState) {
         if (attachments.canUpload || attachments.uploading) NewAttachment(attachments)
     }
     attachments.pendingRemoval?.let { RemoveDialog(attachments) }
+    attachments.viewer?.let { GuestAttachmentViewerDialog(it, attachments::closeViewer) }
 }
 
 @Composable
@@ -49,6 +50,13 @@ private fun AttachmentRow(
     val id = item.fileId.toString()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(attachments.line(item), modifier = Modifier.weight(1f).testTag("guest-attachment-$id"))
+        if (attachments.canOpen || attachments.opening == id) {
+            OutlinedButton(
+                onClick = { attachments.openAttachment(id) },
+                enabled = attachments.canOpen,
+                modifier = Modifier.testTag("guest-attachment-open-$id"),
+            ) { Text(if (attachments.opening == id) "Abrindo…" else "Abrir") }
+        }
         if (attachments.canRemove) {
             OutlinedButton(
                 onClick = { attachments.remove(id) },
