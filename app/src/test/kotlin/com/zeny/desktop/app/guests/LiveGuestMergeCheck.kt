@@ -118,12 +118,13 @@ class LiveGuestMergeCheck {
             val guests = viewer.core.guests
             val survivors = runBlocking { guests.searchByDocument("CPF", cpfOf(SEED_SURVIVOR_CPF_BASE), null) }
             val survivor = survivors.singleOrNull()?.id?.toString() ?: fail(NEED_SEED)
+            // Mesclado, o absorvido some das buscas e o passaporte passa ao sobrevivente.
             val absorbed =
                 runBlocking { guests.searchByDocument("PASSPORT", SEED_PASSPORT, PASSPORT_COUNTRY) }
                     .singleOrNull()
                     ?.id
-                    ?.toString() ?: fail(NEED_SEED)
-            if (absorbed == survivor) fail("NEED_SEED: o par do seed já foi mesclado na demo; recrie a demo")
+                    ?.toString()
+                    ?.takeIf { it != survivor } ?: fail(PAIR_GONE)
             val candidate =
                 candidateOf(viewer, survivor, absorbed)
                     ?: fail("o absorvido $absorbed não está entre os candidatos do sobrevivente $survivor")
@@ -424,6 +425,7 @@ class LiveGuestMergeCheck {
     private companion object {
         const val NANOS_PER_MILLI = 1_000_000L
         const val NEED_SEED = "NEED_SEED: o par de duplicados do demo-seed não foi achado; rode o demo-seed"
+        const val PAIR_GONE = "NEED_SEED: o par do seed já foi mesclado ou não foi semeado; recrie a demo"
         val BIRTH: BusinessDate = BusinessDate.parse("1975-06-15")
     }
 }
