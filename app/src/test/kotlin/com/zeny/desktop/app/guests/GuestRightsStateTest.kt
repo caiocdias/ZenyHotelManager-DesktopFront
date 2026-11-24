@@ -1009,6 +1009,28 @@ class GuestRightsStateTest {
         }
 
     @Test
+    fun serverErrorIsAnUnknownResultAndRereadsBeforeReleasingTheLock() =
+        runTest {
+            val source = source()
+            source.anonymizeFailures.addLast(ApiError.Problem(503, "UNAVAILABLE", null, emptyList()))
+            val state = profile(source)
+            val gate = CompletableDeferred<Unit>()
+            source.profileGates.addLast(gate)
+
+            anonymize(state)
+
+            assertEquals(UNKNOWN_RESULT, state.rights.error)
+            assertTrue(state.writeBusy, "soltou a trava antes de reler")
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf(id, id), source.profileCalls)
+            assertFalse(state.writeBusy)
+            assertEquals(1, source.anonymizeCalls.size)
+        }
+
+    @Test
     fun unknownResultWithAFailedRereadAsksToReopen() =
         runTest {
             val source = source()
@@ -1036,7 +1058,12 @@ class GuestRightsStateTest {
 
                 anonymize(state)
 
-                assertEquals(ApiError.Problem(409, code, null, emptyList()).userMessage, state.rights.error)
+                if (status == GuestResponse.Status.ANONYMIZED) {
+                    assertNull(state.rights.error, "o erro ficou sobre um perfil anonimizado")
+                    assertEquals(ANONYMIZED_NOTICE, state.rights.notice)
+                } else {
+                    assertEquals(ApiError.Problem(409, code, null, emptyList()).userMessage, state.rights.error)
+                }
                 assertEquals(listOf(id, id), source.profileCalls, "não releu o perfil em $code")
                 assertEquals(status, state.version?.guest?.status)
                 assertFalse(state.rights.showAnonymize)

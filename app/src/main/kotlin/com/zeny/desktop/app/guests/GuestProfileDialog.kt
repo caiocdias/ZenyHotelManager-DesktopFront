@@ -57,21 +57,6 @@ fun GuestProfileDialog(
     }
 }
 
-/**
- * A forma sem [GuestApprovals] (fora da casca): as ações do titular seguem sem aprovação. Fica porque há chamadas
- * por posição de `onClose` logo depois de `files`; quem tem a aprovação usa a forma completa.
- */
-@Composable
-@Suppress("LongParameterList") // a forma anterior, sem a aprovação
-fun GuestProfileDialog(
-    source: GuestSource,
-    guestId: String,
-    permissions: Set<String>,
-    onClosedAfterSave: () -> Unit = {},
-    files: GuestFileTools? = null,
-    onClose: () -> Unit,
-) = GuestProfileDialog(source, guestId, permissions, onClosedAfterSave, files, null, onClose)
-
 @Composable
 internal fun GuestProfileContent(
     profile: GuestProfileState,

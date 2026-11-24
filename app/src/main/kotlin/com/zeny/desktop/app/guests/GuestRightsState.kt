@@ -23,6 +23,7 @@ import java.nio.file.Path
 
 private const val SUGGESTED_NAME = "dados-do-titular.json"
 private const val CONFLICT = 409
+private const val SERVER_ERROR = 500
 private const val ACTIVE_STAY_CODE = "GUEST_HAS_ACTIVE_STAY"
 private val EXPORTABLE = setOf(GuestResponse.Status.ACTIVE, GuestResponse.Status.ANONYMIZED)
 
@@ -267,12 +268,14 @@ class GuestRightsState(
         notice = null
         anonymizing = true
         var reread = false
+        var settled = false
         try {
             val response = approveAnonymize(source.anonymizeGuest(guestId))
             if (response != null && !closed) {
                 profile.applyAnonymized(response.value)
                 notice = GuestText.ANONYMIZED_OK
                 reread = response.value.etag.isEmpty()
+                settled = true
             }
         } catch (
             @Suppress("SwallowedException") e: ApprovalPendingException,
@@ -288,13 +291,26 @@ class GuestRightsState(
             reread = unknown || isConflictToReread(failure)
         } finally {
             anonymizing = false
-            if (reread) profile.rereadVersion(guestId) else profile.endWrite()
+            when {
+                reread && !settled -> profile.rereadVersion(guestId, ::settleAfterReread)
+                reread -> profile.rereadVersion(guestId)
+                else -> profile.endWrite()
+            }
+        }
+    }
+
+    /** A releitura trouxe o perfil anonimizado: o erro de "não confirmado" dá lugar ao aviso do sucesso. */
+    private fun settleAfterReread() {
+        if (!closed && profile.settleIfRereadAnonymized()) {
+            error = null
+            notice = GuestText.ANONYMIZED_OK
         }
     }
 
     /** Rede, resposta ilegível ou erro do servidor: a anonimização pode ter acontecido. */
     private fun outcomeUnknown(failure: ApiError): Boolean =
-        failure is ApiError.Network || failure is ApiError.IncompatibleResponse || failure is ApiError.Unexpected
+        failure is ApiError.Network || failure is ApiError.IncompatibleResponse || failure is ApiError.Unexpected ||
+            (failure is ApiError.Problem && failure.status >= SERVER_ERROR)
 
     /** O `409` (menos a estadia ativa, que não muda o perfil) diz que o perfil mudou por fora. */
     private fun isConflictToReread(failure: ApiError): Boolean =

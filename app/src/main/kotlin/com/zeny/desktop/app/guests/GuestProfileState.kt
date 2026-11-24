@@ -203,13 +203,29 @@ class GuestProfileState(
      */
     internal fun applyAnonymized(v: GuestVersion) {
         if (closed) return
-        clearShown()
         if (v.etag.isNotEmpty()) {
             replaceVersion(v)
             restriction.onVersionRead()
         }
+        settleAnonymized()
+    }
+
+    /** O perfil está anonimizado: limpo como numa releitura, listas relidas e a busca de quem o abriu fica velha. */
+    private fun settleAnonymized() {
+        clearShown()
         reloadLists(guestId)
         saved = true
+    }
+
+    /**
+     * Depois de uma releitura que seguiu um resultado desconhecido ou um conflito: se ela trouxe o perfil
+     * `ANONYMIZED`, a tela fica como no sucesso. Com a releitura falha ([GuestText.REREAD_FAILED]) não muda nada.
+     * Devolve se aplicou.
+     */
+    internal fun settleIfRereadAnonymized(): Boolean {
+        if (closed || status != GuestResponse.Status.ANONYMIZED || notice == GuestText.REREAD_FAILED) return false
+        settleAnonymized()
+        return true
     }
 
     /**
