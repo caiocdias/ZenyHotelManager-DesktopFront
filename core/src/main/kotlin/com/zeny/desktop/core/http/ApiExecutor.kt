@@ -68,14 +68,15 @@ class ApiExecutor {
     /**
      * Executa uma chamada que devolve um corpo binário (sem `Intent`), com os mesmos erros tipados do `execute`.
      * Um corpo acima de `maxBytes` vira `IncompatibleResponse` sem ler o resto. A conexão que cai no meio do corpo é
-     * `ApiError.Network`, nunca bytes parciais.
+     * `ApiError.Network`, nunca bytes parciais. Com `approvalToken`, o único header é o `X-Approval-Token`.
      */
     suspend fun executeBytes(
         maxBytes: Long,
+        approvalToken: String? = null,
         call: suspend (CallOptions) -> HttpStatement,
     ): BinaryResponse =
         try {
-            val options = CallOptions(null, null)
+            val options = CallOptions(null, approvalToken)
             call(options).execute { raw ->
                 if (raw.status.value !in HTTP_SUCCESS) throw errorOf(options, raw)
                 val declared = raw.headers[HttpHeaders.ContentLength]?.toLongOrNull()
