@@ -127,9 +127,12 @@ class FolioAccountFacadeAttackTest {
             }
         }
 
-    /** A garantia de que o CNPJ não chega ao `app` é estrutural: a `CompanyChoice` só tem o id e o nome. */
+    /**
+     * A garantia de que o CNPJ não chega ao `app` é estrutural: a `CompanyChoice` só tem o id, o nome e a situação
+     * (`active`); qualquer campo novo, como um CNPJ, deixa de bater com o conjunto exato.
+     */
     @Test
-    fun companyChoiceHoldsOnlyTheIdAndTheName() {
+    fun companyChoiceHoldsOnlyTheIdTheNameAndTheStatus() {
         val fields =
             CompanyChoice::class.java.declaredFields
                 .filterNot {
@@ -137,7 +140,7 @@ class FolioAccountFacadeAttackTest {
                         .isStatic(it.modifiers)
                 }.map { it.name }
                 .toSet()
-        assertEquals(setOf("id", "name"), fields)
+        assertEquals(setOf("id", "name", "active"), fields)
     }
 
     @Test
