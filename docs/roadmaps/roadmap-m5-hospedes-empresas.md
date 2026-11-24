@@ -205,7 +205,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
 | E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados e mesclagem | #concluida | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
-| E08 | Restrição e o perfil a partir da recepção | #em-andamento | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
+| E08 | Restrição e o perfil a partir da recepção | #concluida | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
 | E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
 | E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
@@ -560,7 +560,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E08 — Restrição e o perfil a partir da recepção — #em-andamento
+## E08 — Restrição e o perfil a partir da recepção — #concluida
 
 **Objetivo:** o gerente inclui ou retira um hóspede da lista de restrição, com motivo, no perfil; o hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção; e esse diálogo abre o perfil completo por "Ver perfil".
 
@@ -579,9 +579,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] O hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção.
-- [ ] O diálogo de hóspede da recepção (`GuestPickerPanel`, no check-in, no walk-in e na nova reserva) abre o perfil completo por "Ver perfil", com o `GuestProfileOpener` entregue por parâmetro (ADR 0013) só quando a conexão tem a fonte de hóspedes e a sessão tem `guests.profiles.read`; teste de casca pelo `AppRoot` nos dois caminhos (check-in e nova reserva).
-- [ ] Com o resumo (quem não tem `guests.profiles.read`), a tela da restrição conclui a ação sem erro e sem tentar mostrar campos do perfil.
+- [x] O hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção.
+- [x] O diálogo de hóspede da recepção (`GuestPickerPanel`, no check-in, no walk-in e na nova reserva) abre o perfil completo por "Ver perfil", com o `GuestProfileOpener` entregue por parâmetro (ADR 0013) só quando a conexão tem a fonte de hóspedes e a sessão tem `guests.profiles.read`; teste de casca pelo `AppRoot` nos dois caminhos (check-in e nova reserva).
+- [x] Com o resumo (quem não tem `guests.profiles.read`), a tela da restrição conclui a ação sem erro e sem tentar mostrar campos do perfil.
 
 **Validação obrigatória:**
 
@@ -602,12 +602,37 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-23): `#concluida`.** Revisão final (`revisor-seguranca`, opus) "com correções" (0 Críticos, 1 Importante), com duas rodadas no fim da etapa (o `detektMain` do gate; o Importante da revisão e os 3 defeitos do testador) e a re-revisão escopada **aprovada** (pronto para merge: sim). Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-23-m5-hospedes-empresas-e08.md`](../superpowers/plans/2026-11-23-m5-hospedes-empresas-e08.md), em 3 fatias. Revisão de arquitetura **dispensada** (nenhum ADR criado ou contrariado, nenhum contrato público, persistência, fronteira de módulo nem peça de runtime); a revisora conferiu a dispensa contra o diff e a considerou válida.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `dc2c083`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `0b27f32` (início), `f790b15` (plano);
+  - **Task 1** (lista de restrição no perfil: aviso, incluir, trocar o motivo e retirar, na trava única; resumo do ADR 0010; limite de 500 na fachada), `f790b15..66cff59`;
+  - **Task 2** (aviso de restrição e "Ver perfil" no seletor da recepção; `GuestProfileOpener` montado no `AppRoot`), `66cff59..e31cd85`;
+  - **Task 3** (resíduos da E02: restrição na comparação dos duplicados, `LocalValidationException`, "Tentar de novo", textos sem duplicação; `LiveGuestRestrictionCheck`), `e31cd85..24baf0a`;
+  - rodada 1 do fim da etapa (gate): `b209af0` (o objeto anônimo do abridor virou lambda);
+  - testador de etapa: `5574c46` e `e4dda53` (30 testes em 5 `*AtaqueTest.kt`; 4 vermelhos documentavam 3 defeitos);
+  - rodada 2 do fim da etapa: `3abcb95` (o titular restrito já preenchido no check-in mostra o aviso; o hóspede escolhido acompanha o perfil que salvou; o perfil aberto pelo seletor fica numa camada fora do painel condicional e só fecha pelo próprio "Fechar"; a pergunta de retirar e o formulário do motivo fecham quando o perfil deixa de ser `ACTIVE`).
+- **Gate do projeto:** em `24baf0a`, vermelho (`:app:detektMain`, `ObjectLiteralToLambda` no `AppRoot.kt`); em `b209af0`, verde; **em `3abcb95`, verde**: BUILD SUCCESSFUL in 5m 11s e `tests/run.sh` com 74 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base dc2c083`, em `3abcb95`): exit 1, um `ASSERCAO_REMOVIDA` em `GuestDuplicatesStateTest.kt` (o texto "Compare os perfis de novo" saiu por critério da Task 3), julgado justificado pela revisora nas duas revisões; nenhum aviso.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `b209af0`; nenhuma dependência mudou depois): 6 `gradle.lockfile` (1.429 pacotes), "No issues found". O `--no-ignore` é necessário no worktree, que fica numa pasta ignorada pelo git.
+- **Verificação ao vivo** (`LiveGuestRestrictionCheck`, contra o `zeny-front` em `8c563cda0575`): passou em `24baf0a` e em `3abcb95` (1 teste, 0 pulados, 0 falhas): inclui na lista pela tela do perfil, vê o aviso, a busca do seletor da recepção devolve o hóspede com o aviso, retira e o aviso some.
+- **Critérios verificados:**
+  1. Aviso no perfil e no diálogo da recepção: `GuestRestrictionStateTest`, `GuestRestrictionSectionTest`, `GuestPickerPanelTest.restrictedResultShowsTheNotice`, `CheckInDialogTest.restrictedHolderShowsTheNoticeWithoutSwappingTheGuest` e a verificação ao vivo.
+  2. "Ver perfil" com o `GuestProfileOpener` por parâmetro, só com a fonte de hóspedes e `guests.profiles.read`: `GuestProfileFromPickerShellTest` (check-in e nova reserva pelo `AppRoot`, e os dois casos de ausência).
+  3. Com o resumo, a tela conclui sem ler campos do perfil: `GuestRestrictionStateTest.summaryResultConcludesWithoutProfileFields` e os ataques do caminho do resumo.
+- **Decisões para o usuário** (tomadas pela opção recomendada, pela instrução de 2026-11-23):
+  - **Com o resumo (ADR 0010), o aviso aparece sem o motivo** ("Hóspede na lista de restrição") até o perfil ser reaberto, e só o `ETag` é trocado. Alternativa: reler o perfil (proibida pelo critério 3).
+  - **Resultado desconhecido da escrita de restrição:** a tela não repete sozinha; avisa e relê o perfil. As duas escritas são idempotentes no servidor, então repetir pelo botão é seguro.
+  - **O aviso do seletor mostra o motivo da restrição** a quem busca hóspedes na recepção (o servidor já mostra o motivo nos alertas da reserva e do check-in).
+  - **O perfil aberto pela recepção é o perfil completo**, com revelar documento e editar conforme as permissões da sessão, igual ao da área Hóspedes.
+  - **"Ver perfil" existe só nos resultados da busca**, não ao lado do hóspede já escolhido.
+  - **O `detektMain` entra na verificação rápida das fatias** (o `detekt` simples não roda as regras com resolução de tipos; o gate pegou isso na E07 e na E08).
+- **Notas para a próxima etapa:**
+  - Menores estacionados: "Ver perfil" do check-in não trava com a alocação de UH em voo; recusa muda quando a trava falha por outra escrita em voo; o erro do motivo aparece abaixo do formulário, não no campo; o texto do aviso está em dobro (`GuestText` e `ReceptionText`); `canRetryList` sem `!merging`; `assertEquals` do motivo fictício na verificação ao vivo; o padrão de `ReceptionSource.guestPick` não leva a restrição (só a conexão real sobrescreve); o `GuestPickerPanel` exige o `GuestProfileLayer` ao lado (anotar no KDoc); no walk-in e na nova reserva, o painel de busca recolhe quando o perfil salvo é o do escolhido; a releitura do escolhido falha em silêncio.
+  - Testes do testador a melhorar: `withoutProfilesReadThereIsNoRetry` e `viewProfileIsAbsentWithoutProfilesRead` passam por vacuidade; dois nomes prometem mais do que verificam.
+  - Não verificável por teste: "Fechar" e a confirmação do diálogo de origem inertes com o perfil por cima, e o Esc entre os dois diálogos (modalidade da janela real). **Para a E05:** incluir no roteiro do M5 um passo que abre "Ver perfil" no check-in e tenta o Esc e o clique fora.
+  - Cada rodada da `LiveGuestRestrictionCheck` deixa no `zeny-front` um hóspede "ENSAIO E08 <sufixo>", fora da lista.
+  - O walk-in não tem teste de casca do "Ver perfil" (a fiação é a mesma do check-in).
 
 ---
 
