@@ -206,7 +206,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados e mesclagem | #concluida | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
 | E08 | Restrição e o perfil a partir da recepção | #concluida | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
-| E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
+| E03 | Direitos do titular (LGPD) | #em-andamento | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
 | E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
@@ -636,7 +636,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E03 — Direitos do titular (LGPD) — #pendente
+## E03 — Direitos do titular (LGPD) — #em-andamento
 
 **Objetivo:** no perfil, o gerente exporta os dados do titular e salva o pacote onde escolher, com aviso de dado pessoal. Também anonimiza o perfil a pedido do titular: com aprovação, recusado com estadia ativa, e com confirmação explícita, porque não tem volta.
 
