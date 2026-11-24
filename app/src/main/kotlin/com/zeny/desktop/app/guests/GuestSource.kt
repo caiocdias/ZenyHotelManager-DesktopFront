@@ -20,7 +20,7 @@ import com.zeny.desktop.sdk.model.GuestResponse
 /**
  * A porta da área Hóspedes: a busca, o perfil com o `ETag`, a edição da aba Dados, os documentos da aba Documentos,
  * os dados sensíveis da aba Dados FNRH, os consentimentos da aba Consentimentos, os anexos da aba Anexos e os
- * candidatos a duplicado com a mesclagem do diálogo "Duplicados". Os testes usam um falso.
+ * candidatos a duplicado com a mesclagem do diálogo "Duplicados" e a lista de restrição. Os testes usam um falso.
  */
 @Suppress("TooManyFunctions") // porta que espelha as operações de hóspede sobre o `core`
 interface GuestSource {
@@ -130,4 +130,16 @@ interface GuestSource {
         mergedGuestId: String,
         takeFromMerged: Set<String>,
     ): GuestWriteResult
+
+    /**
+     * Inclui o hóspede na lista de restrição, ou troca o motivo, com o [reason] já aparado; exige
+     * `guests.restrictions.manage`. Devolve o perfil inteiro ou o resumo, conforme a permissão.
+     */
+    suspend fun restrictGuest(
+        guestId: String,
+        reason: String,
+    ): GuestWriteResult
+
+    /** Retira o hóspede da lista de restrição; fora da lista, não muda nada. Devolve o perfil inteiro ou o resumo. */
+    suspend fun liftGuestRestriction(guestId: String): GuestWriteResult
 }

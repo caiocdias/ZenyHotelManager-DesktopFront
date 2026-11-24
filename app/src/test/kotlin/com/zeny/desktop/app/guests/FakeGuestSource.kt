@@ -21,6 +21,7 @@ import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
+import com.zeny.desktop.sdk.model.GuestRestrictionResponse
 import com.zeny.desktop.sdk.model.GuestWriteSummaryResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
@@ -264,6 +265,18 @@ internal class FakeGuestSource : GuestSource {
 
     /** Sem `guests.profiles.read`, o servidor responde só o resumo. */
     var mergeAnswersSummary = false
+
+    /** As chamadas de restrição: `restrict` guarda o motivo; `lift` guarda `null`. */
+    val restrictCalls = mutableListOf<Pair<String, String?>>()
+
+    /** As falhas das escritas de restrição, uma por chamada, na ordem; sem falha, o perfil muda e o `ETag` sobe. */
+    val restrictFailures = ArrayDeque<ApiError>()
+
+    /** Com o portão, incluir e retirar da lista esperam o teste soltá-lo. */
+    var restrictGate: CompletableDeferred<Unit>? = null
+
+    /** Sem `guests.profiles.read`, o servidor responde só o resumo. */
+    var restrictAnswersSummary = false
 
     private val uploadedByClientId = mutableMapOf<String, GuestAttachmentResponse>()
 
@@ -518,6 +531,33 @@ internal class FakeGuestSource : GuestSource {
         val saved = if (survivorId in profiles) bump(survivorId) { it } else survivor
         return if (mergeAnswersSummary) {
             GuestWriteResult.Summary(GuestWriteSummaryResponse(survivor.guest.id, false), saved.etag)
+        } else {
+            GuestWriteResult.Full(saved)
+        }
+    }
+
+    override suspend fun restrictGuest(
+        guestId: String,
+        reason: String,
+    ): GuestWriteResult {
+        restrictCalls += guestId to reason
+        return restrictionWrite(guestId, GuestRestrictionResponse(reason, Option.Some(null), "2026-11-21T13:00:00Z"))
+    }
+
+    override suspend fun liftGuestRestriction(guestId: String): GuestWriteResult {
+        restrictCalls += guestId to null
+        return restrictionWrite(guestId, null)
+    }
+
+    private suspend fun restrictionWrite(
+        guestId: String,
+        restriction: GuestRestrictionResponse?,
+    ): GuestWriteResult {
+        restrictGate?.await()
+        restrictFailures.removeFirstOrNull()?.let { throw it }
+        val saved = bump(guestId) { it.copy(restriction = Option.Some(restriction)) }
+        return if (restrictAnswersSummary) {
+            GuestWriteResult.Summary(GuestWriteSummaryResponse(Uuid.parse(guestId), restriction != null), saved.etag)
         } else {
             GuestWriteResult.Full(saved)
         }

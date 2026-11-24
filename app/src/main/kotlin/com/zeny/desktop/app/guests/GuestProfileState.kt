@@ -40,6 +40,8 @@ enum class GuestTab(
  * voo, porque toda escrita sobe o `ETag`. Trocar e reler a versão compartilham a geração: a leitura mais velha é
  * descartada. O envio e a retirada de anexo também passam pela trava, mas não mudam a versão.
  *
+ * A lista de restrição ([restriction]) fica no corpo do perfil, acima das abas.
+ *
  * A aba Anexos só existe com `guests.attachments.read` ([tabs]); as peças de arquivo ([files]) vêm do `AppRoot`, e
  * sem elas a aba não envia.
  */
@@ -66,6 +68,9 @@ class GuestProfileState(
     /** A aba Anexos; a lista é lida ao abrir a aba pela primeira vez e depois da releitura do perfil. */
     val attachments = GuestAttachmentsState(this, source, permissions, files, ownScope)
 
+    /** A lista de restrição, acima das abas; o aviso vem do perfil, e as ações passam pela trava única de escrita. */
+    val restriction = GuestRestrictionState(this, source, permissions, ownScope)
+
     /** As abas que este usuário vê, na ordem da tela. */
     val tabs: List<GuestTab> = GuestTab.entries.filter { it != GuestTab.ATTACHMENTS || ATTACHMENTS_READ in permissions }
 
@@ -89,7 +94,7 @@ class GuestProfileState(
     var notice by mutableStateOf<String?>(null)
         private set
 
-    /** A edição dos Dados já salvou o perfil ao menos uma vez: a busca de quem abriu o perfil está velha. */
+    /** A edição dos Dados ou a lista de restrição já mudou o perfil: a busca de quem abriu o perfil está velha. */
     var saved by mutableStateOf(false)
         private set
 
@@ -185,6 +190,24 @@ class GuestProfileState(
         loading = false
         version = v
         clearRereadFailure()
+    }
+
+    /**
+     * O resumo do ADR 0010 (sem `guests.profiles.read`) só traz o `ETag` novo: ele passa a ser o guardado, sem tocar
+     * nos campos do perfil, e uma leitura em curso, mais velha, é descartada.
+     */
+    internal fun replaceEtag(etag: String) {
+        val current = version
+        if (closed || current == null) return
+        generation++
+        loading = false
+        version = current.copy(etag = etag)
+        clearRereadFailure()
+    }
+
+    /** Uma escrita de fora da edição (a lista de restrição) mudou o perfil: a busca de quem abriu está velha. */
+    internal fun markChanged() {
+        saved = true
     }
 
     /** O aviso de releitura falha some quando uma escrita seguinte troca a versão. */
@@ -294,6 +317,7 @@ class GuestProfileState(
         documents.close()
         sensitive.close()
         consents.close()
+        restriction.close()
         attachments.close()
         jobs.cancel()
     }

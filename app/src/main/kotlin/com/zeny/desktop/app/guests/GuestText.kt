@@ -54,6 +54,13 @@ internal object GuestText {
     const val SENSITIVE_SAVED = "Gravação concluída."
     const val SENSITIVE_OVERWRITE = "Gravar substitui os dois valores; o que ficar em branco é apagado."
     const val SENSITIVE_ERASE = "Apagar os dados sensíveis gravados?"
+    const val RESTRICTION_TITLE = "Lista de restrição"
+    const val RESTRICTED = "Hóspede na lista de restrição"
+    const val NEED_RESTRICTION_REASON = "Informe o motivo."
+    const val RESTRICTION_REASON_TOO_LONG = "O motivo tem no máximo 500 caracteres."
+    const val LIFT_RESTRICTION_QUESTION = "Retirar o hóspede da lista de restrição?"
+    const val RESTRICTION_NOT_SENT = "A alteração da lista de restrição não foi enviada."
+    const val RESTRICTION_NOT_CONFIRMED = "Não foi possível confirmar a alteração da lista de restrição."
     const val BLANK = "Em branco"
     const val NO_ATTACHMENTS = "Nenhum anexo registrado."
     const val ATTACHMENT_SENT = "Arquivo enviado."
@@ -207,6 +214,9 @@ internal object GuestText {
     /** As finalidades e as origens do consentimento, na ordem da tela. */
     val PURPOSES: List<String> = purposes.keys.toList()
     val SOURCES: List<String> = sources.keys.toList()
+
+    /** O aviso da lista de restrição, com ": <motivo>" quando o motivo é conhecido. */
+    fun restricted(reason: String?): String = if (reason.isNullOrBlank()) RESTRICTED else "$RESTRICTED: $reason"
 
     fun purpose(value: String): String = purposes[value] ?: NOT_FILLED
 

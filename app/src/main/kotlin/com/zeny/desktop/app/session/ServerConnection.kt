@@ -850,6 +850,14 @@ class CoreConnection(
                 mergedGuestId: String,
                 takeFromMerged: Set<String>,
             ): GuestWriteResult = core.guestCuration.merge(survivor, mergedGuestId, takeFromMerged)
+
+            override suspend fun restrictGuest(
+                guestId: String,
+                reason: String,
+            ): GuestWriteResult = core.guestCuration.restrict(guestId, reason)
+
+            override suspend fun liftGuestRestriction(guestId: String): GuestWriteResult =
+                core.guestCuration.liftRestriction(guestId)
         }
 
     /**

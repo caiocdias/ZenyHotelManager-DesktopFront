@@ -125,6 +125,7 @@ private fun ProfileBody(profile: GuestProfileState) {
                 ) { Text("Abrir o perfil atual") }
             }
             profile.notice?.let { Text(it, modifier = Modifier.testTag("guest-notice")) }
+            GuestRestrictionSection(profile.restriction)
             // Rolável: com cinco abas na largura do diálogo, rótulos como "Consentimentos" quebrariam em duas linhas.
             PrimaryScrollableTabRow(selectedTabIndex = profile.tabs.indexOf(profile.tab), edgePadding = 0.dp) {
                 profile.tabs.forEach { tab ->
