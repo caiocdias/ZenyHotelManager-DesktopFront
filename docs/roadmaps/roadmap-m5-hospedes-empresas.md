@@ -206,7 +206,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados e mesclagem | #concluida | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
 | E08 | Restrição e o perfil a partir da recepção | #concluida | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
-| E03 | Direitos do titular (LGPD) | #em-andamento | E01 | Exportação dos dados e anonimização com aprovação |
+| E03 | Direitos do titular (LGPD) | #concluida | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
 | E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
@@ -636,7 +636,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E03 — Direitos do titular (LGPD) — #em-andamento
+## E03 — Direitos do titular (LGPD) — #concluida
 
 **Objetivo:** no perfil, o gerente exporta os dados do titular e salva o pacote onde escolher, com aviso de dado pessoal. Também anonimiza o perfil a pedido do titular: com aprovação, recusado com estadia ativa, e com confirmação explícita, porque não tem volta.
 
@@ -653,9 +653,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] A exportação de um hóspede do seed gera o arquivo no destino escolhido e em nenhum outro lugar (teste do caminho escrito).
-- [ ] Anonimizar um hóspede com estadia ativa mostra a mensagem do `code` em pt-BR e não muda nada.
-- [ ] Anonimizar um hóspede sem estadia, com aprovação do Gerente: o perfil passa a mostrar os dados anonimizados, e a ação aparece na trilha.
+- [x] A exportação de um hóspede do seed gera o arquivo no destino escolhido e em nenhum outro lugar (teste do caminho escrito).
+- [x] Anonimizar um hóspede com estadia ativa mostra a mensagem do `code` em pt-BR e não muda nada.
+- [x] Anonimizar um hóspede sem estadia, com aprovação do Gerente: o perfil passa a mostrar os dados anonimizados, e a ação aparece na trilha.
 
 **Validação obrigatória:**
 
@@ -674,12 +674,37 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-24): `#concluida`.** Revisão final (`revisor-seguranca`, opus) "com correções" (0 Críticos, 1 Importante), com uma rodada de correção no fim da etapa e a re-revisão escopada **aprovada** (pronto para merge: sim). Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-23-m5-hospedes-empresas-e03.md`](../superpowers/plans/2026-11-23-m5-hospedes-empresas-e03.md), em 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueada na rodada 0 (I1 arquivo vizinho contra o ADR 0009; I2 os bytes do pacote não estavam decididos; I3 contagens sem consumidor; I4 duas formas de aprovação; I5 critérios sem teste; I6 a verificação ao vivo podia não provar a aprovação; I7 `Riscos:` sem parsing) e na rodada 1 (N1 o teste de casca não chegava ao servidor com o seletor nativo), e **aprovada com notas na rodada 2**.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `5494d6f`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `243f784` a `89d82c7` (início, plano, duas correções e a aprovação);
+  - **Task 1** (`core`: `GuestRightsFacade`, com a exportação em bytes do servidor, teto de 20 MB, e a anonimização; o token de aprovação no caminho em bytes do `ApiExecutor`), `89d82c7..eeb9d42`;
+  - **Task 2** (aba "Direitos do titular" e a exportação: aviso, destino antes da chamada, gravação direta só no destino, dentro da trava única; `GuestApprovals` montado no `AppRoot`; `LocalGuestFileToolsFactory`), `eeb9d42..cf2064d`;
+  - **Task 3** (anonimização com confirmação dupla e aprovação; `LiveGuestRightsCheck`), `cf2064d..e673b95`;
+  - testador de etapa: `8f8c777` e `b9f4460` (21 testes em 2 `*AtaqueTest.kt`; 3 vermelhos documentavam 1 defeito, o mesmo Importante da revisão final);
+  - rodada 1 do fim da etapa: `06bd9bc` (a releitura que volta `ANONYMIZED` depois de um resultado desconhecido ou de um `409` limpa a tela como no sucesso e marca a busca como velha; erro 5xx na anonimização é resultado desconhecido; saiu a sobrecarga antiga do `GuestProfileDialog`).
+- **Gate do projeto:** em `e673b95`, verde; **em `06bd9bc`, verde**: BUILD SUCCESSFUL in 4m 38s e `tests/run.sh` com 74 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base 5494d6f`, em `06bd9bc`): exit 0, nenhum apontamento.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `e673b95`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+- **Verificação ao vivo** (`LiveGuestRightsCheck`, contra o `zeny-front` em `8c563cda0575`): passou em `e673b95` e em `06bd9bc` (3 testes, 0 pulados, 0 falhas).
+- **Critérios verificados:**
+  1. A exportação gera o arquivo no destino escolhido e em nenhum outro lugar: `GuestRightsDiskTest.exportWritesOnlyTheChosenPath` (com o `tmpdir` sem escrita e o `user.home` isolado) e o caso 1 ao vivo (um hóspede do seed; arquivo JSON com `guestId` e `sections`, nenhum outro arquivo no diretório).
+  2. Anonimizar com estadia ativa mostra a mensagem do `code` e não muda nada: `activeStayShowsTheCatalogMessageAndChangesNothing` e o caso 2 ao vivo (um hospedado do seed; o perfil continua `ACTIVE`).
+  3. Anonimizar sem estadia, com a aprovação do Gerente: o caso 3 ao vivo roda com a sessão da Recepção, falha se o servidor não pedir a aprovação, aprova com o Gerente, e o perfil relido está `ANONYMIZED` e sem o nome. **Trilha** (`GET /api/v1/audit-entries?entityType=guests.guest&entityId=01a20b93-db7e-75da-9a29-a5afd1df948c`, como administrador): 200, com a entrada `guests.guest.anonymize` de 2026-11-24T03:22:50Z, com aprovação.
+- **Decisões para o usuário** (tomadas pela opção recomendada, pela instrução de 2026-11-23):
+  - **As duas ações aparecem para quem abre o perfil, com ou sem a permissão**; sem ela, o servidor pede a aprovação de um superior. Alternativa: esconder de quem não tem a permissão (o caminho da aprovação ficaria inalcançável).
+  - **O destino é pedido antes da chamada de exportação**, para que cancelar não deixe acesso na trilha.
+  - **O arquivo exportado é o JSON do servidor, byte a byte**, até 20 MB; **o conteúdo dos anexos não vai junto** (a tela avisa e manda abrir pela aba Anexos). Um pacote com os anexos seria etapa nova.
+  - **Gravação direta no destino, sem arquivo temporário** (ADR 0009); numa falha depois de abrir, o parcial é apagado — um arquivo pré-existente escolhido para sobrescrever pode se perder nessa falha.
+  - **A exportação também passa pela trava única do perfil**: não se exporta com a edição dos Dados aberta.
+  - **Segunda confirmação da anonimização pela palavra `ANONIMIZAR`** digitada.
+  - **Depois de uma releitura falha, a ação de anonimizar continua habilitada**: repetir exige de novo a confirmação dupla e a aprovação, e o servidor responde `409` se a primeira tinha ocorrido.
+  - **Com `409 GUEST_ANONYMIZED`** (outra pessoa anonimizou antes), a tela mostra "Perfil anonimizado." em vez da mensagem do catálogo.
+- **Notas para a próxima etapa:**
+  - **Para a E05 (roteiro e seed):** o servidor confere a aprovação **antes** da estadia ativa: a Recepção gasta a aprovação do Gerente e só então vê a recusa; o roteiro deve mostrar a recusa com a sessão do Gerente. Usar no roteiro um hóspede criado para anonimizar (o seed precisa dele). Conferir na janela real o Esc e o clique fora com o aviso da exportação e com os passos da anonimização abertos sobre o perfil, e o diálogo de aprovação por cima do perfil (não verificável por teste).
+  - Cada rodada da `LiveGuestRightsCheck` deixa no `zeny-front` um hóspede "ENSAIO E03" anonimizado (irreversível), um acesso de exportação e uma tentativa de anonimização na trilha de hóspedes do seed. O caso 2 seria destrutivo se o servidor deixasse de recusar.
+  - Menores estacionados: o `status` da resposta da exportação é fixo em 200; a validação do pacote monta a árvore JSON inteira (irrelevante até 20 MB); `assertNoPackageInMemory` só vê campos declarados; `closingDuringTheWriteReleasesTheLockAndShowsNothingAfterwards` não confere o disco; uma asserção trivial em `connectionDroppedMidBodyIsNetworkNeverPartialBytes`.
+  - A conferência da trilha foi feita por um script do orquestrador fora do versionamento (login de administrador e `GET /api/v1/audit-entries`); o `core` não lê a trilha (M7).
 
 ---
 
