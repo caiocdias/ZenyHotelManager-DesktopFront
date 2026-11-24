@@ -20,6 +20,15 @@ object ReceptionText {
     private const val UNKNOWN = "—"
     private const val OTHER_FIELDS = "outros dados"
 
+    /** O aviso do hóspede na lista de restrição, no seletor da recepção. */
+    const val RESTRICTED = "Hóspede na lista de restrição"
+    const val VIEW_PROFILE = "Ver perfil"
+    const val SEARCH_AGAIN = "Busque de novo para ver os dados atualizados."
+
+    /** O aviso da restrição, com ": <motivo>" quando o motivo é conhecido. */
+    fun restricted(reason: String?): String =
+        reason?.takeIf { it.isNotBlank() }?.let { "$RESTRICTED: $it" } ?: RESTRICTED
+
     private val locale = Locale.forLanguageTag("pt-BR")
     private val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val instantFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")

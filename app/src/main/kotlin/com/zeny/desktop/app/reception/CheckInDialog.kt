@@ -38,6 +38,7 @@ private val DIALOG_MAX_BODY = 480.dp
 @Composable
 fun CheckInDialog(
     state: CheckInState,
+    profileOpener: GuestProfileOpener? = null,
     onClose: () -> Unit,
     onOpenCard: (() -> Unit)? = null,
 ) {
@@ -52,7 +53,7 @@ fun CheckInDialog(
                 Modifier.heightIn(max = DIALOG_MAX_BODY).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (done != null) Done(done, onOpenCard) else Form(state)
+                if (done != null) Done(done, onOpenCard) else Form(state, profileOpener)
             }
         },
         confirmButton = {
@@ -89,10 +90,13 @@ private fun Done(
 }
 
 @Composable
-private fun Form(state: CheckInState) {
+private fun Form(
+    state: CheckInState,
+    profileOpener: GuestProfileOpener?,
+) {
     RoomSection(state.allocation, state.busy)
     EarlySection(state)
-    GuestSection(state)
+    GuestSection(state, profileOpener)
     state.error?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("check-in-error"))
     }
@@ -167,7 +171,10 @@ private fun EarlySection(state: CheckInState) {
 }
 
 @Composable
-private fun GuestSection(state: CheckInState) {
+private fun GuestSection(
+    state: CheckInState,
+    profileOpener: GuestProfileOpener?,
+) {
     SectionTitle("Hóspede principal")
     var picking by remember { mutableStateOf(false) }
     val primary = state.primary
@@ -178,13 +185,14 @@ private fun GuestSection(state: CheckInState) {
     } else {
         Text(primary.summary.name)
         primary.summary.document?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        RestrictionNotice(primary.restriction, "guest-picked-restricted")
     }
     OutlinedButton(
         onClick = { picking = !picking },
         enabled = !state.busy,
         modifier = Modifier.testTag("swap-guest"),
     ) { Text("Trocar hóspede") }
-    if (picking && !state.busy) GuestPickerPanel(state.picker)
+    if (picking && !state.busy) GuestPickerPanel(state.picker, profileOpener)
 }
 
 @Composable

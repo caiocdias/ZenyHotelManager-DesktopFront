@@ -36,17 +36,30 @@ private const val FIELD_BIRTH = "birthDate"
  * Dado pessoal de risco alto: só o nome e o documento mascarado do hóspede achado aparecem; nenhum id.
  */
 @Composable
-fun GuestPickerPanel(state: GuestPickerState) {
+fun GuestPickerPanel(
+    state: GuestPickerState,
+    profileOpener: GuestProfileOpener? = null,
+) {
     var byDocument by remember { mutableStateOf(false) }
+    var profileOf by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.canSearch) {
             Search(state, byDocument, onMode = { byDocument = it })
             state.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("guest-error"))
             }
-            Results(state)
+            state.notice?.let { Text(it, modifier = Modifier.testTag("guest-notice")) }
+            Results(state, profileOpener) { profileOf = it }
         }
         if (state.canCreate) CreateForm(state)
+    }
+    val open = profileOf
+    if (profileOpener != null && open != null) {
+        profileOpener.Show(
+            guestId = open,
+            onClosedAfterSave = { state.onProfileClosed(saved = true) },
+            onClose = { profileOf = null },
+        )
     }
 }
 
@@ -114,7 +127,11 @@ private fun TypeChips(
 }
 
 @Composable
-private fun Results(state: GuestPickerState) {
+private fun Results(
+    state: GuestPickerState,
+    profileOpener: GuestProfileOpener?,
+    onViewProfile: (String) -> Unit,
+) {
     state.results.forEachIndexed { index, pick ->
         Row(
             Modifier.fillMaxWidth().testTag("guest-result-$index"),
@@ -124,6 +141,14 @@ private fun Results(state: GuestPickerState) {
             Column(Modifier.weight(1f)) {
                 Text(pick.summary.name)
                 pick.summary.document?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                RestrictionNotice(pick.restriction, "guest-restricted-$index")
+            }
+            if (profileOpener != null) {
+                OutlinedButton(
+                    onClick = { onViewProfile(pick.id) },
+                    enabled = !state.profileLocked,
+                    modifier = Modifier.testTag("guest-view-profile-$index"),
+                ) { Text(ReceptionText.VIEW_PROFILE) }
             }
             OutlinedButton(onClick = { state.pick(pick) }, modifier = Modifier.testTag("guest-pick-$index")) {
                 Text("Escolher")
@@ -160,4 +185,19 @@ private fun CreateForm(state: GuestPickerState) {
             Text("Cadastrar hóspede")
         }
     }
+}
+
+/** O aviso do hóspede na lista de restrição; não desenha nada quando [reason] é nulo (fora da lista). */
+@Composable
+internal fun RestrictionNotice(
+    reason: String?,
+    tag: String,
+) {
+    if (reason == null) return
+    Text(
+        ReceptionText.restricted(reason),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag(tag),
+    )
 }

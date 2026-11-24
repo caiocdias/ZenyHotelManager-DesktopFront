@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.reception.GuestProfileOpener
 import com.zeny.desktop.app.reception.RegistrationCardDialog
 import com.zeny.desktop.app.reception.RegistrationCardState
 import com.zeny.desktop.sdk.model.QuoteOfferResponse
@@ -43,12 +44,13 @@ internal class NewReservationHost(
     }
 
     @Composable
-    fun Show() {
+    fun Show(guestProfile: GuestProfileOpener? = null) {
         DisposableEffect(this) { onDispose(::close) }
         state?.let { open ->
             NewReservationDialog(
                 open,
                 onConfirmation = confirmation()?.let { make -> { id, code -> showConfirmation(make, id, code) } },
+                profileOpener = guestProfile,
             ) {
                 open.close()
                 state = null

@@ -30,7 +30,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.zeny.desktop.app.reception.GuestPickerPanel
+import com.zeny.desktop.app.reception.GuestProfileOpener
 import com.zeny.desktop.app.reception.ReceptionText
+import com.zeny.desktop.app.reception.RestrictionNotice
 import com.zeny.desktop.design.feedback.StatusChip
 import com.zeny.desktop.design.input.MoneyField
 
@@ -51,6 +53,7 @@ private val DIALOG_MAX_BODY = 480.dp
 internal fun NewReservationDialog(
     state: NewReservationState,
     onConfirmation: ((reservationId: String, code: String) -> Unit)?,
+    profileOpener: GuestProfileOpener? = null,
     onClose: () -> Unit,
 ) {
     val done = state.done
@@ -69,7 +72,7 @@ internal fun NewReservationDialog(
                     Done(done)
                 } else {
                     Summary(state, showTotal = true)
-                    Form(state)
+                    Form(state, profileOpener)
                 }
             }
         },
@@ -140,9 +143,12 @@ private fun Done(done: NewReservationDone) {
 }
 
 @Composable
-private fun Form(state: NewReservationState) {
+private fun Form(
+    state: NewReservationState,
+    profileOpener: GuestProfileOpener?,
+) {
     val enabled = !state.busy && !state.unconfirmed && !state.closeOnly
-    Holder(state, enabled)
+    Holder(state, enabled, profileOpener)
     Chips(ORIGIN_CHIPS, state.origin, enabled) { state.origin = it }
     Chips(SEGMENT_CHIPS, state.segment, enabled) { state.segment = it }
     OutlinedTextField(
@@ -182,6 +188,7 @@ private fun SectionTitle(text: String) {
 private fun Holder(
     state: NewReservationState,
     enabled: Boolean,
+    profileOpener: GuestProfileOpener?,
 ) {
     SectionTitle("Titular")
     val holder = state.holder
@@ -194,6 +201,7 @@ private fun Holder(
         } else {
             Text(holder.summary.name)
             holder.summary.document?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            RestrictionNotice(holder.restriction, "guest-picked-restricted")
         }
     }
     if (holder != null) {
@@ -204,7 +212,7 @@ private fun Holder(
         ) { Text("Trocar titular") }
     }
     // Fora do ar enquanto escreve ou depois do resultado desconhecido: um cadastro ainda criaria hóspede no servidor.
-    if (picking && enabled) GuestPickerPanel(state.picker)
+    if (picking && enabled) GuestPickerPanel(state.picker, profileOpener)
 }
 
 /** Um grupo de chips de escolha única: o título, os valores, o rótulo de cada um e o prefixo da tag. */

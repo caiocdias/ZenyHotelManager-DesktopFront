@@ -78,6 +78,13 @@ class GuestPickerState(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** O aviso que não é erro: os resultados foram limpos porque o perfil mudou e a busca não dá para refazer. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+
+    /** O "Ver perfil" fica travado enquanto o diálogo de origem (ou o próprio seletor) escreve ou busca. */
+    val profileLocked: Boolean get() = closed || isLocked() || searching || creating
+
     /** A data operacional lida no `create()`; `null` se a leitura falhou (o servidor decide a idade e a data). */
     private var businessDate: BusinessDate? = null
 
@@ -92,6 +99,9 @@ class GuestPickerState(
     var createError by mutableStateOf<String?>(null)
         private set
 
+    /** A última busca bem formada: por nome (o texto) ou por documento (o número não fica no estado). */
+    private var lastSearch: LastSearch = LastSearch.None
+
     private var searchJob: Job? = null
     private var searchGeneration = 0
     private var closed = false
@@ -103,6 +113,7 @@ class GuestPickerState(
             fail(SHORT_NAME)
             return
         }
+        lastSearch = LastSearch.Name(name)
         search(clearNumber = false) { source.searchGuests(name) }
     }
 
@@ -112,9 +123,44 @@ class GuestPickerState(
         val country = issuingCountry.trim().uppercase().takeIf { it.isNotEmpty() }
         val type = documentType
         when {
-            number.isEmpty() -> fail(NEED_NUMBER)
-            type in COUNTRY_REQUIRED && country == null -> fail(NEED_COUNTRY)
-            else -> search(clearNumber = true) { source.searchGuestsByDocument(type, number, country) }
+            number.isEmpty() -> {
+                fail(NEED_NUMBER)
+            }
+
+            type in COUNTRY_REQUIRED && country == null -> {
+                fail(NEED_COUNTRY)
+            }
+
+            else -> {
+                lastSearch = LastSearch.Document
+                search(clearNumber = true) { source.searchGuestsByDocument(type, number, country) }
+            }
+        }
+    }
+
+    /**
+     * O perfil aberto por cima fechou. Se ele salvou, os resultados na tela estão velhos: a busca por nome é refeita; a
+     * por documento não dá (o número não fica no estado), então os resultados saem com o aviso para buscar de novo.
+     */
+    fun onProfileClosed(saved: Boolean) {
+        if (!saved || closed) return
+        when (val last = lastSearch) {
+            is LastSearch.Name -> {
+                search(clearNumber = false) { source.searchGuests(last.name) }
+            }
+
+            LastSearch.Document -> {
+                searchJob?.cancel()
+                searchGeneration++
+                searching = false
+                results = emptyList()
+                error = null
+                notice = ReceptionText.SEARCH_AGAIN
+            }
+
+            LastSearch.None -> {
+                Unit
+            }
         }
     }
 
@@ -147,6 +193,7 @@ class GuestPickerState(
         jobs.cancel()
         resetForm()
         documentNumber = ""
+        lastSearch = LastSearch.None
     }
 
     override fun toString(): String = "GuestPickerState(***)"
@@ -156,6 +203,7 @@ class GuestPickerState(
         searchGeneration++
         searching = false
         results = emptyList()
+        notice = null
         error = message
     }
 
@@ -168,6 +216,7 @@ class GuestPickerState(
         val mine = ++searchGeneration
         searching = true
         error = null
+        notice = null
         searchJob =
             ownScope.launch {
                 try {
@@ -347,6 +396,19 @@ class GuestPickerState(
                 }
             }
         }
+}
+
+private sealed interface LastSearch {
+    data object None : LastSearch
+
+    data class Name(
+        val name: String,
+    ) : LastSearch {
+        // Dado pessoal: nunca em log nem em `toString`.
+        override fun toString(): String = "Name(***)"
+    }
+
+    data object Document : LastSearch
 }
 
 private fun apiErrorOf(e: Throwable): ApiError = e as? ApiError ?: ApiError.Network(e)

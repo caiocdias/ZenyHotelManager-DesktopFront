@@ -47,16 +47,21 @@ fun GuestResponse.toHolderSummary(): HolderSummary {
     )
 }
 
-/** Um hóspede achado na busca ou recém-cadastrado: o id e o resumo (nome e documento mascarado). */
+/**
+ * Um hóspede achado na busca ou recém-cadastrado: o id, o resumo (nome e documento mascarado) e, se ele está na lista
+ * de restrição, o motivo.
+ */
 data class GuestPick(
     val id: String,
     val summary: HolderSummary,
+    val restriction: String? = null,
 ) {
     // Dado pessoal: nunca em log nem em `toString` de estado.
     override fun toString(): String = "GuestPick(***)"
 }
 
-fun GuestResponse.toGuestPick(): GuestPick = GuestPick(id.toString(), toHolderSummary())
+fun GuestResponse.toGuestPick(): GuestPick =
+    GuestPick(id.toString(), toHolderSummary(), (restriction as? Option.Some)?.value?.reason)
 
 /**
  * O que a recepção usa de um servidor: as leituras do dia, da reserva e do titular, as ações de alocação, check-in e

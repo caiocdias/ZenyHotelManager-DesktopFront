@@ -41,6 +41,7 @@ import com.zeny.desktop.app.folio.FolioWiring
 import com.zeny.desktop.app.folio.pdfKind
 import com.zeny.desktop.app.folio.statementCards
 import com.zeny.desktop.app.guests.GuestFileTools
+import com.zeny.desktop.app.guests.GuestProfileDialog
 import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
@@ -51,6 +52,7 @@ import com.zeny.desktop.app.login.PasswordChangeState
 import com.zeny.desktop.app.reception.CheckInSeed
 import com.zeny.desktop.app.reception.CheckInState
 import com.zeny.desktop.app.reception.DayPanelState
+import com.zeny.desktop.app.reception.GuestProfileOpener
 import com.zeny.desktop.app.reception.PdfKind
 import com.zeny.desktop.app.reception.ReceptionScreen
 import com.zeny.desktop.app.reception.ReceptionSource
@@ -431,6 +433,7 @@ private fun ReceptionArea(
                 registrationCard = registrationCardFactory(connection, scope, LocalWindowFrame.current),
                 folio = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift),
                 checkOut = remember(connection) { connection.checkOutSource() },
+                guestProfile = rememberGuestProfileOpener(connection, permissions),
             )
         }
     }
@@ -542,7 +545,8 @@ private fun ReservationsContent(
                     refreshDetailAndTable()
                 }
             }
-        ReservationsTabs(availability, pending, newReservation, confirmation, detail, actions) {
+        val guestProfile = rememberGuestProfileOpener(connection, permissions)
+        ReservationsTabs(availability, pending, newReservation, confirmation, detail, actions, guestProfile) {
             ReservationsScreen(search, detail, actions)
         }
     }
@@ -723,6 +727,7 @@ private fun ReservationsTabs(
     confirmation: ((reservationId: String, code: String) -> RegistrationCardState)?,
     detail: ReservationDetailState?,
     actions: ReservationsActions?,
+    guestProfile: GuestProfileOpener?,
     search: @Composable () -> Unit,
 ) {
     var selected by remember { mutableStateOf(ReservationsTab.SEARCH) }
@@ -765,7 +770,7 @@ private fun ReservationsTabs(
             }
         }
     }
-    reserve.Show()
+    reserve.Show(guestProfile)
 }
 
 /**
@@ -1006,6 +1011,34 @@ private fun GuestsArea(
             val search = remember(source, sessionId, permissions) { GuestSearchState(source, permissions, scope) }
             DisposableEffect(search) { onDispose { search.close() } }
             GuestsScreen(search, source, permissions, files)
+        }
+    }
+}
+
+private const val GUESTS_PROFILES_READ = "guests.profiles.read"
+
+/**
+ * O abridor do perfil do hóspede para o seletor da recepção (ADR 0013): as permissões e as peças de arquivo da janela
+ * vêm da casca. Nulo sem a fonte de hóspedes na conexão ou sem `guests.profiles.read`: o "Ver perfil" nem aparece.
+ */
+@Composable
+private fun rememberGuestProfileOpener(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): GuestProfileOpener? {
+    val source = remember(connection) { connection.guestSource() }
+    val window = LocalWindowFrame.current
+    val files = remember(window) { guestFileTools(window) }
+    return remember(source, permissions, files) {
+        source?.takeIf { GUESTS_PROFILES_READ in permissions }?.let { guests ->
+            object : GuestProfileOpener {
+                @Composable
+                override fun Show(
+                    guestId: String,
+                    onClosedAfterSave: () -> Unit,
+                    onClose: () -> Unit,
+                ) = GuestProfileDialog(guests, guestId, permissions, onClosedAfterSave, files, onClose)
+            }
         }
     }
 }

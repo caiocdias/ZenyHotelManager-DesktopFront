@@ -571,6 +571,32 @@ class CheckInDialogTest {
         }
 
     @Test
+    fun pickedRestrictedGuestShowsTheNoticeBesideTheName() =
+        runComposeUiTest {
+            val source = source()
+            val carla =
+                GuestPick(
+                    "30000000-0000-0000-0000-000000000092",
+                    HolderSummary("Carla Teste", "CPF ***.333.444-**"),
+                    restriction = "Calote",
+                )
+            source.guestsByName["Carla"] = listOf(carla)
+            screen(source)
+            openDialog()
+            onNodeWithTag("guest-picked-restricted", useUnmergedTree = true).assertDoesNotExist()
+
+            onNodeWithTag("swap-guest").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag("guest-query").performTextInput("Carla")
+            onNodeWithTag("guest-search").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag("guest-pick-0").performScrollTo().performClick()
+            waitForIdle()
+
+            assertTrue("Hóspede na lista de restrição: Calote" in allTexts())
+        }
+
+    @Test
     fun dialogStartsOnceAndCloseClosesState() =
         runComposeUiTest {
             val source = source()
