@@ -10,11 +10,14 @@ import com.zeny.desktop.seed.config.ConfigGateway
 import com.zeny.desktop.seed.config.ConfigSeeder
 import com.zeny.desktop.seed.data.DemoCatalog
 import com.zeny.desktop.seed.data.DemoRole
+import com.zeny.desktop.seed.data.GuestCareCatalog
 import com.zeny.desktop.seed.data.SeedReport
 import com.zeny.desktop.seed.folio.FolioGateway
 import com.zeny.desktop.seed.folio.FolioSeeder
 import com.zeny.desktop.seed.frontdesk.TraceGateway
 import com.zeny.desktop.seed.frontdesk.TraceSeeder
+import com.zeny.desktop.seed.guestcare.GuestCareGateway
+import com.zeny.desktop.seed.guestcare.GuestCareSeeder
 import com.zeny.desktop.seed.pending.FutureGateway
 import com.zeny.desktop.seed.pending.FutureSeeder
 import com.zeny.desktop.seed.pending.PendingGateway
@@ -28,6 +31,7 @@ import com.zeny.desktop.seed.people.shutDown
 import com.zeny.desktop.seed.sdk.SdkBookingGateway
 import com.zeny.desktop.seed.sdk.SdkConfigGateway
 import com.zeny.desktop.seed.sdk.SdkFolioGateway
+import com.zeny.desktop.seed.sdk.SdkGuestCareGateway
 import com.zeny.desktop.seed.sdk.SdkPendingGateway
 import com.zeny.desktop.seed.sdk.SdkSessionFactory
 import com.zeny.desktop.seed.sdk.SdkTraceGateway
@@ -57,6 +61,9 @@ data class AdminContext(
 
     /** A porta do par de duplicados, no corpo pelo mesmo motivo de [folios]; sem ela, o par não é semeado. */
     var duplicates: DuplicatePairGateway? = null
+
+    /** A porta do cuidado com o cadastro, no corpo pelo mesmo motivo; sem ela, os três itens não são semeados. */
+    var guestCare: GuestCareGateway? = null
 }
 
 /** O programa: abre o administrador, semeia configuração, usuários e reservas e imprime o relatório. */
@@ -92,6 +99,7 @@ object DemoSeed {
         ).also {
             it.folios = SdkFolioGateway(seed)
             it.duplicates = bookings
+            it.guestCare = SdkGuestCareGateway(seed)
         }
     }
 
@@ -159,6 +167,8 @@ object DemoSeed {
             admin.future?.let { FutureSeeder(it).seed(data, seeded, admin.businessDate()) }
             // Por último: uma recusa no par não impede as contas, os recados, as pendências e as futuras.
             admin.duplicates?.let { DuplicatePairSeeder(it, report).seed(data.duplicatePair, seeded) }
+            // Depois do par: o anexo recusado só avisa, e uma recusa antes dele não desfaz o que já foi semeado.
+            admin.guestCare?.let { GuestCareSeeder(it, report).seed(GuestCareCatalog.build()) }
             return report
         } finally {
             admin.session.shutDown()
