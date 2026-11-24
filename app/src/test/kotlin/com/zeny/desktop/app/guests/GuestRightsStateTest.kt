@@ -2,6 +2,7 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.app.approval.ApprovalPendingException
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.design.pdf.SaveLocationChooser
@@ -17,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -32,6 +34,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -46,6 +49,17 @@ private const val SAVE_ERROR = "Não foi possível salvar o arquivo."
 private const val EXPORTED = "Dados exportados."
 private const val ATTACHMENTS_SENTENCE = " O conteúdo dos anexos não vai no arquivo: abra-os na aba Anexos."
 private const val PENDING = "Há outra aprovação em andamento. Conclua-a e tente de novo."
+private const val WORD = "ANONIMIZAR"
+private const val ANONYMIZED_NOTICE = "Perfil anonimizado."
+private const val UNKNOWN_RESULT = "Não foi possível confirmar a anonimização."
+private const val FIRST_STEP =
+    "A anonimização não tem volta. Saem o nome, os contatos, o endereço, a data de nascimento, o gênero, os " +
+        "documentos, os anexos, as preferências, as observações, as restrições alimentares, os dados sensíveis, o " +
+        "vínculo com a empresa e a inclusão na lista de restrição. Ficam os consentimentos, a nacionalidade, o país, " +
+        "a UF, o município e a marca VIP. Vale também para os perfis unificados a este."
+private const val ACTIVE_STAY = "O hóspede tem uma estadia em andamento."
+private const val REVEAL = "guests.documents.reveal"
+private const val ATTACH_READ = "guests.attachments.read"
 private const val PACKAGE =
     "{\"guestId\":\"x\",\"sections\":[{\"name\":\"profile\",\"data\":{\"fullName\":\"Maria\"}}]}"
 
@@ -66,6 +80,7 @@ private class CountingDispatcher(
 }
 
 /** A aba Direitos do titular: a exportação, da pergunta do destino à gravação, sob a trava única do perfil. */
+@Suppress("LargeClass") // um teste por regra: a exportação e a anonimização, sob a mesma trava
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalPathApi::class)
 class GuestRightsStateTest {
     private val folder: Path = createTempDirectory("direitos-estado")
@@ -152,6 +167,11 @@ class GuestRightsStateTest {
             val withoutFiles = profile(source(), files = null)
             assertTrue(GuestTab.RIGHTS in withoutFiles.tabs)
             assertFalse(withoutFiles.rights.showExport)
+
+            assertTrue(profile(source()).rights.showAnonymize)
+            assertTrue(profile(source(), files = null).rights.showAnonymize)
+            assertFalse(profile(source(versionWith(GuestResponse.Status.ANONYMIZED))).rights.showAnonymize)
+            assertFalse(merged.rights.showAnonymize)
         }
 
     @Test
@@ -280,6 +300,7 @@ class GuestRightsStateTest {
         runTest {
             val target = folder.resolve("somente-leitura.json")
             Files.write(target, "meu arquivo".toByteArray())
+            assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "sem POSIX")
             Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("r--r--r--"))
             assumeTrue(!Files.isWritable(target), "gravável (root?)")
             val state = profile(source())
@@ -434,7 +455,7 @@ class GuestRightsStateTest {
         }
 
     @Test
-    fun approvalRequiredRunsTheApprovalAndRepeatsWithTheToken() =
+    fun exportApprovalRequiredRunsTheApprovalAndRepeatsWithTheToken() =
         runTest {
             val source = source().apply { exportNeedsApproval = true }
             val state = profile(source, approvals = viaToken)
@@ -572,5 +593,454 @@ class GuestRightsStateTest {
 
             assertFalse("Maria" in state.rights.toString() || PACKAGE in state.rights.toString())
             assertEquals("GuestRightsState(busy=false, warningOpen=false)", state.rights.toString())
+        }
+
+    /** O clique em "Anonimizar o perfil", em "Continuar", a palavra e "Anonimizar definitivamente". */
+    private fun TestScope.anonymize(
+        profile: GuestProfileState,
+        word: String = WORD,
+    ) {
+        profile.rights.requestAnonymize()
+        profile.rights.continueAnonymize()
+        profile.rights.confirmationWord = word
+        profile.rights.confirmAnonymize()
+        runCurrent()
+    }
+
+    private val anonymizeViaToken =
+        GuestApprovals(
+            export = { it.run(null) },
+            anonymize = { action ->
+                try {
+                    action.run(null)
+                } catch (
+                    @Suppress("SwallowedException") e: ApiError.ApprovalRequired,
+                ) {
+                    action.run("token-1")
+                }
+            },
+        )
+
+    @Test
+    fun anonymizeNeedsBothConfirmations() =
+        runTest {
+            val source = source()
+            val state = profile(source)
+            val rights = state.rights
+
+            assertEquals(AnonymizeStep.NONE, rights.anonymizeStep)
+            assertEquals(FIRST_STEP, rights.anonymizeWarning)
+            rights.continueAnonymize()
+            assertEquals(AnonymizeStep.NONE, rights.anonymizeStep, "pulou o primeiro passo")
+
+            rights.requestAnonymize()
+            assertEquals(AnonymizeStep.FIRST, rights.anonymizeStep)
+            assertFalse(rights.canConfirmAnonymize)
+            rights.confirmationWord = WORD
+            rights.confirmAnonymize()
+            runCurrent()
+            assertTrue(source.anonymizeCalls.isEmpty(), "anonimizou sem o segundo passo")
+
+            rights.continueAnonymize()
+            assertEquals(AnonymizeStep.SECOND, rights.anonymizeStep)
+            assertTrue(source.anonymizeCalls.isEmpty())
+            assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun onlyTheExactWordEnablesTheFinalButton() =
+        runTest {
+            val source = source()
+            val state = profile(source)
+            state.rights.requestAnonymize()
+            state.rights.continueAnonymize()
+
+            for (typed in listOf("", "anonimizar", " ANONIMIZAR ", "ANONIMIZAR.", "ANONIMIZA", "ANONIMIZAR ")) {
+                state.rights.confirmationWord = typed
+                assertFalse(state.rights.canConfirmAnonymize, "habilitou com '$typed'")
+                state.rights.confirmAnonymize()
+                runCurrent()
+            }
+            assertTrue(source.anonymizeCalls.isEmpty())
+
+            state.rights.confirmationWord = WORD
+            assertTrue(state.rights.canConfirmAnonymize)
+        }
+
+    @Test
+    fun cancellingOrClosingAtAnyStepDoesNotCallTheServerAndClearsTheWord() =
+        runTest {
+            val source = source()
+            val state = profile(source)
+            val rights = state.rights
+
+            rights.requestAnonymize()
+            rights.cancelAnonymize()
+            assertEquals(AnonymizeStep.NONE, rights.anonymizeStep)
+
+            rights.requestAnonymize()
+            rights.continueAnonymize()
+            rights.confirmationWord = WORD
+            rights.cancelAnonymize()
+            assertEquals(AnonymizeStep.NONE, rights.anonymizeStep)
+            assertEquals("", rights.confirmationWord)
+
+            rights.requestAnonymize()
+            rights.continueAnonymize()
+            rights.confirmationWord = WORD
+            rights.close()
+            assertEquals(AnonymizeStep.NONE, rights.anonymizeStep)
+            assertEquals("", rights.confirmationWord)
+
+            rights.confirmAnonymize()
+            runCurrent()
+            assertTrue(source.anonymizeCalls.isEmpty())
+            assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun stepsCloseWhenTheReloadedProfileIsNotActive() =
+        runTest {
+            val source = source()
+            val state = profile(source)
+            state.rights.requestAnonymize()
+            state.rights.continueAnonymize()
+            state.rights.confirmationWord = WORD
+
+            source.profiles[id] = versionWith(GuestResponse.Status.MERGED)
+            state.reload()
+            runCurrent()
+
+            assertEquals(AnonymizeStep.NONE, state.rights.anonymizeStep)
+            assertFalse(state.rights.canConfirmAnonymize)
+            assertFalse(state.rights.showAnonymize)
+            state.rights.confirmAnonymize()
+            runCurrent()
+            assertTrue(source.anonymizeCalls.isEmpty())
+        }
+
+    @Test
+    fun anonymizeReplacesTheVersionAndShowsTheAnonymizedProfile() =
+        runTest {
+            val source = source()
+            val state = profile(source)
+            assertTrue(state.canEdit)
+
+            anonymize(state)
+
+            assertEquals(listOf(id), source.anonymizeCalls)
+            assertEquals(GuestResponse.Status.ANONYMIZED, state.version?.guest?.status)
+            assertEquals("\"2\"", state.version?.etag)
+            assertEquals(listOf(id), source.profileCalls, "releu o perfil com o ETag da resposta")
+            assertEquals(ANONYMIZED_NOTICE, state.rights.notice)
+            assertNull(state.rights.error)
+            assertEquals(GuestText.ANONYMIZED, state.statusNotice)
+            assertFalse(state.canEdit)
+            assertFalse(state.rights.showAnonymize)
+            assertTrue(state.rights.showExport)
+            assertEquals(AnonymizeStep.NONE, state.rights.anonymizeStep)
+            assertEquals("", state.rights.confirmationWord)
+            assertTrue(state.saved, "a busca de quem abriu o perfil não será refeita")
+            assertFalse(state.writeBusy)
+            assertFalse(state.rights.anonymizing)
+        }
+
+    @Test
+    fun anonymizeWithoutEtagRereadsTheProfile() =
+        runTest {
+            val source = source().apply { anonymizeWithoutEtag = true }
+            val state = profile(source)
+
+            anonymize(state)
+
+            assertEquals(listOf(id, id), source.profileCalls)
+            assertEquals(GuestResponse.Status.ANONYMIZED, state.version?.guest?.status)
+            assertEquals("\"2\"", state.version?.etag)
+            assertEquals(ANONYMIZED_NOTICE, state.rights.notice)
+            assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun everythingShownIsClearedAsInAReload() =
+        runTest {
+            val source = source()
+            val stored = attachment(maria.id)
+            source.attachmentLists[id] = mutableListOf(stored)
+            source.contents[stored.fileId.toString()] = AttachmentContent(samplePng(), "image/png")
+            source.numbers[maria.documents[0].id.toString()] = "12345678901"
+            val state = profile(source, permissions = setOf(READ, MANAGE, RESTRICT, REVEAL, ATTACH_READ))
+            state.selectTab(GuestTab.ATTACHMENTS)
+            runCurrent()
+            state.attachments.openAttachment(stored.fileId.toString())
+            state.documents.reveal(maria.documents[0].id.toString())
+            state.sensitive.chooseRaceColor(GuestText.RACE_COLORS[1])
+            runCurrent()
+            state.restriction.openRestrict()
+            state.restriction.reason = "Motivo"
+            runCurrent()
+            assertNotNull(state.documents.revealed)
+            assertNotNull(state.attachments.viewer)
+            assertEquals(1, state.attachments.items.size)
+            val consentReads = source.consentCalls.size
+            val attachmentReads = source.attachmentCalls.size
+
+            anonymize(state)
+
+            assertNull(state.documents.revealed)
+            assertEquals("", state.sensitive.raceColor)
+            assertNull(state.attachments.viewer)
+            assertTrue(state.attachments.items.isEmpty(), "a lista de anexos não foi relida")
+            assertTrue(source.attachmentCalls.size > attachmentReads)
+            assertTrue(source.consentCalls.size > consentReads, "os consentimentos não foram relidos")
+            assertFalse(state.restriction.formOpen)
+            assertEquals("", state.restriction.reason)
+            assertNull(state.notice)
+        }
+
+    @Test
+    fun activeStayShowsTheCatalogMessageAndChangesNothing() =
+        runTest {
+            val source = source()
+            source.anonymizeFailures.addLast(ApiError.Problem(409, "GUEST_HAS_ACTIVE_STAY", null, emptyList()))
+            val state = profile(source)
+
+            anonymize(state)
+
+            assertEquals(ACTIVE_STAY, state.rights.error)
+            assertNull(state.rights.notice)
+            assertEquals(plain, state.version)
+            assertEquals(listOf(id), source.profileCalls, "releu o perfil sem necessidade")
+            assertFalse(state.saved)
+            assertFalse(state.writeBusy)
+            assertEquals(AnonymizeStep.NONE, state.rights.anonymizeStep)
+            assertTrue(state.rights.showAnonymize, "a ação some depois da recusa")
+        }
+
+    @Test
+    fun approvalRequiredRunsTheApprovalAndRepeatsWithTheToken() =
+        runTest {
+            val source = source().apply { anonymizeNeedsApproval = true }
+            val state = profile(source, approvals = anonymizeViaToken)
+
+            anonymize(state)
+
+            assertEquals(listOf(null, "token-1"), source.anonymizeTokens)
+            assertEquals(GuestResponse.Status.ANONYMIZED, state.version?.guest?.status)
+            assertEquals(ANONYMIZED_NOTICE, state.rights.notice)
+            assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun withoutApprovalsTheAnonymizationRunsWithoutApproval() =
+        runTest {
+            val source = source().apply { anonymizeNeedsApproval = true }
+            val state = profile(source, approvals = null)
+
+            anonymize(state)
+
+            assertEquals(listOf<String?>(null), source.anonymizeTokens)
+            assertEquals("Esta ação precisa da aprovação de um superior.", state.rights.error)
+            assertEquals(plain, state.version)
+            assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun cancelledApprovalDoesNotAnonymizeAndReleasesTheLock() =
+        runTest {
+            val source = source().apply { anonymizeNeedsApproval = true }
+            val cancelled = GuestApprovals(export = { null }, anonymize = { null })
+            val state = profile(source, approvals = cancelled)
+
+            anonymize(state)
+
+            assertNull(state.rights.notice)
+            assertNull(state.rights.error)
+            assertEquals(plain, state.version)
+            assertFalse(state.writeBusy)
+            assertFalse(state.rights.anonymizing)
+            assertFalse(state.saved)
+            assertTrue(state.canEdit)
+        }
+
+    @Test
+    fun pendingApprovalShowsTheMessageForTheAnonymization() =
+        runTest {
+            val busy = GuestApprovals(export = { null }, anonymize = { throw ApprovalPendingException() })
+            val state = profile(source(), approvals = busy)
+
+            anonymize(state)
+
+            assertEquals(PENDING, state.rights.error)
+            assertEquals(plain, state.version)
+            assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun anonymizeIsRefusedWhileEditIsOpen() =
+        runTest {
+            val source = source()
+            val state = profile(source)
+            state.startEdit()
+
+            assertFalse(state.rights.anonymizeEnabled)
+            state.rights.requestAnonymize()
+            assertEquals(AnonymizeStep.NONE, state.rights.anonymizeStep)
+            assertEquals("Conclua ou cancele a edição dos Dados.", state.rights.error)
+
+            state.cancelEdit()
+            state.rights.requestAnonymize()
+            state.rights.continueAnonymize()
+            state.rights.confirmationWord = WORD
+            state.startEdit()
+            state.rights.confirmAnonymize()
+            runCurrent()
+
+            assertTrue(source.anonymizeCalls.isEmpty(), "anonimizou com a edição aberta")
+            assertEquals("Conclua ou cancele a edição dos Dados.", state.rights.error)
+        }
+
+    @Test
+    fun editIsBlockedWhileAnonymizeIsInFlight() =
+        runTest {
+            val source = source().apply { anonymizeGate = CompletableDeferred() }
+            val state = profile(source)
+
+            anonymize(state)
+
+            assertTrue(state.writeBusy && state.rights.anonymizing)
+            assertFalse(state.canEdit)
+            state.startEdit()
+            assertNull(state.edit)
+            assertFalse(state.rights.anonymizeEnabled)
+
+            source.anonymizeGate?.complete(Unit)
+            runCurrent()
+
+            assertFalse(state.writeBusy)
+            assertFalse(state.rights.anonymizing)
+        }
+
+    @Test
+    fun profileDoesNotDismissWhileAnonymizeIsInFlight() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val source = source().apply { anonymizeGate = gate }
+            val state = profile(source)
+
+            anonymize(state)
+            assertFalse(state.canDismiss)
+            state.reload()
+            assertEquals(listOf(id), source.profileCalls, "releu com a anonimização em voo")
+
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(state.canDismiss)
+
+            val approvalGate = CompletableDeferred<Unit>()
+            val approvals =
+                GuestApprovals(
+                    export = { it.run(null) },
+                    anonymize = {
+                        approvalGate.await()
+                        it.run("token-1")
+                    },
+                )
+            val other = profile(source(), approvals = approvals)
+
+            anonymize(other)
+
+            assertFalse(other.canDismiss, "fechou com a aprovação aberta")
+            assertTrue(other.writeBusy)
+
+            approvalGate.complete(Unit)
+            runCurrent()
+            assertTrue(other.canDismiss)
+        }
+
+    @Test
+    fun exportAndAnonymizeExcludeEachOther() =
+        runTest {
+            val source = source().apply { exportGate = CompletableDeferred() }
+            val state = profile(source)
+
+            export(state)
+            assertTrue(state.rights.busy)
+            assertFalse(state.rights.anonymizeEnabled)
+            state.rights.requestAnonymize()
+            assertEquals(AnonymizeStep.NONE, state.rights.anonymizeStep)
+            assertEquals("Aguarde a outra gravação do perfil terminar.", state.rights.error)
+            assertTrue(source.anonymizeCalls.isEmpty())
+
+            val other = source().apply { anonymizeGate = CompletableDeferred() }
+            val anonymizing = profile(other)
+
+            anonymize(anonymizing)
+            assertTrue(anonymizing.rights.anonymizing)
+            assertFalse(anonymizing.rights.exportEnabled)
+            export(anonymizing)
+            assertTrue(other.exportCalls.isEmpty(), "exportou com a anonimização em voo")
+            assertFalse(anonymizing.rights.warningOpen, "abriu o aviso com a anonimização em voo")
+        }
+
+    @Test
+    fun unknownResultRereadsTheProfile() =
+        runTest {
+            val source = source()
+            source.anonymizeFailures.addLast(ApiError.Network(IOException("caiu")))
+            val state = profile(source)
+            val gate = CompletableDeferred<Unit>()
+
+            source.profiles[id] = versionWith(GuestResponse.Status.ANONYMIZED)
+            source.profileGates.addLast(gate)
+            anonymize(state)
+
+            assertEquals(UNKNOWN_RESULT, state.rights.error)
+            assertNull(state.rights.notice)
+            assertTrue(state.writeBusy, "soltou a trava antes de reler")
+            assertFalse(state.canDismiss)
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertEquals(listOf(id, id), source.profileCalls)
+            assertEquals(GuestResponse.Status.ANONYMIZED, state.version?.guest?.status)
+            assertFalse(state.writeBusy)
+            assertEquals(1, source.anonymizeCalls.size, "repetiu sozinha")
+        }
+
+    @Test
+    fun unknownResultWithAFailedRereadAsksToReopen() =
+        runTest {
+            val source = source()
+            source.anonymizeFailures.addLast(ApiError.Network(IOException("caiu")))
+            val state = profile(source)
+            source.profileFailure = ApiError.Network(IOException("caiu"))
+
+            anonymize(state)
+
+            assertEquals(UNKNOWN_RESULT, state.rights.error)
+            assertEquals(GuestText.REREAD_FAILED, state.notice)
+            assertFalse(state.writeBusy)
+        }
+
+    @Test
+    fun conflictRereadsTheProfile() =
+        runTest {
+            for (code in listOf("GUEST_ANONYMIZED", "GUEST_ALREADY_MERGED")) {
+                val source = source()
+                source.anonymizeFailures.addLast(ApiError.Problem(409, code, null, emptyList()))
+                val state = profile(source)
+                val status =
+                    if (code == "GUEST_ANONYMIZED") GuestResponse.Status.ANONYMIZED else GuestResponse.Status.MERGED
+                source.profiles[id] = versionWith(status)
+
+                anonymize(state)
+
+                assertEquals(ApiError.Problem(409, code, null, emptyList()).userMessage, state.rights.error)
+                assertEquals(listOf(id, id), source.profileCalls, "não releu o perfil em $code")
+                assertEquals(status, state.version?.guest?.status)
+                assertFalse(state.rights.showAnonymize)
+                assertFalse(state.writeBusy)
+            }
         }
 }

@@ -156,17 +156,12 @@ class GuestProfileState(
 
     fun reload() {
         if (closed || writeBusy) return
-        closeEdit()
-        documents.hide()
-        sensitive.clear()
-        notice = null
+        clearShown()
         val mine = ++generation
         val id = guestId
         loading = true
         error = null
-        consents.load(id)
-        attachments.reset(id)
-        if (tab == GuestTab.ATTACHMENTS) attachments.open()
+        reloadLists(id)
         ownScope.launch {
             try {
                 val read = source.profile(id)
@@ -184,6 +179,37 @@ class GuestProfileState(
                 if (mine == generation) loading = false
             }
         }
+    }
+
+    /** O que o perfil mostra de uma leitura anterior sai: edição, documento revelado, escolhas sensíveis e aviso. */
+    private fun clearShown() {
+        closeEdit()
+        documents.hide()
+        sensitive.clear()
+        notice = null
+    }
+
+    /** Os consentimentos e os anexos são lidos de novo, e o visualizador de anexo fecha. */
+    private fun reloadLists(id: String) {
+        consents.load(id)
+        attachments.reset(id)
+        if (tab == GuestTab.ATTACHMENTS) attachments.open()
+    }
+
+    /**
+     * O servidor anonimizou o perfil com a trava reservada: tudo o que o perfil mostra fica como numa releitura
+     * ([clearShown], as listas relidas, a seção de restrição atualizada), e a busca de quem o abriu fica velha. Com
+     * `etag` vazio (o servidor não mandou), a versão não é trocada aqui: [rereadVersion] a lê antes de soltar a trava.
+     */
+    internal fun applyAnonymized(v: GuestVersion) {
+        if (closed) return
+        clearShown()
+        if (v.etag.isNotEmpty()) {
+            replaceVersion(v)
+            restriction.onVersionRead()
+        }
+        reloadLists(guestId)
+        saved = true
     }
 
     /**

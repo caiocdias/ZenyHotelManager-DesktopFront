@@ -864,6 +864,9 @@ class CoreConnection(
 
             override fun exportGuestData(guestId: String): ApprovableAction<GuestDataExport> =
                 core.guestRights.export(guestId)
+
+            override fun anonymizeGuest(guestId: String): ApprovableAction<GuestVersion> =
+                core.guestRights.anonymize(guestId)
         }
 
     /**

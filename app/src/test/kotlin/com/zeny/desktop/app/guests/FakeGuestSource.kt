@@ -297,6 +297,22 @@ internal class FakeGuestSource : GuestSource {
     /** Sem token, a exportação responde `APPROVAL_REQUIRED`; com ele, conclui. */
     var exportNeedsApproval = false
 
+    /** Os ids pedidos à anonimização (uma entrada por ação montada) e os tokens com que cada ação rodou. */
+    val anonymizeCalls = mutableListOf<String>()
+    val anonymizeTokens = mutableListOf<String?>()
+
+    /** As falhas da anonimização, uma por execução, na ordem. */
+    val anonymizeFailures = ArrayDeque<Throwable>()
+
+    /** Com o portão, a execução da anonimização espera o teste soltá-lo. */
+    var anonymizeGate: CompletableDeferred<Unit>? = null
+
+    /** Sem token, a anonimização responde `APPROVAL_REQUIRED`; com ele, conclui. */
+    var anonymizeNeedsApproval = false
+
+    /** O servidor que não manda `ETag` na anonimização: o `etag` da versão devolvida vem vazio. */
+    var anonymizeWithoutEtag = false
+
     private val uploadedByClientId = mutableMapOf<String, GuestAttachmentResponse>()
 
     override suspend fun searchByName(
@@ -600,6 +616,31 @@ internal class FakeGuestSource : GuestSource {
             }
             exportFailures.removeFirstOrNull()?.let { throw it }
             ApiResponse(exportPackage, null, 200)
+        }
+    }
+
+    override fun anonymizeGuest(guestId: String): ApprovableAction<GuestVersion> {
+        anonymizeCalls += guestId
+        return ApprovableAction { token ->
+            anonymizeTokens += token
+            anonymizeGate?.await()
+            if (anonymizeNeedsApproval && token == null) {
+                throw ApiError.ApprovalRequired(
+                    "GUEST_ANONYMIZE",
+                    "guests.data.anonymize",
+                    "guest:$guestId",
+                    null,
+                    null,
+                )
+            }
+            anonymizeFailures.removeFirstOrNull()?.let { throw it }
+            val saved =
+                bump(guestId) {
+                    it.copy(fullName = "", status = GuestResponse.Status.ANONYMIZED, documents = emptyList())
+                }
+            attachmentLists[guestId]?.clear()
+            val shown = if (anonymizeWithoutEtag) saved.copy(etag = "") else saved
+            ApiResponse(shown, saved.etag.takeIf { shown.etag.isNotEmpty() }, 200)
         }
     }
 

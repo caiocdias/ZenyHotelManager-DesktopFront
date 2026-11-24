@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.GuestVersion
@@ -164,6 +166,87 @@ class GuestRightsTabTest {
             gate.complete(Unit)
             waitForIdle()
             onNodeWithText("Exportar os dados").assertExists()
+        }
+
+    @Test
+    fun anonymizeAsksTwiceAndOnlyTheExactWordEnablesTheFinalButton() =
+        runComposeUiTest {
+            val source = source()
+            openRights(source)
+
+            onNodeWithText("Anonimizar o perfil").assertExists()
+            onNodeWithTag("guest-anonymize-step1").assertDoesNotExist()
+
+            click("guest-anonymize")
+            onNodeWithTag("guest-anonymize-step1").assertExists()
+            onNode(hasText("A anonimização não tem volta.", substring = true)).assertExists()
+            onNodeWithTag("guest-anonymize-word").assertDoesNotExist()
+
+            press("guest-anonymize-continue")
+            onNodeWithTag("guest-anonymize-word").assertExists()
+            onNodeWithTag("guest-anonymize-confirm").assertIsNotEnabled()
+
+            onNodeWithTag("guest-anonymize-word").performTextInput("anonimizar")
+            waitForIdle()
+            onNodeWithTag("guest-anonymize-confirm").assertIsNotEnabled()
+
+            onNodeWithTag("guest-anonymize-word").performTextClearance()
+            onNodeWithTag("guest-anonymize-word").performTextInput("ANONIMIZAR")
+            waitForIdle()
+            onNodeWithTag("guest-anonymize-confirm").assertIsEnabled()
+            assertTrue(source.anonymizeCalls.isEmpty())
+        }
+
+    @Test
+    fun cancellingTheAnonymizationDoesNotCallTheServer() =
+        runComposeUiTest {
+            val source = source()
+            openRights(source)
+
+            click("guest-anonymize")
+            press("guest-anonymize-cancel")
+
+            onNodeWithTag("guest-anonymize-step1").assertDoesNotExist()
+            onNodeWithTag("guest-anonymize").assertExists()
+            assertTrue(source.anonymizeCalls.isEmpty())
+        }
+
+    @Test
+    fun confirmingAnonymizesAndShowsTheNoticeWithOnlyTheExportLeft() =
+        runComposeUiTest {
+            val source = source()
+            openRights(source)
+
+            click("guest-anonymize")
+            press("guest-anonymize-continue")
+            onNodeWithTag("guest-anonymize-word").performTextInput("ANONIMIZAR")
+            waitForIdle()
+            press("guest-anonymize-confirm")
+
+            assertEquals(listOf(maria.id.toString()), source.anonymizeCalls)
+            onNodeWithText("Perfil anonimizado.").assertExists()
+            onNodeWithTag("guest-anonymize").assertDoesNotExist()
+            onNodeWithTag("guest-anonymize-word").assertDoesNotExist()
+            onNodeWithTag("guest-export").assertExists()
+            onNodeWithTag("guest-rights-error").assertDoesNotExist()
+        }
+
+    @Test
+    fun anActiveStayShowsTheCatalogMessage() =
+        runComposeUiTest {
+            val source = source()
+            source.anonymizeFailures.addLast(ApiError.Problem(409, "GUEST_HAS_ACTIVE_STAY", null, emptyList()))
+            openRights(source)
+
+            click("guest-anonymize")
+            press("guest-anonymize-continue")
+            onNodeWithTag("guest-anonymize-word").performTextInput("ANONIMIZAR")
+            waitForIdle()
+            press("guest-anonymize-confirm")
+
+            onNodeWithTag("guest-rights-error").assertExists()
+            onNodeWithText("O hóspede tem uma estadia em andamento.").assertExists()
+            onNodeWithTag("guest-anonymize").assertExists()
         }
 
     @Test

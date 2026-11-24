@@ -219,6 +219,14 @@ internal object GuestText {
     const val EXPORT_WARNING =
         "O arquivo traz todos os dados pessoais do hóspede guardados no sistema, inclusive os números dos " +
             "documentos e os dados sensíveis. Guarde-o só em local protegido e entregue-o apenas ao titular."
+    const val ANONYMIZE_WARNING =
+        "A anonimização não tem volta. Saem o nome, os contatos, o endereço, a data de nascimento, o gênero, os " +
+            "documentos, os anexos, as preferências, as observações, as restrições alimentares, os dados sensíveis, " +
+            "o vínculo com a empresa e a inclusão na lista de restrição. Ficam os consentimentos, a nacionalidade, " +
+            "o país, a UF, o município e a marca VIP. Vale também para os perfis unificados a este."
+    const val ANONYMIZE_WORD = "ANONIMIZAR"
+    const val ANONYMIZED_OK = "Perfil anonimizado."
+    const val ANONYMIZE_UNKNOWN = "Não foi possível confirmar a anonimização."
     const val RIGHTS_MERGED = "Faça o pedido no perfil atual."
     const val SAVE_ERROR = "Não foi possível salvar o arquivo."
     const val APPROVAL_PENDING = "Há outra aprovação em andamento. Conclua-a e tente de novo."

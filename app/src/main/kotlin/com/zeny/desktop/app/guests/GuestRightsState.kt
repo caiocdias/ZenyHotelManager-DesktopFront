@@ -23,6 +23,7 @@ import java.nio.file.Path
 
 private const val SUGGESTED_NAME = "dados-do-titular.json"
 private const val CONFLICT = 409
+private const val ACTIVE_STAY_CODE = "GUEST_HAS_ACTIVE_STAY"
 private val EXPORTABLE = setOf(GuestResponse.Status.ACTIVE, GuestResponse.Status.ANONYMIZED)
 
 /**
@@ -34,6 +35,9 @@ class GuestApprovals(
     val anonymize: suspend (ApprovableAction<GuestVersion>) -> ApiResponse<GuestVersion>?,
 )
 
+/** Os dois passos da confirmação de "Anonimizar o perfil". */
+enum class AnonymizeStep { NONE, FIRST, SECOND }
+
 /**
  * A aba "Direitos do titular" do [profile]. A exportação mostra primeiro o aviso de dado pessoal ([requestExport],
  * depois [confirmWarning]), pede o destino ao seletor das [files] e só então chama o servidor (cancelar o aviso ou o
@@ -42,8 +46,15 @@ class GuestApprovals(
  * (sem arquivo temporário, ADR 0009); com falha na gravação depois de o destino ter sido aberto, o arquivo parcial é
  * apagado. Nem o conteúdo nem o caminho aparecem em texto algum.
  *
+ * A anonimização (só em perfil `ACTIVE`) pede dois passos: o texto do que sai e do que fica ([requestAnonymize],
+ * [continueAnonymize]) e a palavra [GuestText.ANONYMIZE_WORD] exata ([confirmationWord], [confirmAnonymize]). Fechar ou
+ * cancelar em qualquer passo não chama o servidor. A chamada e a aprovação de superior passam pela trava única do
+ * perfil, que troca a versão ([GuestProfileState.applyAnonymized]); sem `Idempotency-Key`, o resultado desconhecido
+ * não é repetido: o perfil é relido antes de soltar a trava.
+ *
  * Nasce com o [GuestProfileState], que o fecha. Sem [approvals] (fora da casca), a ação segue sem aprovação.
  */
+@Suppress("TooManyFunctions") // a exportação e a anonimização, cada uma com seus passos, sob a mesma trava
 class GuestRightsState(
     private val profile: GuestProfileState,
     private val source: GuestSource,
@@ -55,6 +66,8 @@ class GuestRightsState(
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private val approveExport: suspend (ApprovableAction<GuestDataExport>) -> ApiResponse<GuestDataExport>? =
         approvals?.export ?: { it.run(null) }
+    private val approveAnonymize: suspend (ApprovableAction<GuestVersion>) -> ApiResponse<GuestVersion>? =
+        approvals?.anonymize ?: { it.run(null) }
 
     /** O aviso de dado pessoal está aberto, à espera de "Continuar" ou "Cancelar". */
     var warningOpen by mutableStateOf(false)
@@ -72,12 +85,43 @@ class GuestRightsState(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** A anonimização em voo é deste estado (da chamada à versão nova). */
+    var anonymizing by mutableStateOf(false)
+        private set
+
+    /** O passo da confirmação, que fecha sozinho quando o perfil relido deixa de ser `ACTIVE`. */
+    var anonymizeStep: AnonymizeStep
+        get() = if (status == GuestResponse.Status.ACTIVE) step else AnonymizeStep.NONE
+        private set(value) {
+            step = value
+        }
+
+    private var step by mutableStateOf(AnonymizeStep.NONE)
+
+    /** A palavra digitada no segundo passo; some ao cancelar, fechar ou concluir. */
+    var confirmationWord by mutableStateOf("")
+
     private var closed = false
 
     private val status: GuestResponse.Status? get() = profile.version?.guest?.status
 
     /** O texto fixo do aviso, mostrado antes de escolher o destino. */
     val warning: String get() = GuestText.EXPORT_WARNING
+
+    /** O texto fixo do primeiro passo da anonimização: o que sai e o que fica. */
+    val anonymizeWarning: String get() = GuestText.ANONYMIZE_WARNING
+
+    /** "Anonimizar o perfil" só existe no perfil `ACTIVE` (o `ANONYMIZED` já está, e o `MERGED` não oferece ação). */
+    val showAnonymize: Boolean get() = status == GuestResponse.Status.ACTIVE
+
+    /** A anonimização só se habilita com o perfil livre: sem edição aberta e sem escrita em voo. */
+    val anonymizeEnabled: Boolean get() = !closed && !busy && !anonymizing && busyReason() == null
+
+    /** "Anonimizar definitivamente" só habilita no segundo passo, com a palavra exata. */
+    val canConfirmAnonymize: Boolean
+        get() =
+            anonymizeStep == AnonymizeStep.SECOND && confirmationWord == GuestText.ANONYMIZE_WORD && !closed &&
+                !anonymizing
 
     /** Perfil `ACTIVE` ou `ANONYMIZED`, e as peças de arquivo da casca: sem elas não há onde gravar. */
     val showExport: Boolean
@@ -89,7 +133,7 @@ class GuestRightsState(
     /** A exportação só se habilita com o perfil livre: sem edição aberta e sem escrita em voo. */
     val exportEnabled: Boolean get() = exportEnabledIgnoringProfile && busyReason() == null
 
-    private val exportEnabledIgnoringProfile: Boolean get() = !closed && !busy
+    private val exportEnabledIgnoringProfile: Boolean get() = !closed && !busy && !anonymizing
 
     /** "Exportar os dados": abre o aviso; nada vai ao seletor nem ao servidor antes do "Continuar". */
     fun requestExport() {
@@ -111,9 +155,39 @@ class GuestRightsState(
         ownScope.launch { chooseAndExport(tools) }
     }
 
+    /** "Anonimizar o perfil": abre o primeiro passo; nada vai ao servidor antes do segundo. */
+    fun requestAnonymize() {
+        if (!showAnonymize || anonymizeStep != AnonymizeStep.NONE || closed) return
+        notice = null
+        error = busyReason()
+        if (error == null) anonymizeStep = AnonymizeStep.FIRST
+    }
+
+    /** "Continuar" do primeiro passo. */
+    fun continueAnonymize() {
+        if (anonymizeStep == AnonymizeStep.FIRST) anonymizeStep = AnonymizeStep.SECOND
+    }
+
+    fun cancelAnonymize() {
+        anonymizeStep = AnonymizeStep.NONE
+        confirmationWord = ""
+    }
+
+    /** "Anonimizar definitivamente": reserva a trava e chama o servidor, com a aprovação de superior se pedida. */
+    fun confirmAnonymize() {
+        if (!canConfirmAnonymize) return
+        cancelAnonymize()
+        if (profile.tryBeginWrite()) {
+            ownScope.launch { anonymize() }
+        } else {
+            error = busyReason() ?: GuestText.WAIT_OTHER_WRITE
+        }
+    }
+
     fun close() {
         closed = true
         warningOpen = false
+        cancelAnonymize()
         jobs.cancel()
     }
 
@@ -181,6 +255,50 @@ class GuestRightsState(
             if (reread) profile.rereadVersion(guestId) else profile.endWrite()
         }
     }
+
+    /**
+     * Com a trava reservada: anonimiza (com a aprovação, se pedida) e deixa o perfil como numa releitura. O resultado
+     * desconhecido (rede) e o `409` (perfil já anonimizado ou unificado por outro usuário) releem o perfil antes de
+     * soltar a trava; a estadia ativa e as demais recusas soltam na hora, e a versão guardada fica.
+     */
+    private suspend fun anonymize() {
+        val guestId = profile.guestId
+        error = null
+        notice = null
+        anonymizing = true
+        var reread = false
+        try {
+            val response = approveAnonymize(source.anonymizeGuest(guestId))
+            if (response != null && !closed) {
+                profile.applyAnonymized(response.value)
+                notice = GuestText.ANONYMIZED_OK
+                reread = response.value.etag.isEmpty()
+            }
+        } catch (
+            @Suppress("SwallowedException") e: ApprovalPendingException,
+        ) {
+            if (!closed) error = GuestText.APPROVAL_PENDING
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            val failure = e as? ApiError ?: ApiError.Network(e)
+            val unknown = outcomeUnknown(failure)
+            if (!closed) error = if (unknown) GuestText.ANONYMIZE_UNKNOWN else failure.userMessage
+            reread = unknown || isConflictToReread(failure)
+        } finally {
+            anonymizing = false
+            if (reread) profile.rereadVersion(guestId) else profile.endWrite()
+        }
+    }
+
+    /** Rede, resposta ilegível ou erro do servidor: a anonimização pode ter acontecido. */
+    private fun outcomeUnknown(failure: ApiError): Boolean =
+        failure is ApiError.Network || failure is ApiError.IncompatibleResponse || failure is ApiError.Unexpected
+
+    /** O `409` (menos a estadia ativa, que não muda o perfil) diz que o perfil mudou por fora. */
+    private fun isConflictToReread(failure: ApiError): Boolean =
+        failure is ApiError.Problem && failure.status == CONFLICT && failure.code != ACTIVE_STAY_CODE
 
     /** Grava direto no destino, no despachante de E/S; o pacote só vive nesta chamada. */
     private suspend fun write(

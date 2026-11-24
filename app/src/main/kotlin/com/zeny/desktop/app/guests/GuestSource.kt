@@ -150,4 +150,10 @@ interface GuestSource {
      * servidor mandou, só em memória. Não muda a versão do perfil.
      */
     fun exportGuestData(guestId: String): ApprovableAction<GuestDataExport>
+
+    /**
+     * A anonimização do perfil (LGPD, irreversível), como ação que pode pedir aprovação de superior: devolve a versão
+     * nova, com `etag` vazio se o servidor não mandou `ETag`.
+     */
+    fun anonymizeGuest(guestId: String): ApprovableAction<GuestVersion>
 }
