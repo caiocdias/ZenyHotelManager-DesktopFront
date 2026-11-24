@@ -248,7 +248,7 @@ class GuestPickerProfileAtaqueTest {
             val perms = setOf("guests.profiles.read", "guests.restrictions.manage")
             val opener =
                 GuestProfileOpener { id, afterSave, close ->
-                    GuestProfileDialog(guests, id, perms, afterSave, null, close)
+                    GuestProfileDialog(guests, id, perms, afterSave, files = null, approvals = null, onClose = close)
                 }
             val hostGate = CompletableDeferred<Unit>()
             lateinit var state: CheckInState
