@@ -26,7 +26,7 @@ private const val GUEST_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b01"
 private const val LINKED = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d01"
 private const val OTHER = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d02"
 
-/** Ataque do testador (M5 E04): o `PUT` do hóspede com perfil lido com empresa; o `companyId` nunca some por omissão. */
+/** Ataque do testador (M5 E04): o `PUT` do hóspede lido com empresa; o `companyId` nunca some por omissão. */
 class GuestProfileCompanyAtaqueTest {
     private val requests = CopyOnWriteArrayList<HttpRequestData>()
 
@@ -78,7 +78,14 @@ class GuestProfileCompanyAtaqueTest {
     private suspend fun sent(companyId: String?): JsonObject {
         val current = read()
         core { json(guest, HttpStatusCode.OK, "ETag" to "\"v2\"") }.use { it.guests.update(current, edit(companyId)) }
-        return Json.parseToJsonElement(requests.single().body.toByteArray().decodeToString()).jsonObject
+        return Json
+            .parseToJsonElement(
+                requests
+                    .single()
+                    .body
+                    .toByteArray()
+                    .decodeToString(),
+            ).jsonObject
     }
 
     @Test

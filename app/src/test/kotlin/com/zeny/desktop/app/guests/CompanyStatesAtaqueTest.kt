@@ -191,7 +191,8 @@ class CompanyStatesAtaqueTest {
             state.save()
             runCurrent()
 
-            assertEquals(ALPHANUMERIC_CNPJ, source.updates.single().second.cnpj)
+            val sentEdit = source.updates.single().second
+            assertEquals(ALPHANUMERIC_CNPJ, sentEdit.cnpj)
         }
 
     @Test
@@ -295,7 +296,8 @@ class CompanyStatesAtaqueTest {
 
             state.save()
             runCurrent()
-            assertEquals("\"77\"", source.updates.single().first.etag)
+            val sentVersion = source.updates.single().first
+            assertEquals("\"77\"", sentVersion.etag)
         }
 
     @Test

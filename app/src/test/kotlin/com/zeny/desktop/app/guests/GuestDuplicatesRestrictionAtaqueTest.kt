@@ -127,7 +127,7 @@ class GuestDuplicatesRestrictionAtaqueTest {
             )
             assertEquals("Andar: Alto · Cama: Casal · Travesseiro: Firme", preferences)
 
-            setContent { ZenyTheme { GuestDataView(rich) } }
+            setContent { ZenyTheme { GuestDataView(rich, companyText = null) } }
             waitForIdle()
 
             onNodeWithText("Endereço: $address").assertExists()

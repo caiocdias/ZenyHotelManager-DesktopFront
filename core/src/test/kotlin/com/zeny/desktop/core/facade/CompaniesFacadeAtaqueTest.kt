@@ -94,12 +94,18 @@ class CompaniesFacadeAtaqueTest {
                 }
                 val sent =
                     Json
-                        .parseToJsonElement(requests.single().body.toByteArray().decodeToString())
-                        .jsonObject
+                        .parseToJsonElement(
+                            requests
+                                .single()
+                                .body
+                                .toByteArray()
+                                .decodeToString(),
+                        ).jsonObject
                         .getValue("creditLimit")
                         .jsonPrimitive
                         .content
-                assertTrue(CONTRACT_MONEY.matches(sent), "'$text' foi enviado como '$sent', fora do formato do contrato")
+                val reason = "o limite '$text' foi enviado como '$sent', fora do formato do contrato"
+                assertTrue(CONTRACT_MONEY.matches(sent), reason)
             }
         }
 
@@ -110,7 +116,14 @@ class CompaniesFacadeAtaqueTest {
             listOf("  a  ", "   ", "\t\n", " ", "").forEach { typed ->
                 requests.clear()
                 core { json(page) }.use { it.companies.search(typed, null, null, null) }
-                assertFalse("name" in requests.single().url.parameters.names(), "para '$typed'")
+                assertFalse(
+                    "name" in
+                        requests
+                            .single()
+                            .url.parameters
+                            .names(),
+                    "para '$typed'",
+                )
             }
             requests.clear()
             core { json(page) }.use { it.companies.search("  ab  ", null, null, null) }
