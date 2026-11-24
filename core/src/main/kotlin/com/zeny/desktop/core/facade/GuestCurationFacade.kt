@@ -48,7 +48,8 @@ sealed interface GuestWriteResult {
  * A curadoria do cadastro: candidatos a duplicado, mesclagem e a lista de restrição. As três escritas devolvem um
  * [GuestWriteResult]; sem `ETag`, ou com um corpo que não é um dos dois ramos, `IncompatibleResponse`. Um `id` que
  * não é UUID, um campo fora do enum e um motivo em branco ou com mais de 500 caracteres lançam
- * [LocalValidationException] (uma `IllegalArgumentException`) antes de ir à rede, sem o valor na mensagem. As escritas não declaram `Idempotency-Key` nem aprovação: vão por `executeWithoutKey`.
+ * [LocalValidationException] (uma `IllegalArgumentException`) antes de ir à rede, sem o valor na mensagem. As
+ * escritas não declaram `Idempotency-Key` nem aprovação: vão por `executeWithoutKey`.
  */
 class GuestCurationFacade internal constructor(
     private val guests: GuestsApi,
