@@ -7,6 +7,7 @@ import com.zeny.desktop.seed.data.GuestCareCatalog
 import com.zeny.desktop.seed.data.GuestCareSpec
 import com.zeny.desktop.seed.data.SeedItem
 import com.zeny.desktop.seed.data.SeedReport
+import kotlinx.coroutines.CancellationException
 
 /**
  * Semeia o cuidado com o cadastro: o hóspede para anonimizar, o da lista de restrição e o anexo deste. Cada item é
@@ -53,11 +54,24 @@ class GuestCareSeeder(
             report.attachment(created = false)
             return
         }
+        val image = generateImage() ?: return
         try {
-            gateway.attach(guestId, purpose, GuestCareCatalog.ATTACHMENT_EXTENSION, png())
+            gateway.attach(guestId, purpose, GuestCareCatalog.ATTACHMENT_EXTENSION, image)
             report.attachment(created = true)
         } catch (e: ApiError) {
             report.warn("o anexo do hóspede restrito não foi enviado (sem permissão ou envio recusado).")
         }
     }
+
+    /** Um JRE sem fontes ou gráficos lança `Error` e `RuntimeException` no AWT: vira aviso, nunca derruba o seed. */
+    @Suppress("TooGenericExceptionCaught", "SwallowedException") // aviso de texto fixo; o cancelamento é relançado
+    private fun generateImage(): ByteArray? =
+        try {
+            png()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            report.warn("o anexo do hóspede restrito não foi gerado nesta máquina.")
+            null
+        }
 }

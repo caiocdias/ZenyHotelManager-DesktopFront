@@ -7,6 +7,7 @@ import com.zeny.desktop.seed.data.SeedReport
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -82,6 +83,30 @@ class GuestCareSeederTest {
             assertEquals(setOf(restrictedId()), fake.restricted)
             assertEquals(1, report.warnings().size)
             assertTrue(report.lines().none { it.startsWith("anexo de hóspede") }, report.lines().toString())
+        }
+
+    @Test
+    fun imageGenerationFailureWarnsAndGoesOn() =
+        runTest {
+            val failures = listOf<Throwable>(java.awt.AWTError("sem fontes"), IllegalStateException("sem fontes"))
+            failures.forEach { failure ->
+                val gateway = FakeGuestCareGateway()
+                val report = SeedReport()
+                GuestCareSeeder(gateway, report) { throw failure }.seed(spec)
+                assertEquals(2, gateway.guests.size)
+                assertEquals(1, gateway.restrictCalls)
+                assertEquals(0, gateway.attachCalls)
+                assertEquals(listOf("o anexo do hóspede restrito não foi gerado nesta máquina."), report.warnings())
+                assertTrue(report.lines().none { it.startsWith("anexo de hóspede") }, report.lines().toString())
+            }
+        }
+
+    @Test
+    fun cancellationDuringImageGenerationIsNotSwallowed() =
+        runTest {
+            assertFailsWith<kotlinx.coroutines.CancellationException> {
+                GuestCareSeeder(fake, SeedReport()) { throw kotlinx.coroutines.CancellationException("x") }.seed(spec)
+            }
         }
 
     @Test
