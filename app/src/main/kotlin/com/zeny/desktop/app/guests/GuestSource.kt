@@ -5,6 +5,7 @@ import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
@@ -46,6 +47,15 @@ interface GuestSource {
         current: GuestVersion,
         edit: GuestProfileEdit,
     ): GuestVersion
+
+    /** Uma página das empresas ativas por nome, para escolher a empresa do hóspede (exige `guests.companies.read`). */
+    suspend fun activeCompanies(
+        name: String?,
+        cursor: String?,
+    ): Page<CompanyChoice>
+
+    /** A empresa pelo id, ativa ou não, para mostrar o nome da vinculada (exige `guests.companies.read`). */
+    suspend fun company(companyId: String): CompanyChoice
 
     /** Acrescenta um documento; devolve a versão nova do perfil, com o `ETag` novo. */
     suspend fun addDocument(

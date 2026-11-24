@@ -6,6 +6,7 @@ import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
@@ -175,6 +176,16 @@ internal class FakeGuestSource : GuestSource {
     /** As falhas do `update`, uma por chamada, na ordem; sem falha, a versão sobe o `ETag`. */
     val updateFailures = ArrayDeque<ApiError>()
 
+    /** As empresas ativas pelo cursor pedido e as empresas por id (ativas ou não). */
+    val companyPages = mutableMapOf<String?, Page<CompanyChoice>>()
+    val companies = mutableMapOf<String, CompanyChoice>()
+    val activeCompanyCalls = mutableListOf<Pair<String?, String?>>()
+    val companyCalls = mutableListOf<String>()
+    var companyFailure: ApiError? = null
+
+    /** Os portões das leituras de empresa por id, na ordem: cada leitura espera o primeiro que houver. */
+    val companyGates = ArrayDeque<CompletableDeferred<Unit>>()
+
     val addCalls = mutableListOf<Pair<String, GuestDocumentInput>>()
     val removeCalls = mutableListOf<Pair<String, String>>()
     val revealCalls = mutableListOf<Pair<String, String>>()
@@ -332,6 +343,22 @@ internal class FakeGuestSource : GuestSource {
         documentCalls += Triple(type, number, issuingCountry)
         searchFailure?.let { throw it }
         return byDocument
+    }
+
+    override suspend fun activeCompanies(
+        name: String?,
+        cursor: String?,
+    ): Page<CompanyChoice> {
+        activeCompanyCalls += name to cursor
+        companyFailure?.let { throw it }
+        return companyPages[cursor] ?: Page(emptyList(), null)
+    }
+
+    override suspend fun company(companyId: String): CompanyChoice {
+        companyCalls += companyId
+        companyGates.removeFirstOrNull()?.await()
+        companyFailure?.let { throw it }
+        return companies[companyId] ?: throw ApiError.Problem(404, "COMPANY_NOT_FOUND", null, emptyList())
     }
 
     override suspend fun profile(id: String): GuestVersion {

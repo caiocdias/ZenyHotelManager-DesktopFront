@@ -797,6 +797,13 @@ class CoreConnection(
                 edit: GuestProfileEdit,
             ): GuestVersion = core.guests.update(current, edit)
 
+            override suspend fun activeCompanies(
+                name: String?,
+                cursor: String?,
+            ): Page<CompanyChoice> = core.companies.activeCompanyPage(name, cursor)
+
+            override suspend fun company(companyId: String): CompanyChoice = core.companies.company(companyId)
+
             override suspend fun addDocument(
                 guestId: String,
                 input: GuestDocumentInput,

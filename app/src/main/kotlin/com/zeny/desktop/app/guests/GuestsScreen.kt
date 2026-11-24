@@ -44,12 +44,14 @@ private val COUNTRY_WIDTH = 140.dp
  * ([files]) e a aprovação de superior ([approvals]) seguem para o perfil, para as abas Anexos e Direitos do titular.
  * Com `guests.profiles.read`, "Duplicados" abre a lista de pares
  * ([GuestDuplicatesDialog]); ao fechá-la depois de uma mesclagem, a busca é refeita (o absorvido some dela). Com
- * [companies] (a aba só existe com `guests.companies.read`), a área ganha as abas "Hóspedes" e "Empresas".
+ * [companies] (a aba só existe com `guests.companies.read`), a área ganha as abas "Hóspedes" e "Empresas". Sem [search]
+ * (a sessão só tem `guests.companies.read`, como o papel Comercial e Eventos), só a aba Empresas existe e a área abre
+ * nela; nada de hóspedes é chamado.
  */
 @Composable
 @Suppress("LongParameterList") // a busca, a porta, as permissões e as três peças opcionais da área
 internal fun GuestsScreen(
-    search: GuestSearchState,
+    search: GuestSearchState?,
     source: GuestSource,
     permissions: Set<String>,
     files: GuestFileTools? = null,
@@ -59,16 +61,16 @@ internal fun GuestsScreen(
     var opened by remember(search) { mutableStateOf<String?>(null) }
     var duplicates by remember(search) { mutableStateOf(false) }
     var onCompanies by remember(search) { mutableStateOf(false) }
-    val showCompanies = onCompanies && companies != null
+    val showCompanies = companies != null && (onCompanies || search == null)
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (companies == null) {
             Text("Hóspedes", style = MaterialTheme.typography.titleLarge)
         } else {
-            AreaTabs(showCompanies) { onCompanies = it }
+            AreaTabs(showCompanies, search != null) { onCompanies = it }
         }
         if (showCompanies && companies != null) {
             CompaniesScreen(companies.search, companies.source, permissions)
-        } else {
+        } else if (search != null) {
             if (GuestDuplicatesState.offered(permissions)) {
                 OutlinedButton(
                     onClick = { duplicates = true },
@@ -86,7 +88,7 @@ internal fun GuestsScreen(
             source,
             it,
             permissions,
-            onClosedAfterSave = search::refresh,
+            onClosedAfterSave = { search?.refresh() },
             files = files,
             approvals = approvals,
         ) { opened = null }
@@ -94,7 +96,7 @@ internal fun GuestsScreen(
     if (duplicates) {
         GuestDuplicatesDialog(source, permissions) { searchIsStale ->
             duplicates = false
-            if (searchIsStale) search.refresh()
+            if (searchIsStale) search?.refresh()
         }
     }
 }
@@ -108,15 +110,18 @@ internal class CompanyArea(
 @Composable
 private fun AreaTabs(
     onCompanies: Boolean,
+    withGuests: Boolean,
     select: (Boolean) -> Unit,
 ) {
-    PrimaryTabRow(selectedTabIndex = if (onCompanies) 1 else 0) {
-        Tab(
-            selected = !onCompanies,
-            onClick = { select(false) },
-            text = { Text(CompanyText.TAB_GUESTS) },
-            modifier = Modifier.testTag("guests-tab-guests"),
-        )
+    PrimaryTabRow(selectedTabIndex = if (onCompanies && withGuests) 1 else 0) {
+        if (withGuests) {
+            Tab(
+                selected = !onCompanies,
+                onClick = { select(false) },
+                text = { Text(CompanyText.TAB_GUESTS) },
+                modifier = Modifier.testTag("guests-tab-guests"),
+            )
+        }
         Tab(
             selected = onCompanies,
             onClick = { select(true) },

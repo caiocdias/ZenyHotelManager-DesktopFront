@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.app.reception.ReceptionText
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestResponse
@@ -159,6 +160,17 @@ internal object GuestText {
             (preferences.pillow as? Option.Some)?.value?.let { "Travesseiro: $it" },
         ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
+
+    /** O campo "Empresa" sem o nome (sem `guests.companies.read`, ou com a leitura do nome falhando). */
+    const val COMPANY_LINKED = "Empresa vinculada"
+
+    const val NO_COMPANY = "Sem empresa"
+    const val CHOOSE_COMPANY = "Escolher empresa"
+    const val CHANGE_COMPANY = "Trocar"
+
+    /** O nome da empresa vinculada; a desativada leva o aviso, porque só sai se o usuário a trocar ou tirar. */
+    fun companyName(company: CompanyChoice): String =
+        if (company.active) company.name else "${company.name} (desativada)"
 
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
     const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."

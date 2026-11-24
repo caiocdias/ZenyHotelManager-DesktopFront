@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
@@ -16,6 +17,7 @@ import kotlinx.coroutines.launch
 
 private const val MANAGE = "guests.profiles.manage"
 private const val ATTACHMENTS_READ = "guests.attachments.read"
+private const val COMPANIES_READ = "guests.companies.read"
 
 /** As abas do perfil, na ordem da tela. */
 enum class GuestTab(
@@ -111,8 +113,22 @@ class GuestProfileState(
     var writeBusy by mutableStateOf(false)
         private set
 
+    /** O nome da empresa vinculada, lido por id a cada versão lida ou trocada (só com `guests.companies.read`). */
+    private var company by mutableStateOf<CompanyChoice?>(null)
+
     private var generation = 0
+    private var companyGeneration = 0
     private var closed = false
+
+    /**
+     * A empresa para a visão de leitura: nulo sem empresa vinculada; o nome (com "(desativada)") quando lido; senão
+     * "Empresa vinculada" (sem a permissão, com a leitura em voo ou falha).
+     */
+    val companyText: String?
+        get() {
+            val id = linkedCompanyId() ?: return null
+            return company?.takeIf { it.id == id }?.let(GuestText::companyName) ?: GuestText.COMPANY_LINKED
+        }
 
     private val status: GuestResponse.Status? get() = version?.guest?.status
 
@@ -168,6 +184,7 @@ class GuestProfileState(
                 if (mine == generation) {
                     version = read
                     restriction.onVersionRead()
+                    readCompany()
                     if (tab == GuestTab.SENSITIVE) sensitive.open()
                 }
             } catch (
@@ -177,6 +194,27 @@ class GuestProfileState(
                 if (mine == generation) error = (e as? ApiError ?: ApiError.Network(e)).userMessage
             } finally {
                 if (mine == generation) loading = false
+            }
+        }
+    }
+
+    private fun linkedCompanyId(): String? = (version?.guest?.companyId as? Option.Some)?.value?.toString()
+
+    /** Lê o nome da empresa vinculada; a resposta de uma leitura mais velha, ou de outra versão, cai fora. */
+    private fun readCompany() {
+        val mine = ++companyGeneration
+        company = null
+        val id = linkedCompanyId()
+        if (id == null || COMPANIES_READ !in permissions) return
+        ownScope.launch {
+            try {
+                val read = source.company(id)
+                if (!closed && mine == companyGeneration) company = read
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                // O nome é só de leitura: sem ele a tela mostra "Empresa vinculada".
+                currentCoroutineContext().ensureActive()
             }
         }
     }
@@ -237,6 +275,7 @@ class GuestProfileState(
         generation++
         loading = false
         version = v
+        readCompany()
         clearRereadFailure()
     }
 
@@ -290,6 +329,7 @@ class GuestProfileState(
                 if (mine == generation && guestId == this@GuestProfileState.guestId) {
                     version = read
                     restriction.onVersionRead()
+                    readCompany()
                     clearRereadFailure()
                 }
             } catch (

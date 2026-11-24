@@ -195,6 +195,32 @@ class FolioAccountFormStateTest {
         }
 
     @Test
+    fun inactiveCompanyIsNotOfferedAsPayer() =
+        runTest {
+            val everyCompany =
+                listOf(
+                    CompanyChoice("$PAYER_ID", "Acme Turismo"),
+                    CompanyChoice("$OTHER_PAYER_ID", "Velha Viagens", active = false),
+                )
+            // A porta só devolve ativas (o filtro vai ao servidor): quem pede as desativadas é um erro desta tela.
+            val source =
+                FakeFolioAccountSource().apply {
+                    companies = { _, _ -> Page(everyCompany.filter { it.active }, null) }
+                }
+            val form = form(source)
+            val companies = checkNotNull(form.companies)
+
+            assertEquals(listOf("Acme Turismo"), companies.rows.map { it.name })
+            companies.query = "velha"
+            companies.search()
+            runCurrent()
+
+            assertEquals(listOf("Acme Turismo"), companies.rows.map { it.name })
+            assertEquals(listOf("velha" to 50), source.companyPageCalls.drop(1).map { it.first to it.third })
+            assertTrue(source.companyCalls.none { it == "$OTHER_PAYER_ID" })
+        }
+
+    @Test
     fun withoutCompanyReadThePayerStaysAndSaysSo() =
         runTest {
             val source = FakeFolioAccountSource()

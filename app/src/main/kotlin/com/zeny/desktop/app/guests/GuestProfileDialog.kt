@@ -153,8 +153,7 @@ private fun TabBody(
     when (profile.tab) {
         GuestTab.DATA -> {
             val edit = profile.edit
-            if (edit == null) GuestDataView(guest) else GuestDataForm(edit)
-            GuestReadOnlyData(guest)
+            if (edit == null) GuestDataView(guest, profile.companyText) else GuestDataForm(edit)
         }
 
         GuestTab.DOCUMENTS -> {

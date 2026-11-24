@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.FakeCompanySource
+import com.zeny.desktop.app.guests.FakeGuestSource
 import com.zeny.desktop.app.guests.company
 import com.zeny.desktop.app.reception.PfConn
 import com.zeny.desktop.app.reception.PfSettings
@@ -47,10 +48,12 @@ class CompaniesShellTest {
     private fun shell(
         permissions: Set<String>,
         companies: CompanySource?,
+        basePermissions: Set<String> = pfPerms,
+        guests: FakeGuestSource = pfGuests(),
         after: ComposeUiTest.() -> Unit,
     ) = runComposeUiTest {
-        val perms = pfPerms + permissions
-        val base = PfConn(pfReception().apply { this.permissions = perms }, perms, pfGuests())
+        val perms = basePermissions + permissions
+        val base = PfConn(pfReception().apply { this.permissions = perms }, perms, guests)
         val conn = CompaniesConn(base, companies)
         setContent {
             val scope = rememberCoroutineScope()
@@ -102,6 +105,22 @@ class CompaniesShellTest {
         shell(setOf(COMPANIES_READ, COMPANIES_MANAGE), null) {
             assertFalse(exists("guests-tab-companies"))
             assertTrue(exists("guest-search-name"))
+        }
+    }
+
+    @Test
+    fun companiesOnlySessionOpensTheAreaOnTheCompaniesTab() {
+        val source = source()
+        val guests = pfGuests()
+        shell(setOf(COMPANIES_READ), source, pfPerms - "guests.profiles.read", guests) {
+            assertTrue(exists("guests-tab-companies"))
+            assertFalse(exists("guests-tab-guests"))
+            assertFalse(exists("guest-search-name"))
+            assertTrue(exists("company-search-name"))
+            onNodeWithText("Acme Hotéis").assertExists()
+            assertTrue(guests.nameCalls.isEmpty())
+            assertTrue(guests.documentCalls.isEmpty())
+            assertTrue(guests.profileCalls.isEmpty())
         }
     }
 

@@ -1023,8 +1023,11 @@ private fun GuestsArea(
         }
 
         sessionId != null && sessionId == activeSessionId -> {
-            val search = remember(source, sessionId, permissions) { GuestSearchState(source, permissions, scope) }
-            DisposableEffect(search) { onDispose { search.close() } }
+            val search =
+                remember(source, sessionId, permissions) {
+                    if (GUESTS_PROFILES_READ in permissions) GuestSearchState(source, permissions, scope) else null
+                }
+            DisposableEffect(search) { onDispose { search?.close() } }
             val companies =
                 remember(companySource, sessionId, permissions) {
                     companySource
@@ -1032,7 +1035,11 @@ private fun GuestsArea(
                         ?.let { CompanyArea(CompanySearchState(it, permissions, scope), it) }
                 }
             DisposableEffect(companies) { onDispose { companies?.search?.close() } }
-            GuestsScreen(search, source, permissions, files, approvals, companies)
+            if (search == null && companies == null) {
+                Unavailable(GuestText.UNAVAILABLE)
+            } else {
+                GuestsScreen(search, source, permissions, files, approvals, companies)
+            }
         }
     }
 }

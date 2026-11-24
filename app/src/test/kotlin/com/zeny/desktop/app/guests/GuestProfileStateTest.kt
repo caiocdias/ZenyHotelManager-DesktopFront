@@ -1,9 +1,11 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -20,6 +22,9 @@ import kotlin.uuid.Uuid
 
 private const val READ = "guests.profiles.read"
 private const val MANAGE = "guests.profiles.manage"
+private const val COMPANIES_READ = "guests.companies.read"
+private val ACME = CompanyChoice("a0000000-0000-0000-0000-000000000001", "Acme Ltda")
+private val SUL = CompanyChoice("a0000000-0000-0000-0000-000000000002", "Viagens Sul")
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GuestProfileStateTest {
@@ -260,5 +265,73 @@ class GuestProfileStateTest {
             runCurrent()
 
             assertEquals(listOf("\"2\""), source.updateCalls.map { it.first.etag })
+        }
+
+    private fun linkedTo(
+        choice: CompanyChoice,
+        etag: String = "\"1\"",
+    ) = GuestVersion(guest().copy(companyId = Option.Some(Uuid.parse(choice.id))), etag)
+
+    private fun GuestVersion.linkedTo(choice: CompanyChoice) =
+        GuestVersion(guest.copy(companyId = Option.Some(Uuid.parse(choice.id))), "\"2\"")
+
+    @Test
+    fun companyNameIsReadWithTheProfile() =
+        runTest {
+            val read = linkedTo(ACME)
+            val source = FakeGuestSource().with(read)
+            source.companies[ACME.id] = ACME.copy(active = false)
+            val state = profile(source, read.guest.id, setOf(READ, MANAGE, COMPANIES_READ))
+
+            assertEquals(listOf(ACME.id), source.companyCalls)
+            assertEquals("Acme Ltda (desativada)", state.companyText)
+
+            source.companies[SUL.id] = SUL
+            state.replaceVersion(read.linkedTo(SUL))
+            runCurrent()
+            assertEquals(listOf(ACME.id, SUL.id), source.companyCalls)
+            assertEquals("Viagens Sul", state.companyText)
+        }
+
+    @Test
+    fun companyNameFallsBackWithoutPermissionOrOnFailure() =
+        runTest {
+            val read = linkedTo(ACME)
+            val denied = FakeGuestSource().with(read)
+            denied.companies[ACME.id] = ACME
+            val withoutPermission = profile(denied, read.guest.id)
+            assertEquals("Empresa vinculada", withoutPermission.companyText)
+            assertTrue(denied.companyCalls.isEmpty())
+
+            val failing = FakeGuestSource().with(read)
+            val onFailure = profile(failing, read.guest.id, setOf(READ, MANAGE, COMPANIES_READ))
+            assertEquals("Empresa vinculada", onFailure.companyText)
+            assertNull(onFailure.error)
+
+            val bare = GuestVersion(guest(), "\"1\"")
+            val none = profile(FakeGuestSource().with(bare), bare.guest.id, setOf(READ, MANAGE, COMPANIES_READ))
+            assertNull(none.companyText)
+        }
+
+    @Test
+    fun olderCompanyReadIsDiscarded() =
+        runTest {
+            val read = linkedTo(ACME)
+            val source = FakeGuestSource().with(read)
+            source.companies[ACME.id] = ACME
+            source.companies[SUL.id] = SUL
+            val gate = CompletableDeferred<Unit>()
+            source.companyGates += gate
+            val state = profile(source, read.guest.id, setOf(READ, MANAGE, COMPANIES_READ))
+            assertEquals("Empresa vinculada", state.companyText)
+
+            state.replaceVersion(read.linkedTo(SUL))
+            runCurrent()
+            assertEquals("Viagens Sul", state.companyText)
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertEquals("Viagens Sul", state.companyText)
         }
 }
