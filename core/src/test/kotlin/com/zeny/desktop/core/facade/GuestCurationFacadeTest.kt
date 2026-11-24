@@ -345,6 +345,20 @@ class GuestCurationFacadeTest {
         }
 
     @Test
+    fun reasonLongerThan500IsRefusedBeforeTheNetwork() =
+        runTest {
+            val secret = "segredo".padEnd(501, 'x')
+            core { json(summary(), HttpStatusCode.OK, "ETag" to ETAG) }.use { core ->
+                val error =
+                    assertFailsWith<IllegalArgumentException> { core.guestCuration.restrict(SURVIVOR_ID, " $secret ") }
+                assertFalse("segredo" in error.message.orEmpty())
+                assertTrue(requests.isEmpty())
+                core.guestCuration.restrict(SURVIVOR_ID, " ${"a".repeat(500)} ")
+            }
+            assertEquals(1, requests.size)
+        }
+
+    @Test
     fun resultsDoNotShowGuestDataInToString() =
         runTest {
             core { json(guest(), HttpStatusCode.OK, "ETag" to ETAG) }.use { core ->

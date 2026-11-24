@@ -17,6 +17,8 @@ import de.quati.kotlin.util.Option
 import kotlinx.serialization.json.JsonElement
 import kotlin.uuid.Uuid
 
+private const val MAX_REASON_LENGTH = 500
+
 /**
  * O resultado de uma escrita que responde o perfil inteiro ou o resumo, conforme a permissão de quem chama
  * (ADR 0010). Nos dois casos, [etag] é a versão nova. O `toString` não mostra dado do hóspede.
@@ -45,7 +47,8 @@ sealed interface GuestWriteResult {
 /**
  * A curadoria do cadastro: candidatos a duplicado, mesclagem e a lista de restrição. As três escritas devolvem um
  * [GuestWriteResult]; sem `ETag`, ou com um corpo que não é um dos dois ramos, `IncompatibleResponse`. Um `id` que
- * não é UUID, um campo fora do enum e um motivo em branco lançam `IllegalArgumentException` antes de ir à rede, sem o
+ * não é UUID, um campo fora do enum e um motivo em branco ou com mais de 500 caracteres lançam
+ * `IllegalArgumentException` antes de ir à rede, sem o
  * valor na mensagem. As escritas não declaram `Idempotency-Key` nem aprovação: vão por `executeWithoutKey`.
  */
 class GuestCurationFacade internal constructor(
@@ -97,6 +100,7 @@ class GuestCurationFacade internal constructor(
         val id = guestUuid(guestId)
         val trimmed = reason.trim()
         require(trimmed.isNotEmpty()) { "motivo da restrição em branco" }
+        require(trimmed.length <= MAX_REASON_LENGTH) { "motivo da restrição longo demais" }
         return executor
             .executeWithoutKey(null) { guests.restrictGuest(id, RestrictGuestRequest(trimmed), it.headers) }
             .toWriteResult()
