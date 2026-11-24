@@ -118,6 +118,7 @@ class WalkInState(
             canSearch = "guests.profiles.read" in permissions,
             canCreate = "guests.profiles.manage" in permissions,
             isLocked = { locked },
+            onRefreshed = { if (primary?.id == it.id) primary = it },
         ) { choose(it) }
 
     var primary by mutableStateOf<GuestPick?>(null)

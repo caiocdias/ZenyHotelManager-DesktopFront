@@ -1,7 +1,11 @@
 package com.zeny.desktop.app.reception
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -19,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.window.Dialog
 import com.zeny.desktop.app.rooms.roomStatus
 import com.zeny.desktop.app.rooms.roomType
 import com.zeny.desktop.app.rooms.typeId
@@ -260,6 +266,7 @@ class CheckInDialogTest {
     private fun ComposeUiTest.screen(
         source: FakeReceptionSource,
         withCheckIn: Boolean = true,
+        guestProfile: GuestProfileOpener? = null,
         approve: suspend (ApprovableAction<CheckInResponse>) -> ApiResponse<CheckInResponse>? = { it.run(null) },
     ) {
         setContent {
@@ -286,7 +293,11 @@ class CheckInDialogTest {
                     null
                 }
             ZenyTheme {
-                if (factory == null) ReceptionScreen(panel, detail) else ReceptionScreen(panel, detail, factory)
+                if (factory == null) {
+                    ReceptionScreen(panel, detail, guestProfile = guestProfile)
+                } else {
+                    ReceptionScreen(panel, detail, factory, guestProfile = guestProfile)
+                }
             }
         }
         waitForIdle()
@@ -594,6 +605,56 @@ class CheckInDialogTest {
             waitForIdle()
 
             assertTrue("Hóspede na lista de restrição: Calote" in allTexts())
+        }
+
+    @Test
+    fun restrictedHolderShowsTheNoticeWithoutSwappingTheGuest() =
+        runComposeUiTest {
+            val source = source()
+            source.guestPicks[dlgHolderId.toString()] =
+                GuestPick(dlgHolderId.toString(), HolderSummary("Ana Titular", "CPF ***.111.222-**"), "Calote")
+            screen(source)
+            openDialog()
+            onNodeWithTag("guest-picked-restricted", useUnmergedTree = true)
+                .assertTextEquals("Hóspede na lista de restrição: Calote")
+        }
+
+    @Test
+    fun chosenGuestFollowsAProfileThatSavedTheRestriction() =
+        runComposeUiTest {
+            val source = source()
+            val id = dlgHolderId.toString()
+            source.guestPicks[id] = GuestPick(id, HolderSummary("Ana Titular", "CPF ***.111.222-**"), "Calote")
+            source.guestsByName["Ana"] = listOf(GuestPick(id, HolderSummary("Ana Titular", null), "Calote"))
+            val opener =
+                GuestProfileOpener { _, saved, close ->
+                    Dialog(onDismissRequest = {}) {
+                        Button(
+                            onClick = {
+                                close()
+                                saved()
+                            },
+                            modifier = Modifier.testTag("fake-save-close"),
+                        ) { Text("Salvar e fechar perfil") }
+                    }
+                }
+            screen(source, guestProfile = opener)
+            openDialog()
+            onNodeWithTag("guest-picked-restricted", useUnmergedTree = true).assertExists()
+            onNodeWithTag("swap-guest").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag("guest-query").performTextInput("Ana")
+            onNodeWithTag("guest-search").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag("guest-view-profile-0").performScrollTo().performClick()
+            waitForIdle()
+            // O servidor retirou a restrição enquanto o perfil estava aberto.
+            source.guestPicks[id] = GuestPick(id, HolderSummary("Ana Titular", "CPF ***.111.222-**"))
+
+            onNodeWithTag("fake-save-close").performClick()
+            waitForIdle()
+
+            onNodeWithTag("guest-picked-restricted", useUnmergedTree = true).assertDoesNotExist()
         }
 
     @Test

@@ -291,6 +291,8 @@ class CoreConnection(
 
             override suspend fun holder(guestId: String): HolderSummary = core.guests.guest(guestId).toHolderSummary()
 
+            override suspend fun guestPick(guestId: String): GuestPick = core.guests.guest(guestId).toGuestPick()
+
             override suspend fun ratePlanName(id: String): String = core.rates.ratePlan(id).name
 
             override suspend fun roomTypes(): List<RoomTypeResponse> = core.rooms.roomTypes()

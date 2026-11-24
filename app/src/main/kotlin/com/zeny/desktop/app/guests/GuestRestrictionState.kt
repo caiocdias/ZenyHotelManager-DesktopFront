@@ -161,6 +161,17 @@ class GuestRestrictionState(
         write(closeForm = false) { source.liftGuestRestriction(it) }
     }
 
+    /**
+     * Uma versão lida do servidor chegou: se o perfil deixou de oferecer as ações (mesclado, anonimizado), a pergunta
+     * de retirar e o campo "Motivo" fecham e o motivo digitado sai da memória.
+     */
+    internal fun onVersionRead() {
+        if (offered) return
+        liftQuestion = null
+        formOpen = false
+        reason = ""
+    }
+
     fun close() {
         closed = true
         jobs.cancel()

@@ -73,6 +73,7 @@ fun CheckInDialog(
             }
         },
     )
+    GuestProfileLayer(state.picker, profileOpener)
 }
 
 @Composable

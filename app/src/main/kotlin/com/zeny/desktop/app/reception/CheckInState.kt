@@ -82,6 +82,7 @@ class CheckInState(
             ownScope,
             canSearch = "guests.profiles.read" in permissions,
             canCreate = "guests.profiles.manage" in permissions,
+            onRefreshed = { if (primary?.id == it.id) primary = it },
         ) { choose(it) }
 
     var primary by mutableStateOf<GuestPick?>(null)
@@ -182,8 +183,8 @@ class CheckInState(
     /** O titular 403/404 fica sem hóspede principal, sem erro: o recepcionista escolhe outro. */
     private suspend fun loadHolder() {
         try {
-            val summary = source.holder(seed.holderGuestId)
-            if (!picked) primary = GuestPick(seed.holderGuestId, summary)
+            val holder = source.guestPick(seed.holderGuestId)
+            if (!picked) primary = holder
         } catch (
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {

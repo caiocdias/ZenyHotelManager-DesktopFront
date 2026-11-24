@@ -167,6 +167,7 @@ class GuestProfileState(
                 val read = source.profile(id)
                 if (mine == generation) {
                     version = read
+                    restriction.onVersionRead()
                     if (tab == GuestTab.SENSITIVE) sensitive.open()
                 }
             } catch (
@@ -241,6 +242,7 @@ class GuestProfileState(
                 val read = source.profile(guestId)
                 if (mine == generation && guestId == this@GuestProfileState.guestId) {
                     version = read
+                    restriction.onVersionRead()
                     clearRereadFailure()
                 }
             } catch (

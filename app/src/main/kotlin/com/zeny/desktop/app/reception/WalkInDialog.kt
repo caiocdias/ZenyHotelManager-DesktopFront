@@ -76,6 +76,7 @@ fun WalkInDialog(
             }
         },
     )
+    GuestProfileLayer(state.picker, profileOpener)
 }
 
 @Composable

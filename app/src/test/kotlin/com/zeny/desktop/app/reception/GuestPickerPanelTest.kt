@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.reception
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -89,7 +90,12 @@ class GuestPickerPanelTest {
                         isLocked = { locked },
                     ) { picked += it }
                 }
-            ZenyTheme { GuestPickerPanel(state, opener) }
+            ZenyTheme {
+                Box {
+                    GuestPickerPanel(state, opener)
+                    GuestProfileLayer(state, opener)
+                }
+            }
         }
         return state
     }

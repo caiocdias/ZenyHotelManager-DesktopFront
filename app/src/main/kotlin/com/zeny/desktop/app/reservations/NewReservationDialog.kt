@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.zeny.desktop.app.reception.GuestPickerPanel
+import com.zeny.desktop.app.reception.GuestProfileLayer
 import com.zeny.desktop.app.reception.GuestProfileOpener
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.app.reception.RestrictionNotice
@@ -99,6 +100,7 @@ internal fun NewReservationDialog(
             }
         },
     )
+    GuestProfileLayer(state.picker, profileOpener)
 }
 
 /** O Esc fecha fora de uma escrita ou de um cadastro em curso e sem resultado a repetir (com [closeOnly], fecha). */

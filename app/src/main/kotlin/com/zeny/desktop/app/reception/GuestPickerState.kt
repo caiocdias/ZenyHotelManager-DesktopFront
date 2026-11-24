@@ -55,13 +55,14 @@ val GUEST_DOCUMENT_TYPES: List<String> = listOf("CPF", "RG", "CNH", "PASSPORT", 
  *
  * Como o `RoomAllocationState`: as mutações correm no escopo da UI (uma thread só); [close] cancela só o que é daqui.
  */
-@Suppress("TooManyFunctions") // busca por nome, por documento, cadastro e as validações do formulário
+@Suppress("TooManyFunctions", "LongParameterList") // busca, cadastro, validações; porta, permissões e os dois retornos
 class GuestPickerState(
     private val source: ReceptionSource,
     scope: CoroutineScope,
     val canSearch: Boolean,
     val canCreate: Boolean,
     private val isLocked: () -> Boolean = { false },
+    private val onRefreshed: (GuestPick) -> Unit = {},
     private val onPicked: (GuestPick) -> Unit,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -80,6 +81,10 @@ class GuestPickerState(
 
     /** O aviso que não é erro: os resultados foram limpos porque o perfil mudou e a busca não dá para refazer. */
     var notice by mutableStateOf<String?>(null)
+        private set
+
+    /** O hóspede cujo perfil está aberto por cima; o diálogo de origem o desenha ([GuestProfileLayer]). */
+    var profileGuestId by mutableStateOf<String?>(null)
         private set
 
     /** O "Ver perfil" fica travado enquanto o diálogo de origem (ou o próprio seletor) escreve ou busca. */
@@ -138,12 +143,40 @@ class GuestPickerState(
         }
     }
 
+    /** Abre o perfil de [guestId] por cima; recusado com o diálogo de origem ocupado. */
+    fun openProfile(guestId: String) {
+        if (profileLocked) return
+        profileGuestId = guestId
+    }
+
+    fun closeProfile() {
+        profileGuestId = null
+    }
+
+    /** Relê o hóspede cujo perfil salvou, para o escolhido de mesmo id (se houver) mostrar o estado novo. */
+    private fun refreshChosen(guestId: String) {
+        ownScope.launch {
+            try {
+                onRefreshed(source.guestPick(guestId))
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                // Sem a releitura o escolhido fica como estava; o recepcionista pode reabrir o perfil.
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
     /**
      * O perfil aberto por cima fechou. Se ele salvou, os resultados na tela estão velhos: a busca por nome é refeita; a
      * por documento não dá (o número não fica no estado), então os resultados saem com o aviso para buscar de novo.
      */
-    fun onProfileClosed(saved: Boolean) {
+    fun onProfileClosed(
+        saved: Boolean,
+        guestId: String? = null,
+    ) {
         if (!saved || closed) return
+        guestId?.let(::refreshChosen)
         when (val last = lastSearch) {
             is LastSearch.Name -> {
                 search(clearNumber = false) { source.searchGuests(last.name) }
@@ -191,6 +224,7 @@ class GuestPickerState(
     fun close() {
         closed = true
         jobs.cancel()
+        profileGuestId = null
         resetForm()
         documentNumber = ""
         lastSearch = LastSearch.None

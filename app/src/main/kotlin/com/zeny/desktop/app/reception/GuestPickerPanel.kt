@@ -41,7 +41,6 @@ fun GuestPickerPanel(
     profileOpener: GuestProfileOpener? = null,
 ) {
     var byDocument by remember { mutableStateOf(false) }
-    var profileOf by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.canSearch) {
             Search(state, byDocument, onMode = { byDocument = it })
@@ -49,16 +48,27 @@ fun GuestPickerPanel(
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("guest-error"))
             }
             state.notice?.let { Text(it, modifier = Modifier.testTag("guest-notice")) }
-            Results(state, profileOpener) { profileOf = it }
+            Results(state, profileOpener)
         }
         if (state.canCreate) CreateForm(state)
     }
-    val open = profileOf
-    if (profileOpener != null && open != null) {
+}
+
+/**
+ * O perfil aberto pelo "Ver perfil" do seletor. Fica fora do trecho condicional do painel, ao lado do diálogo de
+ * origem: um perfil aberto só fecha pelo próprio "Fechar", mesmo que o diálogo de origem mude de estado por baixo.
+ */
+@Composable
+fun GuestProfileLayer(
+    state: GuestPickerState,
+    profileOpener: GuestProfileOpener?,
+) {
+    val id = state.profileGuestId
+    if (profileOpener != null && id != null) {
         profileOpener.Show(
-            guestId = open,
-            onClosedAfterSave = { state.onProfileClosed(saved = true) },
-            onClose = { profileOf = null },
+            guestId = id,
+            onClosedAfterSave = { state.onProfileClosed(saved = true, guestId = id) },
+            onClose = state::closeProfile,
         )
     }
 }
@@ -130,7 +140,6 @@ private fun TypeChips(
 private fun Results(
     state: GuestPickerState,
     profileOpener: GuestProfileOpener?,
-    onViewProfile: (String) -> Unit,
 ) {
     state.results.forEachIndexed { index, pick ->
         Row(
@@ -145,7 +154,7 @@ private fun Results(
             }
             if (profileOpener != null) {
                 OutlinedButton(
-                    onClick = { onViewProfile(pick.id) },
+                    onClick = { state.openProfile(pick.id) },
                     enabled = !state.profileLocked,
                     modifier = Modifier.testTag("guest-view-profile-$index"),
                 ) { Text(ReceptionText.VIEW_PROFILE) }

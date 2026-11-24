@@ -86,6 +86,9 @@ interface ReceptionSource {
 
     suspend fun holder(guestId: String): HolderSummary
 
+    /** O hóspede como o seletor o guarda (com o motivo da restrição, se houver); por padrão, só o resumo do titular. */
+    suspend fun guestPick(guestId: String): GuestPick = GuestPick(guestId, holder(guestId))
+
     suspend fun ratePlanName(id: String): String
 
     suspend fun roomTypes(): List<RoomTypeResponse>
