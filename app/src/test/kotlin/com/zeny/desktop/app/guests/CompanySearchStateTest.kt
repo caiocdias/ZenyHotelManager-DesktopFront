@@ -99,6 +99,33 @@ class CompanySearchStateTest {
         }
 
     @Test
+    fun createdCompanyAppearsEvenWhenThePreviousFilterWouldHideIt() =
+        runTest {
+            val created = company(legalName = "Nova Ltda", cnpj = OTHER_CNPJ)
+            val source = FakeCompanySource().apply { pages[null] = Page(listOf(created), null) }
+            val state = state(source)
+            state.name = "Acme"
+            state.cnpj = "11.222.333/0001-81"
+            state.selectFilter(CompanyFilter.INACTIVE)
+            runCurrent()
+            source.searchCalls.clear()
+
+            state.showCreated(created)
+            runCurrent()
+
+            assertEquals(listOf(SearchCall(null, OTHER_CNPJ, null, null)), source.searchCalls)
+            assertEquals(CompanyFilter.ALL, state.filter)
+            assertEquals("", state.name)
+            assertEquals("11.444.777/0001-61", state.cnpj)
+            assertEquals(listOf("Nova Ltda"), state.results.map { it.name })
+
+            source.searchCalls.clear()
+            state.refresh()
+            runCurrent()
+            assertEquals(listOf(SearchCall(null, OTHER_CNPJ, null, null)), source.searchCalls)
+        }
+
+    @Test
     fun nameFilterIsTrimmed() =
         runTest {
             val source = FakeCompanySource()

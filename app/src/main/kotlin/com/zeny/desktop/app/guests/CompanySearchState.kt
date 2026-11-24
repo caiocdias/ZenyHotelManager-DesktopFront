@@ -50,8 +50,10 @@ private class Query(
  * A busca da aba Empresas: por nome (a partir de 2 letras; menos que isso lista sem o filtro), por CNPJ e por situação
  * (começa em "Ativas"), em páginas pelo cursor. Sem `guests.companies.read`, nada vai ao servidor. O CNPJ inválido
  * fica em [cnpjError] e não vai à rede. A última busca vale: uma resposta antiga nunca troca a lista atual. [refresh]
- * refaz a última busca, como foi feita. O `toString` não mostra o que foi digitado.
+ * refaz a última busca, como foi feita; [showCreated] busca a empresa recém-cadastrada pelo CNPJ. O `toString` não
+ * mostra o que foi digitado.
  */
+@Suppress("TooManyFunctions") // buscar, paginar, refazer, mostrar a recém-cadastrada, avisar e fechar
 class CompanySearchState(
     private val source: CompanySource,
     permissions: Set<String>,
@@ -140,6 +142,18 @@ class CompanySearchState(
             reset()
             begin(query)
         }
+    }
+
+    /**
+     * Depois de um cadastro: a busca passa a ser pelo CNPJ da empresa nova, na situação "Todas", e os campos mostram
+     * isso, para ela aparecer mesmo que o filtro anterior não a casasse.
+     */
+    fun showCreated(created: CompanyResponse) {
+        if (!canSearch || closed) return
+        name = ""
+        cnpj = CompanyText.cnpj(created.cnpj)
+        filter = CompanyFilter.ALL
+        search()
     }
 
     /** Mostra [message] no quadro da busca, até a próxima busca. */

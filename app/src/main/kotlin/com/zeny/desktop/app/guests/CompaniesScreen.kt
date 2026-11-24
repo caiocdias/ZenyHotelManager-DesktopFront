@@ -69,7 +69,7 @@ internal fun CompaniesScreen(
             source,
             it.id,
             permissions,
-            onChanged = { search.refresh() },
+            onChanged = { changed -> if (it.id == null) search.showCreated(changed) else search.refresh() },
             onGone = { message ->
                 search.refresh()
                 search.showNotice(message)
