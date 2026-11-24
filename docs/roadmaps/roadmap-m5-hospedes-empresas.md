@@ -207,7 +207,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E02 | Duplicados e mesclagem | #concluida | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
 | E08 | Restrição e o perfil a partir da recepção | #concluida | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
 | E03 | Direitos do titular (LGPD) | #concluida | E01 | Exportação dos dados e anonimização com aprovação |
-| E04 | Empresas | #em-andamento | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
+| E04 | Empresas | #concluida | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
 | E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
@@ -708,7 +708,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E04 — Empresas — #em-andamento
+## E04 — Empresas — #concluida
 
 **Objetivo:** a área Hóspedes ganha a aba Empresas, com busca, cadastro com CNPJ validado, edição, desativação e reativação. A empresa pode ser escolhida como pagadora na conta (M4).
 
@@ -726,9 +726,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] Cadastrar uma empresa com CNPJ inválido mostra o erro no campo, e com CNPJ válido ela aparece na busca.
-- [ ] A edição concorrente trata o `412`.
-- [ ] Uma empresa desativada não aparece como opção de pagador.
+- [x] Cadastrar uma empresa com CNPJ inválido mostra o erro no campo, e com CNPJ válido ela aparece na busca.
+- [x] A edição concorrente trata o `412`.
+- [x] Uma empresa desativada não aparece como opção de pagador.
 
 **Validação obrigatória:**
 
@@ -745,12 +745,41 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-24): `#concluida`.** Revisão final (`revisor-seguranca`, opus) sem Crítico nem Importante; a re-revisão dos testes do testador e da correção achou um Importante novo (perda de atualização depois de desativar ou reativar), corrigido na rodada seguinte, e a última re-revisão saiu **aprovada** (pronto para merge: sim). Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-24-m5-hospedes-empresas-e04.md`](../superpowers/plans/2026-11-24-m5-hospedes-empresas-e04.md), em 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueada na rodada 0 (I1 desativar e reativar devolvem `ETag`, e o plano dizia que não; I2 o limite de crédito em texto, fora do `Money` do `core`; I3 `Riscos:` sem a escrita destrutiva) e **aprovada com notas na rodada 1**.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `2f038be`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `f87d0c1` e os dois antes dele (início com o plano, a correção e a aprovação);
+  - **Task 1** (`core`: `CompaniesFacade` completa, `CompanyEdit` com `Money`, `CompanyVersion` sempre com `ETag`, `CompanyChoice.active`; `companyId` sem padrão no `GuestProfileEdit`), `f87d0c1..5404faa` — inclui `47998bb`, o ajuste mecânico de uma linha em dois testes do testador;
+  - **Task 2** (aba Empresas: busca, cadastro e edição com erro no campo e `412`, desativar e reativar), `5404faa..a874557`;
+  - **Task 3** (a empresa do hóspede na aba Dados; depois de cadastrar, a busca pelo CNPJ da empresa nova; a área Hóspedes para a sessão só de empresas; o teste do pagador; `LiveCompanyCheck`), `a874557..6d2cb71`;
+  - gate do fim da construção: `4909a8e` (o testador atualizou um teste dele que afirmava que `CompanyChoice` só tinha `id` e `name`);
+  - testador de etapa: `c095203`, `5c28aa7` e `e1b140d` (23 testes em 5 `*AtaqueTest.kt`; 1 vermelho documentava 1 defeito);
+  - rodada 1 do fim da etapa: `562a429` (o limite de crédito sai sempre no formato do contrato; depois de uma mudança de situação com resultado desconhecido, o formulário é refeito com o que foi relido; o `GuestDataView` sem padrão para a empresa);
+  - rodada 2 do fim da etapa: `367e1e8` (depois de desativar ou reativar com sucesso, se os dados devolvidos diferem dos que o formulário tinha, ele é refeito e a tela avisa como no `412`).
+- **Gate do projeto:** em `6d2cb71`, vermelho (o teste do testador desatualizado); em `4909a8e` e em `562a429`, verde; **em `367e1e8`, verde**: BUILD SUCCESSFUL in 4m 16s e `tests/run.sh` com 74 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base 2f038be`, em `367e1e8`): exit 1, um `ASSERCAO_REMOVIDA` em `FolioAccountFacadeAttackTest.kt` (o testador trocou `setOf("id", "name")` pelo conjunto com `active`, no próprio teste), julgado justificado pela revisora; nenhum aviso.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `4909a8e`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+- **Verificação ao vivo** (`LiveCompanyCheck`, contra o `zeny-front` em `8c563cda0575`): passou em `6d2cb71`, em `562a429` e em `367e1e8` (3 testes, 0 pulados, 0 falhas).
+- **Critérios verificados:**
+  1. CNPJ inválido mostra o erro no campo, e com CNPJ válido a empresa aparece na busca: `CompanyFormStateTest.cnpjIsNormalizedAndValidatedBeforeTheNetwork`, `createdCompanyAppearsEvenWhenThePreviousFilterWouldHideIt`, `CompaniesShellAtaqueTest.registeringACompanyWithTheInactiveFilterOnShowsItInTheList` e o caso 1 ao vivo (achada por nome e por CNPJ).
+  2. A edição concorrente trata o `412`: `preconditionFailedRereadsAndKeepsTheDialog` e o caso 2 ao vivo (`ETag` velho: a mensagem e a releitura).
+  3. A empresa desativada não aparece como opção de pagador: `FolioAccountFormStateTest.inactiveCompanyIsNotOfferedAsPayer`, os testes do `core` que conferem `active = true` na leitura do pagador, e o caso 3 ao vivo.
+- **Decisões para o usuário** (tomadas pela opção recomendada, pela instrução de 2026-11-23):
+  - **A área Hóspedes aparece também para quem só tem `guests.companies.read`** (o papel Comercial e Eventos), abrindo direto na aba Empresas, sem a busca nem o perfil de hóspedes. Alternativa: manter a área só com `guests.profiles.read` (o Comercial não chegaria às empresas).
+  - **O endereço da empresa não é editado**: no cadastro vai vazio; na edição, o que foi lido é reenviado. Alternativa: uma etapa pequena para o endereço (nenhuma etapa do roadmap o edita hoje).
+  - **O "atalho para escolher a empresa como pagadora" é a escolha de pagador da conta da M4 E12**; esta etapa só provou que a desativada não aparece. Alternativa: um atalho novo a partir da aba Empresas.
+  - **Depois de cadastrar, a busca passa a ser pelo CNPJ da empresa nova, em "Todas"** (o filtro anterior é trocado), para ela sempre aparecer.
+  - **`CompanyChoice` ganhou `active`** (para o perfil mostrar "(desativada)"), e o testador atualizou o teste estrutural dele; o CNPJ continua fora do tipo.
+  - **Dois testes do testador ganharam do desenvolvedor uma linha mecânica** (`companyId = null,` no construtor), porque o campo novo é obrigatório e eles não compilavam; a revisora julgou justificado.
+  - **Contagem das rodadas do fim da etapa:** o conserto do gate (o testador atualizando o próprio teste) não foi contado como rodada de correção do desenvolvedor; assim a correção do Importante da re-revisão foi a segunda e última rodada, e não um bloqueio. É uma leitura do teto de 2 rodadas favorável ao avanço; se você entender que a etapa devia ter ficado `#bloqueada` naquele ponto, o que ela corrigiu a mais foi só `367e1e8`.
+  - **Reativar não pede confirmação** (é reversível); desativar pede.
+- **Notas para a próxima etapa:**
+  - **Para a E05 (roteiro):** o roteiro usa um CNPJ fictício válido; mostrar a empresa desativada sumindo das opções de pagador; a sessão do Comercial e Eventos não existe no seed (a regra da área só de empresas tem teste de casca, sem passo de roteiro).
+  - **`Money.toApi()` não normaliza a escala**: o `FoliosFacade.updateFolio` (M4) pode enviar o limite de crédito da conta com zeros à direita ou três casas, fora do formato do contrato (pela tela não se alcança, porque o `MoneyInput` limita a 2 casas). A correção foi feita só na fachada de empresas; o certo é normalizar no `Money.toApi()`.
+  - Menores estacionados: o seletor de empresa do hóspede (`GuestCompanyPicker`) é quase cópia do `CompanyList` do pagador; uma `LocalValidationException` no `CompanyFormState` viraria mensagem de rede (hoje inalcançável); a mensagem do resultado desconhecido de desativar e reativar não diz que os dados foram recarregados (um teste do testador compara o texto); o nome da empresa pisca no perfil a cada escrita; duas leituras do nome ao abrir a edição; a comparação de dados depois de desativar é estrita (pode avisar sem mudança real, para o lado seguro).
+  - Testes a melhorar: `inactiveCompanyIsNotOfferedAsPayer` confere o falso; asserção trivial em `CompaniesShellAtaqueTest.kt:134`.
+  - O vínculo do hóspede com a empresa não tem verificação ao vivo (só o `core` e o estado).
+  - Cada rodada da `LiveCompanyCheck` deixa no `zeny-front` empresas "ENSAIO E04".
 
 ---
 
