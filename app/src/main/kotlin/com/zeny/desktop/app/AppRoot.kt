@@ -40,6 +40,8 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.FolioWiring
 import com.zeny.desktop.app.folio.pdfKind
 import com.zeny.desktop.app.folio.statementCards
+import com.zeny.desktop.app.guests.CompanyArea
+import com.zeny.desktop.app.guests.CompanySearchState
 import com.zeny.desktop.app.guests.GuestApprovals
 import com.zeny.desktop.app.guests.GuestFileTools
 import com.zeny.desktop.app.guests.GuestProfileDialog
@@ -994,8 +996,9 @@ private fun HousekeepingMap(connection: ServerConnection) {
 }
 
 /**
- * A busca e o perfil de hóspedes, com as [permissions] da casca. O estado nasce com a chave da porta, do [sessionId] e
- * das [permissions] e fecha ao sair da área ou da sessão; enquanto a sessão ativa da conexão não é a [sessionId] da
+ * A busca e o perfil de hóspedes e, com `guests.companies.read` e a porta na conexão, a aba Empresas, com as
+ * [permissions] da casca. Os estados nascem com a chave da porta, do [sessionId] e das [permissions] e fecham ao sair
+ * da área ou da sessão; enquanto a sessão ativa da conexão não é a [sessionId] da
  * casca, o quadro fica vazio. Sem a porta na conexão, só o aviso.
  */
 @Composable
@@ -1005,6 +1008,7 @@ private fun GuestsArea(
     permissions: Set<String>,
 ) {
     val source = remember(connection) { connection.guestSource() }
+    val companySource = remember(connection) { connection.companySource() }
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
@@ -1021,7 +1025,14 @@ private fun GuestsArea(
         sessionId != null && sessionId == activeSessionId -> {
             val search = remember(source, sessionId, permissions) { GuestSearchState(source, permissions, scope) }
             DisposableEffect(search) { onDispose { search.close() } }
-            GuestsScreen(search, source, permissions, files, approvals)
+            val companies =
+                remember(companySource, sessionId, permissions) {
+                    companySource
+                        ?.takeIf { CompanySearchState.offered(permissions) }
+                        ?.let { CompanyArea(CompanySearchState(it, permissions, scope), it) }
+                }
+            DisposableEffect(companies) { onDispose { companies?.search?.close() } }
+            GuestsScreen(search, source, permissions, files, approvals, companies)
         }
     }
 }

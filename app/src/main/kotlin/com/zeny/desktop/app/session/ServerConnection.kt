@@ -6,6 +6,7 @@ import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
 import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
+import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
@@ -42,6 +43,8 @@ import com.zeny.desktop.core.facade.CashMovementType
 import com.zeny.desktop.core.facade.CheckInInput
 import com.zeny.desktop.core.facade.CheckOutResult
 import com.zeny.desktop.core.facade.CompanyChoice
+import com.zeny.desktop.core.facade.CompanyEdit
+import com.zeny.desktop.core.facade.CompanyVersion
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
@@ -88,6 +91,7 @@ import com.zeny.desktop.sdk.model.CashPointResponse
 import com.zeny.desktop.sdk.model.CashierShiftReportResponse
 import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
+import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
@@ -217,6 +221,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
     fun guestSource(): GuestSource? = null
+
+    /** A busca, o cadastro e a edição de empresas; `null` quando a conexão não os oferece (a aba não existe). */
+    fun companySource(): CompanySource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -875,6 +882,32 @@ class CoreConnection(
      * `core.guestCuration`, `core.guestRights` e `core.hotel`.
      */
     override fun guestSource(): GuestSource = guests
+
+    private val companies =
+        object : CompanySource {
+            override suspend fun search(
+                name: String?,
+                cnpj: String?,
+                active: Boolean?,
+                cursor: String?,
+            ): Page<CompanyResponse> = core.companies.search(name, cnpj, active, cursor)
+
+            override suspend fun profile(id: String): CompanyVersion = core.companies.profile(id)
+
+            override suspend fun create(edit: CompanyEdit): CompanyVersion = core.companies.create(edit)
+
+            override suspend fun update(
+                current: CompanyVersion,
+                edit: CompanyEdit,
+            ): CompanyVersion = core.companies.update(current, edit)
+
+            override suspend fun deactivate(id: String): CompanyVersion = core.companies.deactivate(id)
+
+            override suspend fun reactivate(id: String): CompanyVersion = core.companies.reactivate(id)
+        }
+
+    /** A busca, o cadastro, a edição e a situação de empresas sobre `core.companies`. */
+    override fun companySource(): CompanySource = companies
 
     override fun close() = core.close()
 }
