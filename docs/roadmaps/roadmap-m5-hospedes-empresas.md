@@ -207,7 +207,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E02 | Duplicados e mesclagem | #concluida | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
 | E08 | Restrição e o perfil a partir da recepção | #concluida | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
 | E03 | Direitos do titular (LGPD) | #concluida | E01 | Exportação dos dados e anonimização com aprovação |
-| E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
+| E04 | Empresas | #em-andamento | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
 | E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
@@ -708,7 +708,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E04 — Empresas — #pendente
+## E04 — Empresas — #em-andamento
 
 **Objetivo:** a área Hóspedes ganha a aba Empresas, com busca, cadastro com CNPJ validado, edição, desativação e reativação. A empresa pode ser escolhida como pagadora na conta (M4).
 
