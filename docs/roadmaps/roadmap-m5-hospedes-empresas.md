@@ -208,7 +208,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E08 | Restrição e o perfil a partir da recepção | #concluida | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
 | E03 | Direitos do titular (LGPD) | #concluida | E01 | Exportação dos dados e anonimização com aprovação |
 | E04 | Empresas | #concluida | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
-| E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
+| E05 | Gate do marco M5 | #em-andamento | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
 
@@ -783,7 +783,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E05 — Gate do marco M5 — #pendente
+## E05 — Gate do marco M5 — #em-andamento
 
 **Objetivo:** o M5 entregue como build testável. O seed tem duplicados, anexos e um hóspede para anonimizar, o roteiro do M5 existe e a definição de pronto foi verificada num clone limpo e no Windows.
 
