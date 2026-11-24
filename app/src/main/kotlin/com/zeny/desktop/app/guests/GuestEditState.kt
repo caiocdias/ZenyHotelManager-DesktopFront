@@ -260,7 +260,14 @@ class GuestEditState(
             address = address(),
             preferences = GuestPreferencesInput(optional(BED), optional(FLOOR), optional(PILLOW)),
             dietaryRestrictions = dietary(),
+            companyId = linkedCompany(),
         )
+    }
+
+    /** A empresa vinculada vai como foi lida; a escolha na tela é de outra tarefa. */
+    private fun linkedCompany(): String? {
+        val id = version.guest.companyId.valueOrNull()
+        return id?.toString()
     }
 
     /** Travada, a restrição vai com o valor lido; editável, com o digitado (em branco vira `null`). */

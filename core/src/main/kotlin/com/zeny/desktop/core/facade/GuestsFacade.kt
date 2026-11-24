@@ -125,9 +125,10 @@ class GuestsFacade internal constructor(
     }
 
     /**
-     * Troca o perfil inteiro (`PUT`) com o `ETag` lido no `If-Match`. O corpo leva os campos de `edit` e, dos demais
-     * (a empresa), o valor de `current`; "sem valor" vai como `null` explícito, nunca `""`, e o `vip` sempre vai
-     * (ADR 0014). UF fora das 27 lança `IllegalArgumentException` antes da rede.
+     * Troca o perfil inteiro (`PUT`) com o `ETag` lido no `If-Match`. O corpo leva os campos de `edit`, a empresa
+     * (`companyId`) inclusive; "sem valor" vai como `null` explícito, nunca `""`, e o `vip` sempre vai (ADR 0014).
+     * UF fora das 27 lança `IllegalArgumentException` e `companyId` que não é UUID lança [LocalValidationException],
+     * os dois antes da rede.
      */
     suspend fun update(
         current: GuestVersion,
@@ -137,11 +138,13 @@ class GuestsFacade internal constructor(
         val gender =
             edit.gender?.let { GuestProfileRequest.Gender.fromSerialOrNull(it) ?: throw invalidGender() }
         val address = edit.address?.toDto()
+        val company =
+            edit.companyId?.let { Uuid.parseOrNull(it) ?: throw LocalValidationException("id de empresa inválido") }
         val request =
             GuestProfileRequest(
                 address = Option.Some(address),
                 birthDate = Option.Some(edit.birthDate?.toApi()),
-                companyId = Option.Some((read.companyId as? Option.Some)?.value),
+                companyId = Option.Some(company),
                 dietaryRestrictions = Option.Some(edit.dietaryRestrictions.blankToNull()),
                 email = Option.Some(edit.email.blankToNull()),
                 fullName = edit.fullName,

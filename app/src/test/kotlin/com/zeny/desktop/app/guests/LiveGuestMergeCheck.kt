@@ -257,6 +257,7 @@ class LiveGuestMergeCheck {
                     address = null,
                     preferences = GuestPreferencesInput(null, null, null),
                     dietaryRestrictions = null,
+                    companyId = null,
                 )
             actor.core.guests.update(current, edit)
             id
