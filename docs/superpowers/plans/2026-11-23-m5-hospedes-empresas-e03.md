@@ -48,6 +48,12 @@
 4. **Palavra de confirmação quase certa** (`anonimizar`, ` ANONIMIZAR `, `ANONIMIZAR.`): não habilita o botão. Teste na Task 3 (`onlyTheExactWordEnablesTheFinalButton`).
 5. **Pacote fora do esperado** (corpo acima de 20 MB, corpo que não é objeto JSON ou sem `guestId`, campo fora do contrato fixado): os dois primeiros viram `IncompatibleResponse` e nada é gravado; o campo desconhecido chega intacto ao arquivo. Testes na Task 1 (`packageOverTheCapIsIncompatible`, `bodyThatIsNotThePackageIsIncompatible`, `unknownFieldsReachTheBytesUntouched`).
 
+## Revisão de arquitetura
+
+- **Veredito:** aprovado com notas (rodada 2), `revisor-arquitetura`, modelo opus.
+- **Rodadas:** 2. Rodada 0: bloqueado (I1 arquivo vizinho contra "nada de temporário" e o ADR 0009; I2 os bytes do pacote não estavam decididos, e recodificar o modelo perderia campos; I3 contagens sem consumidor; I4 `GuestApproval` contra a função por tipo; I5 três critérios sem teste nem comando; I6 a verificação ao vivo podia não provar a aprovação; I7 `Riscos:` sem parsing; 7 Menores). Rodada 1: bloqueado (N1 o teste de casca não chegava ao servidor com o seletor nativo; 2 Menores). Rodada 2: aprovado com notas.
+- **Notas Menores (para a execução):** m1 as chaves dos `remember` do `AppRoot` levam os valores novos (a fábrica do `LocalGuestFileToolsFactory` junto com a janela; o `GuestApprovals`, ou o coordenador, na chave do abridor da recepção); m2 a Task 2 está no teto de ~60 min e 10 arquivos.
+
 ---
 
 ### Task 1: As duas operações no `core`
