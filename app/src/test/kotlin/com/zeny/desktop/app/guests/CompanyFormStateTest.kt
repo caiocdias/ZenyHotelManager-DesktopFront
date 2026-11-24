@@ -572,6 +572,38 @@ class CompanyFormStateTest {
         }
 
     @Test
+    fun unknownLifecycleResultRebuildsTheFormFromTheReread() =
+        runTest {
+            val source = FakeCompanySource()
+            val id = stored(source)
+            val state = editing(source, id)
+            runCurrent()
+            state.type("legalName", "Digitado por mim")
+            source.lifecycleFailure = ApiError.Network(RuntimeException("x"))
+            source.versions[id] = CompanyVersion(company(id = Uuid.parse(id), legalName = "Do servidor"), "\"9\"")
+            state.askDeactivate()
+            state.confirmDeactivate()
+            runCurrent()
+            assertEquals("Do servidor", state.text("legalName"))
+
+            state.save()
+            runCurrent()
+
+            assertEquals(
+                "\"9\"",
+                source.updated
+                    .single()
+                    .first.etag,
+            )
+            assertEquals(
+                "Do servidor",
+                source.updated
+                    .single()
+                    .second.legalName,
+            )
+        }
+
+    @Test
     fun forbiddenShowsTheCatalogMessage() =
         runTest {
             val source = FakeCompanySource()

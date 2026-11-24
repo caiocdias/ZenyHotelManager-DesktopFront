@@ -29,7 +29,7 @@ import de.quati.kotlin.util.Option
 @Composable
 internal fun GuestDataView(
     guest: GuestResponse,
-    companyText: String? = null,
+    companyText: String?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Line("Nome completo", guest.fullName)

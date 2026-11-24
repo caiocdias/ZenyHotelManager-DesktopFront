@@ -176,6 +176,12 @@ class CompaniesFacade internal constructor(
     private fun Money.isValidLimit(): Boolean =
         amount.signum() >= 0 && amount.stripTrailingZeros().scale() <= MAX_CREDIT_LIMIT_SCALE
 
+    /** Sem zeros à direita e sem notação científica (`1500.500` vai como `1500.5`, `1E+3` como `1000`). */
+    private fun Money.toContractDecimal(): String {
+        val plain = amount.stripTrailingZeros()
+        return plain.setScale(maxOf(plain.scale(), 0)).toPlainString()
+    }
+
     private fun String?.blankToNull(): String? = this?.takeIf { it.isNotBlank() }
 
     private fun CompanyEdit.toRequest(address: Option<GuestAddressDto?>): CompanyRequest {
@@ -189,7 +195,7 @@ class CompaniesFacade internal constructor(
             billingEmail = Option.Some(billingEmail.blankToNull()),
             cnpj = digits,
             contactName = Option.Some(contactName.blankToNull()),
-            creditLimit = Option.Some(limit?.toApi()),
+            creditLimit = Option.Some(limit?.toContractDecimal()),
             email = Option.Some(email.blankToNull()),
             legalName = legalName.trim(),
             municipalRegistration = Option.Some(municipalRegistration.blankToNull()),

@@ -220,7 +220,10 @@ class CompanyFormState(
 
             isUnknownOutcome(failure) -> {
                 message = CompanyText.LIFECYCLE_UNKNOWN
-                reread()?.let { onChanged(it.company) }
+                reread()?.let {
+                    form = formOf(it.company)
+                    onChanged(it.company)
+                }
             }
 
             else -> {
