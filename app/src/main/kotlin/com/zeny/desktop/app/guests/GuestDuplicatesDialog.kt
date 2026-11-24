@@ -100,6 +100,12 @@ internal fun GuestDuplicatesContent(
 private fun Pairs(state: GuestDuplicatesState) {
     if (state.loading && state.pairs.isEmpty()) LoadingState()
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (state.canRetryList) {
+        OutlinedButton(
+            onClick = state::reload,
+            modifier = Modifier.testTag("guest-duplicates-retry"),
+        ) { Text("Tentar de novo") }
+    }
     if (state.noPairs) Text(GuestText.NO_DUPLICATES)
     state.pairs.forEach { pair ->
         PairRow(pair) { state.compare(pair) }
@@ -155,6 +161,9 @@ private fun Comparison(
             Text(row.first, Modifier.weight(2f))
             Text(row.second, Modifier.weight(2f))
         }
+    }
+    comparison.restrictionNote?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("duplicate-restriction-note"))
     }
     OutlinedButton(
         onClick = state::swapSurvivor,

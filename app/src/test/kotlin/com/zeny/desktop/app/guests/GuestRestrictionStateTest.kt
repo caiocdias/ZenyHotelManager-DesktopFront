@@ -2,6 +2,8 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.GuestWriteResult
+import com.zeny.desktop.core.facade.LocalValidationException
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.GuestRestrictionResponse
 import de.quati.kotlin.util.Option
@@ -373,5 +375,50 @@ class GuestRestrictionStateTest {
 
             assertFalse("Segredo" in state.restriction.toString())
             assertFalse("Digitado" in state.restriction.toString())
+        }
+
+    private fun TestScope.profileWithFailingRestrict(
+        failure: IllegalArgumentException,
+    ): Pair<FakeGuestSource, GuestProfileState> {
+        val fake = FakeGuestSource()
+        val id = plain.guest.id.toString()
+        fake.profiles[id] = plain
+        val failing =
+            object : GuestSource by fake {
+                override suspend fun restrictGuest(
+                    guestId: String,
+                    reason: String,
+                ): GuestWriteResult = throw failure
+            }
+        return fake to GuestProfileState(failing, id, permissions, backgroundScope).also { runCurrent() }
+    }
+
+    @Test
+    fun localRefusalOfThePortIsDefinitiveAndKeepsTheFormOpen() =
+        runTest {
+            val (fake, state) = profileWithFailingRestrict(LocalValidationException("recusa"))
+            val reads = fake.profileCalls.size
+
+            state.restrict("Motivo")
+            runCurrent()
+
+            assertEquals("A alteração da lista de restrição não foi enviada.", state.restriction.error)
+            assertTrue(state.restriction.formOpen)
+            assertFalse(state.writeBusy)
+            assertEquals(reads, fake.profileCalls.size, "recusa local não relê")
+        }
+
+    @Test
+    fun otherIllegalArgumentIsNotTreatedAsLocalRefusal() =
+        runTest {
+            val (fake, state) = profileWithFailingRestrict(IllegalArgumentException("outro argumento"))
+            val reads = fake.profileCalls.size
+
+            state.restrict("Motivo")
+            runCurrent()
+
+            assertEquals("Não foi possível confirmar a alteração da lista de restrição.", state.restriction.error)
+            assertEquals(reads + 1, fake.profileCalls.size, "o caminho genérico relê o perfil")
+            assertFalse(state.writeBusy)
         }
 }

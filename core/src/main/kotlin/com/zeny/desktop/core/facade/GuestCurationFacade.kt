@@ -48,8 +48,7 @@ sealed interface GuestWriteResult {
  * A curadoria do cadastro: candidatos a duplicado, mesclagem e a lista de restrição. As três escritas devolvem um
  * [GuestWriteResult]; sem `ETag`, ou com um corpo que não é um dos dois ramos, `IncompatibleResponse`. Um `id` que
  * não é UUID, um campo fora do enum e um motivo em branco ou com mais de 500 caracteres lançam
- * `IllegalArgumentException` antes de ir à rede, sem o
- * valor na mensagem. As escritas não declaram `Idempotency-Key` nem aprovação: vão por `executeWithoutKey`.
+ * [LocalValidationException] (uma `IllegalArgumentException`) antes de ir à rede, sem o valor na mensagem. As escritas não declaram `Idempotency-Key` nem aprovação: vão por `executeWithoutKey`.
  */
 class GuestCurationFacade internal constructor(
     private val guests: GuestsApi,
@@ -78,13 +77,13 @@ class GuestCurationFacade internal constructor(
         mergedGuestId: String,
         takeFromMerged: Set<String>,
     ): GuestWriteResult {
-        require(survivor.etag.isNotBlank()) { "o sobrevivente não tem ETag" }
+        refuseUnless(survivor.etag.isNotBlank()) { "o sobrevivente não tem ETag" }
         val merged = guestUuid(mergedGuestId)
-        require(merged != survivor.guest.id) { "o perfil não pode ser unificado com ele mesmo" }
+        refuseUnless(merged != survivor.guest.id) { "o perfil não pode ser unificado com ele mesmo" }
         val fields =
             takeFromMerged.map {
                 MergeGuestRequest.TakeFromMergedItem.fromSerialOrNull(it)
-                    ?: throw IllegalArgumentException("campo da mesclagem inválido")
+                    ?: throw LocalValidationException("campo da mesclagem inválido")
             }
         val request = MergeGuestRequest(mergedGuestId = merged, takeFromMerged = Option.Some(fields))
         return executor
@@ -99,8 +98,8 @@ class GuestCurationFacade internal constructor(
     ): GuestWriteResult {
         val id = guestUuid(guestId)
         val trimmed = reason.trim()
-        require(trimmed.isNotEmpty()) { "motivo da restrição em branco" }
-        require(trimmed.length <= MAX_REASON_LENGTH) { "motivo da restrição longo demais" }
+        refuseUnless(trimmed.isNotEmpty()) { "motivo da restrição em branco" }
+        refuseUnless(trimmed.length <= MAX_REASON_LENGTH) { "motivo da restrição longo demais" }
         return executor
             .executeWithoutKey(null) { guests.restrictGuest(id, RestrictGuestRequest(trimmed), it.headers) }
             .toWriteResult()
@@ -113,7 +112,14 @@ class GuestCurationFacade internal constructor(
     }
 
     private fun guestUuid(id: String): Uuid =
-        Uuid.parseOrNull(id) ?: throw IllegalArgumentException("id de hóspede inválido")
+        Uuid.parseOrNull(id) ?: throw LocalValidationException("id de hóspede inválido")
+
+    private inline fun refuseUnless(
+        valid: Boolean,
+        message: () -> String,
+    ) {
+        if (!valid) throw LocalValidationException(message())
+    }
 
     private fun ApiResponse<JsonElement>.toWriteResult(): GuestWriteResult {
         val version =

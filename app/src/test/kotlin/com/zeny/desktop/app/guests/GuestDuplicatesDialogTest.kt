@@ -14,11 +14,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
+import com.zeny.desktop.sdk.model.GuestRestrictionResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -173,5 +177,47 @@ class GuestDuplicatesDialogTest {
 
             onNodeWithText("Perfis unificados.").assertExists()
             assertEquals(1, source.mergeCalls.size)
+        }
+
+    @Test
+    fun comparisonShowsTheRestrictionRowAndThePropagationNote() =
+        runComposeUiTest {
+            val source = source()
+            val restricted =
+                anaDuplicate.copy(
+                    restriction =
+                        Option.Some(
+                            GuestRestrictionResponse("Conduta inadequada", Option.Undefined, "2026-11-20T13:00:00Z"),
+                        ),
+                )
+            source.profiles[anaDuplicate.id.toString()] = GuestVersion(restricted, "\"7\"")
+            area(source, setOf(READ, MERGE))
+            press("guest-duplicates-open")
+            click("duplicate-compare-$pairTag")
+
+            onNodeWithText("Lista de restrição").assertExists()
+            onNodeWithText("Hóspede na lista de restrição: Conduta inadequada").assertExists()
+            onNodeWithTag("duplicate-restriction-note")
+                .assertTextEquals("A restrição do perfil absorvido passa ao perfil que fica.")
+        }
+
+    @Test
+    fun aFailedListRereadOffersTryAgain() =
+        runComposeUiTest {
+            val source = source()
+            area(source, setOf(READ, MERGE))
+            press("guest-duplicates-open")
+            click("duplicate-compare-$pairTag")
+            source.candidatesFailure = ApiError.Network(IOException("caiu"))
+            press("duplicate-merge")
+            press("duplicate-merge-confirm")
+
+            onNodeWithTag("guest-duplicates-retry").assertExists()
+            val calls = source.candidateCalls.size
+
+            click("guest-duplicates-retry")
+
+            assertEquals(calls + 1, source.candidateCalls.size, "o botão relê a lista")
+            onNodeWithTag("guest-duplicates-retry").assertDoesNotExist()
         }
 }

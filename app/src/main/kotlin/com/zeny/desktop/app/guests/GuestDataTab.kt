@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.design.form.FormErrorBanner
 import com.zeny.desktop.design.form.FormTextField
-import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
 
@@ -38,8 +37,8 @@ internal fun GuestDataView(guest: GuestResponse) {
         if (gender == GuestResponse.Gender.OTHER) Line("Descrição do gênero", guest.genderDescription.text())
         Line("VIP", if (guest.vip) "Sim" else "Não")
         Line("Observações", guest.notes.text())
-        Line("Endereço", (guest.address as? Option.Some)?.value?.let(::addressText))
-        Line("Preferências", preferencesText(guest))
+        Line("Endereço", (guest.address as? Option.Some)?.value?.let(GuestText::address))
+        Line("Preferências", GuestText.preferences(guest))
         Line("Restrição alimentar", guest.dietaryRestrictions.text())
         Line("Situação", GuestText.status(guest.status))
     }
@@ -160,18 +159,3 @@ private fun Warning(
 }
 
 private fun Option<String?>.text(): String? = (this as? Option.Some)?.value
-
-private fun addressText(address: GuestAddressDto): String {
-    val complement = (address.complement as? Option.Some)?.value?.let { " - $it" }.orEmpty()
-    return "${address.street}, ${address.number}$complement, ${address.district}, " +
-        "${address.city}/${address.state.value}, CEP ${address.postalCode}"
-}
-
-private fun preferencesText(guest: GuestResponse): String? {
-    val preferences = guest.preferences
-    return listOfNotNull(
-        preferences.floor.text()?.let { "Andar: $it" },
-        preferences.bed.text()?.let { "Cama: $it" },
-        preferences.pillow.text()?.let { "Travesseiro: $it" },
-    ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
-}

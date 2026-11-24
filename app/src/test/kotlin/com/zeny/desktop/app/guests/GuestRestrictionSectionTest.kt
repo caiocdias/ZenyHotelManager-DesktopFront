@@ -1,5 +1,7 @@
 package com.zeny.desktop.app.guests
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
@@ -16,6 +18,7 @@ import com.zeny.desktop.sdk.model.GuestRestrictionResponse
 import de.quati.kotlin.util.Option
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private const val READ = "guests.profiles.read"
 private const val RESTRICTIONS_MANAGE = "guests.restrictions.manage"
@@ -159,5 +162,30 @@ class GuestRestrictionSectionTest {
             gate.complete(Unit)
             waitForIdle()
             onNodeWithTag("guest-close").assertIsEnabled()
+        }
+
+    @Test
+    fun liftConfirmIsDisabledWhenAnotherProfileWriteStartsWithTheDialogOpen() =
+        runComposeUiTest {
+            val source = FakeGuestSource()
+            source.profiles[maria.id.toString()] = inList
+            lateinit var profile: GuestProfileState
+            setContent {
+                val scope = rememberCoroutineScope()
+                profile =
+                    remember {
+                        GuestProfileState(source, maria.id.toString(), setOf(READ, RESTRICTIONS_MANAGE), scope)
+                    }
+                ZenyTheme { GuestRestrictionSection(profile.restriction) }
+            }
+            waitForIdle()
+            onNodeWithTag("guest-restriction-lift").performClick()
+            waitForIdle()
+            onNodeWithTag("guest-restriction-lift-confirm").assertIsEnabled()
+
+            assertTrue(profile.tryBeginWrite(), "outra escrita do perfil começa")
+            waitForIdle()
+
+            onNodeWithTag("guest-restriction-lift-confirm").assertIsNotEnabled()
         }
 }

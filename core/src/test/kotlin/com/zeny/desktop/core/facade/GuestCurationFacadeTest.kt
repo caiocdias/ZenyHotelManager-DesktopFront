@@ -345,6 +345,31 @@ class GuestCurationFacadeTest {
         }
 
     @Test
+    fun localRefusalIsATypedValidationFailure() =
+        runTest {
+            core { json(summary(), HttpStatusCode.OK, "ETag" to ETAG) }.use { core ->
+                val refusals: List<suspend () -> Unit> =
+                    listOf(
+                        { core.guestCuration.duplicateCandidates(null, guestId = "nao-uuid-segredo") },
+                        { core.guestCuration.merge(survivor(), "nao-uuid-segredo", emptySet()) },
+                        { core.guestCuration.merge(survivor(), MERGED_ID, setOf("SEGREDO_CAMPO")) },
+                        { core.guestCuration.merge(survivor(), SURVIVOR_ID, emptySet()) },
+                        { core.guestCuration.merge(survivor().copy(etag = " "), MERGED_ID, emptySet()) },
+                        { core.guestCuration.restrict("nao-uuid-segredo", "motivo") },
+                        { core.guestCuration.restrict(SURVIVOR_ID, "   ") },
+                        { core.guestCuration.restrict(SURVIVOR_ID, "segredo".padEnd(501, 'x')) },
+                        { core.guestCuration.liftRestriction("nao-uuid-segredo") },
+                    )
+                for (refusal in refusals) {
+                    val error = assertFailsWith<LocalValidationException> { refusal() }
+                    assertFalse("segredo" in error.message.orEmpty().lowercase())
+                    assertIs<IllegalArgumentException>(error)
+                }
+            }
+            assertTrue(requests.isEmpty(), "nada foi à rede")
+        }
+
+    @Test
     fun reasonLongerThan500IsRefusedBeforeTheNetwork() =
         runTest {
             val secret = "segredo".padEnd(501, 'x')

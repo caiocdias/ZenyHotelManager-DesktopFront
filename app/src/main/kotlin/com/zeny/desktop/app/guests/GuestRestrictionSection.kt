@@ -100,6 +100,7 @@ private fun LiftDialog(
         confirmButton = {
             Button(
                 onClick = restriction::confirmLift,
+                enabled = restriction.actionsEnabled,
                 modifier = Modifier.testTag("guest-restriction-lift-confirm"),
             ) { Text("Retirar") }
         },

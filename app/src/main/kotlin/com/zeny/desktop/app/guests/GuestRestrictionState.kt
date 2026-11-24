@@ -9,6 +9,7 @@ import com.zeny.desktop.core.error.WriteFailure
 import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.GuestWriteResult
+import com.zeny.desktop.core.facade.LocalValidationException
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.GuestRestrictionResponse
 import de.quati.kotlin.util.Option
@@ -186,16 +187,11 @@ class GuestRestrictionState(
         ownScope.launch {
             var reread = false
             try {
-                val result = call(guestId)
-                if (!closed) {
+                val result = callPort(guestId, call)
+                if (result != null && !closed) {
                     conclude(result)
                     if (closeForm) closeFormAndForget()
                 }
-            } catch (
-                @Suppress("SwallowedException") e: IllegalArgumentException,
-            ) {
-                // A recusa local da fachada (antes da rede): nada foi enviado.
-                if (!closed) error = GuestText.RESTRICTION_NOT_SENT
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -207,6 +203,20 @@ class GuestRestrictionState(
             }
         }
     }
+
+    /** Só a chamada da porta tem a recusa local (antes da rede): nada foi enviado; devolve nulo nesse caso. */
+    private suspend fun callPort(
+        guestId: String,
+        call: suspend (guestId: String) -> GuestWriteResult,
+    ): GuestWriteResult? =
+        try {
+            call(guestId)
+        } catch (
+            @Suppress("SwallowedException") e: LocalValidationException,
+        ) {
+            if (!closed) error = GuestText.RESTRICTION_NOT_SENT
+            null
+        }
 
     private fun conclude(result: GuestWriteResult) {
         when (result) {

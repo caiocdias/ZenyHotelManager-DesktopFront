@@ -83,8 +83,9 @@ internal object GuestText {
     const val MERGE_FILLS_EMPTY_FIELDS =
         "Os campos vazios do perfil que fica recebem os do absorvido, mesmo sem marcar."
 
-    /** A fachada recusou o pedido antes da rede: nada foi enviado. */
-    const val MERGE_NOT_SENT = "A mesclagem não foi enviada. Compare os perfis de novo."
+    /** A fachada recusou o pedido antes da rede: nada foi enviado, e a comparação continua aberta. */
+    const val MERGE_NOT_SENT = "A mesclagem não foi enviada."
+    const val RESTRICTION_PROPAGATES = "A restrição do perfil absorvido passa ao perfil que fica."
     const val MERGE_STALE = "Alguém alterou este registro; os dois perfis foram relidos. Revise e mescle de novo."
     const val MERGE_STALE_NOT_RELOADED =
         "Alguém alterou este registro, e não foi possível reler os perfis. Compare de novo."
@@ -217,6 +218,12 @@ internal object GuestText {
 
     /** O aviso da lista de restrição, com ": <motivo>" quando o motivo é conhecido. */
     fun restricted(reason: String?): String = if (reason.isNullOrBlank()) RESTRICTED else "$RESTRICTED: $reason"
+
+    /** "Hóspede na lista de restrição: <motivo>" do perfil, ou "—" fora da lista. */
+    fun restrictionOf(guest: GuestResponse): String {
+        val restriction = (guest.restriction as? Option.Some)?.value ?: return NOT_FILLED
+        return restricted(restriction.reason)
+    }
 
     fun purpose(value: String): String = purposes[value] ?: NOT_FILLED
 

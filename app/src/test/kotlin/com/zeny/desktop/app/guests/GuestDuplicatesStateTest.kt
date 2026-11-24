@@ -2,10 +2,12 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.LocalValidationException
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
+import com.zeny.desktop.sdk.model.GuestRestrictionResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +31,7 @@ private const val IRREVERSIBLE = "O perfil absorvido fica como unificado e não 
 
 /** O diálogo "Duplicados": a lista de pares pelo cursor, a comparação lado a lado e a mesclagem com confirmação. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // um teste por regra: lista, comparação, restrição, mesclagem e falhas
 class GuestDuplicatesStateTest {
     private val ana =
         guest(
@@ -346,7 +349,7 @@ class GuestDuplicatesStateTest {
                         survivor: GuestVersion,
                         mergedGuestId: String,
                         takeFromMerged: Set<String>,
-                    ) = throw IllegalArgumentException("o sobrevivente não tem ETag")
+                    ) = throw LocalValidationException("o sobrevivente não tem ETag")
                 }
             val state = GuestDuplicatesState(rejecting, setOf(READ, MERGE), backgroundScope).also { runCurrent() }
             state.compare(state.pairs.first())
@@ -354,7 +357,7 @@ class GuestDuplicatesStateTest {
 
             mergeConfirmed(state)
 
-            assertEquals("A mesclagem não foi enviada. Compare os perfis de novo.", state.message)
+            assertEquals("A mesclagem não foi enviada.", state.message)
             assertNotNull(state.comparison, "a comparação continua aberta")
             assertEquals(listOf<String?>(null), fake.candidateCalls, "a lista não é relida")
             assertFalse(state.searchIsStale, "nada foi ao servidor")
@@ -640,6 +643,138 @@ class GuestDuplicatesStateTest {
 
             assertEquals("Você não tem permissão para esta ação.", state.error)
             assertTrue(state.pairs.isEmpty())
+        }
+
+    private fun restrictedGuest(
+        base: GuestResponse,
+        reason: String,
+    ) = base.copy(restriction = Option.Some(GuestRestrictionResponse(reason, Option.Undefined, "2026-11-20T13:00:00Z")))
+
+    private fun TestScope.comparedPair(
+        first: GuestResponse,
+        second: GuestResponse,
+    ): GuestDuplicatesState {
+        val source =
+            FakeGuestSource().apply {
+                candidatePages[null] = Page(listOf(candidate(first, second)), null)
+                profiles[first.id.toString()] = GuestVersion(first, "\"1\"")
+                profiles[second.id.toString()] = GuestVersion(second, "\"2\"")
+            }
+        return compared(source)
+    }
+
+    @Test
+    fun comparisonShowsTheRestrictionOfEachProfile() =
+        runTest {
+            val restrictedSecond = restrictedGuest(anaDuplicate, "Conduta inadequada")
+            val state = comparedPair(ana, restrictedSecond)
+
+            val comparison = assertNotNull(state.comparison)
+            val row = comparison.rows.single { it.label == "Lista de restrição" }
+            assertEquals("—", row.first)
+            assertEquals("Hóspede na lista de restrição: Conduta inadequada", row.second)
+            assertEquals("A restrição do perfil absorvido passa ao perfil que fica.", comparison.restrictionNote)
+
+            state.swapSurvivor()
+
+            assertNull(assertNotNull(state.comparison).restrictionNote, "o restrito é o que fica: nada passa")
+        }
+
+    @Test
+    fun comparisonWithBothRestrictedShowsEachReasonWithoutThePropagationNote() =
+        runTest {
+            val state =
+                comparedPair(restrictedGuest(ana, "Primeiro motivo"), restrictedGuest(anaDuplicate, "Segundo motivo"))
+
+            val comparison = assertNotNull(state.comparison)
+            val row = comparison.rows.single { it.label == "Lista de restrição" }
+            assertEquals("Hóspede na lista de restrição: Primeiro motivo", row.first)
+            assertEquals("Hóspede na lista de restrição: Segundo motivo", row.second)
+            assertNull(comparison.restrictionNote)
+        }
+
+    @Test
+    fun comparisonWithoutRestrictionHasNeitherRowNorNote() =
+        runTest {
+            val comparison = assertNotNull(comparedPair(ana, anaDuplicate).comparison)
+
+            assertTrue(comparison.rows.none { it.label == "Lista de restrição" })
+            assertNull(comparison.restrictionNote)
+        }
+
+    @Test
+    fun otherIllegalArgumentIsNotTreatedAsLocalRefusal() =
+        runTest {
+            val fake = source()
+            val failing =
+                object : GuestSource by fake {
+                    override suspend fun mergeGuests(
+                        survivor: GuestVersion,
+                        mergedGuestId: String,
+                        takeFromMerged: Set<String>,
+                    ) = throw IllegalArgumentException("outro argumento")
+                }
+            val state = GuestDuplicatesState(failing, setOf(READ, MERGE), backgroundScope).also { runCurrent() }
+            state.compare(state.pairs.first())
+            runCurrent()
+
+            mergeConfirmed(state)
+
+            assertTrue(state.searchIsStale, "resultado desconhecido: o caminho genérico relê a lista")
+            assertTrue(assertNotNull(state.message).endsWith("A lista de duplicados foi relida."))
+            assertFalse(state.merging)
+        }
+
+    @Test
+    fun staleComparisonTextIsNotShownWhileTheComparisonIsOpen() =
+        runTest {
+            val fake = source()
+            val rejecting =
+                object : GuestSource by fake {
+                    override suspend fun mergeGuests(
+                        survivor: GuestVersion,
+                        mergedGuestId: String,
+                        takeFromMerged: Set<String>,
+                    ) = throw LocalValidationException("recusa")
+                }
+            val state = GuestDuplicatesState(rejecting, setOf(READ, MERGE), backgroundScope).also { runCurrent() }
+            state.compare(state.pairs.first())
+            runCurrent()
+
+            mergeConfirmed(state)
+
+            assertNotNull(state.comparison, "a comparação continua aberta")
+            assertFalse("Compare" in assertNotNull(state.message), "a comparação aberta não manda comparar de novo")
+
+            val closing = source()
+            val closed = compared(closing)
+            closing.mergeFailures += ApiError.PreconditionFailed(null)
+            closing.profileFailure = ApiError.Network(IOException("caiu"))
+            mergeConfirmed(closed)
+
+            assertNull(closed.comparison)
+            assertTrue("Compare de novo" in assertNotNull(closed.message), "fechada pela falha: manda comparar")
+        }
+
+    @Test
+    fun listRereadFailureOffersRetry() =
+        runTest {
+            val source = source()
+            val state = compared(source)
+            source.candidatesFailure = ApiError.Network(IOException("caiu"))
+
+            mergeConfirmed(state)
+
+            assertNotNull(state.error, "a releitura da lista falhou")
+            assertTrue(state.canRetryList)
+
+            state.reload()
+            runCurrent()
+
+            assertNull(state.error)
+            assertFalse(state.canRetryList)
+            assertTrue(state.loaded, "a lista foi relida")
+            assertEquals(3, source.candidateCalls.size, "a leitura inicial, a que falhou e a do botão")
         }
 
     @Test
