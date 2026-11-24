@@ -1031,13 +1031,8 @@ private fun rememberGuestProfileOpener(
     val files = remember(window) { guestFileTools(window) }
     return remember(source, permissions, files) {
         source?.takeIf { GUESTS_PROFILES_READ in permissions }?.let { guests ->
-            object : GuestProfileOpener {
-                @Composable
-                override fun Show(
-                    guestId: String,
-                    onClosedAfterSave: () -> Unit,
-                    onClose: () -> Unit,
-                ) = GuestProfileDialog(guests, guestId, permissions, onClosedAfterSave, files, onClose)
+            GuestProfileOpener { guestId, onClosedAfterSave, onClose ->
+                GuestProfileDialog(guests, guestId, permissions, onClosedAfterSave, files, onClose)
             }
         }
     }
