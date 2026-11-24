@@ -24,14 +24,6 @@ enum class SeedItem(
     TRACE("recados"),
 }
 
-/** Os dois hóspedes do cuidado com o cadastro, com o rótulo da linha do relatório. */
-enum class CareGuestKind(
-    val label: String,
-) {
-    TO_ANONYMIZE("hóspede para anonimizar"),
-    RESTRICTED("hóspede na lista de restrição"),
-}
-
 /** Relatório do seed: só contagens por tipo de item, nunca dado de hóspede ou empresa (LGPD). */
 @Suppress("TooManyFunctions") // uma função por linha do relatório: o registro de cada seeder é o conteúdo
 class SeedReport {
