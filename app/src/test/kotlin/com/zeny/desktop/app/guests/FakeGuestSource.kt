@@ -1,17 +1,20 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.SensitiveDataInput
+import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.ConsentResponse
@@ -277,6 +280,22 @@ internal class FakeGuestSource : GuestSource {
 
     /** Sem `guests.profiles.read`, o servidor responde só o resumo. */
     var restrictAnswersSummary = false
+
+    /** Os ids pedidos à exportação (uma entrada por ação montada) e os tokens com que cada ação rodou. */
+    val exportCalls = mutableListOf<String>()
+    val exportTokens = mutableListOf<String?>()
+
+    /** O pacote que a exportação devolve. */
+    var exportPackage = GuestDataExport("{\"guestId\":\"x\"}".toByteArray(), hasAttachments = false)
+
+    /** As falhas da exportação, uma por execução, na ordem. */
+    val exportFailures = ArrayDeque<ApiError>()
+
+    /** Com o portão, a execução da exportação espera o teste soltá-lo. */
+    var exportGate: CompletableDeferred<Unit>? = null
+
+    /** Sem token, a exportação responde `APPROVAL_REQUIRED`; com ele, conclui. */
+    var exportNeedsApproval = false
 
     private val uploadedByClientId = mutableMapOf<String, GuestAttachmentResponse>()
 
@@ -568,6 +587,19 @@ internal class FakeGuestSource : GuestSource {
         consentFailure?.let {
             consentFailure = null
             throw it
+        }
+    }
+
+    override fun exportGuestData(guestId: String): ApprovableAction<GuestDataExport> {
+        exportCalls += guestId
+        return ApprovableAction { token ->
+            exportTokens += token
+            exportGate?.await()
+            if (exportNeedsApproval && token == null) {
+                throw ApiError.ApprovalRequired("GUEST_EXPORT", "guests.data.export", "guest:$guestId", null, null)
+            }
+            exportFailures.removeFirstOrNull()?.let { throw it }
+            ApiResponse(exportPackage, null, 200)
         }
     }
 

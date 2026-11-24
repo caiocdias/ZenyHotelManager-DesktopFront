@@ -54,11 +54,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.uuid.Uuid
 
-private val pfResId = Uuid.parse("20000000-0000-0000-0000-0000000000a1")
+internal val pfResId = Uuid.parse("20000000-0000-0000-0000-0000000000a1")
 private val pfHolderId = Uuid.parse("30000000-0000-0000-0000-0000000000a1")
 private val pfRoomA = Uuid.parse("50000000-0000-0000-0000-0000000000d1")
 private val pfPlanId = Uuid.parse("40000000-0000-0000-0000-0000000000a1")
-private val pfPerms =
+internal val pfPerms =
     setOf(
         "reservations.reservations.read",
         "frontdesk.stays.checkin",
@@ -195,16 +195,17 @@ private fun pfSource() =
         roomStatusList += roomStatus(pfRoomA.toString(), "101").copy(readyForCheckIn = true)
     }
 
-private class PfSettings : LocalSettings {
+internal class PfSettings : LocalSettings {
     override var serverUrl: String? = null
     override var lastLogin: String? = null
     override val deviceId: String = "device-1"
 }
 
-private class PfConn(
+internal class PfConn(
     private val reception: ReceptionSource,
     private val permissions: Set<String>,
     private val guests: GuestSource?,
+    private val approvalToken: ((ApprovalInput) -> String)? = null,
 ) : ServerConnection {
     override val state = MutableStateFlow<SessionState>(SessionState.LoggedOut)
 
@@ -235,7 +236,7 @@ private class PfConn(
     override suspend fun grant(
         required: ApiError.ApprovalRequired,
         input: ApprovalInput,
-    ): String = error("não usado")
+    ): String = (approvalToken ?: error("não usado")).invoke(input)
 
     override fun roomsSource(): RoomsSource? = null
 
@@ -248,9 +249,9 @@ private class PfConn(
 
 private val pfOther = guest(fullName = "Maria Perfil")
 
-private fun pfGuests() = FakeGuestSource().apply { profiles[pfOther.id.toString()] = GuestVersion(pfOther, "\"1\"") }
+internal fun pfGuests() = FakeGuestSource().apply { profiles[pfOther.id.toString()] = GuestVersion(pfOther, "\"1\"") }
 
-private fun pfReception() =
+internal fun pfReception() =
     pfSource().apply {
         guestsByName["Maria"] =
             listOf(GuestPick(pfOther.id.toString(), HolderSummary("Maria Perfil", "CPF ***.456.789-**")))

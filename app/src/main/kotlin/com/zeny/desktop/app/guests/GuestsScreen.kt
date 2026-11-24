@@ -39,7 +39,8 @@ private val COUNTRY_WIDTH = 140.dp
  * A área Hóspedes: a busca por nome ou por documento e a lista de resultados, só com o número mascarado. Abrir um
  * resultado abre o perfil ([GuestProfileDialog]); ao fechar um perfil salvo, a última busca é refeita, para a linha
  * mostrar o nome e o VIP novos. Não há "Novo hóspede": o cadastro continua no seletor da Recepção. As peças de arquivo
- * ([files]) seguem para o perfil, para a aba Anexos. Com `guests.profiles.read`, "Duplicados" abre a lista de pares
+ * ([files]) e a aprovação de superior ([approvals]) seguem para o perfil, para as abas Anexos e Direitos do titular.
+ * Com `guests.profiles.read`, "Duplicados" abre a lista de pares
  * ([GuestDuplicatesDialog]); ao fechá-la depois de uma mesclagem, a busca é refeita (o absorvido some dela).
  */
 @Composable
@@ -48,6 +49,7 @@ internal fun GuestsScreen(
     source: GuestSource,
     permissions: Set<String>,
     files: GuestFileTools? = null,
+    approvals: GuestApprovals? = null,
 ) {
     var opened by remember(search) { mutableStateOf<String?>(null) }
     var duplicates by remember(search) { mutableStateOf(false) }
@@ -73,6 +75,7 @@ internal fun GuestsScreen(
             permissions,
             onClosedAfterSave = search::refresh,
             files = files,
+            approvals = approvals,
         ) { opened = null }
     }
     if (duplicates) {

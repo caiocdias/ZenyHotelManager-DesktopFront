@@ -216,6 +216,18 @@ internal object GuestText {
     val PURPOSES: List<String> = purposes.keys.toList()
     val SOURCES: List<String> = sources.keys.toList()
 
+    const val EXPORT_WARNING =
+        "O arquivo traz todos os dados pessoais do hóspede guardados no sistema, inclusive os números dos " +
+            "documentos e os dados sensíveis. Guarde-o só em local protegido e entregue-o apenas ao titular."
+    const val RIGHTS_MERGED = "Faça o pedido no perfil atual."
+    const val SAVE_ERROR = "Não foi possível salvar o arquivo."
+    const val APPROVAL_PENDING = "Há outra aprovação em andamento. Conclua-a e tente de novo."
+    private const val EXPORTED = "Dados exportados."
+    private const val EXPORTED_ATTACHMENTS = " O conteúdo dos anexos não vai no arquivo: abra-os na aba Anexos."
+
+    /** O aviso da exportação concluída; com anexos listados no pacote, lembra que o conteúdo deles não vai nele. */
+    fun exported(hasAttachments: Boolean): String = if (hasAttachments) EXPORTED + EXPORTED_ATTACHMENTS else EXPORTED
+
     /** O aviso da lista de restrição, com ": <motivo>" quando o motivo é conhecido. */
     fun restricted(reason: String?): String = if (reason.isNullOrBlank()) RESTRICTED else "$RESTRICTED: $reason"
 

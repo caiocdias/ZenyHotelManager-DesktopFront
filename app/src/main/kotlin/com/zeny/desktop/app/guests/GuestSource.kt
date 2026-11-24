@@ -1,10 +1,12 @@
 package com.zeny.desktop.app.guests
 
+import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
@@ -142,4 +144,10 @@ interface GuestSource {
 
     /** Retira o hóspede da lista de restrição; fora da lista, não muda nada. Devolve o perfil inteiro ou o resumo. */
     suspend fun liftGuestRestriction(guestId: String): GuestWriteResult
+
+    /**
+     * A exportação dos dados do titular (LGPD), como ação que pode pedir aprovação de superior: devolve os bytes que o
+     * servidor mandou, só em memória. Não muda a versão do perfil.
+     */
+    fun exportGuestData(guestId: String): ApprovableAction<GuestDataExport>
 }

@@ -46,6 +46,7 @@ import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
@@ -860,12 +861,15 @@ class CoreConnection(
 
             override suspend fun liftGuestRestriction(guestId: String): GuestWriteResult =
                 core.guestCuration.liftRestriction(guestId)
+
+            override fun exportGuestData(guestId: String): ApprovableAction<GuestDataExport> =
+                core.guestRights.export(guestId)
         }
 
     /**
      * A busca, o perfil, a edição, os documentos, os dados sensíveis, os consentimentos, os anexos, os candidatos a
      * duplicado e a mesclagem de hóspedes sobre `core.guests`, `core.guestPrivacy`, `core.guestAttachments`,
-     * `core.guestCuration` e `core.hotel`.
+     * `core.guestCuration`, `core.guestRights` e `core.hotel`.
      */
     override fun guestSource(): GuestSource = guests
 

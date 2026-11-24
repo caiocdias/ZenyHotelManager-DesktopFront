@@ -26,6 +26,7 @@ enum class GuestTab(
     SENSITIVE("Dados FNRH"),
     CONSENTS("Consentimentos"),
     ATTACHMENTS("Anexos"),
+    RIGHTS("Direitos do titular"),
 }
 
 /**
@@ -52,6 +53,7 @@ class GuestProfileState(
     private val permissions: Set<String>,
     scope: CoroutineScope,
     files: GuestFileTools? = null,
+    approvals: GuestApprovals? = null,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -70,6 +72,9 @@ class GuestProfileState(
 
     /** A lista de restrição, acima das abas; o aviso vem do perfil, e as ações passam pela trava única de escrita. */
     val restriction = GuestRestrictionState(this, source, permissions, ownScope)
+
+    /** A aba Direitos do titular; a exportação passa pela trava única de escrita e pela aprovação de superior. */
+    val rights = GuestRightsState(this, source, files, approvals, ownScope)
 
     /** As abas que este usuário vê, na ordem da tela. */
     val tabs: List<GuestTab> = GuestTab.entries.filter { it != GuestTab.ATTACHMENTS || ATTACHMENTS_READ in permissions }
@@ -321,6 +326,7 @@ class GuestProfileState(
         consents.close()
         restriction.close()
         attachments.close()
+        rights.close()
         jobs.cancel()
     }
 

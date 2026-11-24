@@ -27,25 +27,28 @@ import com.zeny.desktop.sdk.model.GuestResponse
 private val PROFILE_WIDTH = 720.dp
 
 /**
- * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos, Dados FNRH, Consentimentos e Anexos. O
- * estado nasce aqui, com a chave da [source], do [guestId], das [permissions] e das [files], e fecha quando o diálogo
- * sai. Usado pela área Hóspedes e pelo seletor da Recepção. Ao fechar um perfil que a edição salvou, chama também
- * [onClosedAfterSave]. Sem as peças de arquivo ([files]), a aba Anexos não envia.
+ * O perfil do hóspede [guestId] em diálogo, com as abas Dados, Documentos, Dados FNRH, Consentimentos, Anexos e
+ * Direitos do titular. O estado nasce aqui, com a chave da [source], do [guestId], das [permissions], das [files] e
+ * das [approvals], e fecha quando o diálogo sai. Usado pela área Hóspedes e pelo seletor da Recepção. Ao fechar um
+ * perfil que a edição salvou, chama também [onClosedAfterSave]. Sem as peças de arquivo ([files]), a aba Anexos não
+ * envia e a aba Direitos do titular não exporta; sem [approvals] (fora da casca), as ações do titular seguem sem
+ * aprovação.
  */
 @Composable
-@Suppress("LongParameterList") // o perfil (porta, id, permissões), as duas peças opcionais da área e o fechar
+@Suppress("LongParameterList") // o perfil (porta, id, permissões), as três peças opcionais da área e o fechar
 fun GuestProfileDialog(
     source: GuestSource,
     guestId: String,
     permissions: Set<String>,
     onClosedAfterSave: () -> Unit = {},
     files: GuestFileTools? = null,
+    approvals: GuestApprovals? = null,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val profile =
-        remember(source, guestId, permissions, files) {
-            GuestProfileState(source, guestId, permissions, scope, files)
+        remember(source, guestId, permissions, files, approvals) {
+            GuestProfileState(source, guestId, permissions, scope, files, approvals)
         }
     DisposableEffect(profile) { onDispose { profile.close() } }
     GuestProfileContent(profile) {
@@ -53,6 +56,21 @@ fun GuestProfileDialog(
         if (profile.saved) onClosedAfterSave()
     }
 }
+
+/**
+ * A forma sem [GuestApprovals] (fora da casca): as ações do titular seguem sem aprovação. Fica porque há chamadas
+ * por posição de `onClose` logo depois de `files`; quem tem a aprovação usa a forma completa.
+ */
+@Composable
+@Suppress("LongParameterList") // a forma anterior, sem a aprovação
+fun GuestProfileDialog(
+    source: GuestSource,
+    guestId: String,
+    permissions: Set<String>,
+    onClosedAfterSave: () -> Unit = {},
+    files: GuestFileTools? = null,
+    onClose: () -> Unit,
+) = GuestProfileDialog(source, guestId, permissions, onClosedAfterSave, files, null, onClose)
 
 @Composable
 internal fun GuestProfileContent(
@@ -168,6 +186,10 @@ private fun TabBody(
 
         GuestTab.ATTACHMENTS -> {
             GuestAttachmentsTab(profile.attachments)
+        }
+
+        GuestTab.RIGHTS -> {
+            GuestRightsTab(profile.rights)
         }
     }
 }
