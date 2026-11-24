@@ -5,6 +5,7 @@ import com.zeny.desktop.core.error.FieldError
 import com.zeny.desktop.core.facade.CompanyVersion
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.CompanyResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -20,6 +21,8 @@ import kotlin.uuid.Uuid
 
 private const val READ = "guests.companies.read"
 private const val MANAGE = "guests.companies.manage"
+private const val CHANGED_BY_OTHER =
+    "A empresa foi alterada por outra pessoa. Os dados foram recarregados; confira e salve de novo."
 private const val ALPHANUMERIC_CNPJ = "12ABC34501DE35"
 
 private fun problem(
@@ -569,6 +572,66 @@ class CompanyFormStateTest {
             assertEquals(2, source.profileCalls.size)
             assertEquals(false, state.active)
             assertFalse(state.finished)
+        }
+
+    @Test
+    fun successfulLifecycleChangeOverAConcurrentEditRebuildsTheFormAndWarns() =
+        runTest {
+            val source = FakeCompanySource()
+            val id = stored(source, company(legalName = "Acme Ltda", creditLimit = "1500.50"))
+            val state = editing(source, id)
+            runCurrent()
+            // B altera o limite entre a leitura de A e o desativar de A.
+            val byB =
+                source.versions
+                    .getValue(id)
+                    .company
+                    .copy(creditLimit = Option.Some("9000.00"))
+            source.versions[id] = CompanyVersion(byB, "\"8\"")
+            state.askDeactivate()
+            state.confirmDeactivate()
+            runCurrent()
+
+            assertEquals("R$ 9.000,00", state.text("creditLimit"))
+            assertEquals(false, state.active)
+            assertTrue(state.message.orEmpty().contains(CHANGED_BY_OTHER))
+            assertTrue(state.message.orEmpty().contains("Empresa desativada."))
+
+            state.save()
+            runCurrent()
+
+            assertEquals(
+                Money(BigDecimal("9000.00")),
+                source.updated
+                    .single()
+                    .second.creditLimit,
+            )
+        }
+
+    @Test
+    fun successfulLifecycleChangeWithoutConcurrentEditKeepsWhatWasTyped() =
+        runTest {
+            val source = FakeCompanySource()
+            val id = stored(source)
+            val state = editing(source, id)
+            runCurrent()
+            state.type("legalName", "Digitado por mim")
+            state.askDeactivate()
+            state.confirmDeactivate()
+            runCurrent()
+
+            assertEquals("Digitado por mim", state.text("legalName"))
+            assertEquals("Empresa desativada.", state.message)
+
+            state.save()
+            runCurrent()
+
+            assertEquals(
+                "Digitado por mim",
+                source.updated
+                    .single()
+                    .second.legalName,
+            )
         }
 
     @Test

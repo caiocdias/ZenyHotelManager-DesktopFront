@@ -196,10 +196,16 @@ class CompanyFormState(
         busy = true
         ownScope.launch {
             try {
+                val before = version?.company
                 val next = call()
                 if (closed) return@launch
                 version = next
                 message = done
+                if (before != null && !sameData(before, next.company)) {
+                    // Outra pessoa mudou os dados: salvar com os campos velhos e o ETag novo os apagaria.
+                    form = formOf(next.company)
+                    message = "$done ${CompanyText.STALE}"
+                }
                 onChanged(next.company)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -211,6 +217,12 @@ class CompanyFormState(
             }
         }
     }
+
+    /** Os dados que o formulário e o `PUT` levam (inclusive o endereço); a situação e as datas não contam. */
+    private fun sameData(
+        a: CompanyResponse,
+        b: CompanyResponse,
+    ): Boolean = a.copy(active = b.active, createdAt = b.createdAt, updatedAt = b.updatedAt) == b
 
     private suspend fun failSituation(failure: ApiError) {
         when {
