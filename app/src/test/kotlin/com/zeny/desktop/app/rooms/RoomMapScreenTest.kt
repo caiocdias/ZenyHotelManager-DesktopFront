@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -487,6 +488,45 @@ class RoomMapScreenTest {
             waitForIdle()
             onNodeWithText("UH 102").assertExists()
             RoomServiceFlag.entries.forEach { onNodeWithTag("room-flag-${it.name}").assertDoesNotExist() }
+        }
+
+    @Test
+    fun failedPanelReadShowsRetry() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101", housekeeping = HousekeepingStatus.DIRTY))
+            source.statusVersionError = network()
+            mapWithActions(source, governess)
+            tile(a).performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-action-message").assert(hasText(network().userMessage))
+            onNodeWithTag("room-detail").assertExists()
+            tile(a).assertExists()
+
+            source.statusVersionError = null
+            onNodeWithTag("room-actions-retry").assert(hasText("Tentar de novo")).performScrollTo().performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-actions-retry").assertDoesNotExist()
+            onNodeWithTag("room-action-message").assertDoesNotExist()
+            action(HousekeepingTransition.MARK_CLEAN).performClick()
+            waitForIdle()
+            assertEquals(1, source.housekeepingCalls.size)
+        }
+
+    @Test
+    fun readOnlyPanelHasNoRetryNorRead() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101"))
+            mapWithActions(source, setOf("rooms.status.read"))
+            tile(a).performClick()
+            waitForIdle()
+
+            onNodeWithText("Situação").assertExists()
+            onNodeWithTag("room-actions-retry").assertDoesNotExist()
+            assertEquals(emptyList(), source.statusVersionCalls)
         }
 
     @Test

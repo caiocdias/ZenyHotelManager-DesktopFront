@@ -76,6 +76,11 @@ internal fun RoomActionSections(
     ServiceFlagLine(status)
     FlagActions(actions, status)
     actions.message?.let { Text(it, Modifier.testTag("room-action-message")) }
+    if (actions.retryOffered) {
+        OutlinedButton(onClick = actions::retry, modifier = Modifier.testTag("room-actions-retry")) {
+            Text("Tentar de novo")
+        }
+    }
 }
 
 @Composable

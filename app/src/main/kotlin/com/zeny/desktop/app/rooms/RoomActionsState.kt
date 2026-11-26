@@ -89,6 +89,7 @@ class RoomActionsState(
     private var mapStatus by mutableStateOf<RoomStatusResponse?>(null)
     private var reading by mutableStateOf(false)
     private var writing by mutableStateOf(false)
+    private var readFailed by mutableStateOf(false)
     private var closed = false
     private val offersActions = canManage || canObserve || canFlag
 
@@ -118,8 +119,22 @@ class RoomActionsState(
             return !closed && !reading && !writing && stored.status.version >= (mapStatus?.version ?: 0)
         }
 
+    /**
+     * A leitura com `ETag` falhou e as ações dependem dela (nenhuma guardada, ou a guardada ficou atrás do mapa): a
+     * seção mostra o "Tentar de novo".
+     */
+    val retryOffered: Boolean
+        get() = readFailed && !reading && !closed && (version == null || behindTheMap())
+
     init {
         if (offersActions) read()
+    }
+
+    /** Relê a UH depois de a leitura falhar; sem leitura falha a refazer, não faz nada. */
+    fun retry() {
+        if (!retryOffered) return
+        message = null
+        read()
     }
 
     /**
@@ -130,6 +145,8 @@ class RoomActionsState(
         if (closed) return
         val known = mapStatus
         if (known == null || status.version > known.version) mapStatus = status
+        // Sem ação a oferecer, o `ETag` não serve para nada: o painel só acompanha o mapa.
+        if (!offersActions) return
         if (!reading && (version == null || behindTheMap())) read()
     }
 
@@ -186,6 +203,7 @@ class RoomActionsState(
 
     private fun read() {
         reading = true
+        readFailed = false
         ownScope.launch {
             var readOk = false
             try {
@@ -198,6 +216,7 @@ class RoomActionsState(
             ) {
                 currentCoroutineContext().ensureActive()
                 message = e.asApiError().userMessage
+                readFailed = true
             }
             reading = false
             // O mapa avançou enquanto a leitura voava: lê de novo, para não habilitar com o `ETag` velho.
@@ -262,7 +281,10 @@ private fun transitionsFor(status: RoomStatusResponse): List<HousekeepingTransit
         }
     }
 
+/** O `412` e o `428` (com corpo, `Problem`; sem corpo, `Unexpected`): a versão guardada não serve, relê. */
 private fun ApiError.isStale() =
-    this is ApiError.PreconditionFailed || (this is ApiError.Problem && status == PRECONDITION_REQUIRED)
+    this is ApiError.PreconditionFailed ||
+        (this is ApiError.Problem && status == PRECONDITION_REQUIRED) ||
+        (this is ApiError.Unexpected && status == PRECONDITION_REQUIRED)
 
 private fun Exception.asApiError(): ApiError = this as? ApiError ?: ApiError.Network(this)

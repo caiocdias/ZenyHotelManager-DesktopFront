@@ -121,6 +121,52 @@ class RoomActionsStateTest {
         }
 
     @Test
+    fun readOnlyPanelNeverReadsTheEtag() =
+        runTest {
+            val source = FakeRoomsSource().withRoom()
+            val viewer = actions(source, setOf(READ))
+            viewer.onStatus(source.server.getValue(a))
+            viewer.onStatus(source.server.getValue(a).copy(version = 2))
+            runCurrent()
+
+            assertEquals(emptyList(), source.statusVersionCalls)
+            assertNull(viewer.message)
+            assertFalse(viewer.retryOffered)
+            assertEquals(2L, viewer.status?.version, "o painel deixou de acompanhar o mapa")
+        }
+
+    @Test
+    fun failedReadOffersRetry() =
+        runTest {
+            val source = FakeRoomsSource().withRoom()
+            val incompatible = ApiError.IncompatibleResponse(IllegalStateException("enum novo"))
+            source.statusVersionError = incompatible
+            val state = actions(source)
+
+            assertEquals(incompatible.userMessage, state.message)
+            assertTrue(state.retryOffered)
+            assertFalse(state.enabled)
+
+            source.statusVersionError = null
+            source.holdStatusVersion = true
+            state.retry()
+            runCurrent()
+            assertFalse(state.retryOffered, "o botão ficou à vista com a leitura em voo")
+            assertNull(state.message)
+            state.retry()
+            runCurrent()
+            assertEquals(2, source.statusVersionCalls.size, "duas leituras ao mesmo tempo")
+
+            source.releaseRead(a)
+            runCurrent()
+            assertTrue(state.enabled)
+            assertFalse(state.retryOffered)
+            state.retry()
+            runCurrent()
+            assertEquals(2, source.statusVersionCalls.size, "releu com a versão guardada em dia")
+        }
+
+    @Test
     fun forbiddenIsShownAndKeepsThePanel() =
         runTest {
             val source = FakeRoomsSource().withRoom(occupancy = Occupancy.OCCUPIED)
@@ -255,6 +301,14 @@ class RoomActionsStateTest {
             assertEquals(STALE, state.message)
             assertEquals(2, source.housekeepingCalls.size)
             assertEquals(3, source.statusVersionCalls.size)
+
+            // O `428` sem corpo (`Unexpected`) também.
+            source.writeError = ApiError.Unexpected(428)
+            state.change(MARK_DIRTY)
+            runCurrent()
+            assertEquals(STALE, state.message)
+            assertEquals(3, source.housekeepingCalls.size)
+            assertEquals(4, source.statusVersionCalls.size)
         }
 
     @Test
