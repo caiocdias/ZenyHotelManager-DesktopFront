@@ -166,7 +166,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E02 | Sincronizar com o servidor em `57eb5fac5b8a` (rodada 2) | #concluida | E01 | Pin e contrato em `57eb5fac5b8a`, SDK com 335 operações, `tools/server-env/` revisto, `smokeTest` e roteiro do M1 verdes contra o servidor novo |
 | E03 | Sincronizar com o servidor em `5e06f16d51ff` (rodada 3) | #concluida | E02 | Pin e contrato em `5e06f16d51ff`, `oneOf` das escritas de hóspede caracterizado no SDK, rótulos do no-show nas telas existentes, roteiros avisando do fechamento automático, `smokeTest` verde contra o servidor novo |
 | E04 | Sincronizar com o servidor em `8c563cda0575` (rodada 4) | #em-andamento | E03 | Pin e contrato em `8c563cda0575`, SDK com 376 operações, campos com padrão enviados explícitos (ADR 0014), catálogo de erros com os códigos novos, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
-| E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #pendente | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
+| E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #em-andamento | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 
 ---
 
@@ -818,7 +818,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E05 — Sincronizar com o servidor em `c942a356df5f` (rodada 5) — #pendente
+## E05 — Sincronizar com o servidor em `c942a356df5f` (rodada 5) — #em-andamento
 
 **Objetivo:** o front passa a apontar para a `main` do servidor em `c942a356df5f959e064589cef79e3c8e3cdb0f50`. O pin e a cópia do contrato são trocados, e o SDK é regenerado com as 415 operações, inclusive as primeiras respostas em CSV e XLSX e o esquema de segurança novo do webhook Pix. A alteração de reserva passa a reenviar a hora prevista de chegada lida, pelo [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md). O catálogo de erros cobre os códigos novos, e `tools/server-env/` é revisto diante do `docker/gate/` novo do servidor. Ao fim, o `smokeTest` e as verificações ao vivo passam contra o servidor novo, e o M6 pode começar.
 
