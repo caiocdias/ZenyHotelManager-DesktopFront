@@ -45,21 +45,33 @@ class GuestCareSeeder(
         return Found(gateway.createGuest(spec), created = true).also { report.created(SeedItem.GUEST) }
     }
 
-    @Suppress("SwallowedException") // a recusa do servidor vira um aviso de texto fixo, sem o `detail`
     private suspend fun attachOnce(
         guestId: String,
         purpose: String,
     ) {
+        when (hasAttachment(guestId)) {
+            true -> report.attachment(created = false)
+            false -> generateImage()?.let { upload(guestId, purpose, it) }
+            null -> Unit
+        }
+    }
+
+    /** `null` quando a listagem é recusada (sem `guests.attachments.read`, por exemplo): vira aviso e o seed segue. */
+    @Suppress("SwallowedException") // a recusa do servidor vira um aviso de texto fixo, sem o `detail`
+    private suspend fun hasAttachment(guestId: String): Boolean? =
         try {
-            if (gateway.attachmentCount(guestId) > 0) {
-                report.attachment(created = false)
-                return
-            }
+            gateway.attachmentCount(guestId) > 0
         } catch (e: ApiError) {
             report.warn("o anexo do hóspede restrito não foi conferido (sem permissão ou listagem recusada).")
-            return
+            null
         }
-        val image = generateImage() ?: return
+
+    @Suppress("SwallowedException") // a recusa do servidor vira um aviso de texto fixo, sem o `detail`
+    private suspend fun upload(
+        guestId: String,
+        purpose: String,
+        image: ByteArray,
+    ) {
         try {
             gateway.attach(guestId, purpose, GuestCareCatalog.ATTACHMENT_EXTENSION, image)
             report.attachment(created = true)
