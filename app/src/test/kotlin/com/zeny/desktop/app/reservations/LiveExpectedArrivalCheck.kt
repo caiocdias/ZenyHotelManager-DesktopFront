@@ -200,20 +200,23 @@ class LiveExpectedArrivalCheck {
         id: String,
         canQuote: Boolean,
     ) {
-        lateinit var change: ReservationChangeState
-        runOnUiThread {
-            change =
-                ReservationChangeState(
-                    source = connection.reservationChangeSource(),
-                    scope = scope,
-                    reservationId = id,
-                    canQuote = canQuote,
-                    approve = { it.run(null) },
-                    onChanged = {},
-                )
-            change.start()
-        }
+        // Anulável, não `lateinit`: se o construtor ou o `start()` lançar, o `finally` não esconde o erro original.
+        var opened: ReservationChangeState? = null
         try {
+            val change =
+                runOnUiThread {
+                    ReservationChangeState(
+                        source = connection.reservationChangeSource(),
+                        scope = scope,
+                        reservationId = id,
+                        canQuote = canQuote,
+                        approve = { it.run(null) },
+                        onChanged = {},
+                    ).also {
+                        opened = it
+                        it.start()
+                    }
+                }
             waitUntil("a leitura da reserva para alterar", LOAD_TIMEOUT_MILLIS) {
                 !change.loading && (change.code != null || change.error != null)
             }
@@ -232,7 +235,7 @@ class LiveExpectedArrivalCheck {
             assertNull(change.notice, "a alteração recebeu 412: ${change.notice}")
             assertNotNull(change.done, "a alteração não concluiu")
         } finally {
-            runOnUiThread { change.close() }
+            opened?.let { runOnUiThread { it.close() } }
         }
     }
 
