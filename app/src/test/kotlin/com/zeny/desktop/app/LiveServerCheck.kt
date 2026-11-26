@@ -55,6 +55,10 @@ private val DATE_PATTERN = Regex("""\d{2}/\d{2}/\d{4}""")
 private val RECEPTIONIST_AREAS =
     listOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING)
 
+// As áreas com tela desde a M5 E01 (Hóspedes); a Gestão segue "em breve".
+private val IMPLEMENTED_AREAS =
+    setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING)
+
 /**
  * Verificação de ponta a ponta contra um servidor real (o ambiente `zeny-front`), pelo `CoreConnection` real e com
  * preferências em memória. Pulada sem `ZENY_LIVE_URL`; as credenciais vêm só do ambiente:
@@ -224,11 +228,8 @@ class LiveServerCheck {
             assertTrue(state.userName.isNotBlank())
             assertTrue(DATE_PATTERN.matches(state.businessDate), "data operacional: ${state.businessDate}")
             assertTrue(
-                state.areas.all { (area, implemented) ->
-                    implemented ==
-                        (area in setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.HOUSEKEEPING))
-                },
-                "só a Recepção, as Reservas, Contas e caixa e a Governança têm tela",
+                state.areas.all { (area, implemented) -> implemented == (area in IMPLEMENTED_AREAS) },
+                "só a Recepção, as Reservas, Contas e caixa, os Hóspedes e a Governança têm tela",
             )
             onNodeWithText(state.hotelName).assertExists()
             onNodeWithText("Data operacional: ${state.businessDate}").assertExists()
