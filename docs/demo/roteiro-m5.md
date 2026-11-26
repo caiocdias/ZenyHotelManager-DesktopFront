@@ -1288,7 +1288,7 @@ Na busca, em **Nome**, digite `Restrito` e clique em **Buscar**. Clique na linha
 
 **Resultado esperado:** abre o visualizador "Foto de documento", com a imagem (o retângulo liso com `DOCUMENTO FICTÍCIO`) e os botões "Salvar como…" e "Fechar".
 
-**43.2. Salvar como…, com o aviso.** O aviso que o app mostra a seguir manda guardar o arquivo só em local protegido, e a pasta Documentos do Windows pode estar no OneDrive, que sincroniza com a nuvem. Por isso, antes, no Explorador de Arquivos, crie a pasta `C:\zeny-demo\documentos-da-demo`: é a "pasta Documentos da demo", local, fora de qualquer sincronização, e os passos 43 e 46 guardam os arquivos dela. Volte ao app e clique em **Salvar como…**.
+**43.2. Salvar como…, com o aviso.** O aviso que o app mostra a seguir manda guardar o arquivo só em local protegido, e a pasta Documentos do Windows pode estar no OneDrive, que sincroniza com a nuvem. Por isso, antes, no Explorador de Arquivos, crie a pasta `C:\zeny-demo\documentos-da-demo`: é a pasta Documentos da demo, local, fora de qualquer sincronização, e os passos 43 e 46 guardam os arquivos dela. Volte ao app e clique em **Salvar como…**.
 
 **Resultado esperado:** antes de qualquer janela do Windows, o aviso "O arquivo contém dados pessoais do hóspede. Guarde-o só em local protegido.", com os botões "Cancelar" e "Continuar".
 
