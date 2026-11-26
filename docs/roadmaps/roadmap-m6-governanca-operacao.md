@@ -867,6 +867,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 - O roteiro segue a manhã da governanta: tarefas do dia e plano publicado (E09); execução, inspeção reprovada e refeita (E10); achado e dano cobrado na conta (E11). Os passos são feitos pela Governanta, pelo Gerente e pela Recepção, sem passo da Camareira no desktop (ADR 0015). O fechamento do dia continua por último (regra 5).
 - O fechamento também gera as tarefas do dia seguinte (desde a M0 E04): depois dele, a lista da nova data já tem tarefas de permanência.
+- **Windows acumulado do M5 (decisão do usuário de 2026-11-26; regra 7 do README, itens 5 a 7 da lista "Validações acumuladas no Windows"):** salvo se o usuário marcar antes, a execução no Windows desta etapa cobre também a M5 E05, a M4 E05 e a M0 E04. O `roteiro-m6.md` acumula o `roteiro-m5.md`, e a aprovação fecha também as três `#concluida`.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
