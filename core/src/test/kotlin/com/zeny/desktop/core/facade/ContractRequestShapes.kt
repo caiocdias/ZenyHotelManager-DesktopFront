@@ -23,17 +23,34 @@ sealed interface ContractShape {
  * sem `properties`) lança: a comparação nunca passa por não ter lido o schema.
  */
 object ContractRequestShapes {
-    private const val PATH_ITEM_INDENT = 4
-    private const val OPERATION_INDENT = 6
-    private const val SCHEMA_INDENT = 4
-    private const val STEP = 2
-
     private val file: File by lazy { contractFile() }
-    private val lines: List<String> by lazy { file.readLines() }
-    private val schemas: List<String> by lazy { blockOf(lines, "schemas:", 2) }
+    private val reader: ContractShapeReader by lazy { ContractShapeReader(file.readLines()) }
 
     /** O texto inteiro do contrato, para conferir citações. */
     val text: String by lazy { file.readText() }
+
+    fun putRequestOf(operationId: String): ContractShape = reader.putRequestOf(operationId)
+
+    private fun contractFile(): File {
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, "api/openapi.yaml")
+            if (candidate.isFile) return candidate
+            dir = dir.parentFile
+        }
+        error("api/openapi.yaml não encontrado acima de ${System.getProperty("user.dir")}")
+    }
+}
+
+/**
+ * O leitor de [ContractRequestShapes] sobre linhas dadas, para que o próprio leitor seja atacado com um YAML
+ * mínimo (`ContractRequestShapesAttackTest`). `$ref` ou `allOf` com `properties` irmãs lança: o leitor seguiria o
+ * `$ref` e perderia as irmãs sem aviso, e a comparação de chaves passaria lendo de menos.
+ */
+class ContractShapeReader(
+    private val lines: List<String>,
+) {
+    private val schemas: List<String> by lazy { blockOf(lines, "schemas:", 2) }
 
     fun putRequestOf(operationId: String): ContractShape {
         val at = lines.indexOf(" ".repeat(OPERATION_INDENT) + "operationId: $operationId")
@@ -48,16 +65,6 @@ object ContractRequestShapes {
             level += STEP
         }
         return shapeOf(node, level, emptySet())
-    }
-
-    private fun contractFile(): File {
-        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, "api/openapi.yaml")
-            if (candidate.isFile) return candidate
-            dir = dir.parentFile
-        }
-        error("api/openapi.yaml não encontrado acima de ${System.getProperty("user.dir")}")
     }
 
     private fun indent(line: String) = line.length - line.trimStart().length
@@ -111,6 +118,9 @@ object ContractRequestShapes {
         val keys = keysOf(node, level)
         val unsupported = keys.filter { it in setOf("oneOf", "anyOf", "additionalProperties") }
         require(unsupported.isEmpty()) { "construção fora do leitor: $unsupported" }
+        require("properties" !in keys || ("\$ref" !in keys && "allOf" !in keys)) {
+            "\$ref/allOf com properties irmãs, fora do leitor: $keys"
+        }
         return when {
             "\$ref" in keys -> named(refName(lineOf(node, level, "\$ref:")), visiting)
             "allOf" in keys -> allOf(node, level, visiting)
@@ -147,3 +157,8 @@ object ContractRequestShapes {
             },
         )
 }
+
+private const val PATH_ITEM_INDENT = 4
+private const val OPERATION_INDENT = 6
+private const val SCHEMA_INDENT = 4
+private const val STEP = 2
