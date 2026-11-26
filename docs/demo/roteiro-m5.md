@@ -1288,19 +1288,19 @@ Na busca, em **Nome**, digite `Restrito` e clique em **Buscar**. Clique na linha
 
 **Resultado esperado:** abre o visualizador "Foto de documento", com a imagem (o retângulo liso com `DOCUMENTO FICTÍCIO`) e os botões "Salvar como…" e "Fechar".
 
-**43.2. Salvar como…, com o aviso.** Clique em **Salvar como…**.
+**43.2. Salvar como…, com o aviso.** O aviso que o app mostra a seguir manda guardar o arquivo só em local protegido, e a pasta Documentos do Windows pode estar no OneDrive, que sincroniza com a nuvem. Por isso, antes, no Explorador de Arquivos, crie a pasta `C:\zeny-demo\documentos-da-demo`: é a "pasta Documentos da demo", local, fora de qualquer sincronização, e os passos 43 e 46 guardam os arquivos dela. Volte ao app e clique em **Salvar como…**.
 
 **Resultado esperado:** antes de qualquer janela do Windows, o aviso "O arquivo contém dados pessoais do hóspede. Guarde-o só em local protegido.", com os botões "Cancelar" e "Continuar".
 
 Clique em **Continuar**.
 
-**Resultado esperado:** abre a janela do Windows "Salvar anexo", com o nome `anexo-foto-documento.png` já sugerido, sem nada do hóspede no nome. Escolha a pasta Documentos e clique em **Salvar**: o visualizador mostra "Arquivo salvo.". Clique em **Fechar** no visualizador.
+**Resultado esperado:** abre a janela do Windows "Salvar anexo", com o nome `anexo-foto-documento.png` já sugerido, sem nada do hóspede no nome. Escolha a pasta Documentos da demo (`C:\zeny-demo\documentos-da-demo`) e clique em **Salvar**: o visualizador mostra "Arquivo salvo.". Clique em **Fechar** no visualizador.
 
 **43.3. Enviar um arquivo.** Em "Enviar arquivo", clique na finalidade **Foto de documento** e no botão **Enviar arquivo**.
 
-**Resultado esperado:** abre a janela do Windows "Enviar arquivo", que mostra só arquivos JPG, JPEG e PNG. Se a pasta Documentos estiver no OneDrive, siga do mesmo jeito: enviar a partir de uma pasta do OneDrive também é o que se confere aqui.
+**Resultado esperado:** abre a janela do Windows "Enviar arquivo", que mostra só arquivos JPG, JPEG e PNG. O campo do nome do arquivo já vem preenchido com `*.jpg;*.jpeg;*.png`, e é ele que filtra a lista: não apague nem troque esse texto, ou a janela passa a mostrar arquivos de outros tipos.
 
-Na pasta Documentos, escolha o `anexo-foto-documento.png` salvo no 43.2 e clique em **Abrir**.
+Na pasta Documentos da demo (`C:\zeny-demo\documentos-da-demo`), clique no `anexo-foto-documento.png` salvo no 43.2 (com o filtro, só ele aparece) e clique em **Abrir**.
 
 **Resultado esperado:** aparece "Arquivo enviado." e a lista ganha uma segunda linha "Foto de documento", com a data e a hora de agora.
 
@@ -1308,9 +1308,9 @@ Na pasta Documentos, escolha o `anexo-foto-documento.png` salvo no 43.2 e clique
 
 **Resultado esperado:** abre a confirmação "Retirar", com "Retirar o anexo? O arquivo é apagado e não pode ser recuperado." e os botões "Retirar" e "Cancelar". Clique em **Retirar**: a linha sai da lista, e fica só a do seed. Clique em **Fechar** no pé do perfil.
 
-O `anexo-foto-documento.png` da pasta Documentos tem só a imagem fictícia; apague-o quando quiser.
+O `anexo-foto-documento.png` da pasta Documentos da demo tem só a imagem fictícia; apague-o quando quiser.
 
-**Reprovação:** a aba não mostra o anexo do seed; a imagem não abre; "Salvar como…" abre a janela do Windows sem o aviso antes; o nome sugerido traz o nome do hóspede; a janela "Enviar arquivo" mostra arquivos de outros tipos; o envio falha com o arquivo PNG; "Retirar" não pede a confirmação, ou retira o anexo do seed; uma mensagem com código técnico.
+**Reprovação:** a aba não mostra o anexo do seed; a imagem não abre; "Salvar como…" abre a janela do Windows sem o aviso antes; o nome sugerido traz o nome do hóspede; a janela "Enviar arquivo" mostra arquivos de outros tipos; o envio falha com o arquivo PNG; o campo do nome do arquivo da janela "Enviar arquivo" não vem com `*.jpg;*.jpeg;*.png`; "Retirar" não pede a confirmação, ou retira o anexo do seed; uma mensagem com código técnico.
 
 ## 44. Duplicados e mesclagem
 
@@ -1420,11 +1420,11 @@ Com o aviso aberto, tecle Esc.
 
 Clique em **Exportar os dados** de novo e em **Continuar**.
 
-**Resultado esperado:** abre a janela do Windows "Salvar os dados do titular", com o nome `dados-do-titular.json` já sugerido. Escolha a pasta Documentos e clique em **Salvar**.
+**Resultado esperado:** abre a janela do Windows "Salvar os dados do titular", com o nome `dados-do-titular.json` já sugerido. Escolha a pasta Documentos da demo (`C:\zeny-demo\documentos-da-demo`, a do 43.2, local e fora de sincronização) e clique em **Salvar**.
 
 **Resultado esperado:** a aba mostra "Dados exportados." seguido de "O conteúdo dos anexos não vai no arquivo: abra-os na aba Anexos.": o hóspede tem o anexo do seed, e o arquivo lista o anexo, sem a imagem.
 
-No Explorador de Arquivos, abra a pasta Documentos.
+No Explorador de Arquivos, abra a pasta Documentos da demo (`C:\zeny-demo\documentos-da-demo`).
 
 **Resultado esperado:** o arquivo `dados-do-titular.json` está lá. Ele tem os dados pessoais (fictícios) do hóspede: não o envie a ninguém e apague-o no fim da demo. Volte ao app e clique em **Fechar** no pé do perfil.
 
@@ -1584,9 +1584,9 @@ O mesmo vale para o hóspede restrito do M5: o seed cria o "Hóspede Fictício R
 
 ### Os arquivos salvos na demo
 
-A pasta Documentos ficou com os arquivos salvos na demo: os PDFs do passo 13, o `anexo-foto-documento.png` do passo 43 e o `dados-do-titular.json` do passo 46. Eles têm só dados fictícios, mas o JSON é um pacote de dados pessoais: apague-os no Explorador de Arquivos e esvazie a Lixeira.
+Ficaram arquivos salvos na demo: os PDFs do passo 13, na pasta Documentos, e, na pasta Documentos da demo (`C:\zeny-demo\documentos-da-demo`), o `anexo-foto-documento.png` do passo 43 e o `dados-do-titular.json` do passo 46. Eles têm só dados fictícios, mas o JSON é um pacote de dados pessoais: apague-os no Explorador de Arquivos e esvazie a Lixeira.
 
-**Resultado esperado:** a pasta Documentos sem esses arquivos.
+**Resultado esperado:** a pasta Documentos e a pasta Documentos da demo sem esses arquivos.
 
 ### Esqueci uma senha
 
