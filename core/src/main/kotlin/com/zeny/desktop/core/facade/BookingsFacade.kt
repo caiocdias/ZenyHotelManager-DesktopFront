@@ -47,8 +47,9 @@ data class BookingInput(
 }
 
 /**
- * A estadia inteira como deve ficar; `specialRequests` nulo ou em branco apaga (vai como `null` explícito). O
- * `toString` não mostra `specialRequests`.
+ * A estadia inteira como deve ficar; `specialRequests` nulo ou em branco apaga (vai como `null` explícito).
+ * `expectedArrivalTime` é o texto da leitura que abriu a edição (`"HH:mm:ss"`), ou `null`: vai sempre, sem conversão,
+ * porque a alteração substitui e a ausência apagaria a hora (ADR 0016). O `toString` não mostra `specialRequests`.
  */
 data class ReservationChangeInput(
     val arrival: BusinessDate,
@@ -60,6 +61,7 @@ data class ReservationChangeInput(
     val segment: String,
     val specialRequests: String?,
     val nightlyRates: List<NightlyRateInput>,
+    val expectedArrivalTime: String?,
 ) {
     override fun toString(): String =
         "ReservationChangeInput(arrival=$arrival, departure=$departure, adults=$adults, childAges=$childAges, " +
@@ -226,6 +228,7 @@ class BookingsFacade internal constructor(
             arrival = input.arrival.toApi(),
             childAges = input.childAges,
             departure = input.departure.toApi(),
+            expectedArrivalTime = Option.Some(input.expectedArrivalTime),
             nightlyRates = input.nightlyRates.map(::nightlyRateOf),
             ratePlanId = idOf(input.ratePlanId, "tarifa"),
             roomTypeId = idOf(input.roomTypeId, "tipo"),
