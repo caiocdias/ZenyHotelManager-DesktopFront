@@ -293,7 +293,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | Governança no mapa de UHs | #pendente | — | Status de governança, observações, sinalização, histórico e divergências |
+| E01 | Governança no mapa de UHs | #em-andamento | — | Status de governança, observações, sinalização, histórico e divergências |
 | E02 | OOO e OOS | #pendente | E01 | Lista, abertura, edição e liberação com aprovação |
 | E03 | Execução de checklists | #pendente | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #pendente | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
@@ -325,7 +325,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E01 — Governança no mapa de UHs — #pendente
+## E01 — Governança no mapa de UHs — #em-andamento
 
 **Objetivo:** no mapa de UHs (M1), a governanta muda o status de governança de uma UH, registra observações e marca ou desmarca a sinalização de serviço. No painel lateral ela vê o histórico de status, e numa aba própria vê as divergências entre governança e recepção. As mudanças aparecem em tempo real nos outros clientes.
 
