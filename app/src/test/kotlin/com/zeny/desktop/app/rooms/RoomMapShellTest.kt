@@ -21,15 +21,20 @@ import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovalInput
 import com.zeny.desktop.core.facade.HotelInfo
+import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.ProbeResult
+import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.design.theme.ZenyTheme
+import com.zeny.desktop.sdk.model.RoomStatusResponse.HousekeepingStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+
+private val MANAGER = setOf("rooms.status.read", "rooms.status.manage")
 
 /** O mapa de UHs ligado à casca: só a Governança o abre, uma assinatura por sessão, fechada ao sair. */
 @OptIn(ExperimentalTestApi::class)
@@ -118,6 +123,30 @@ class RoomMapShellTest {
             assertEquals(1, rooms.subscriptions)
             assertEquals(1, rooms.activeSubscriptions)
             assertEquals(listOf(setOf("rooms")), rooms.subscribedTopics)
+        }
+    }
+
+    /** As ações do painel seguem as permissões do `me` da casca, não as lidas pela tela. */
+    @Test
+    fun housekeepingAreaReceivesTheShellPermissions() {
+        for ((permissions, offered) in listOf(setOf("rooms.status.read") to false, MANAGER to true)) {
+            val rooms = FakeRoomsSource()
+            rooms.put(roomStatus(roomId(1), "101", housekeeping = HousekeepingStatus.DIRTY))
+            shell(Fake(permissions = permissions, rooms = rooms)) {
+                openHousekeeping()
+                rooms.emit(RealtimeEvent.Ready)
+                waitForIdle()
+                onNodeWithTag("room-tile-${roomId(1)}").performClick()
+                waitForIdle()
+
+                onNodeWithText("UH 101").assertExists()
+                val transitions = HousekeepingTransition.entries.map { onNodeWithTag("room-action-${it.name}") }
+                if (offered) {
+                    transitions[HousekeepingTransition.MARK_CLEAN.ordinal].assertExists()
+                } else {
+                    transitions.forEach { it.assertDoesNotExist() }
+                }
+            }
         }
     }
 

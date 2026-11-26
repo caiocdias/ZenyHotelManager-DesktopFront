@@ -1,5 +1,8 @@
 package com.zeny.desktop.app.rooms
 
+import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.HousekeepingTransition
+import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.design.feedback.StatusTone
 import com.zeny.desktop.sdk.model.OutOfOrderOverlayResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
@@ -95,6 +98,19 @@ class RoomDisplayTest {
                 "Inspecionada",
             ),
             RoomDisplayStatus.entries.map { it.label },
+        )
+    }
+
+    @Test
+    fun panelActionLabelsInPortuguese() {
+        assertEquals(
+            listOf("Marcar suja", "Marcar limpa", "Marcar inspecionada", "Reprovar inspeção"),
+            HousekeepingTransition.entries.map(::transitionLabel),
+        )
+        assertEquals(listOf("Vaga", "Ocupada"), FoundOccupancy.entries.map(::foundOccupancyLabel))
+        assertEquals(
+            listOf("Nenhuma", "Não perturbe", "Arrumar o quarto"),
+            RoomServiceFlag.entries.map(::serviceFlagLabel),
         )
     }
 }

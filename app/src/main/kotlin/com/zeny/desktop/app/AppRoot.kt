@@ -88,6 +88,7 @@ import com.zeny.desktop.app.rooms.RoomMapScreen
 import com.zeny.desktop.app.rooms.RoomMapState
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.Area
+import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.app.shell.ShellScreen
 import com.zeny.desktop.app.shell.ShellState
 import com.zeny.desktop.app.traces.TraceFormState
@@ -206,9 +207,7 @@ internal fun AppRoot(
                     // A área recebe o conjunto lido por esta casca e o `sessionId` dela (ADR 0013); a de caixa relê o
                     // turno do topo depois de abrir ou fechar um turno.
                     ShellScreen(state, onLogout = { scope.launch { controller.logout() } }) { area, permissions ->
-                        AreaContent(area, connection, sessionId, permissions, state::refreshShift) {
-                            state.select(Area.ACCOUNTS)
-                        }
+                        ShellArea(area, connection, sessionId, permissions, state)
                     }
                     insideShell()
                     ApprovalHost(approvals)
@@ -216,6 +215,29 @@ internal fun AppRoot(
             }
         }
     }
+}
+
+/**
+ * A área aberta na [state], com o que a casca entrega (ADR 0013): o conjunto e o usuário lidos por ela e o `sessionId`
+ * dela; a de caixa relê o turno do topo, e o atalho "Abrir turno" abre "Contas e caixa".
+ */
+@Composable
+private fun ShellArea(
+    area: Area,
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    state: ShellState,
+) {
+    AreaContent(
+        area,
+        connection,
+        sessionId,
+        permissions,
+        state::refreshShift,
+        onOpenShift = { state.select(Area.ACCOUNTS) },
+        user = state.user,
+    )
 }
 
 /** A casca da sessão anterior, lida só ao criar a da seguinte (não é estado da composição). */
@@ -233,10 +255,11 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
  * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
  * Governança, o mapa de UHs; as demais ainda mostram só o nome. [sessionId] e [permissions] são os da casca
- * (ADR 0013): a Recepção, as Reservas, o caixa e os Hóspedes, que os recebem, só desenham quando a sessão ativa
+ * (ADR 0013): a Recepção, as Reservas, o caixa, os Hóspedes e a Governança só desenham quando a sessão ativa
  * da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o
  * topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e
- * caixa"); dentro de "Contas e caixa", o atalho troca para a aba "Caixa".
+ * caixa"); dentro de "Contas e caixa", o atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo
+ * num teste ou numa casca sem leitura), que a Governança recebe.
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -247,13 +270,14 @@ internal fun AreaContent(
     permissions: Set<String>,
     onShiftChanged: () -> Unit = {},
     onOpenShift: () -> Unit = {},
+    user: SessionUser? = null,
 ) {
     when (area) {
         Area.RECEPTION -> ReceptionArea(connection, sessionId, permissions, onOpenShift)
         Area.RESERVATIONS -> ReservationsArea(connection, sessionId, permissions, onOpenShift)
         Area.ACCOUNTS -> CashierArea(connection, sessionId, permissions, onShiftChanged)
         Area.GUESTS -> GuestsArea(connection, sessionId, permissions)
-        Area.HOUSEKEEPING -> HousekeepingMap(connection)
+        Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
         else -> EmptyState(area.label)
     }
 }
@@ -970,27 +994,34 @@ private suspend fun <T : Any> approveAction(
 ): ApiResponse<T>? = if (approval == null) action.run(null) else approval.run(action)
 
 /**
- * O mapa de UHs vive enquanto a Governança está aberta na mesma sessão: nasce com a chave do `sessionId` vigente e
- * fecha ao sair da área, da casca ou da sessão (o `retry` de um mapa que sobrevivesse reassinaria na sessão nova).
- * Sem sessão `Active` o quadro fica vazio de propósito: uma assinatura aberta sem sessão esperaria pela próxima e
- * mostraria a ela um mapa nascido na anterior. Isso só dura o instante entre a sessão sair (logout, `Ended`) e a
- * tela deixar a casca. Corre no escopo da composição, numa thread só.
+ * O mapa de UHs vive enquanto a Governança está aberta na mesma sessão: nasce com a chave da porta, do [sessionId]
+ * da casca e das [permissions] dela, e fecha ao sair da área, da casca ou da sessão (o `retry` de um mapa que
+ * sobrevivesse reassinaria na sessão nova). Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o
+ * quadro fica vazio de propósito, como nas outras áreas: uma assinatura aberta sem sessão esperaria pela próxima e
+ * mostraria a ela um mapa nascido na anterior, e as [permissions] de uma sessão nunca valem na outra. As ações do
+ * painel seguem as [permissions]. Corre no escopo da composição, numa thread só.
  */
 @Composable
-private fun HousekeepingMap(connection: ServerConnection) {
+@Suppress("UnusedParameter") // o [user] é o autor "o próprio usuário" do histórico, que vem na Task 3 da M6 E01
+private fun HousekeepingArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    user: SessionUser?,
+) {
     val source = remember(connection) { connection.roomsSource() }
     val session by connection.state.collectAsState()
-    val sessionId = (session as? SessionState.Active)?.sessionId
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
     when {
         source == null -> {
             Unavailable("Mapa indisponível nesta conexão.")
         }
 
-        sessionId != null -> {
-            val map = remember(source, sessionId) { RoomMapState(source, scope) }
+        sessionId != null && sessionId == activeSessionId -> {
+            val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
             DisposableEffect(map) { onDispose { map.close() } }
-            RoomMapScreen(map)
+            RoomMapScreen(map, source, sessionId, permissions)
         }
     }
 }

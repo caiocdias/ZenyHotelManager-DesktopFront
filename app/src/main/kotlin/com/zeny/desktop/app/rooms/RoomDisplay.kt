@@ -2,6 +2,9 @@
 
 package com.zeny.desktop.app.rooms
 
+import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.HousekeepingTransition
+import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.design.feedback.StatusTone
 import com.zeny.desktop.sdk.model.OutOfOrderOverlayResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
@@ -79,6 +82,28 @@ fun serviceFlagLabel(flag: ServiceFlag): String =
         ServiceFlag.NONE -> "Nenhuma"
         ServiceFlag.DO_NOT_DISTURB -> "Não perturbe"
         ServiceFlag.MAKE_UP_ROOM -> "Arrumar o quarto"
+    }
+
+/** A sinalização que o painel oferece, com os rótulos da que o status traz. */
+fun serviceFlagLabel(flag: RoomServiceFlag): String =
+    when (flag) {
+        RoomServiceFlag.NONE -> "Nenhuma"
+        RoomServiceFlag.DO_NOT_DISTURB -> "Não perturbe"
+        RoomServiceFlag.MAKE_UP_ROOM -> "Arrumar o quarto"
+    }
+
+fun transitionLabel(transition: HousekeepingTransition): String =
+    when (transition) {
+        HousekeepingTransition.MARK_DIRTY -> "Marcar suja"
+        HousekeepingTransition.MARK_CLEAN -> "Marcar limpa"
+        HousekeepingTransition.MARK_INSPECTED -> "Marcar inspecionada"
+        HousekeepingTransition.REJECT_INSPECTION -> "Reprovar inspeção"
+    }
+
+fun foundOccupancyLabel(occupancy: FoundOccupancy): String =
+    when (occupancy) {
+        FoundOccupancy.VACANT -> "Vaga"
+        FoundOccupancy.OCCUPIED -> "Ocupada"
     }
 
 fun outOfOrderKindLabel(kind: OutOfOrderOverlayResponse.Kind): String =

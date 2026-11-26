@@ -19,8 +19,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.HousekeepingTransition
+import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.realtime.RealtimeStatus
 import com.zeny.desktop.design.theme.ZenyTheme
@@ -48,6 +53,20 @@ class RoomMapScreenTest {
             ZenyTheme { RoomMapScreen(state) }
         }
         waitForIdle()
+    }
+
+    /** O mapa com a porta e as permissões da casca: o painel oferece as ações. */
+    private fun ComposeUiTest.mapWithActions(
+        source: FakeRoomsSource,
+        permissions: Set<String>,
+    ) {
+        setContent {
+            val scope = rememberCoroutineScope()
+            val state = remember { RoomMapState(source, scope) }
+            ZenyTheme { RoomMapScreen(state, source, "s-1", permissions) }
+        }
+        waitForIdle()
+        ready(source)
     }
 
     private fun ComposeUiTest.ready(source: FakeRoomsSource) {
@@ -375,5 +394,118 @@ class RoomMapScreenTest {
             onNodeWithText("Conectando…").assertExists()
             assertEquals(2, source.subscriptions)
             assertEquals(1, source.activeSubscriptions)
+        }
+
+    private val governess =
+        setOf("rooms.status.read", "rooms.status.manage", "rooms.status.observe", "rooms.status.flag")
+    private val desk = setOf("rooms.status.read", "rooms.status.flag")
+
+    private fun ComposeUiTest.action(transition: HousekeepingTransition) =
+        onNodeWithTag("room-action-${transition.name}")
+
+    @Test
+    fun panelOffersTheTransitionsOfTheShownStatus() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101", housekeeping = HousekeepingStatus.DIRTY))
+            mapWithActions(source, governess)
+            tile(a).performClick()
+            waitForIdle()
+
+            onNodeWithText("Situação").assertExists()
+            onNodeWithText("Governança: Suja").assertExists()
+            action(HousekeepingTransition.MARK_CLEAN).assert(hasText("Marcar limpa"))
+            action(HousekeepingTransition.MARK_DIRTY).assertDoesNotExist()
+            action(HousekeepingTransition.MARK_INSPECTED).assertDoesNotExist()
+            onNodeWithTag("room-requires-inspection").assert(hasText("Deixar a inspeção pendente")).performClick()
+            action(HousekeepingTransition.MARK_CLEAN).performClick()
+            waitForIdle()
+
+            val sent = HousekeepingCall(etagOf(roomStatus(a, "101")), HousekeepingTransition.MARK_CLEAN, true)
+            assertEquals(sent, source.housekeepingCalls.single())
+            // A resposta chega antes do tempo real: o painel já mostra a versão nova.
+            onNodeWithText("Governança: Limpa, aguardando inspeção").assertExists()
+            action(HousekeepingTransition.MARK_INSPECTED).assert(hasText("Marcar inspecionada"))
+            action(HousekeepingTransition.REJECT_INSPECTION).assert(hasText("Reprovar inspeção"))
+            action(HousekeepingTransition.MARK_DIRTY).assert(hasText("Marcar suja"))
+            onNodeWithTag("room-requires-inspection").assertDoesNotExist()
+        }
+
+    @Test
+    fun observationFormRefusesTheCountInTheField() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101", occupancy = Occupancy.OCCUPIED))
+            mapWithActions(source, governess)
+            tile(a).performClick()
+            waitForIdle()
+
+            onNodeWithText("Ocupação encontrada").assertExists()
+            onNodeWithTag("room-observation-count").assertDoesNotExist()
+            onNodeWithTag("room-observation-occupied").assert(hasText("Ocupada")).performClick()
+            waitForIdle()
+            onNodeWithTag("room-observation-count").assert(hasText("Pessoas")).performTextInput("41")
+            onNodeWithTag("room-observation-submit").assert(hasText("Registrar")).performClick()
+            waitForIdle()
+            onNodeWithTag("error-guestCount").assert(hasText("Informe um número de 1 a 40."))
+            assertEquals(emptyList(), source.observationCalls)
+
+            onNodeWithTag("room-observation-count").performTextReplacement("3")
+            onNodeWithTag("room-observation-submit").performClick()
+            waitForIdle()
+            assertEquals(Triple(a, FoundOccupancy.OCCUPIED, 3), source.observationCalls.single())
+            onNodeWithTag("room-action-message").assert(hasText("Ocupação registrada."))
+            onNodeWithTag("error-guestCount").assertDoesNotExist()
+
+            onNodeWithTag("room-observation-vacant").assert(hasText("Vaga")).performClick()
+            waitForIdle()
+            onNodeWithTag("room-observation-count").assertDoesNotExist()
+        }
+
+    @Test
+    fun deskSeesOnlyTheServiceFlag() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101", occupancy = Occupancy.OCCUPIED), roomStatus(b, "102"))
+            mapWithActions(source, desk)
+            tile(a).performClick()
+            waitForIdle()
+
+            HousekeepingTransition.entries.forEach { action(it).assertDoesNotExist() }
+            onNodeWithText("Ocupação encontrada").assertDoesNotExist()
+            onNodeWithText("Sinalização").assertExists()
+            onNodeWithTag("room-flag-NONE").assert(hasText("Nenhuma"))
+            onNodeWithTag("room-flag-MAKE_UP_ROOM").assert(hasText("Arrumar o quarto"))
+            onNodeWithTag("room-flag-DO_NOT_DISTURB").assert(hasText("Não perturbe")).performClick()
+            waitForIdle()
+
+            assertEquals(a to RoomServiceFlag.DO_NOT_DISTURB, source.flagCalls.single())
+            onNodeWithText("Sinalização: Não perturbe").assertExists()
+
+            // UH vaga: sem sinalização a oferecer.
+            tile(b).performClick()
+            waitForIdle()
+            onNodeWithText("UH 102").assertExists()
+            RoomServiceFlag.entries.forEach { onNodeWithTag("room-flag-${it.name}").assertDoesNotExist() }
+        }
+
+    @Test
+    fun forbiddenActionShowsTheMessageAndKeepsPanelAndMap() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101", occupancy = Occupancy.OCCUPIED))
+            val forbidden = ApiError.Problem(403, "PERMISSION_DENIED", null, emptyList())
+            source.writeError = forbidden
+            mapWithActions(source, desk)
+            tile(a).performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-flag-MAKE_UP_ROOM").performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-action-message").assert(hasText(forbidden.userMessage))
+            onNodeWithTag("room-detail").assertExists()
+            tile(a).assertExists()
+            assertTrue(screenTexts().none { it.contains("PERMISSION_DENIED") })
         }
 }

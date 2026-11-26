@@ -51,10 +51,17 @@ private val DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 /**
  * Mapa de UHs ao vivo: barra do tempo real, filtros por tipo, legenda com contadores (que é também o filtro por
  * status), o quadro por andar e o painel da UH escolhida. O erro com ladrilhos na tela vira uma faixa sobre o mapa,
- * que continua à vista. Nenhum dado de hóspede aparece: da ocupação, só o número de hóspedes.
+ * que continua à vista. Nenhum dado de hóspede aparece: da ocupação, só o número de hóspedes. Com a porta
+ * ([source]), o painel oferece as ações conforme as [permissions] da casca; o estado delas nasce com a chave da
+ * porta, do [sessionId], das [permissions] e da UH, e fecha ao trocar de UH ou ao sair.
  */
 @Composable
-fun RoomMapScreen(state: RoomMapState) {
+fun RoomMapScreen(
+    state: RoomMapState,
+    source: RoomsSource? = null,
+    sessionId: String? = null,
+    permissions: Set<String> = emptySet(),
+) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Mapa de UHs", style = MaterialTheme.typography.titleLarge)
@@ -65,7 +72,10 @@ fun RoomMapScreen(state: RoomMapState) {
         Filters(state)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.weight(1f).fillMaxHeight()) { MapBody(state) }
-            state.selected?.let { RoomDetailPanel(it, state.roomTypeNames, state::clearSelection) }
+            state.selected?.let { detail ->
+                val actions = rememberRoomActions(detail, source, sessionId, permissions)
+                RoomDetailPanel(detail, actions, state.roomTypeNames, state::clearSelection)
+            }
         }
     }
 }
@@ -196,10 +206,11 @@ private fun Tile(
 @Composable
 private fun RoomDetailPanel(
     detail: RoomDetail,
+    actions: RoomActionsState?,
     typeNames: Map<String, String>,
     onClose: () -> Unit,
 ) {
-    val status = detail.status
+    val status = actions?.status ?: detail.status
     val typeId = status.roomTypeId.toString()
     Column(
         Modifier
@@ -217,9 +228,13 @@ private fun RoomDetailPanel(
         Text("Ocupação: ${occupancyLabel(status.occupancy)}")
         val guests = (status.guestCount as? Option.Some)?.value
         if (status.occupancy == Occupancy.OCCUPIED && guests != null) Text("Hóspedes: $guests")
-        Text("Governança: ${housekeepingStatus(status).label}")
-        Text("Sinalização: ${serviceFlagLabel(status.serviceFlag)}")
         outOfOrderPeriod(status)?.let { Text(it) }
+        if (actions == null) {
+            HousekeepingLine(status)
+            ServiceFlagLine(status)
+        } else {
+            RoomActionSections(actions, status)
+        }
         OutlinedButton(onClick = onClose) { Text("Fechar") }
     }
 }

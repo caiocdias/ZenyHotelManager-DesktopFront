@@ -17,6 +17,14 @@ private const val UNCONFIGURED_HOTEL = "Hotel ainda não configurado"
 private const val UNKNOWN_HOTEL = "Hotel"
 private const val CASHIER_OPERATE = "billing.cashier.operate"
 
+/** O usuário do `me` desta sessão, para quem a casca entrega as áreas (o autor "o próprio usuário"). */
+data class SessionUser(
+    val id: String,
+    val name: String,
+) {
+    override fun toString(): String = "SessionUser(id=$id)"
+}
+
 /** O indicador de turno do topo da casca. */
 sealed interface ShiftIndicator {
     /** Sem `billing.cashier.operate` no conjunto, sem porta do caixa na conexão, ou antes da leitura. */
@@ -73,6 +81,10 @@ class ShellState(
     var permissions by mutableStateOf<Set<String>?>(null)
         private set
 
+    /** O usuário do `me` que deu certo; nulo sempre que as [permissions] são. */
+    var user by mutableStateOf<SessionUser?>(null)
+        private set
+
     /** O turno do usuário no topo; [ShiftIndicator.Hidden] do início de cada `reload` até a leitura dele. */
     var shift by mutableStateOf<ShiftIndicator>(ShiftIndicator.Hidden)
         private set
@@ -98,6 +110,7 @@ class ShellState(
         loading = true
         error = null
         permissions = null
+        user = null
         shift = ShiftIndicator.Hidden
         hotelRead = scope.launch { hotelName = readHotelName() }
         load =
@@ -114,6 +127,7 @@ class ShellState(
                     if (selected !in openableAreas()) selected = null
                     // Por último: nenhuma falha da carga deixa o conjunto ao lado do `error`.
                     permissions = read
+                    user = SessionUser(me.userId, me.name)
                     readShift(read)
                 } catch (
                     @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -121,6 +135,7 @@ class ShellState(
                     // Cancelamento desta carga se propaga; um vindo da chamada (tempo esgotado) é falha comum.
                     currentCoroutineContext().ensureActive()
                     permissions = null
+                    user = null
                     error = e as? ApiError ?: ApiError.Network(e)
                 }
                 loading = false
