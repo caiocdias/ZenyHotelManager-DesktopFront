@@ -86,13 +86,15 @@ class RoomsFacade internal constructor(
 
     /**
      * Muda a governança com o `ETag` de [current] no `If-Match`. `requiresInspection` vai sempre explícito: o valor
-     * dado em `MARK_CLEAN` e `false` nas outras transições (o servidor só o lê em `MARK_CLEAN`).
+     * dado em `MARK_CLEAN` e `false` nas outras transições (o servidor só o lê em `MARK_CLEAN`). `ETag` em branco
+     * lança `LocalValidationException` antes da rede.
      */
     suspend fun changeHousekeeping(
         current: RoomStatusVersion,
         transition: HousekeepingTransition,
         requiresInspection: Boolean,
     ): RoomStatusVersion {
+        if (current.etag.isBlank()) throw LocalValidationException("versão da UH sem ETag")
         val roomId = current.status.roomId
         val request =
             HousekeepingStatusRequest(

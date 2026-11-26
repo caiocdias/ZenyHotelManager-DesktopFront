@@ -254,6 +254,21 @@ class RoomsFacadeTest {
             }
         }
 
+    @Test
+    fun changeHousekeepingRefusesABlankEtagBeforeTheNetwork() =
+        runTest {
+            val read: RoomStatusResponse = Json.decodeFromString(statusBody())
+            core { json(statusBody(), HttpStatusCode.OK, "ETag" to etag) }.use { core ->
+                for (blank in listOf("", " ")) {
+                    assertFailsWith<LocalValidationException> {
+                        val current = RoomStatusVersion(read, blank)
+                        core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_DIRTY, false)
+                    }
+                }
+            }
+            assertEquals(0, requests.size)
+        }
+
     private val observation =
         """{"id":"$ROOM_2","observedAt":"2026-11-12T10:00:00Z","observedBy":"$ROOM_3","occupancy":"OCCUPIED",
         "roomId":"$ROOM_1"}"""
