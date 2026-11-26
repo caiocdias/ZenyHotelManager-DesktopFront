@@ -9,14 +9,23 @@ import com.zeny.desktop.core.problem
 import com.zeny.desktop.sdk.model.RoomStatusResponse
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 private const val ROOM_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c01"
@@ -155,5 +164,244 @@ class RoomsFacadeTest {
                 // A causa não ecoa o corpo da resposta.
                 assertNull(generateSequence(error as Throwable) { it.cause }.firstOrNull { "QUARANTINE" in "$it" })
             }
+        }
+
+    // ---- Governança (M6 E01) ----
+
+    private val etag = "\"room-7\""
+
+    private fun statusBody(housekeeping: String = "CLEAN") = status(ROOM_1, "101", housekeeping)
+
+    private fun requestBody(index: Int): JsonObject =
+        Json.parseToJsonElement(runBlocking { requests[index].body.toByteArray().decodeToString() }).jsonObject
+
+    @Test
+    fun statusVersionReturnsTheEtag() =
+        runTest {
+            core { json(statusBody(), HttpStatusCode.OK, "ETag" to etag) }.use { core ->
+                val version = core.rooms.statusVersion(ROOM_1)
+                assertEquals(etag, version.etag)
+                assertEquals("101", version.status.number)
+                assertFalse(version.toString().contains("101"))
+            }
+            assertEquals("/api/v1/rooms/$ROOM_1/status", requests.single().url.encodedPath)
+            core { json(statusBody()) }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> { core.rooms.statusVersion(ROOM_1) }
+            }
+            core { json(statusBody(), HttpStatusCode.OK, "ETag" to " ") }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> { core.rooms.statusVersion(ROOM_1) }
+            }
+            core { problem(HttpStatusCode.NotFound, "ROOM_NOT_FOUND") }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.rooms.statusVersion(ROOM_1) }
+                assertEquals("ROOM_NOT_FOUND", error.code)
+                assertFailsWith<IllegalArgumentException> { core.rooms.statusVersion("101") }
+            }
+        }
+
+    @Test
+    fun changeHousekeepingSendsIfMatchAndExplicitFields() =
+        runTest {
+            core { json(statusBody("DIRTY"), HttpStatusCode.OK, "ETag" to "\"room-8\"") }.use { core ->
+                val current = RoomStatusVersion(Json.decodeFromString(statusBody()), etag)
+                val done = core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_CLEAN, true)
+                assertEquals("\"room-8\"", done.etag)
+                core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_CLEAN, false)
+                core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_DIRTY, true)
+                core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_INSPECTED, true)
+                core.rooms.changeHousekeeping(current, HousekeepingTransition.REJECT_INSPECTION, true)
+            }
+            requests.forEach {
+                assertEquals("/api/v1/rooms/$ROOM_1/housekeeping-status", it.url.encodedPath)
+                assertEquals(etag, it.headers["If-Match"])
+                assertFalse(it.headers.contains("Idempotency-Key"))
+            }
+            val expected =
+                listOf(
+                    "MARK_CLEAN" to true,
+                    "MARK_CLEAN" to false,
+                    "MARK_DIRTY" to false,
+                    "MARK_INSPECTED" to false,
+                    "REJECT_INSPECTION" to false,
+                )
+            val sent =
+                expected.indices.map {
+                    val body = requestBody(it)
+                    body["transition"]!!.jsonPrimitive.content to body["requiresInspection"]!!.jsonPrimitive.boolean
+                }
+            assertEquals(expected, sent)
+        }
+
+    @Test
+    fun changeHousekeepingErrorsAreTyped() =
+        runTest {
+            val current = RoomStatusVersion(Json.decodeFromString(statusBody()), etag)
+            core { problem(HttpStatusCode.PreconditionFailed, "PRECONDITION_FAILED") }.use { core ->
+                assertFailsWith<ApiError.PreconditionFailed> {
+                    core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_DIRTY, false)
+                }
+            }
+            core { problem(HttpStatusCode.UnprocessableEntity, "HOUSEKEEPING_TRANSITION_NOT_ALLOWED") }.use { core ->
+                val error =
+                    assertFailsWith<ApiError.Problem> {
+                        core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_INSPECTED, false)
+                    }
+                assertEquals("HOUSEKEEPING_TRANSITION_NOT_ALLOWED", error.code)
+            }
+            core { json(statusBody()) }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> {
+                    core.rooms.changeHousekeeping(current, HousekeepingTransition.MARK_DIRTY, false)
+                }
+            }
+        }
+
+    private val observation =
+        """{"id":"$ROOM_2","observedAt":"2026-11-12T10:00:00Z","observedBy":"$ROOM_3","occupancy":"OCCUPIED",
+        "roomId":"$ROOM_1"}"""
+
+    @Test
+    fun recordObservationSendsTheGuestCount() =
+        runTest {
+            core { json(observation, HttpStatusCode.Created) }.use { core ->
+                core.rooms.recordObservation(ROOM_1, FoundOccupancy.OCCUPIED, 3)
+                core.rooms.recordObservation(ROOM_1, FoundOccupancy.OCCUPIED, null)
+                core.rooms.recordObservation(ROOM_1, FoundOccupancy.VACANT, null)
+                core.rooms.recordObservation(ROOM_1, FoundOccupancy.OCCUPIED, 1)
+                core.rooms.recordObservation(ROOM_1, FoundOccupancy.OCCUPIED, 40)
+            }
+            requests.forEach {
+                assertEquals("/api/v1/rooms/$ROOM_1/housekeeping-observations", it.url.encodedPath)
+                assertFalse(it.headers.contains("If-Match"))
+                assertFalse(it.headers.contains("Idempotency-Key"))
+            }
+            assertEquals(JsonPrimitive(3), requestBody(0)["guestCount"])
+            assertEquals("OCCUPIED", requestBody(0)["occupancy"]!!.jsonPrimitive.content)
+            assertFalse(requestBody(1).containsKey("guestCount"))
+            assertEquals("VACANT", requestBody(2)["occupancy"]!!.jsonPrimitive.content)
+            assertFalse(requestBody(2).containsKey("guestCount"))
+            assertEquals(JsonPrimitive(1), requestBody(3)["guestCount"])
+            assertEquals(JsonPrimitive(40), requestBody(4)["guestCount"])
+        }
+
+    @Test
+    fun recordObservationRefusesBadCountsBeforeTheNetwork() =
+        runTest {
+            core { json(observation, HttpStatusCode.Created) }.use { core ->
+                // 0 fica fora da checagem de eco: o "0" de "1 a 40" na mensagem fixa o contém.
+                for (count in listOf(41, -7, 123456)) {
+                    val error =
+                        assertFailsWith<LocalValidationException> {
+                            core.rooms.recordObservation(ROOM_1, FoundOccupancy.OCCUPIED, count)
+                        }
+                    assertFalse(error.message.orEmpty().contains(count.toString()), "mensagem ecoou o valor")
+                }
+                assertFailsWith<LocalValidationException> {
+                    core.rooms.recordObservation(ROOM_1, FoundOccupancy.OCCUPIED, 0)
+                }
+                assertFailsWith<LocalValidationException> {
+                    core.rooms.recordObservation(ROOM_1, FoundOccupancy.VACANT, 2)
+                }
+                assertFailsWith<IllegalArgumentException> {
+                    core.rooms.recordObservation("101", FoundOccupancy.OCCUPIED, 2)
+                }
+            }
+            assertEquals(0, requests.size)
+        }
+
+    @Test
+    fun recordObservationErrorsAreTyped() =
+        runTest {
+            core { problem(HttpStatusCode.BadRequest, "GUEST_COUNT_INVALID") }.use { core ->
+                val error =
+                    assertFailsWith<ApiError.Problem> {
+                        core.rooms.recordObservation(ROOM_1, FoundOccupancy.OCCUPIED, 2)
+                    }
+                assertEquals("GUEST_COUNT_INVALID", error.code)
+            }
+            core { problem(HttpStatusCode.UnprocessableEntity, "ROOM_INACTIVE") }.use { core ->
+                val error =
+                    assertFailsWith<ApiError.Problem> {
+                        core.rooms.recordObservation(ROOM_1, FoundOccupancy.VACANT, null)
+                    }
+                assertEquals("ROOM_INACTIVE", error.code)
+            }
+        }
+
+    @Test
+    fun setServiceFlagSendsTheFlag() =
+        runTest {
+            core { json(statusBody(), HttpStatusCode.OK, "ETag" to "\"room-9\"") }.use { core ->
+                assertEquals("\"room-9\"", core.rooms.setServiceFlag(ROOM_1, RoomServiceFlag.DO_NOT_DISTURB).etag)
+                core.rooms.setServiceFlag(ROOM_1, RoomServiceFlag.MAKE_UP_ROOM)
+                core.rooms.setServiceFlag(ROOM_1, RoomServiceFlag.NONE)
+            }
+            assertEquals(
+                listOf("DO_NOT_DISTURB", "MAKE_UP_ROOM", "NONE"),
+                requests.indices.map { requestBody(it)["flag"]!!.jsonPrimitive.content },
+            )
+            requests.forEach {
+                assertEquals("/api/v1/rooms/$ROOM_1/service-flag", it.url.encodedPath)
+                assertFalse(it.headers.contains("If-Match"))
+                assertFalse(it.headers.contains("Idempotency-Key"))
+            }
+            core { json(statusBody()) }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> {
+                    core.rooms.setServiceFlag(ROOM_1, RoomServiceFlag.NONE)
+                }
+            }
+            core { problem(HttpStatusCode.UnprocessableEntity, "ROOM_NOT_OCCUPIED") }.use { core ->
+                val error =
+                    assertFailsWith<ApiError.Problem> { core.rooms.setServiceFlag(ROOM_1, RoomServiceFlag.NONE) }
+                assertEquals("ROOM_NOT_OCCUPIED", error.code)
+                assertFailsWith<IllegalArgumentException> { core.rooms.setServiceFlag("x", RoomServiceFlag.NONE) }
+            }
+        }
+
+    private fun change(id: String) =
+        """{"changedAt":"2026-11-12T10:00:00Z","changedBy":null,"field":"SERVICE_FLAG","from":"NONE","id":"$id",
+        "source":"MANUAL","to":"DO_NOT_DISTURB","version":4}"""
+
+    @Test
+    fun historyPageReadsTheCursor() =
+        runTest {
+            core { request ->
+                when (request.url.parameters["cursor"]) {
+                    null -> json(page(listOf(change(ROOM_2)), "p2"))
+                    else -> json("""{"items":[${change(ROOM_3)}],"nextCursor":"  "}""")
+                }
+            }.use { core ->
+                val first = core.rooms.historyPage(ROOM_1, null)
+                assertEquals("p2", first.nextCursor)
+                assertEquals(listOf(ROOM_2), first.items.map { it.id.toString() })
+                val second = core.rooms.historyPage(ROOM_1, "p2", 10)
+                assertNull(second.nextCursor)
+                assertFailsWith<IllegalArgumentException> { core.rooms.historyPage("x", null) }
+            }
+            assertEquals("/api/v1/rooms/$ROOM_1/status-history", requests[0].url.encodedPath)
+            assertEquals("50", requests[0].url.parameters["limit"])
+            assertEquals("10", requests[1].url.parameters["limit"])
+            assertEquals("p2", requests[1].url.parameters["cursor"])
+        }
+
+    private fun discrepancy(
+        roomId: String,
+        number: String,
+    ) = """{"frontDeskOccupancy":"OCCUPIED","kind":"OCCUPIED_BUT_FOUND_VACANT","number":"$number",
+        "observationId":"$ROOM_3","observedAt":"2026-11-12T10:00:00Z","observedBy":"$ROOM_2",
+        "observedOccupancy":"VACANT","roomId":"$roomId"}"""
+
+    @Test
+    fun discrepanciesReadsEveryPage() =
+        runTest {
+            core { request ->
+                when (request.url.parameters["cursor"]) {
+                    null -> json(page(listOf(discrepancy(ROOM_1, "101"), discrepancy(ROOM_2, "102")), "p2"))
+                    "p2" -> json(page(listOf(discrepancy(ROOM_3, "103")), null))
+                    else -> problem(HttpStatusCode.BadRequest, "INVALID_CURSOR")
+                }
+            }.use { core ->
+                assertEquals(listOf("101", "102", "103"), core.rooms.discrepancies().map { it.number })
+            }
+            assertEquals(listOf(null, "p2"), requests.map { it.url.parameters["cursor"] })
+            assertEquals("/api/v1/rooms/discrepancies", requests[0].url.encodedPath)
         }
 }
