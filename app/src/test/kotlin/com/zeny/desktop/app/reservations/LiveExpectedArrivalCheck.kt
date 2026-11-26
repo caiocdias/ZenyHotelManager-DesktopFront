@@ -32,8 +32,10 @@ import kotlin.test.fail
 private const val WIDTH = 800
 private const val HEIGHT = 600
 private const val LOAD_TIMEOUT_MILLIS = 60_000L
-private const val FIRST_ARRIVAL_DAYS = 60L
-private const val LAST_ARRIVAL_DAYS = 90L
+
+// Dentro da temporada alta do seed (dias 30 a 59 a partir da data operacional), fora das datas da LiveBookingFlowCheck.
+private const val FIRST_ARRIVAL_DAYS = 45L
+private const val LAST_ARRIVAL_DAYS = 58L
 private const val ADULTS = 1
 private const val STD = "STD"
 private const val BALCAO = "BALCAO"
