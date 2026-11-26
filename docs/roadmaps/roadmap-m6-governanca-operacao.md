@@ -1,8 +1,8 @@
 # Roadmap — M6 Governança e operação
 
-> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-20
+> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-26
 
-> **Pré-requisito:** a etapa E05 ("Gate do marco M5") de `docs/roadmaps/roadmap-m5-hospedes-empresas.md` está `#concluida`. Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). O M6 do servidor (`housekeeping`, `maintenance`, fechamento) pode já ter avançado nessa altura, e a rodada do M0 decide se este marco ganha etapas.
+> **Pré-requisito:** a etapa E05 ("Gate do marco M5") de `docs/roadmaps/roadmap-m5-hospedes-empresas.md` está `#concluida`, ou conta como concluída pela regra 7 do README (desde 2026-11-26, aguardando o Windows). Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). A rodada 5 (análise de 2026-11-26) trouxe o resto do M6 do servidor: este marco começa depois da M0 E05, que fixa `c942a356df5f`.
 
 ## Como usar
 
@@ -18,7 +18,14 @@ O desktop passa a fazer tudo o que o mobile fará na governança, e mais (decis�
 - executar checklists com respostas e fotos, e ver os relatórios de conformidade;
 - ver as tarefas de governança do dia, distribuí-las entre as camareiras, executá-las e inspecioná-las, e registrar e tratar achados e danos. A Recepção consulta as tarefas, solicita a avulsa, gere os achados e cobra os danos. A Camareira fica no mobile ([ADR 0015](../adr/0015-tarefas-de-governanca-sem-a-camareira-no-desktop.md)).
 
-Todos os usuários ganham o painel de notificações com contador em tempo real e as preferências. A escala do dia aparece para consulta. O gerente acompanha e dispara o fechamento do dia.
+Todos os usuários ganham o painel de notificações com contador em tempo real e as preferências. A escala do dia aparece para consulta. O gerente vê as pendências, acompanha e dispara o fechamento do dia.
+
+Desde a rodada 5 do M0 (servidor em `c942a356df5f`), o marco cobre também a operação do servidor:
+
+- as ordens de serviço da manutenção, com o bloqueio da UH;
+- os relatórios operacionais e o painel do dia, com a exportação em CSV e XLSX;
+- o arquivo do PDF do dia que o fechamento grava;
+- a hora prevista de chegada nas telas da reserva.
 
 ## Contexto confirmado
 
@@ -58,7 +65,30 @@ Todos os usuários ganham o painel de notificações com contador em tempo real 
       - `occupied-rooms-dirty`;
       - `advance-business-date`, por último.
 
-      O automático fecha a data às 03:00 do dia seguinte, o `endOfDayTime` padrão (regra 5 do README). Snapshot e PDFs do fechamento (M6 E13 do servidor) continuam pendentes.
+      O automático fecha a data às 03:00 do dia seguinte, o `endOfDayTime` padrão (regra 5 do README).
+    - **Desde o pin `c942a356df5f` (M0 E05), o motor tem 11 etapas** (M6 E13 e E23 do servidor). Antes do avanço da data entram:
+      - `daily-statistics` (800), o snapshot do dia, sem endpoint;
+      - `end-of-day-reports` (900), que arquiva o PDF `DAY_REPORT`;
+      - `end-of-day-pending` (950), que grava uma pendência por item, com os tipos `FOLIO_OPEN_BALANCE`, `CASHIER_SHIFT_OPEN`, `FNRH_SUBMISSION_PENDING` e `RECEIPT_UNALLOCATED`.
+
+      A mensagem sai como `"<kind>: <detail>"`, só com número, código e situação. Uma falha deixa a execução `FAILED` e retomável, com a data parada.
+    - **Pendências antes de fechar:** `GET /api/v1/reports/end-of-day-pending`, com `reporting.pending.read` e sem parâmetro de data. Traz quatro listas obrigatórias: `folios`, `cashierShifts`, `fnrhSubmissions` e `receiptRequests` (os Pix confirmados "a alocar"). Também sai em `…/csv` e `…/xlsx`.
+- **Manutenção** (desde o pin `c942a356df5f`, M0 E05; M6 E07 e E08 do servidor, tag `maintenance`):
+  - **OS:** `GET`/`POST /api/v1/work-orders` (cursor e filtros), `GET`/`PUT …/{id}` (`If-Match`), as ações `start`, `hold`, `resume`, `complete` e `cancel` (`If-Match`) e as observações `POST …/{id}/notes`;
+  - **anexos:** `POST …/{id}/attachments` e `…/attachments/{fileId}/detach`, com as finalidades `maintenance.work-order-photo` (JPEG e PNG) e `maintenance.work-order-document` (PDF), até 10 MB;
+  - **bloqueio da UH:** `POST …/{id}/room-block`, com OOO (aprovação de superior pelo `X-Approval-Token`) ou OOS. Concluir libera sem aprovação, e cancelar com bloqueio vigente pede a do `rooms`;
+  - **permissões:** `maintenance.workorders.read`, `.request` e `.manage`. Nos modelos, o Gerente e a Manutenção têm as três com `ALL`, e a Governanta e a Recepção, `request` e `read`;
+  - **avisos:** `notifications.urgent-work-order` a quem tem `manage`, ao abrir ou subir uma OS para `URGENT`;
+  - a OS aberta por um item de checklist (origem `CHECKLIST`) e os comandos offline `maintenance.*` são do servidor e do app da manutenção.
+
+  Fonte: capturas do brain `ZenyHotelManager - atualização m6-operacao-fechamento` E07 e E08.
+- **Relatórios e arquivo** (desde o pin `c942a356df5f`; M6 E09 e E23 do servidor, tag `reporting`):
+  - `GET /api/v1/reports/day-panel` (`days`), `/housekeeping` e `/maintenance` (período), cada um em JSON, `…/csv` (UTF-8 com BOM) e `…/xlsx` (`Cache-Control: no-store`). Erro sai sempre em `application/problem+json`;
+  - `GET /api/v1/reports/archive?date=`: tipo, `fileId` e criação dos PDFs arquivados pelo fechamento. O download é pela URL do `files` (`GET /api/v1/files/{id}/download-url`), com trilha;
+  - permissões `reporting.dashboard.read`, `.housekeeping.read`, `.maintenance.read`, `.pending.read` e `.archive.read`. O arquivo é do Gerente e do Financeiro.
+
+  Fonte: capturas E09, E13 e E23 do servidor e as seções 11 e 12 do roteiro do M6 no `docker/gate/README.md` dele.
+- **Hora prevista de chegada** (desde o pin `c942a356df5f`; M6 E22 do servidor): `expectedArrivalTime` (`time-local`, anulável) na criação (`POST /api/v1/bookings`, por reserva), na alteração (`PUT /api/v1/reservations/{id}`, que substitui: ausente ou nula apaga) e nas respostas da reserva e do histórico, como `"HH:mm:ss"`. O pick-up, a rooming list e o walk-in não a levam. A sugestão do plano de governança considera a hora.
 - **Tarefas de governança** (desde o pin `8c563cda0575`, M0 E04; M6 E01 a E06 e E19 do servidor, tag `housekeeping`):
   - **tarefas:**
     - `GET /api/v1/housekeeping-tasks` (as da data, por padrão a data operacional, primeiro as UHs com chegada) e `GET /api/v1/housekeeping-tasks/{id}`;
@@ -119,6 +149,7 @@ Todos os usuários ganham o painel de notificações com contador em tempo real 
 - escala do dia (consulta);
 - fechamento do dia (E08, desbloqueada pela rodada 3 do M0: as etapas do fechamento estão no pin `5e06f16d51ff`);
 - tarefas de governança: lista do dia, avulsa e distribuição (E09), execução e inspeção (E10), achados e perdidos e danos (E11), que chegaram na rodada 4 do M0;
+- da rodada 5 do M0: as pendências antes do fechamento (E08), as ordens de serviço da manutenção (E12), os relatórios operacionais com a exportação e o arquivo do fechamento (E13) e a hora prevista de chegada (E14);
 - seed ampliado;
 - roteiro do M6.
 
@@ -127,8 +158,9 @@ Todos os usuários ganham o painel de notificações com contador em tempo real 
 - modelos e rotinas de checklist, cadastro de pessoal e montagem da escala (M7);
 - configuração da governança (tipos de limpeza com créditos e faxinas programadas), na M7 E13;
 - a visão da Camareira sobre as próprias tarefas, que o servidor entrega só pela sincronização offline ([ADR 0015](../adr/0015-tarefas-de-governanca-sem-a-camareira-no-desktop.md));
-- ordens de serviço da manutenção e OOO aberto pela manutenção (M6 E07 e E08 do servidor), relatórios operacionais e hora prevista de chegada (E09 e E22 dele). Estão fora do pin `8c563cda0575` e entram por uma rodada do M0;
-- snapshot, estatísticas e PDFs do fechamento (M6 E13 do servidor, pendente);
+- o app offline da manutenção (comandos `maintenance.*` e a fonte `maintenance-work-orders` do `sync`);
+- o snapshot diário do fechamento, que não tem endpoint (os indicadores são do M10 do servidor);
+- alocar um Pix "a alocar" e os provedores de pagamento (M7 E15 e E14). A E08 só mostra a pendência;
 - a fila de envio à FNRH (M7 E10), embora as falhas dela cheguem ao painel desta E05 como `notifications.integration-failure`;
 - sincronização offline;
 - push (FCM), que é do mobile.
@@ -144,9 +176,11 @@ Todos os usuários ganham o painel de notificações com contador em tempo real 
 - **Aprovação de superior:** ação recusada com `APPROVAL_REQUIRED` passa pelo diálogo do M1.
 - **Escritas** (desde o pin `8c563cda0575`):
   - campo com valor padrão no servidor vai sempre explícito ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md));
+  - numa alteração por substituição (`PUT`), todo campo que a tela não edita vai com o valor lido, inclusive os anuláveis sem padrão ([ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md));
   - "sem valor" é campo ausente ou `null`, nunca `""` (a entrada estrita da M6 E20 do servidor);
   - `409 CONCURRENT_UPDATE` mostra a mensagem do catálogo, sem repetição automática.
 - **Fotos:** o app envia o arquivo escolhido e não guarda cópia. A remoção de metadados é do servidor.
+- **Arquivos no disco:** exportação em CSV ou XLSX e PDF do arquivo só vão para o disco por "Salvar como…", ação explícita do usuário, com o destino escolhido por ele, sem arquivo temporário ([ADR 0009](../adr/0009-documentos-pdf-e-impressao.md), item 2).
 - **Notificações:** o painel mostra só as do usuário logado, e o contador vem do servidor.
 - **Servidor:** é só leitura, e o commit fixado não muda no marco.
 - **Idioma:** a UI fica em pt-BR; o código, em inglês.
@@ -159,6 +193,8 @@ Todos os usuários ganham o painel de notificações com contador em tempo real 
 | H2 | Alguma operação do contrato já dispara notificações para o painel (por exemplo, a diferença de caixa do M4) | O roteiro mostra o painel vazio e o contador zerado; a demonstração fica para depois | E05 |
 | H3 | Na rodada do M0 que vier antes deste marco, o servidor já terá a M6 E11 dele (as etapas do fechamento e o avanço da data) | A E08 continua `#bloqueada`, e essa análise do M0 decide entre esperar ou tirar a E08 das dependências do gate, registrando no histórico | E08 — **confirmada (2026-11-15)** pela análise da rodada 3 do M0: a `main` do servidor em `5e06f16d51ff` tem a M6 E11 dele `#concluida`, e a M0 E03 fixa esse commit. A E08 passou a `#pendente` |
 | H4 | O seed consegue pôr camareiras escaladas na data operacional (funcionários, turnos e escala pelas operações de `staff`), para a distribuição ter a quem atribuir. A distribuição recusa colaborador não escalado na data (`422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`) | A sugestão deixa as tarefas sem camareira, e o roteiro mostra a publicação sem atribuição | E09, E07 |
+| H5 | O ogen gera as respostas `text/csv` e XLSX com acesso aos bytes do corpo, que o `core` entrega à tela sem conversão. A M0 E05 registra o tipo gerado | Sem os bytes, a exportação precisa de outra decisão de arquitetura (ADR 0007), e a E13 se bloqueia nesse trecho | E13 |
+| H6 | O seed consegue criar um usuário com o modelo Manutenção e uma OS, pelas operações de `users` e `work-orders` | O roteiro faz as ações da OS como Gerente, que tem as mesmas permissões | E12, E07 |
 
 ## Definição global de pronto
 
@@ -251,6 +287,10 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ## Índice de etapas
 
+O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em blocos. A divisão em dois arquivos fica para o usuário decidir (histórico de 2026-11-26).
+
+**Bloco A — Mapa, checklists, notificações e escala**
+
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E01 | Governança no mapa de UHs | #pendente | — | Status de governança, observações, sinalização, histórico e divergências |
@@ -259,11 +299,29 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E04 | Relatórios de checklist | #pendente | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
 | E05 | Notificações | #pendente | — | Painel, contador ao vivo, marcar como lida e preferências |
 | E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
-| E08 | Fechamento do dia | #pendente | — | Execuções do fechamento com etapas e pendências, disparo manual com aprovação, retomada e andamento ao vivo |
+
+**Bloco B — Fechamento do dia e tarefas de governança**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E08 | Fechamento do dia | #pendente | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #pendente | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
 | E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
-| E07 | Gate do marco M6 | #pendente | E02, E04, E05, E06, E08, E10, E11 | Seed ampliado, roteiro do M6 e definição de pronto verificada |
+
+**Bloco C — Manutenção, relatórios e hora prevista (rodada 5 do M0)**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E12 | Ordens de serviço da manutenção | #pendente | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
+| E13 | Relatórios operacionais e arquivo do fechamento | #pendente | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
+| E14 | Hora prevista de chegada | #pendente | — | A hora na nova reserva, na alteração e no detalhe da reserva |
+
+**Gate**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E07 | Gate do marco M6 | #pendente | E02, E04, E05, E06, E08, E10, E11, E12, E13, E14 | Seed ampliado, roteiro do M6 e definição de pronto verificada |
 
 ---
 
@@ -332,7 +390,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - Consulta e edição: `GET`/`PUT /api/v1/rooms/{id}/out-of-order/{periodId}`.
 - Liberação: `POST /api/v1/rooms/{id}/out-of-order/{periodId}/release`.
 
-**Fora de escopo:** ordens de serviço de manutenção (servidor M6).
+**Fora de escopo:** ordens de serviço de manutenção e o bloqueio pela OS (E12).
 
 **Critérios de aceite:**
 
@@ -347,7 +405,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Revisão humana:** não
 
-**Notas para o plano:** nenhuma.
+**Notas para o plano:** desde o pin `c942a356df5f` (M0 E05), um período também nasce de uma OS (E12), com o motivo "OS <número>" e o nome do responsável. A lista o mostra como os outros. Liberar à mão no `rooms` um período de OS é permitido: a conclusão da OS não falha por isso. O `PUT` do período segue o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md).
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -401,6 +459,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - A semântica de "uma entrada da execução na trilha na conclusão" e a idempotência foram decididas no gate do M2 do servidor (ajuste da E07 dele).
 - Desde o pin `8c563cda0575` (M0 E04), a tarefa de governança e a inspeção abrem execuções de checklist próprias (`checklistExecutionId` na tarefa e na inspeção). Elas são concluídas pela conclusão da tarefa ou da inspeção, na mesma transação (ARCHITECTURE §6.2 do servidor). O plano confere no servidor como essas execuções aparecem na lista de pendentes e o que um `…/complete` direto faz com elas. A tela não pode oferecer a conclusão por aqui, se ela deixar a tarefa para trás.
 - O formulário de respostas, com foto, é reaproveitado pela execução e pela inspeção da tarefa (E10). Faça-o como componente próprio, que recebe a versão do modelo e devolve as respostas.
+- Desde o pin `c942a356df5f` (M0 E05; M6 E08 do servidor), um item reprovado pode abrir uma ordem de serviço (origem `CHECKLIST`), e a manutenção vê a observação do item. O contrato avisa: "Não escreva dado de hóspede". O campo de observação do formulário mostra esse aviso.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -501,6 +560,8 @@ Desde o pin `8c563cda0575` (M0 E04), a governança emite cinco tipos:
 
 Nenhum deles é obrigatório no painel, e nenhum traz dado de hóspede. A `room-released` é a que a Recepção mais verá: um H2 positivo sem depender do caixa.
 
+Desde o pin `c942a356df5f` (M0 E05), a manutenção emite `notifications.urgent-work-order` (captura da E07 do servidor; confira o nome no código do servidor fixado). Ela vai a quem tem `maintenance.workorders.manage`, menos o autor, e leva número, local e categoria, sem a descrição. O rótulo sai em pt-BR, e o detalhe pode levar à OS (E12), se ela já existir no app.
+
 Partes independentes, para as ondas do plano: as preferências (`/api/v1/notification-preferences`) não dependem do painel nem do contador.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
@@ -563,6 +624,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 **Objetivo:** o gerente acompanha e opera o fechamento do dia pelo app:
 
+- antes de disparar, vê as pendências do fechamento no estado corrente: contas encerradas com saldo, turnos de caixa abertos, submissões à FNRH não enviadas e os Pix confirmados "a alocar";
 - vê a lista das execuções por data operacional, com as etapas em ordem (início, fim e resultado de cada uma) e as pendências de cada execução;
 - acompanha uma execução em andamento ao vivo;
 - dispara o fechamento manual da data corrente, com aprovação de superior quando não tiver a permissão;
@@ -572,10 +634,11 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Por que agora:** o fechamento é o que faz a data andar e lança as diárias. É a rotina da operação noturna, e a tela fecha o M6.
 
-**Dependências:** nenhuma dentro deste roadmap. Exige o gate do M5 e o servidor fixado em `5e06f16d51ff` ou depois (M0 E03).
+**Dependências:** nenhuma dentro deste roadmap. Exige o gate do M5 e o servidor fixado em `c942a356df5f` ou depois (M0 E05), por causa das pendências e das 11 etapas.
 
 **Escopo:**
 
+- **Pendências antes de fechar:** `GET /api/v1/reports/end-of-day-pending`, com `reporting.pending.read`. Traz as quatro listas: contas (`folios`), turnos (`cashierShifts`), FNRH (`fnrhSubmissions`) e Pix a alocar (`receiptRequests`). Quando o item traz o id ou o número, ele leva à tela que o app já tem: a conta (M4), o turno de caixa (M4) ou a reserva (M2). A exportação em CSV e XLSX fica na E13.
 - **Consultas:** `GET /api/v1/end-of-day/runs` (cursor), `/{id}` e `/{id}/issues` (cursor).
 - **Ações:** `POST /api/v1/end-of-day/runs` (data operacional corrente, de `GET /api/v1/hotel/business-date`) e `POST /api/v1/end-of-day/runs/{id}/resume`, com `Idempotency-Key` e o diálogo de aprovação do M1.
 - **Tempo real:** tópico `end-of-day`. Ao receber `endofday.run`, a tela relê a execução. No `reset`, recarrega.
@@ -584,13 +647,17 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Fora de escopo:**
 
-- snapshot, estatísticas e PDFs do fechamento (M6 E13 do servidor);
+- o arquivo dos PDFs do dia e as exportações em CSV e XLSX (E13);
+- o snapshot diário, que não tem endpoint;
+- alocar o Pix a alocar (M7 E15), que aqui só aparece;
 - configuração do horário do fechamento (`endOfDayTime`), que é da M7 E06;
 - check-out automático, que o servidor nunca faz.
 
 **Critérios de aceite:**
 
-- [ ] Contra o seed, o fechamento manual como Gerente termina em `COMPLETED`, mostra cada etapa com o resultado e a data operacional do topo avança sem recarregar.
+- [ ] As pendências antes de fechar mostram as quatro listas do servidor, em pt-BR, sem `code` cru. Uma lista vazia mostra o estado vazio. No `zeny-front`, com o Pix desligado, "Pix a alocar" fica vazia. Um teste do *state holder* com repositório falso mostra um Pix a alocar com o número da conta, o valor e a confirmação no fuso do hotel, e uma forma desconhecida como "Outro (VALOR)".
+- [ ] Com um turno de caixa deixado aberto, ele aparece nas pendências antes de fechar e, depois do fechamento, como pendência `CASHIER_SHIFT_OPEN` da etapa `end-of-day-pending`, com o texto do servidor.
+- [ ] Contra o seed, o fechamento manual como Gerente termina em `COMPLETED`, mostra as 11 etapas na ordem do servidor, cada uma com o resultado, e a data operacional do topo avança sem recarregar.
 - [ ] Como Recepcionista, sem `endofday.runs.execute`, o disparo abre o diálogo de aprovação. Aprovado pelo Gerente, executa uma vez só (mesma `Idempotency-Key`).
 - [ ] Um disparo que responde `RUNNING` continua atualizando pela tela, via `end-of-day`, até o estado final, sem reenviar o `POST`.
 - [ ] A saída pendente do seed aparece como pendência da execução, com o texto do servidor e sem dado pessoal além do que ele manda.
@@ -615,13 +682,20 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
   - uma etapa que falha não avisa as pendências que gravou: elas aparecem só no `GET …/issues`;
   - o avanço que esgota o prazo fica `FAILED` até a retomada manual.
 - O seed do M2 põe todas as chegadas e os day use na data operacional. Logo, um fechamento logo depois do seed gera no-shows e pendências de saída: é o material dos critérios, não defeito.
+- **Desde o pin `c942a356df5f` (M0 E05; M6 E13 e E23 e M7 E15 do servidor):**
+  - as 11 etapas e os tipos de pendência estão em "Contexto confirmado". A tela continua mostrando as etapas e os `kind` como o servidor manda, sem lista fixa;
+  - no `zeny-front` a FNRH não tem credencial, então as submissões do seed ficam `PENDING`. Cada fechamento levanta uma pendência `FNRH_SUBMISSION_PENDING` por submissão acumulada (decisão Q-12 do servidor). É esperado: a tela não as esconde, e o roteiro avisa;
+  - as pendências da execução saem para `endofday.runs.read`, e as antes de fechar exigem `reporting.pending.read`. Nos modelos, as duas coincidem. Mesmo assim, a tela lê as duas pelas permissões efetivas (ADR 0013);
+  - o pedido "a alocar" não entra no saldo da conta (RN-03 do servidor): a tela não o soma;
+  - o valor vem como texto decimal, e a forma (`method`) é extensível.
+- Partes independentes, para as ondas do plano: as pendências antes de fechar usam outra operação e não dependem das execuções nem do tópico `end-of-day`.
 
 **Bloqueios:** Nenhum bloqueio conhecido. O bloqueio registrado na rodada 2 do M0 (motor sem etapas no pin `57eb5fac5b8a`) caiu na rodada 3: a M6 E11 do servidor está em `5e06f16d51ff`, fixado pela M0 E03 (H3 e histórico).
 
 **Riscos e mitigação:**
 
-- Se o M6 do front começar antes da M0 E03 ser integrada, o servidor fixado ainda não tem as etapas. A regra 3 do README impede isso: a E03 vem antes do M3.
-- A M6 E13 do servidor (snapshot e PDFs) pode entrar com etapas novas antes do avanço (`daily-statistics` e `end-of-day-reports`, segundo o handoff da E11 dele). A tela mostra as etapas como o servidor as lista, sem uma lista fixa no app.
+- Se o M6 do front começar antes da M0 E05 ser integrada, o servidor fixado não tem as pendências nem as 11 etapas. A regra 3 do README impede isso: a M0 E05 vem antes do M6.
+- O fechamento grava o snapshot e o PDF do dia. Num ambiente fechado antes, as datas antigas ficam sem PDF (sem recomposição, D5 da E13 do servidor). A E13 mostra a data sem arquivo como estado vazio.
 
 **Evidências e handoff:**
 
@@ -681,6 +755,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 - O plano tem `If-Match` em toda escrita, e só a publicação muda as tarefas. A sugestão e o ajuste mexem só no rascunho.
 - A tarefa terminada sai do plano publicado sem aviso (D12 da M6 E04 do servidor).
 - O `employeeId` nulo num item do `PATCH` deixa a tarefa no plano sem camareira (descrição da operação).
+- Desde o pin `c942a356df5f` (M0 E05; M6 E22 do servidor), a sugestão do plano considera a hora prevista de chegada da reserva (E14). A tela mostra a ordem que o servidor devolve, sem reordenar.
 - Partes independentes, para as ondas do plano: a lista com a avulsa e o plano do dia usam operações distintas. O tópico `housekeeping` serve aos dois e vem antes.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
@@ -832,13 +907,209 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
+## E12 — Ordens de serviço da manutenção — #pendente
+
+**Objetivo:** a área Manutenção mostra as ordens de serviço (OS), com filtros por situação, UH, área, prioridade e responsável. A Recepção, a Governanta e o Gerente abrem uma OS numa UH ou numa área, com categoria, prioridade, descrição e prazo. Quem gere as OS (a Manutenção e o Gerente):
+
+- edita a OS e atribui um responsável ou um terceiro, com os custos;
+- inicia, pausa com motivo, retoma, conclui com notas e custos ou cancela com motivo;
+- registra observações e anexa fotos e PDFs;
+- bloqueia a UH em OOO, com aprovação de superior, ou em OOS.
+
+Concluir a OS libera o bloqueio, e a UH volta Suja no mapa.
+
+**Por que agora:** é a outra metade da operação, e a OS com OOO liga a manutenção ao mapa (E01, E02) e à disponibilidade (M3). Chegou com a rodada 5 do M0.
+
+**Dependências:** nenhuma dentro deste roadmap. Exige o servidor fixado em `c942a356df5f` ou depois (M0 E05). O bloqueio aparece no mapa pelo tópico `rooms`, sem depender da E02.
+
+**Escopo:**
+
+- **OS:** `GET`/`POST /api/v1/work-orders`, `GET`/`PUT /api/v1/work-orders/{id}` (`If-Match`) e `POST …/{id}/notes`.
+- **Ações:** `POST …/{id}/start`, `/hold`, `/resume`, `/complete` e `/cancel`, com `If-Match`. O `cancel` de uma OS com bloqueio vigente passa pelo diálogo de aprovação do M1.
+- **Anexos:** envio por `POST /api/v1/files`, com as finalidades `maintenance.work-order-photo` e `maintenance.work-order-document`; `POST …/{id}/attachments` e `…/attachments/{fileId}/detach`; o download pela URL do `files`, como nos anexos do hóspede (M5).
+- **Bloqueio da UH:** `POST …/{id}/room-block` (`If-Match`), com o `X-Approval-Token` do diálogo de aprovação no OOO.
+- **Menu e ações:** a área aparece com `maintenance.workorders.read`. Abrir exige `request`, e gerir exige `manage`, sempre pelas permissões efetivas (ADR 0013).
+
+**Fora de escopo:**
+
+- o app offline da manutenção e a OS aberta por checklist, que o servidor cria sozinho (aparece na lista com origem `CHECKLIST`);
+- o relatório de manutenção (E13);
+- fornecedores e estoque de peças (M9 do servidor).
+
+**Critérios de aceite:**
+
+- [ ] Como Recepcionista, abrir uma OS numa UH do seed a mostra `OPEN` na lista, com o número `OS-AAAA-NNNNNN`, sem as ações de gestão.
+- [ ] Como Manutenção (ou Gerente), iniciar, pausar com motivo, retomar e concluir com os custos leva a OS a `DONE`, sem ações. Uma ação com a versão velha trata o `412`, relendo a OS. A transição recusada (`WORK_ORDER_TRANSITION_NOT_ALLOWED`) aparece em pt-BR.
+- [ ] Bloquear a UH em OOO como Manutenção abre o diálogo de aprovação. Aprovado pelo Gerente, a UH fica em OOO no mapa de outra sessão em até 2 s. Concluir a OS a libera, e a UH volta Suja.
+- [ ] Trocar o local de uma OS com bloqueio vigente mostra em pt-BR a recusa `WORK_ORDER_LOCATION_LOCKED`, e bloquear uma OS de área mostra `WORK_ORDER_NOT_ROOM`.
+- [ ] Anexar uma foto e um PDF os mostra na OS. Vincular um arquivo já vinculado a outra OS mostra `FILE_ALREADY_ATTACHED` em pt-BR.
+- [ ] Um teste da fachada prova que o `PUT` reenvia o valor lido do responsável, do terceiro e do prazo quando a tela não os muda, e manda `null` quando a tela os retira ([ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md)).
+- [ ] Os campos de texto livre (descrição, motivo, notas e observações) avisam que não devem levar dado de hóspede.
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front` com duas sessões.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Decisões do servidor (M6 E07 dele; captura `ZenyHotelManager - atualização m6-operacao-fechamento E07`):
+  - o `POST` ignora responsável, terceiro e custos. Eles entram pelo `PUT`, que exige os três custos (de 0,00 a 99999,99, texto decimal);
+  - `DONE` e `CANCELLED` são finais, e editar ou agir neles dá `409 WORK_ORDER_TRANSITION_NOT_ALLOWED`;
+  - com `manage` em `OWN`, a OS alheia dá `403`, não `404`;
+  - os anexos não mudam a versão nem o `ETag` da OS;
+  - concluir libera o OOO sem aprovação (U3 do servidor), e cancelar com bloqueio vigente pede a do `rooms`;
+  - a ordem das recusas do `room-block` está na captura: `400` do corpo, `403` sem `manage`, `404`, `412`, OS final, de área ou já bloqueada, `403 APPROVAL_REQUIRED` e as regras do `rooms`.
+- A aprovação do OOO fica presa à OS e à UH (`resourceRef` com as duas). Reaproveite o diálogo do M1, que já repete a ação com o `X-Approval-Token`.
+- O texto livre da OS não vai à trilha do servidor, mas a manutenção o lê. O contrato pede que a descrição não leve dado de hóspede.
+- O modelo de papel Manutenção existe no servidor. O seed ganha um usuário com ele, se a H6 se confirmar.
+- Partes independentes, para as ondas do plano: a lista com a abertura, as ações, os anexos e o bloqueio da UH usam operações distintas. O bloqueio depende da OS aberta, e os anexos dependem do envio de arquivo do M5.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- Um OOO aberto por engano na demo. O bloqueio pede confirmação com a UH e o período, e o roteiro usa uma UH livre do seed.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E13 — Relatórios operacionais e arquivo do fechamento — #pendente
+
+**Objetivo:** o Gerente vê, numa área Relatórios:
+
+- o painel do dia, com as UHs e as chegadas, saídas e hospedados dos próximos dias;
+- o relatório de governança e o de manutenção de um período;
+- o arquivo do fechamento: os PDFs do dia que o servidor gravou, por data, abertos no visualizador do app.
+
+Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV ou XLSX por "Salvar como…".
+
+**Por que agora:** é a visão gerencial da operação e o registro do dia fechado. Chegou com a rodada 5 do M0.
+
+**Dependências:** nenhuma dentro deste roadmap. Exige o servidor fixado em `c942a356df5f` ou depois (M0 E05).
+
+**Escopo:**
+
+- **Relatórios:** `GET /api/v1/reports/day-panel` (`days`), `/housekeeping` e `/maintenance` (período), em JSON.
+- **Exportação:** as operações `…/csv` e `…/xlsx` desses três e de `/reports/end-of-day-pending`, gravadas só por "Salvar como…" ([ADR 0009](../adr/0009-documentos-pdf-e-impressao.md), item 2).
+- **Arquivo:** `GET /api/v1/reports/archive?date=` e o PDF pelo `GET /api/v1/files/{id}/download-url`, no visualizador em memória do ADR 0009.
+- **Menu:** cada relatório aparece com a sua permissão (`reporting.dashboard.read`, `.housekeeping.read`, `.maintenance.read`, `.pending.read` e `.archive.read`), pelas permissões efetivas (ADR 0013).
+
+**Fora de escopo:**
+
+- os relatórios de checklist (E04);
+- os indicadores do snapshot diário (M10 do servidor);
+- imprimir os relatórios pela fila do servidor (M7 E12).
+
+**Critérios de aceite:**
+
+- [ ] Os três relatórios carregam contra o seed, com os números iguais aos da API, e um período sem dados mostra o estado vazio em pt-BR. Um período inválido mostra `REPORT_PERIOD_INVALID` em pt-BR.
+- [ ] "Salvar como…" grava o CSV e o XLSX com os bytes que o servidor mandou. Nada vai para o disco sem a ação, e não há arquivo temporário (teste).
+- [ ] Depois de um fechamento manual, o arquivo da data mostra o `DAY_REPORT`, e abrir mostra o PDF no visualizador. Uma data sem fechamento mostra o estado vazio.
+- [ ] Sem a permissão de um relatório, ele não aparece no menu, e o `403` forçado é tratado. A Camareira do seed não vê a área.
+- [ ] O token de acesso só vai à origem do servidor configurado: uma URL de download de outra origem não recebe o `Authorization` (teste do `core`).
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front`, com um fechamento manual num ambiente recriado só para o arquivo (regra 5 do README).
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- O tipo que o ogen gera para as respostas em CSV e XLSX está no handoff da M0 E05 (H5).
+- O CSV vem em UTF-8 com BOM, e o XLSX vem com `Cache-Control: no-store`. Os relatórios não trazem nome de hóspede, mas o arquivo salvo sai do controle do app. O "Salvar como…" avisa onde o arquivo fica.
+- O PDF do dia é um anexo sensível (`reporting.day-report`). O download deixa trilha no servidor. O roteiro do M6 do servidor (seção 11) confere que a URL de download é do próprio servidor, relativa ou na mesma origem. O `core` segue a mesma regra.
+- Datas fechadas antes do pin `c942a356df5f` ficam sem arquivo, sem recomposição.
+- Partes independentes, para as ondas do plano: o painel, os dois relatórios e o arquivo usam operações distintas. A exportação é um componente comum, que vem antes.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- O SDK não dá acesso aos bytes das respostas em CSV e XLSX (H5). A M0 E05 descobre isso antes, e a exportação para nesse trecho, como decisão de arquitetura (ADR 0007).
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E14 — Hora prevista de chegada — #pendente
+
+**Objetivo:** a recepção informa a hora prevista de chegada ao criar ou alterar uma reserva, pode retirá-la e a vê no detalhe da reserva e no histórico. A hora é a local do hotel.
+
+**Por que agora:** o servidor a guarda desde a M6 E22 dele, e a sugestão do plano de governança (E09) a usa. A M0 E05 já garante que a alteração não a apaga ([ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md)), e esta etapa a põe na tela.
+
+**Dependências:** nenhuma dentro deste roadmap. Exige o servidor fixado em `c942a356df5f` ou depois (M0 E05).
+
+**Escopo:**
+
+- **Nova reserva** (M3 E03): o campo opcional `expectedArrivalTime` em cada reserva de `POST /api/v1/bookings`.
+- **Alteração** (M3 E03): o campo editável no `PUT /api/v1/reservations/{id}`, com "retirar" mandando `null`.
+- **Leitura:** o detalhe da reserva e o histórico (`before` e `after`) mostram a hora em `HH:mm`.
+
+**Fora de escopo:**
+
+- o walk-in, o pick-up e a rooming list, que o servidor não aceita com a hora (D5 da E22 dele);
+- reordenar listas pela hora no app. A ordem é a que o servidor devolve.
+
+**Critérios de aceite:**
+
+- [ ] Criar uma reserva com a hora 14:30 a mostra no detalhe. Alterar outra coisa mantém a hora, e "retirar" a apaga (teste da fachada e inspeção).
+- [ ] Uma hora fora do formato é recusada no campo antes do envio, e o `400 VALIDATION_FAILED` do servidor aparece no campo, se chegar.
+- [ ] O histórico mostra a mudança da hora com o rótulo "Hora prevista de chegada", sem o nome cru do campo.
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front`.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- O servidor responde `"HH:mm:ss"` e aceita `HH:mm` ou `HH:mm:ss`. Mostre `HH:mm`, sem conversão de fuso: é hora local do hotel.
+- Confira se o painel do dia (M2 E01) usa uma operação que traz a hora. As listas da recepção não mudaram nesta rodada, então a hora só aparece onde a tela lê a reserva.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:** nenhum relevante.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
 ## E07 — Gate do marco M6 — #pendente
 
-**Objetivo:** o M6 entregue como build testável. O seed passa a ter modelos de checklist com execuções, uma escala com camareiras e tarefas de governança na data operacional, com um item achado e um dano. O roteiro do M6 fica escrito, e a definição de pronto é verificada num clone limpo e no Windows.
+**Objetivo:** o M6 entregue como build testável. O seed passa a ter modelos de checklist com execuções, uma escala com camareiras e tarefas de governança na data operacional, com um item achado e um dano. Desde a rodada 5 do M0, ele tem também um usuário Manutenção (H6) e uma reserva com hora prevista. O roteiro do M6 fica escrito, e a definição de pronto é verificada num clone limpo e no Windows.
 
 **Por que agora:** fecha o marco e vira a build de demo.
 
-**Dependências:** E02, E04, E05, E06, E08, E10, E11.
+**Dependências:** E02, E04, E05, E06, E08, E10, E11, E12, E13, E14.
 
 **Escopo:**
 
@@ -867,7 +1138,14 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 - O roteiro segue a manhã da governanta: tarefas do dia e plano publicado (E09); execução, inspeção reprovada e refeita (E10); achado e dano cobrado na conta (E11). Os passos são feitos pela Governanta, pelo Gerente e pela Recepção, sem passo da Camareira no desktop (ADR 0015). O fechamento do dia continua por último (regra 5).
 - O fechamento também gera as tarefas do dia seguinte (desde a M0 E04): depois dele, a lista da nova data já tem tarefas de permanência.
-- **Windows acumulado do M5 (decisão do usuário de 2026-11-26; regra 7 do README, itens 5 a 7 da lista "Validações acumuladas no Windows"):** salvo se o usuário marcar antes, a execução no Windows desta etapa cobre também a M5 E05, a M4 E05 e a M0 E04. O `roteiro-m6.md` acumula o `roteiro-m5.md`, e a aprovação fecha também as três `#concluida`.
+- **Windows acumulado do M5 (decisão do usuário de 2026-11-26; regra 7 do README, itens 5 a 8 da lista "Validações acumuladas no Windows"):** salvo se o usuário marcar antes, a execução no Windows desta etapa cobre também a M5 E05, a M4 E05, a M0 E04 e a M0 E05. O `roteiro-m6.md` acumula o `roteiro-m5.md`, e a aprovação fecha também as quatro `#concluida`. O pacote roda no servidor em `c942a356df5f` (M0 E05), então as entradas 5 a 7 passam a ser validadas nele.
+- **Da rodada 5 do M0:** o roteiro mostra também:
+  - as pendências antes de fechar (E08);
+  - a OS com OOO: aberta pela Recepção ou pela Governanta, bloqueada pela Manutenção com a aprovação do Gerente e concluída (E12);
+  - o painel do dia e um relatório salvo em CSV ou XLSX (E13);
+  - a hora prevista numa reserva (E14).
+
+  O arquivo do PDF do dia só existe depois de um fechamento. Ele entra depois do fechamento do roteiro, que continua por último (regra 5), ou numa nova recriação.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -900,3 +1178,10 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
   - Objetivo, "Contexto confirmado", escopo e restrições ganharam a governança, o [ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md) e a entrada estrita. Nasce a H4 (camareiras escaladas no seed).
   - A E01, a E03 e a E05 ganharam notas, e o gate ganhou objetivo e notas.
   - Nenhuma tag existente mudou.
+- 2026-11-26 — análise da rodada 5 do M0 (`claude --agent arquiteto`, servidor `c942a356df5f`). O resto do M6 do servidor chegou: ordens de serviço (E07 e E08 dele), relatórios e painel do dia (E09), hora prevista (E22), snapshot e arquivo do fechamento (E23 e E13). Também chegou o Pix na conta da M7 dele, que pesa no fechamento.
+  - Entram três etapas, no bloco C: E12 (ordens de serviço da manutenção), E13 (relatórios operacionais, exportação e arquivo do fechamento) e E14 (hora prevista de chegada). O gate E07 passa a depender delas.
+  - O marco tem agora 14 etapas, acima da referência de 12. O índice ganhou blocos, e a divisão em dois arquivos fica para o usuário decidir.
+  - A E08 ganhou as pendências antes de fechar (`/reports/end-of-day-pending`, com o `receiptRequests` do Pix a alocar), as 11 etapas e os tipos de pendência novos: objetivo, escopo, fora de escopo, dois critérios novos, um revisto, notas e riscos.
+  - A E02, a E03, a E05 e a E09 ganharam notas, e o gate ganhou objetivo, dependências e notas.
+  - "Contexto confirmado", escopo e restrições ganharam a manutenção, os relatórios, a hora prevista e o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), decidido pelo usuário em entrevista. Nasceram a H5 (bytes do CSV e do XLSX no SDK) e a H6 (usuário Manutenção no seed).
+  - Nenhuma tag existente mudou. O marco começa pela M6 E01, depois da M0 E05.

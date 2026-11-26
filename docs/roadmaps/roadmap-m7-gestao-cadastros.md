@@ -1,6 +1,6 @@
 # Roadmap — M7 Gestão e cadastros
 
-> Arquivo: `docs/roadmaps/roadmap-m7-gestao-cadastros.md` · branch de execução: `roadmap/m7-gestao-cadastros` · criado em 2026-11-10 · última revisão 2026-11-20
+> Arquivo: `docs/roadmaps/roadmap-m7-gestao-cadastros.md` · branch de execução: `roadmap/m7-gestao-cadastros` · criado em 2026-11-10 · última revisão 2026-11-26
 
 > **Pré-requisito:** a etapa E07 ("Gate do marco M6") de `docs/roadmaps/roadmap-m6-governanca-operacao.md` precisa estar `#concluida`. Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3).
 
@@ -27,9 +27,10 @@ O administrador e o gerente configuram o hotel inteiro pelo app, sem depender do
 - pessoal e escala;
 - configuração da FNRH e fila de envio;
 - impressoras, agentes de impressão e fila de impressão;
-- trilha de auditoria.
+- trilha de auditoria;
+- provedores de pagamento integrado e o Pix na conta (desde a rodada 5 do M0).
 
-Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobile (`sync`, push) e do agente de impressão (`/api/v1/print-agents/me/*`).
+Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobile (`sync`, push), do agente de impressão (`/api/v1/print-agents/me/*`) e do provedor de pagamento (o webhook Pix).
 
 ## Contexto confirmado
 
@@ -50,8 +51,11 @@ Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobil
   | FNRH | `/api/v1/fnrh/settings` (com `clear-credentials`), `/fnrh/requesters`, `/fnrh/domains` (com `refresh`), `/fnrh/status`, `/fnrh/submissions` (com `retry` e `dismiss`) |
   | Impressão | `/api/v1/print-agents` (com `deactivate` e `rotate-token`), `/printers` (com `deactivate`), `/print-jobs`, e os `POST …/print` de `/reservations/{id}/registration-card`, `/reservations/{id}/confirmation` e `/folios/{id}/statement` |
   | Auditoria | `/api/v1/audit-entries` |
+  | Pagamentos (desde o pin `c942a356df5f`, M0 E05) | `/api/v1/payment-providers/{code}/settings` (`GET`/`PUT`, com `clear-credentials` e `webhook-secret`) e `/status`; `/api/v1/payment-provider-requests` (com `retry` e `dismiss`); `/api/v1/folios/{folioId}/receipt-requests` (com `allocate`) |
 
   As linhas de FNRH (submissões e `clear-credentials`) e de Impressão existem desde o pin `57eb5fac5b8a` (M0 E02).
+
+  O webhook `POST /api/v1/payments/webhooks/{code}/pix` (esquema `paymentsWebhookToken`) é chamado pelo provedor, servidor a servidor, e fica fora do desktop.
 
 - **Regras do servidor:**
   - **Delegação (RF-ACS-09, ARCHITECTURE §8.2):**
@@ -64,6 +68,12 @@ Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobil
   - **Envio à FNRH** (M5 E08 e E16 do servidor): uma submissão por evento, com ordem causal por reserva. São 8 tentativas, de 1 min a 1 h. `FAILED` e `INVALID` seguram a fila da reserva até `retry` ou `dismiss`. Sem credencial, tudo fica `PENDING` sem gastar tentativa, e ao ligar a integração sai todo o acumulado. `clear-credentials` apaga usuário, senha e CPF padrão e desliga a integração. A homologação com o Serpro (M5 E09 do servidor) está `#bloqueada`.
   - **Impressão** (M5 E10 do servidor): o agente de impressão é um cliente na LAN, em repositório próprio, e fica fora do desktop (design §2). O token do agente aparece uma única vez, na criação e na troca. Cadastrar agentes e impressoras exige `printing.agents.manage`, que só o Administrador tem. Listar impressoras e jobs exige `printing.jobs.read`.
   - **Logotipo e cabeçalho:** o logotipo do hotel fica em `files`.
+  - **Pagamentos integrados** (M7 E01, E14, E02 e E15 do servidor; capturas `ZenyHotelManager - atualização m7-pagamentos-fiscal` E01, E14, E02 e E15):
+    - **provedor:** cada provedor (`code`) tem credencial cifrada, ambiente e liga/desliga. Configurar exige `payments.settings.manage`, e ver o status e os pedidos ao provedor exige `payments.integration.manage`. O segredo do cliente nunca volta (`secretSet`). O segredo do webhook (`zpw_…`) aparece só na resposta que o gera (`Cache-Control: no-store`), e gerar de novo invalida o anterior;
+    - **pedidos ao provedor:** as escritas no provedor viram pedidos `PENDING`, `SENT`, `FAILED` ou `DISMISSED`, enviados por job. Só `FAILED` aceita `retry` e `dismiss`;
+    - **Pix na conta:** o pedido de recebimento cria a cobrança no provedor, no turno de caixa aberto de quem pede (sem turno, `422 CASHIER_SHIFT_REQUIRED`). Nenhum pagamento nasce no pedido: o servidor o registra quando o provedor confirma (`AWAITING_PAYMENT → RECORDED`). Se não houver turno aberto ou a conta estiver encerrada, o pedido fica `UNALLOCATED` ("a alocar") até alguém alocá-lo. O copia e cola só sai com a cobrança pendente e não segurada (`held`). Com o provedor fora do ar, a resposta é `201` sem copia e cola, e o `GET` o mostra depois;
+    - **no `zeny-front`:** o `FAKE_PSP` fica desligado (`zeny.payments.allow-fake-provider: false`, `pix-provider: ""`), e o pedido dá `422 PAYMENT_PIX_NOT_CONFIGURED` (ruling da rodada 5 do M0, H4);
+    - **fora do pin `c942a356df5f`:** a devolução Pix (E16 e E17 do servidor), o cartão integrado, a caução integrada, a conciliação, os adaptadores reais e o fiscal.
 
   Detalhes nas notas do brain:
   - `ZenyHotelManager - Segurança, autenticação e autorização`;
@@ -78,16 +88,17 @@ Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobil
 
 ## Escopo
 
-**Incluído:** os doze grupos de cadastro e gestão listados no Objetivo e o roteiro do M7.
+**Incluído:** os grupos de cadastro e gestão listados no Objetivo, os provedores de pagamento e o Pix na conta (E14 e E15) e o roteiro do M7.
 
 **Fora de escopo:**
 
 - sincronização offline e push (mobile);
 - o agente de impressão e as rotas dele (`/api/v1/print-agents/me/*`, esquema `printAgentToken`): outro repositório (ADR 0009);
+- o webhook Pix (`/api/v1/payments/webhooks/**`, esquema `paymentsWebhookToken`), chamado pelo provedor;
 - fechamento do dia (M6 E08 do front);
+- manutenção corretiva, relatórios operacionais e hora prevista, que chegaram na rodada 5 do M0 e estão no M6 do front (E12 a E14);
 - funcionalidades que o servidor ainda não tem, que entram por rodadas do M0:
-  - manutenção corretiva, relatórios operacionais e o que mais do M6 do servidor estiver fora do pin `8c563cda0575` (as tarefas de governança chegaram nele e estão no M6 do front, E09 a E11, e nesta E13);
-  - pagamentos integrados e fiscal (M7 do servidor);
+  - o resto do M7 do servidor: devolução Pix, cartão, caução integrada, conciliação, adaptadores reais e fiscal;
   - PDV e distribuição (M8 do servidor).
 
 ## Restrições e invariantes
@@ -99,7 +110,8 @@ Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobil
   - `ETag` e `If-Match` com `412` tratado;
   - permissões efetivas, com o servidor decidindo.
 - **Autorização:** o front nunca decide regras de delegação nem de escopo. Mostra só o que o usuário pode conceder, a partir das próprias permissões efetivas, e trata o `403` do servidor.
-- **Segredos e credenciais:** senhas, PINs, credenciais da FNRH e o token do agente de impressão vão só no corpo da requisição ou da resposta. Nunca ficam em log, preferências nem campo pré-preenchido. A credencial gravada aparece como "configurada", nunca em claro. O token do agente aparece uma vez, com cópia explícita, e some ao fechar o diálogo.
+- **Segredos e credenciais:** senhas, PINs, credenciais da FNRH e dos provedores de pagamento, o token do agente de impressão e o segredo do webhook vão só no corpo da requisição ou da resposta. Nunca ficam em log, preferências nem campo pré-preenchido. A credencial gravada aparece como "configurada", nunca em claro. O token do agente e o segredo do webhook aparecem uma vez, com cópia explícita, e somem ao fechar o diálogo. O copia e cola do Pix também não vai para log nem para disco.
+- **Alterações:** numa alteração por substituição (`PUT`), todo campo que a tela não edita vai com o valor lido ([ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md)), salvo o que o contrato descreve como "mantém o atual", como o `clientSecret` do provedor.
 - **Exclusão:** cadastros são desativados, não apagados, conforme o contrato.
 - **Aprovação:** ação recusada com `APPROVAL_REQUIRED` passa pelo diálogo do M1.
 - **Servidor:** é só leitura, e o commit fixado não muda no marco.
@@ -112,13 +124,14 @@ Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobil
 | H1 | O catálogo `GET /api/v1/permissions` traz descrição, escopos suportados e chaves de limite suficientes para montar o editor de roles sem tabela fixa no front | O editor precisa de rótulos em pt-BR mantidos no front, com risco de defasagem no M0 | E05 |
 | H2 | A configuração da FNRH pode ser editada e testada sem credencial real do Serpro, mostrando o status "não configurada" (Q-12 do servidor em aberto) | A tela fica só com a leitura do status até a credencial existir | E10 |
 | H3 | Sem um agente de impressão real, a fila se demonstra com um agente e uma impressora cadastrados pelo app: o job fica pendente e aparece na lista de jobs | O roteiro mostra só o cadastro, e o envio fica para quando houver agente | E12 |
+| H4 | Ruling da rodada 5 do M0: o `zeny-front` não liga o `FAKE_PSP` nem cria um mock do provedor Pix, pelo mesmo critério do `fnrh-mock` (nota da E10). Hipótese: na rodada do M0 antes deste marco, o servidor já terá o mock do provedor no gate dele (M7 E12 do servidor), e o `zeny-front` pode adotá-lo. Adotar é peça nova de runtime: decisão do usuário, por entrevista, nessa rodada | Sem o provedor, a E14 mostra o status "não encontrado" ou "não configurado", e a E15 só demonstra a recusa `PAYMENT_PIX_NOT_CONFIGURED`. O caminho feliz fica provado por teste com repositório falso | E14, E15 |
 
 ## Definição global de pronto
 
 - [ ] Comandos oficiais de build, teste e lint verdes.
 - [ ] O `smokeTest` passa contra o ambiente recriado.
 - [ ] Roteiro `docs/demo/roteiro-m7.md`, acumulando os anteriores, executado pelo usuário no Windows. Inclui configurar uma UH, uma tarifa e um usuário só pelo app.
-- [ ] Toda operação do contrato fixado tem tela no app ou está listada como fora do desktop (mobile ou agente de impressão) no handoff do gate.
+- [ ] Toda operação do contrato fixado tem tela no app ou está listada como fora do desktop (mobile, agente de impressão ou provedor de pagamento) no handoff do gate.
 
 ## Protocolo de execução
 
@@ -230,7 +243,19 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E10 | FNRH e trilha de auditoria | #pendente | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
 | E13 | Tipos de limpeza e faxinas programadas | #pendente | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
-| E11 | Gate do marco M7 | #pendente | E03, E04, E06, E07, E08, E09, E10, E12, E13 | Roteiro do M7, cobertura do contrato e definição de pronto verificada |
+
+**Bloco D — Pagamentos integrados (rodada 5 do M0)**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E14 | Provedores de pagamento | #pendente | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
+| E15 | Pix na conta | #pendente | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
+
+**Gate**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E11 | Gate do marco M7 | #pendente | E03, E04, E06, E07, E08, E09, E10, E12, E13, E15 | Roteiro do M7, cobertura do contrato e definição de pronto verificada |
 
 ---
 
@@ -863,13 +888,145 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
+## E14 — Provedores de pagamento — #pendente
+
+**Objetivo:** o gerente cuida dos provedores de pagamento integrado pelo app:
+
+- vê e edita a configuração de um provedor: liga e desliga, escolhe o ambiente e grava o identificador e o segredo do cliente. O segredo gravado aparece só como "configurado";
+- limpa a credencial, o que desliga o provedor;
+- gera o segredo do webhook, que aparece uma única vez, para ser copiado para o provedor;
+- vê o status do provedor (configurado, ligado, ambiente, último sucesso e última falha) e as contagens dos pedidos;
+- acompanha os pedidos ao provedor por situação e reenvia ou encerra os que falharam.
+
+**Por que agora:** é a configuração por trás do Pix na conta (E15), no mesmo bloco dos cadastros com credencial (FNRH, E10, e agentes de impressão, E12). Chegou com a rodada 5 do M0.
+
+**Dependências:** nenhuma dentro deste roadmap. Exige o servidor fixado em `c942a356df5f` ou depois (M0 E05).
+
+**Escopo:**
+
+- **Configuração:** `GET`/`PUT /api/v1/payment-providers/{code}/settings` (`If-Match`), `POST …/settings/clear-credentials` e `POST …/settings/webhook-secret` (os dois com `If-Match` e confirmação explícita), com `payments.settings.manage`.
+- **Status:** `GET /api/v1/payment-providers/{code}/status`, com `payments.integration.manage`.
+- **Pedidos ao provedor:** `GET /api/v1/payment-provider-requests` (cursor, filtro por situação) e `POST …/{id}/retry` e `/dismiss`, com `payments.integration.manage`.
+- **Menu e ações:** pelas permissões efetivas (ADR 0013).
+
+**Fora de escopo:**
+
+- o webhook Pix, que o provedor chama;
+- adaptadores reais e homologação com um PSP (M7 E09 e E10 do servidor, `#bloqueada`);
+- ligar o `FAKE_PSP` ou um mock do provedor no `zeny-front` (H4).
+
+**Critérios de aceite:**
+
+- [ ] Gravar a configuração mostra o status que o servidor devolver, em pt-BR. Um código sem adaptador mostra `PAYMENT_PROVIDER_NOT_FOUND` em pt-BR, como estado esperado no `zeny-front` (H4).
+- [ ] O segredo do cliente nunca reaparece em claro. Uma edição que não troca o segredo não manda `clientSecret` ("ausente mantém o atual"), e trocar de ambiente sem o segredo mostra `PAYMENT_PROVIDER_SECRET_REQUIRED_FOR_ENVIRONMENT_CHANGE` no campo (teste da fachada e do *state holder*).
+- [ ] Gerar o segredo do webhook o mostra uma vez, com "copiar". Fechar o diálogo o apaga da tela, e ele não aparece em log, preferências nem disco (teste do *state holder*). Gerar de novo avisa que o anterior deixa de valer.
+- [ ] "Limpar credencial" pede confirmação, envia `If-Match` e trata o `412` com recarga e aviso. Depois dela, o status mostra o provedor desligado.
+- [ ] `retry` e `dismiss` num pedido que não está `FAILED` mostram em pt-BR a recusa `PAYMENT_REQUEST_INVALID_TRANSITION`. Uma situação ou um resultado de falha desconhecidos aparecem como "Outro (VALOR)".
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front`.
+
+**Revisão humana:** sim. É a primeira tela do front que grava credencial de um sistema externo de pagamento e mostra um segredo de serviço. O erro custaria caro e serve de modelo para os provedores seguintes.
+
+**Notas para o plano:**
+
+- O `code` é texto (`^[A-Z][A-Z0-9_]{0,29}$`), e o contrato não tem operação que liste os provedores. Confira no servidor fixado de onde a tela tira os códigos, como o provedor Pix configurado ou uma lista conhecida, e registre no handoff. O `MANUAL` não tem adaptador e dá `404`.
+- O `PUT` segue o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), com a exceção do item 3: `clientSecret` ausente mantém o segredo atual, e em branco dá `400`.
+- O segredo do webhook não tem `Idempotency-Key` (a resposta guardada traria o segredo em claro). Repetir gera outro, e o `If-Match` antigo recebe `412`. A tela não repete sozinha depois de erro de rede: relê a configuração e mostra se `webhookSecretSet` mudou.
+- A lista de pedidos não traz a referência enviada nem o id remoto, e o status não guarda texto do provedor.
+- Partes independentes, para as ondas do plano: o status e a lista de pedidos são leituras à parte da configuração.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- O segredo copiado vai para a área de transferência, fora do controle do app. Copiar só por ação explícita e avisar na tela, como no token do agente (E12).
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E15 — Pix na conta — #pendente
+
+**Objetivo:** na conta da hospedagem (M4), a recepção pede um recebimento por Pix: escolhe o valor (e se é sinal) e mostra ao hóspede o copia e cola, com a validade. A tela acompanha a situação do pedido até o servidor registrar o pagamento na conta. A conta lista os pedidos de recebimento, e quem tem turno aberto aloca um pedido "a alocar" (pago quando não havia turno aberto ou com a conta encerrada).
+
+**Por que agora:** é a primeira forma de recebimento integrada do servidor e o uso do provedor da E14. Chegou com a rodada 5 do M0.
+
+**Dependências:** E14 (o provedor configurado). Exige o servidor fixado em `c942a356df5f` ou depois (M0 E05).
+
+**Escopo:**
+
+- **Pedido:** `POST /api/v1/folios/{folioId}/receipt-requests` (`Idempotency-Key`), com `method = PIX`, valor, sinal e validade, no turno de caixa aberto do usuário.
+- **Leitura:** `GET /api/v1/folios/{folioId}/receipt-requests` (cursor, filtro por situação) e `GET …/{receiptRequestId}`, com o subobjeto `pix` (`txid`, copia e cola, validade, situação da cobrança e do envio, `held`).
+- **Alocação:** `POST …/{receiptRequestId}/allocate` (`Idempotency-Key`, sem corpo).
+- **Permissões:** pedir e alocar com `billing.payments.receive`, ler com `billing.folios.read`.
+
+**Fora de escopo:**
+
+- devolução Pix e reembolso integrado (E16 e E17 do servidor, fora do pin);
+- conciliação de divergências (E05 do servidor);
+- o QR Code como imagem, se exigir biblioteca nova sem decisão (nota abaixo).
+
+**Critérios de aceite:**
+
+- [ ] No `zeny-front`, sem provedor (H4), pedir um Pix mostra em pt-BR a recusa `PAYMENT_PIX_NOT_CONFIGURED`, e nada muda na conta.
+- [ ] Teste do *state holder* com repositório falso: o pedido mostra o copia e cola e a validade. Sem o copia e cola (`requestStatus` `PENDING`, provedor fora do ar), a tela avisa e relê depois. Com `held = true`, a tela não mostra o copia e cola e explica que o pagamento está em conferência.
+- [ ] O pedido não muda o saldo da conta até o pagamento ser registrado (`RECORDED`), e o "a alocar" também não entra no saldo.
+- [ ] Alocar sem turno aberto mostra `CASHIER_SHIFT_REQUIRED`, e numa conta encerrada mostra `FOLIO_CLOSED` com o caminho da reabertura (M4 E13), em pt-BR. Repetir a alocação depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
+- [ ] O copia e cola não vai para log, preferências nem disco, e só é copiado por ação explícita (teste do *state holder*).
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Inspeção manual contra `zeny-front`.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Decisões do servidor (M7 E15 dele; captura `ZenyHotelManager - atualização m7-pagamentos-fiscal E15`):
+  - o pagamento só nasce confirmado, registrado pelo servidor ao receber a confirmação do provedor, no turno pedido ou no turno aberto de quem pediu;
+  - sem turno ou com a conta encerrada, o pedido fica `UNALLOCATED`;
+  - cobrança vencida ou recusada não muda o pedido, e a situação vem da cobrança (`chargeStatus`);
+  - a repetição do `POST` com a mesma chave devolve a resposta guardada, inclusive o copia e cola, mesmo com a cobrança já paga. A tela relê a situação depois.
+- Não há evento SSE do pedido no contrato: a situação vem da leitura. Confira no servidor fixado se o `PaymentSucceeded` publica algo num tópico que o app já assina, como o da conta. Se não, a tela relê com um intervalo enquanto o diálogo está aberto e registra a escolha no handoff.
+- O "a alocar" aparece também nas pendências do fechamento (M6 E08). Esta etapa dá o caminho para tratá-lo.
+- **QR Code:** o servidor manda só o copia e cola. Mostrar o QR exige gerá-lo no app, com uma biblioteca nova no catálogo. A escolha é do planejador, registrada no handoff, se for uma biblioteca pequena, só JVM e sem rede. Se não houver uma assim, a etapa entrega só o copia e cola, e o QR vira decisão do usuário.
+- Partes independentes, para as ondas do plano: a lista e a alocação não dependem do diálogo do pedido.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- Sem provedor no `zeny-front` (H4), o caminho feliz não aparece na demo. Ele é provado por teste com repositório falso, e a rodada do M0 antes deste marco reavalia o mock.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
 ## E11 — Gate do marco M7 — #pendente
 
 **Objetivo:** o M7 entregue como build testável. O roteiro do M7 mostra a configuração feita só pelo app. Há uma tabela de cobertura do contrato fixado, com cada operação ligada a uma tela ou marcada como do mobile ou do agente de impressão. A definição de pronto é verificada num clone limpo e no Windows.
 
 **Por que agora:** fecha a cobertura do servidor fixado.
 
-**Dependências:** E03, E04, E06, E07, E08, E09, E10, E12, E13.
+**Dependências:** E03, E04, E06, E07, E08, E09, E10, E12, E13, E15.
 
 **Escopo:**
 
@@ -884,7 +1041,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 - [ ] Clone limpo: build, teste e lint verdes.
 - [ ] O `smokeTest` passa, e o seed roda em menos de 2 minutos.
-- [ ] A tabela de cobertura liga cada operação do contrato fixado a uma tela, a "mobile" (`sync`, `push-devices`) ou a "agente de impressão" (`/print-agents/me/*`).
+- [ ] A tabela de cobertura liga cada operação do contrato fixado a uma tela, a "mobile" (`sync`, `push-devices`), a "agente de impressão" (`/print-agents/me/*`) ou a "provedor de pagamento" (`/payments/webhooks/**`).
 - [ ] O usuário executou o roteiro no Windows, do jeito que está escrito, e aprovou na parada da etapa.
 
 **Validação obrigatória:**
@@ -896,6 +1053,8 @@ Os dois são desativados e reativados sem apagar nada.
 **Revisão humana:** sim. É o gate do marco e fecha a cobertura do servidor fixado.
 
 **Notas para o plano:** na tabela de cobertura, as 41 operações da tag `housekeeping` (desde o pin `8c563cda0575`) se ligam às telas do M6 (E09 a E11) e desta E13. Os comandos offline `housekeeping.*` e as fontes `housekeeping-tasks` e `housekeeping-inspections` são do `sync`, ou seja, "mobile" ([ADR 0015](../adr/0015-tarefas-de-governanca-sem-a-camareira-no-desktop.md)).
+
+Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam à M6 E12, e as 13 de `reporting`, à M6 E08 e à E13. As 8 de `payments` sem o webhook se ligam à E14, as 4 de `receipt-requests`, à E15, e o webhook, a "provedor de pagamento". Os comandos offline `maintenance.*` e a fonte `maintenance-work-orders` são do `sync`. O roteiro do M7 mostra a configuração do provedor e a recusa do Pix sem provedor, salvo se a H4 mudar.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -924,4 +1083,10 @@ Os dois são desativados e reativados sem apagar nada.
   - Objetivo, "Contexto confirmado" e escopo ganharam a configuração da governança, e as tarefas saíram de "Fora de escopo".
   - A E01, a E03, a E07, a E08 e a E09 ganharam a nota dos campos com padrão sempre explícitos ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md), decidido pelo usuário em entrevista).
   - A E05 ganhou as permissões do `housekeeping`, com o aviso do `damages.manage` e o [ADR 0015](../adr/0015-tarefas-de-governanca-sem-a-camareira-no-desktop.md). A E09 ganhou a escala da camareira, e a E11 ganhou a nota da cobertura.
+- 2026-11-26 — análise da rodada 5 do M0 (`claude --agent arquiteto`, servidor `c942a356df5f`). Chegaram os pagamentos integrados da M7 do servidor (E01, E14, E02 e E15 dele), com 13 operações.
+  - Entram duas etapas, no bloco D novo: E14 (provedores de pagamento, `Revisão humana: sim`) e E15 (Pix na conta; depende da E14). O gate E11 passa a depender da E15 e a separar na cobertura o webhook Pix, como "provedor de pagamento".
+  - O marco tem agora 15 etapas, acima da referência de 12, já agrupadas em blocos. A divisão em dois arquivos fica para o usuário decidir.
+  - Nasce a H4 (ruling): o `zeny-front` não liga o `FAKE_PSP` nem cria mock do provedor. A rodada do M0 antes deste marco reavalia, por entrevista se for adotar uma peça de runtime.
+  - Objetivo, "Contexto confirmado", escopo, restrições e a definição de pronto ganharam os pagamentos, o webhook fora do desktop e o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), decidido pelo usuário em entrevista. A manutenção, os relatórios e a hora prevista saíram de "Fora de escopo" e foram para o M6 (E12 a E14).
+  - Nenhuma tag existente mudou.
   - Nenhuma tag mudou.

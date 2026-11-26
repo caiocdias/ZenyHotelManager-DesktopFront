@@ -1,6 +1,6 @@
 # Roadmap — M0 Sincronização com o servidor
 
-> Arquivo: `docs/roadmaps/roadmap-m0-sincronizacao.md` · branch de execução: `roadmap/m0-sincronizacao` · criado em 2026-11-10 · última revisão 2026-11-20
+> Arquivo: `docs/roadmaps/roadmap-m0-sincronizacao.md` · branch de execução: `roadmap/m0-sincronizacao` · criado em 2026-11-10 · última revisão 2026-11-26
 
 ## Como usar
 
@@ -166,6 +166,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E02 | Sincronizar com o servidor em `57eb5fac5b8a` (rodada 2) | #concluida | E01 | Pin e contrato em `57eb5fac5b8a`, SDK com 335 operações, `tools/server-env/` revisto, `smokeTest` e roteiro do M1 verdes contra o servidor novo |
 | E03 | Sincronizar com o servidor em `5e06f16d51ff` (rodada 3) | #concluida | E02 | Pin e contrato em `5e06f16d51ff`, `oneOf` das escritas de hóspede caracterizado no SDK, rótulos do no-show nas telas existentes, roteiros avisando do fechamento automático, `smokeTest` verde contra o servidor novo |
 | E04 | Sincronizar com o servidor em `8c563cda0575` (rodada 4) | #em-andamento | E03 | Pin e contrato em `8c563cda0575`, SDK com 376 operações, campos com padrão enviados explícitos (ADR 0014), catálogo de erros com os códigos novos, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
+| E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #pendente | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 
 ---
 
@@ -817,6 +818,189 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
+## E05 — Sincronizar com o servidor em `c942a356df5f` (rodada 5) — #pendente
+
+**Objetivo:** o front passa a apontar para a `main` do servidor em `c942a356df5f959e064589cef79e3c8e3cdb0f50`. O pin e a cópia do contrato são trocados, e o SDK é regenerado com as 415 operações, inclusive as primeiras respostas em CSV e XLSX e o esquema de segurança novo do webhook Pix. A alteração de reserva passa a reenviar a hora prevista de chegada lida, pelo [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md). O catálogo de erros cobre os códigos novos, e `tools/server-env/` é revisto diante do `docker/gate/` novo do servidor. Ao fim, o `smokeTest` e as verificações ao vivo passam contra o servidor novo, e o M6 pode começar.
+
+**Por que agora:** a regra 3 de `docs/roadmaps/README.md` manda sincronizar antes do M6. Três coisas do servidor novo pesam no M6:
+- o M6 do servidor está inteiro na `main`: ordens de serviço, relatórios operacionais, o arquivo do fechamento e as 11 etapas dele;
+- a hora prevista de chegada, que a alteração de reserva já existente apagaria sem o ADR 0016;
+- o gate do M6 (E07), que vai validar no Windows também o M5, o M4 e a M0 E04 (regra 7) e precisa rodar no servidor que o M7 vai usar.
+
+**Dependências:** E04. A E04 está `#em-andamento`, "Aguardando o Windows", e conta como concluída pela regra 7 do README. É o mesmo arranjo da E03, que dependeu da E02 enquanto ela esperava o Windows (2026-11-15). Decisão desta análise: a E05 depende da E04, em vez de só tratá-la como concluída. Assim a cadeia das rodadas fica explícita, e a aprovação no Windows de uma não depende da outra. O handoff registra que a base ainda não foi validada no Windows.
+
+**Contexto (análise de 2026-11-26, `claude --agent arquiteto`):**
+
+- **Pré-voo:** aditivo (código 11) em 2026-11-26, com o Docker ligado, registrado pelo orquestrador no fim do M5. O pin `8c563cda0575` está 184 commits atrás da `main` (`git rev-list --count`). O script avisou que o ambiente do servidor mudou em `docker/gate/` e pediu "Revise tools/server-env/ na próxima rodada". Esta análise rodou o oasdiff de novo, com a mesma imagem do pré-voo e com a `--network none`: `breaking` não acha breaking change, e `changelog` lista 56 mudanças, 0 `error`, 0 `warning` e 56 `info`.
+- **Servidor**, de `8c563cda0575` a `c942a356df5f` (merges `6f8d386` e `93b3124` da M6 dele; `2e610c7`, `a3640a5` e `c942a35` da M7 dele):
+  - **M6 do servidor, agora inteiro na `main`, com o gate dele (E12) aprovado:**
+    - **E22:** hora prevista de chegada na reserva;
+    - **E07:** ordens de serviço corretivas, com o bloqueio da UH em OOO/OOS;
+    - **E08:** OS aberta por checklist e o app offline da manutenção;
+    - **E09:** relatórios operacionais e painel do dia, em JSON, CSV e XLSX;
+    - **E23:** snapshot diário e arquivo do PDF do dia;
+    - **E13:** as etapas do fechamento que gravam o snapshot e o arquivo, e a etapa das pendências.
+  - **M7 do servidor (pagamentos e fiscal), em andamento:**
+    - **E13:** métricas do fechamento no primeiro boot e ajustes dos roteiros do gate;
+    - **E01:** porta de pagamentos e provedor falso (`FAKE_PSP`);
+    - **E14:** envio de pedidos ao provedor;
+    - **E02:** Pix no provedor (cobrança, confirmação, expiração e webhook);
+    - **E15:** Pix na conta, o recebimento no turno.
+  - **Fora deste pin:** a E16 da M7 dele (devolução Pix, em andamento na branch `roadmap/m7-pagamentos-fiscal`) e as etapas seguintes (cartão, caução integrada, conciliação, fiscal). Ficam para a próxima rodada.
+- **Contrato**, pelo diff estrutural de `git show <commit>:api/openapi.yaml` entre os dois commits e pelo oasdiff:
+  - **Operações:** de 376 para 415. Nenhuma saiu. Nenhuma existente mudou em parâmetros, corpo, respostas ou segurança. As 39 novas estão nas tags:
+    - **`maintenance`** (nova, 13): `/api/v1/work-orders` (lista, abertura, leitura, `PUT`), `start`, `hold`, `resume`, `complete`, `cancel`, `notes`, `attachments` e `detach`, e `room-block`;
+    - **`reporting`** (nova, 13): `/api/v1/reports/day-panel`, `/housekeeping`, `/maintenance` e `/end-of-day-pending`, cada um em JSON, `…/csv` e `…/xlsx`, e `/reports/archive`;
+    - **`payments`** (nova, 9): `/api/v1/payment-providers/{code}/settings` (`GET`/`PUT`, `clear-credentials`, `webhook-secret`) e `/status`, `/api/v1/payment-provider-requests` (lista, `retry`, `dismiss`) e o webhook `POST /api/v1/payments/webhooks/{code}/pix`;
+    - **`billing`** (4): `/api/v1/folios/{folioId}/receipt-requests` (lista, pedido, leitura e `allocate`).
+  - **Desde `2e610c7e81e3`**, só o Pix da M7 dele: as 13 operações de `payments` e de `receipt-requests`, mais o campo obrigatório `receiptRequests` em `EndOfDayPendingResponse`. A operação `GET /reports/end-of-day-pending` é nova em relação ao pin, então esse `required` não quebra nada que o front já usa.
+  - **Schemas:** de 439 para 482, com 43 novos e nenhum removido. Os existentes que mudaram:
+    - `ReservationRequest`, `ReservationChangeRequest`, `ReservationResponse` e `ReservationStateResponse` ganharam `expectedArrivalTime` (opcional, anulável, `time-local`). Em `ReservationChangeRequest`, o contrato diz que "a alteração substitui: ausente ou nula apaga a hora" (ADR 0016);
+    - `ChecklistAnswerDto`, `ChecklistAnswerResponse` e `HousekeepingChecklistAnswerRequest`: só a descrição de `note`, com o aviso de não escrever dado de hóspede, porque a manutenção vê a OS aberta pelo checklist.
+  - **`required`:** nenhum campo entrou nem saiu de um schema existente.
+  - **Segurança:** o esquema novo `paymentsWebhookToken` (Bearer opaco do realm `payments-webhook`), usado só pelo webhook Pix. `bearerAuth` e `printAgentToken` não mudaram.
+  - **Tipos de conteúdo novos nas respostas:** `text/csv` (4 operações) e `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (4). Erro sai sempre em `application/problem+json`.
+  - **Formas:** nenhum `oneOf` novo (os 3 são os do ADR 0010), nenhum discriminador, e o único `PATCH` continua o `adjustAssignmentPlan`.
+  - **Enums:** valores novos só nos schemas novos (`x-extensible-enum` de 144 ocorrências, eram 120; `enum` de 199, eram 187). Nenhum enum existente mudou.
+  - **Códigos de erro novos:** cerca de 24, nas descrições das operações novas:
+    - `WORK_ORDER_*` (10);
+    - `PAYMENT_PIX_NOT_CONFIGURED`, `PAYMENT_PROVIDER_*` (4) e `PAYMENT_REQUEST_*` (2);
+    - `RECEIPT_REQUEST_*` (3);
+    - `REPORT_PERIOD_INVALID`, `FILE_ALREADY_ATTACHED`, `UNKNOWN_AREA` e `UNKNOWN_FILE`.
+
+    Nenhum saiu. A contagem é desta análise. Quem dá o número exato é o `ContractErrorCodes` do `core`.
+- **Comportamento novo, sem mudança no contrato** (capturas do brain `ZenyHotelManager - atualização m6-operacao-fechamento` E07, E08, E09, E13, E22 e E23 e `… m7-pagamentos-fiscal` E01, E02, E14 e E15):
+  - **Fechamento do dia com 11 etapas.** Entram `daily-statistics` (800), `end-of-day-reports` (900, o PDF `DAY_REPORT` arquivado) e `end-of-day-pending` (950). A 950 grava uma pendência por item, com os tipos `FOLIO_OPEN_BALANCE`, `CASHIER_SHIFT_OPEN`, `FNRH_SUBMISSION_PENDING` e `RECEIPT_UNALLOCATED`, no formato `"<kind>: <detail>"` e sem dado pessoal. As pendências saem também para quem tem `endofday.runs.read`. Num ambiente sem a FNRH ligada, cada fechamento levanta uma pendência por submissão `PENDING` acumulada.
+  - **Pix desligado no `zeny-front`.** O `application.yaml` traz `zeny.payments.allow-fake-provider: false` e `pix-provider: ""`. Sem provedor, o pedido de recebimento dá `422 PAYMENT_PIX_NOT_CONFIGURED`, e `receiptRequests` sai sempre vazia.
+  - **OS com OOO:** o `X-Approval-Token` vale em `room-block` (OOO) e em `cancel` com bloqueio vigente. A OS urgente avisa quem tem `maintenance.workorders.manage` (`notifications.urgent-work-order`, pela captura da E07).
+  - **Permissões novas:**
+    - `maintenance.workorders.read`, `.request` e `.manage`;
+    - `reporting.dashboard.read`, `.housekeeping.read`, `.maintenance.read`, `.pending.read` e `.archive.read`;
+    - `payments.settings.manage` (configuração dos provedores) e `payments.integration.manage` (status e pedidos ao provedor).
+
+    Há também o modelo de papel Manutenção.
+  - **Hora prevista:** a resposta e o histórico trazem `"HH:mm:ss"`; a entrada aceita `HH:mm` ou `HH:mm:ss`, e outra forma dá `400 VALIDATION_FAILED`. O pick-up, a rooming list e o walk-in não levam a hora. A sugestão do plano de governança passou a considerar a hora prevista.
+- **`docker/` do servidor:** `git diff --stat 8c563cda0575 c942a356df5f -- docker/ gradlew gradle/wrapper/` mostra só `docker/gate/`, com 12 arquivos:
+  - `README.md`, `gate-env.sh` (`--check-dir` e a recusa de sobrescrever o `gate.env`) e `run-gate.sh` (trava do workdir e escolha do roteiro);
+  - `lib-roteiro.sh`, `lib-selftest.sh` e `m6-roteiro.sh`, novos, e `m5-roteiro.sh`, reduzido;
+  - `test/lib-edge-selftest.sh` e `test/run-gate-selftest.sh`, novos;
+  - três mapeamentos do `fnrh-mock`, com o escape em JSON.
+
+  O `docker/compose.yaml`, o `.env.example` e o `Dockerfile` não mudaram. O `application.yaml` ganhou `zeny.payments.*`, com os valores no próprio arquivo. Não há variável de ambiente obrigatória nova.
+- **Pedidos ao servidor:** de PF-01 a PF-06, todos continuam abertos.
+  - Nenhuma captura do brain (Inbox, arquivo e notas) cita "atende PF-NN".
+  - Nenhum commit do intervalo cita um `PF-NN`, nem os documentos das branches `roadmap/m6-operacao-fechamento` e `roadmap/m7-pagamentos-fiscal`.
+  - Nenhuma operação existente mudou, então nenhum pedido foi atendido sem citação.
+- **Uso pelo front:**
+  - **Telas existentes:** só a alteração de reserva (M3 E03) muda, pelo ADR 0016, nesta etapa.
+  - **M6:**
+    - a E08 ganha as pendências antes do fechamento (`/reports/end-of-day-pending`, com `receiptRequests`);
+    - entram a E12 (as 13 operações de `maintenance`), a E13 (painel do dia, relatórios de governança e de manutenção e o arquivo do fechamento) e a E14 (a hora prevista nas telas).
+  - **M7:** entram a E14 (provedores de pagamento, 8 operações de `payments`) e a E15 (Pix na conta, as 4 de `receipt-requests`).
+  - **Fora do desktop:** o webhook Pix (`receivePixWebhook`), que o provedor chama, servidor a servidor.
+
+**Escopo:**
+
+- **Pin e contrato:** `api/server-pin.properties` e `api/openapi.yaml` em `c942a356df5f`, pelo mecanismo da E01.
+- **SDK:** regenerar e compilar o contrato inteiro (ADR 0007, item 1), com as classes novas das tags `maintenance`, `payments` e `reporting`, as respostas `text/csv` e XLSX e o esquema `paymentsWebhookToken`. O teste de cobertura passa a amarrar as 415 operações.
+- **Webhook fora do `core`:** caracterizar por teste que `receivePixWebhook` declara `paymentsWebhookToken`. Nenhuma fachada o chama (ADR 0008 e ruling R4 da E02).
+- **ADR 0016 nas escritas existentes:**
+  - a alteração de reserva reenvia o `expectedArrivalTime` lido, com o valor da leitura que abriu a edição, inclusive o nulo;
+  - nos outros `PUT` que o `core` usa (`updateCompany`, `updateFolio`, `updateGuest`, `recordGuestSensitiveData` e `updateTrace`), conferir que todo campo fora do `required` vai explícito, com o valor editado ou o lido, e corrigir o que faltar, com teste.
+
+  Fica fora: mostrar ou editar a hora prevista (M6 E14).
+- **Catálogo de erros:** mensagens pt-BR para os códigos novos.
+- **Revisão de `tools/server-env/` diante de `docker/gate/`:**
+  - confirmar, arquivo por arquivo, que o override, os scripts, o `.env.example` e o `LEIA-ME` continuam valendo e que o pacote e o `LEIA-ME` nunca rodam o gate do servidor;
+  - estender a regressão da E02 (`tests/test_package_gate_etapa_ataque.sh`) aos arquivos novos de `docker/gate/`;
+  - registrar o resultado no handoff.
+- **Ambiente e pacote:** subir `zeny-front` em `c942a356df5f` do zero (`down.sh -v` antes) e regenerar `build/demo-package/`, com as imagens.
+- **Verificação:**
+  - o `smokeTest` contra o servidor novo;
+  - todas as verificações ao vivo existentes (`Live*Check` do `app`, do `core` e do `demo-seed`, do M1 ao M5), contra o `zeny-front` recriado e semeado.
+- **Pedidos:** `docs/pedidos-servidor.md` sem mudança de estado.
+
+**Fora de escopo:**
+
+- as telas de OS, relatórios, arquivo e pendências do fechamento (M6 E08, E12 e E13) e as de Pix e provedores (M7 E14 e E15);
+- mostrar ou editar a hora prevista (M6 E14);
+- rótulos dos tipos de notificação novos (M6 E05);
+- adotar um mock do provedor Pix ou o `fnrh-mock` no `zeny-front` (ruling abaixo);
+- disparar um fechamento manual no ambiente da etapa;
+- qualquer escrita no repositório do servidor.
+
+**Critérios de aceite:**
+
+- [ ] `api/server-pin.properties` tem `commit=c942a356df5f959e064589cef79e3c8e3cdb0f50`. O `sha256sum api/openapi.yaml` é igual ao `contract_sha256` e ao hash de `git -C <servidor> show c942a356df5f:api/openapi.yaml`. A análise mediu `98e7f94dac48800af0ee3bc95868663e1a549efbd0bc587c46db1dcafc688094`.
+- [ ] `tools/server-drift.sh` sai com "igual" (código 0) logo após a troca, se a `main` do servidor ainda estiver em `c942a356df5f`. Se ela tiver andado, a saída vai para o handoff, e o pin fica em `c942a356df5f`.
+- [ ] O SDK compila as 415 operações, inclusive as 8 de exportação em CSV e XLSX, sem código à mão. O teste de cobertura do SDK amarra os 415 `operationId` a métodos gerados.
+- [ ] Um teste caracteriza `receivePixWebhook` com o esquema `paymentsWebhookToken`, e nenhuma fachada do `core` o chama.
+- [ ] Um teste da fachada da alteração de reserva prova que o corpo traz `expectedArrivalTime` com o valor lido, `null` explícito quando a leitura é nula, e que os outros campos não mudam. Uma verificação ao vivo grava uma hora prevista pela API, altera a reserva pela fachada sem tocar na hora e lê a hora de volta, igual.
+- [ ] O handoff lista cada `PUT` usado pelo `core` (`updateCompany`, `updateFolio`, `updateGuest`, `recordGuestSensitiveData`, `changeReservation` e `updateTrace`), com os campos fora do `required` e como cada um vai. Nenhum vai como `Option.Undefined` numa alteração, salvo o que o contrato descreve como "mantém o atual" (ADR 0016, item 3).
+- [ ] O teste do catálogo de erros cobre todos os códigos do contrato novo, com mensagem pt-BR.
+- [ ] `./gradlew build` e `bash tests/run.sh` verdes, e `./gradlew ktlintCheck detekt` verde.
+- [ ] `zeny-front` sobe do zero em `c942a356df5f` (notebook ou Windows) com readiness `UP`, e o `smokeTest` passa contra ele.
+- [ ] Todas as verificações ao vivo existentes passam contra o `zeny-front` recriado e semeado. O handoff lista cada uma, com o resultado e o que foi corrigido, se algo foi.
+- [ ] A revisão de `tools/server-env/` está no handoff, arquivo por arquivo, com o resultado e o motivo. A regressão de `docker/gate/` cobre os arquivos novos do gate.
+- [ ] O usuário executou o roteiro acumulado no Windows com o pacote desta etapa, ou um mais recente, e aprovou. Pela regra 7 do README, essa validação fica para o gate do M6 (M6 E07), junto com as da M5 E05, da M4 E05 e da M0 E04.
+- [ ] O repositório do servidor fica igual antes e depois (`status --porcelain` e `worktree list`).
+
+**Validação obrigatória:**
+
+- `tools/server-drift.sh` → "igual" (ou o registro da defasagem nova).
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- `./gradlew smokeTest -PserverUrl=…` contra `zeny-front` em `c942a356df5f` → verde.
+- As verificações ao vivo `Live*Check` contra o mesmo ambiente → verdes.
+- Roteiro acumulado executado pelo usuário no Windows (regra 7, no gate do M6).
+
+**Revisão humana:** sim. A etapa troca o servidor da build de demo, e só o usuário executa o roteiro acumulado. Pela regra 7, a parada no Windows não segura o lote: a etapa fica "Aguardando o Windows" e entra na lista acumulada, para ser executada no gate do M6.
+
+**Notas para o plano:**
+
+- **Respostas em CSV e XLSX e o esquema novo:** o ogen nunca gerou uma resposta `text/csv` nem XLSX deste contrato, nem um terceiro esquema de segurança. Se a geração ou a compilação falhar por causa deles, ou de qualquer outra operação nova, pare e relate. Trocar de gerador, excluir operação ou escrever código à mão no `sdk` é decisão de arquitetura (ADR 0007, critério 1). Registre no handoff o tipo que o ogen gera para essas respostas, para a M6 E08 e a E13.
+- **Teste de cobertura do SDK:** o `SdkAttackTest.everyOperationInTheContractHasAGeneratedMethod` lista as classes `<Tag>Api` à mão. Entram as das tags `maintenance`, `payments` e `reporting`, e o total passa a 415. O teste do `PATCH` único continua verde, porque não há `PATCH` novo.
+- **`paymentsWebhookToken`:** vale a ruling R4 da E02 (nota na M7 E12). O `AuthPlugin` põe o `Bearer` do usuário em toda requisição com `ogenAuthAttr` não vazio, e o `401` vira `SessionEnded`. Chamar o webhook pelo `core` mandaria o token do usuário a uma rota de serviço e encerraria a sessão. A caracterização segue o `SdkAttackTest.printAgentOperationsDeclarePrintAgentTokenScheme`.
+- **Hora prevista (ADR 0016):**
+  - a fachada está em `BookingsFacade.changeRequestOf`, e a tela de alteração já lê a reserva (`ReservationResponse` traz o campo);
+  - mande o valor como veio (`"HH:mm:ss"`), que o servidor aceita;
+  - confira se o histórico da reserva (M3) mostra os campos alterados pelo nome. Se mostrar, `expectedArrivalTime` ganha o rótulo "Hora prevista de chegada", sem nome cru.
+- **Auditoria dos `PUT`:**
+  - a lista e os campos fora do `required` estão no ADR 0016;
+  - pelo ADR 0014, o `vip` do `GuestProfileRequest` já deveria ir explícito desde a M5 E01. Aqui, confira os anuláveis sem padrão de cada `PUT`, que o ADR 0014 não cobria;
+  - os `PUT` do `demo-seed` (`updateHotel` e `updateHotelTaxSettings`) escrevem a configuração inicial e ficam fora da regra (ADR 0016);
+  - pela regra do `C-M6`, os testes endurecidos pelo testador são mexidos pelo testador.
+- **Catálogo de erros:** o `ErrorCatalogTest` amarra hoje 426 códigos. O número novo sai do `ContractErrorCodes`, e a mudança na contagem vai para o handoff, com a lista dos códigos novos. A redação das mensagens de manutenção, relatórios e pagamentos é revista nas etapas que as exibem (M6 E12 e E13, M7 E14 e E15).
+- **Pix e FNRH no `zeny-front` (ruling da análise):** o override não liga o `FAKE_PSP` nem aponta a FNRH para um mock. É o mesmo critério da ruling da rodada 2 sobre o `fnrh-mock` (nota da M7 E10): nenhuma peça de runtime nova no ambiente do front sem necessidade de demo. O servidor ainda não tem um mock do provedor Pix no `docker/gate/`. A rodada do M0 antes do M7 reavalia (hipótese H4 do M7).
+  - Registre no handoff o que o ambiente responde a `GET /api/v1/payment-providers/{code}/status` e a `POST /api/v1/folios/{folioId}/receipt-requests`, para a M7 E14 e a E15.
+- **Verificações ao vivo:**
+  - use os comandos e as variáveis dos handoffs do M1 ao M5, com os segredos de `.server/seed-secrets.env` e `.server/live-secrets.env`, sem imprimir valores;
+  - recrie e semeie antes;
+  - siga a ordem do handoff da E04: rode a `LiveReservationLifecycleCheck` antes da `LivePreReservationConfirmCheck`, e registre uma caução ativa antes da `LiveExpiringPreAuthorizationCheck`.
+- **Recrie do zero.** O `zeny-front` do notebook está em `8c563cda0575`, e o servidor novo traz migrações novas (`maintenance`, `reporting`, `payments` e o pedido de recebimento do `billing`). Por isso, `down.sh -v` antes do `up.sh`. Não dispare o fechamento manual: ele avança a data e, desde este pin, grava o snapshot e o PDF do dia.
+- **Papéis do seed:** confira as permissões novas nos papéis semeados (`maintenance.*`, `reporting.*`, `payments.settings.manage` e `payments.integration.manage`) e se o seed tem um usuário com o modelo Manutenção. Registre no handoff, para a M6 E12, a M6 E13 e a M7 E14.
+- **Um Gradle por vez no notebook,** salvo se a memória livre permitir (decisão 4 do handoff da E04). O orquestrador do servidor está ativo (worktree `roadmap/m7-pagamentos-fiscal`).
+- **Lista do README:** na lista "Validações acumuladas no Windows", esta etapa entra como item 8, com a mesma execução dos itens 5 a 7: o `roteiro-m6.md`, no gate do M6. O pacote dessa execução roda no servidor deste pin, então os itens 5 a 7 passam a ser validados em `c942a356df5f`, como aconteceu no gate do M3 com a M0 E02 e a M0 E03.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **O ogen não gera as respostas em CSV ou XLSX, ou o esquema novo.** Pare e relate (nota acima). O pin não muda sem o SDK compilando.
+- **Uma verificação ao vivo quebra no servidor novo.** É o que a etapa procura. Corrija a fachada, com teste, e registre no handoff.
+- **A `main` do servidor anda de novo durante a etapa** (a M7 dele segue com a E16). O pin fica em `c942a356df5f`, que foi o analisado, e a próxima rodada trata o resto.
+- **O seed passa de 2 minutos** por causa das migrações e das etapas novas. Meça e registre. O limite é critério do gate do M6, não desta etapa.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
 ## Histórico de revisões
 
 - 2026-11-10 — roadmap criado (`claude --agent arquiteto`), com a rodada 1. As rodadas seguintes entram como etapas novas, pelo `development-roadmap` em modo atualização.
@@ -847,3 +1031,11 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - a etapa foi integrada na `main`.
 
   Fica `#em-andamento`, aguardando o Windows (regra 7, item 6 da lista), e o M5 pode começar. Não resta etapa elegível no M0 até a próxima rodada: a `main` do servidor já está em `6f8d3866036b`.
+- 2026-11-26 — análise da rodada 5 (`claude --agent arquiteto`, `development-roadmap` em modo atualização) contra a `main` do servidor em `c942a356df5f`: 184 commits à frente, pré-voo aditivo (código 11, com o Docker ligado), oasdiff com 56 mudanças, todas `info`.
+  - Entra a E05, a etapa mecânica. Ela depende da E04, que conta como concluída pela regra 7, como a E03 dependeu da E02.
+  - O contrato passa de 376 para 415 operações, nas tags novas `maintenance`, `reporting` e `payments` e nos `receipt-requests` do `billing`. Nenhuma existente mudou.
+  - A reserva ganhou `expectedArrivalTime`, que a alteração apaga se não reenviar. O [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), decidido pelo usuário em entrevista, manda reenviar o valor lido.
+  - A revisão de `tools/server-env/` diante de `docker/gate/` está no escopo. Ruling: o `zeny-front` não liga o `FAKE_PSP` nem o `fnrh-mock`.
+  - As capacidades novas foram para o M6 (E08 ampliada, E12, E13 e E14) e para o M7 (E14 e E15).
+  - De PF-01 a PF-06, todos seguem abertos, e nenhuma captura "atende PF-NN" foi achada.
+  - Nenhuma tag mudou. **O próximo orquestrador começa pela M0 E05.**
