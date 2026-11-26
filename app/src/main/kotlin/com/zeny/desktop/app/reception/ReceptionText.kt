@@ -74,6 +74,7 @@ object ReceptionText {
             "childAges" to "crianças",
             "arrival" to "chegada",
             "departure" to "saída",
+            "expectedArrivalTime" to "hora prevista de chegada",
             "cancellationTerms" to "política de cancelamento",
             "guaranteeTerms" to "política de garantia",
             "guarantee" to "garantia",

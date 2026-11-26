@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -114,16 +115,20 @@ class BookingsFacadeTest {
     private fun changeInput(
         specialRequests: String? = "Andar alto",
         segment: String = "BUSINESS",
+        expectedArrivalTime: String? = "14:30:00",
+        childAges: List<Int> = emptyList(),
+        nightlyRates: List<NightlyRateInput> = emptyList(),
     ) = ReservationChangeInput(
         arrival = BusinessDate.parse("2026-12-10"),
         departure = BusinessDate.parse("2026-12-13"),
         adults = 1,
-        childAges = emptyList(),
+        childAges = childAges,
         roomTypeId = TYPE,
         ratePlanId = PLAN,
         segment = segment,
         specialRequests = specialRequests,
-        nightlyRates = emptyList(),
+        nightlyRates = nightlyRates,
+        expectedArrivalTime = expectedArrivalTime,
     )
 
     @Test
@@ -264,6 +269,45 @@ class BookingsFacadeTest {
                 val body = bodyOf(requests.single())
                 assertTrue("specialRequests" in body.keys, body.keys.toString())
                 assertEquals(JsonNull, body["specialRequests"])
+            }
+        }
+
+    @Test
+    fun changeReservationResendsTheReadArrivalTime() =
+        runTest {
+            core { json(detail()) }.use { core ->
+                core.bookings.changeReservation(RES, changeInput(expectedArrivalTime = "14:30:00"), ETAG).run(null)
+                assertEquals(JsonPrimitive("14:30:00"), bodyOf(requests.single())["expectedArrivalTime"])
+            }
+        }
+
+    @Test
+    fun changeReservationNullArrivalTimeGoesAsExplicitNull() =
+        runTest {
+            core { json(detail()) }.use { core ->
+                core.bookings.changeReservation(RES, changeInput(expectedArrivalTime = null), ETAG).run(null)
+                val body = bodyOf(requests.single())
+                assertTrue("expectedArrivalTime" in body.keys, body.keys.toString())
+                assertEquals(JsonNull, body["expectedArrivalTime"])
+            }
+        }
+
+    /** Os outros campos saem como antes da hora prevista entrar no corpo (ADR 0016). */
+    @Test
+    fun changeReservationArrivalTimeLeavesTheOtherFieldsAsBefore() =
+        runTest {
+            val input = changeInput(childAges = listOf(5), nightlyRates = rates().take(1))
+            core { json(detail()) }.use { core ->
+                core.bookings.changeReservation(RES, input, ETAG).run(null)
+                val body = bodyOf(requests.single())
+                val before =
+                    Json.parseToJsonElement(
+                        """{"adults":1,"arrival":"2026-12-10","childAges":[5],"departure":"2026-12-13",
+                        "nightlyRates":[{"date":"2026-12-10","roomAmount":"180.50"}],"ratePlanId":"$PLAN",
+                        "roomTypeId":"$TYPE","segment":"BUSINESS","specialRequests":"Andar alto"}""",
+                    )
+                assertEquals(before, JsonObject(body - "expectedArrivalTime"))
+                assertEquals(JsonPrimitive("14:30:00"), body["expectedArrivalTime"])
             }
         }
 

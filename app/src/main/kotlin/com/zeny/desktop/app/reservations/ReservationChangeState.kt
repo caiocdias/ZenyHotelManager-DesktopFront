@@ -96,6 +96,8 @@ private class Loaded(
  *
  * - O pedido leva a estadia inteira como deve ficar; sem diferença para a reserva lida, não vai à rede ("Nada
  *   mudou."). `nightlyRates` vai sempre vazio: só o servidor sabe quais noites recalcula.
+ * - A hora prevista de chegada não se edita aqui: o pedido leva a da leitura corrente (ausente ou nula vira `null`),
+ *   porque a alteração substitui e a ausência apagaria a hora (ADR 0016).
  * - Hospedada: só a saída, o segmento e os pedidos especiais mudam. Chegada, ocupação e opções ficam travadas e o
  *   pedido leva os valores lidos; uma saída alterada tem de ser depois da data operacional.
  * - Um `412` refaz a leitura inteira e mantém o diálogo aberto com [notice]. Todos os campos voltam aos do servidor
@@ -370,6 +372,7 @@ class ReservationChangeState(
         segment = chosen,
         specialRequests = requests.takeIf { it.isNotBlank() },
         nightlyRates = emptyList(),
+        expectedArrivalTime = current.unchanged.expectedArrivalTime,
     )
 
     private fun finish(response: ReservationDetailResponse) {
@@ -453,6 +456,7 @@ class ReservationChangeState(
             segment = reservation.segment,
             specialRequests = ((reservation.specialRequests as? Option.Some)?.value)?.takeIf { it.isNotBlank() },
             nightlyRates = emptyList(),
+            expectedArrivalTime = (reservation.expectedArrivalTime as? Option.Some)?.value,
         )
 
     private fun isCurrentOffer(offer: QuoteOfferResponse): Boolean {

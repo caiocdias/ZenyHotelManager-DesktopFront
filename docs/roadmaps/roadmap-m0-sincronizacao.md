@@ -166,7 +166,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E02 | Sincronizar com o servidor em `57eb5fac5b8a` (rodada 2) | #concluida | E01 | Pin e contrato em `57eb5fac5b8a`, SDK com 335 operações, `tools/server-env/` revisto, `smokeTest` e roteiro do M1 verdes contra o servidor novo |
 | E03 | Sincronizar com o servidor em `5e06f16d51ff` (rodada 3) | #concluida | E02 | Pin e contrato em `5e06f16d51ff`, `oneOf` das escritas de hóspede caracterizado no SDK, rótulos do no-show nas telas existentes, roteiros avisando do fechamento automático, `smokeTest` verde contra o servidor novo |
 | E04 | Sincronizar com o servidor em `8c563cda0575` (rodada 4) | #em-andamento | E03 | Pin e contrato em `8c563cda0575`, SDK com 376 operações, campos com padrão enviados explícitos (ADR 0014), catálogo de erros com os códigos novos, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
-| E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #pendente | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
+| E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #em-andamento | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 
 ---
 
@@ -818,7 +818,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E05 — Sincronizar com o servidor em `c942a356df5f` (rodada 5) — #pendente
+## E05 — Sincronizar com o servidor em `c942a356df5f` (rodada 5) — #em-andamento
 
 **Objetivo:** o front passa a apontar para a `main` do servidor em `c942a356df5f959e064589cef79e3c8e3cdb0f50`. O pin e a cópia do contrato são trocados, e o SDK é regenerado com as 415 operações, inclusive as primeiras respostas em CSV e XLSX e o esquema de segurança novo do webhook Pix. A alteração de reserva passa a reenviar a hora prevista de chegada lida, pelo [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md). O catálogo de erros cobre os códigos novos, e `tools/server-env/` é revisto diante do `docker/gate/` novo do servidor. Ao fim, o `smokeTest` e as verificações ao vivo passam contra o servidor novo, e o M6 pode começar.
 
@@ -992,12 +992,104 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-26, 18:00): `#em-andamento`, "Aguardando o Windows".** A construção, o testador de etapa e a revisão final estão limpos, e a etapa foi integrada na `main`. Pela regra 7 do README, a única pendência é o usuário executar o roteiro acumulado no Windows, no gate do M6 (M6 E07), junto com as entradas 5 a 7; é o item 8 da lista "Validações acumuladas no Windows". Para a escolha da próxima etapa e para a regra 1, esta etapa conta como concluída: **o M6 pode começar.** A base (E04 e E05) ainda não foi validada no Windows. A aprovação lá fecha a etapa `#concluida`; uma reprovação a reabre com uma rodada de correção.
+- **Pré-voo:** no início, aditivo (código 11), pin `8c563cda0575` × `main` `c942a356df5f`, com "Ambiente do servidor alterado" (os 12 arquivos de `docker/gate/`). Depois da troca e no fechamento (17:52): `igual (código 0)`; a `main` do servidor não andou.
+- **Plano:** [`docs/superpowers/plans/2026-11-26-m0-sincronizacao-e05.md`](../superpowers/plans/2026-11-26-m0-sincronizacao-e05.md), com 3 fatias. A revisão de arquitetura (`revisor-arquitetura`, opus) bloqueou na rodada 0 e aprovou com notas na rodada 1:
+  - rodada 0: a verificação ao vivo nova não tinha caminho pelas fachadas nem passava pelo state holder (I1), e a auditoria por `grep` não enxergava o campo omitido pelo padrão `= Option.Undefined` do ogen (I2), mais 9 Menores;
+  - rodada 1: 4 Menores, aplicados no texto. A `LiveExpectedArrivalCheck` passou para a Task 3.
+- **Commits** na branch `roadmap/m0-sincronizacao`, com `MERGE_BASE` `1310956`:
+  - documentação: `ebf7d21` (início), `5c59c74` (plano), `a08b99a` (correção do plano), `a3caa29` (aprovação) e o commit deste handoff;
+  - **Task 1**, `a3caa29..12ce9ec`: pin, contrato e SDK em `c942a356df5f` (`712a5c2`), catálogo de 426 para 450 códigos (`4b6507b`) e o webhook Pix caracterizado (`b8ded56`), pelo desenvolvedor. O testador adaptou o `SdkAttackTest` para 415 (`12ce9ec`). Revisão de fatia (`revisor-seguranca`, sonnet): aprovada, 0 Críticos e 0 Importantes;
+  - **Task 2**, `12ce9ec..105526c`: a alteração reenvia a hora lida (`a329710`), o `PutBodyCompletenessTest` e o `assigneeUserId` explícito no `updateTrace` (`a4341ea`), e o rótulo do histórico (`0da8072`), pelo desenvolvedor. O testador adaptou dois testes dele (`105526c`). Revisão de fatia (`revisor-seguranca`, opus): aprovada, 0 Críticos e 0 Importantes;
+  - **Task 3**, `105526c..6801481`: a `LiveExpectedArrivalCheck` (`5199ea2`), a área Hóspedes com tela no `LiveServerCheck` (`0c8b544`) e a janela da reserva de ensaio (`2781d5d`), pelo desenvolvedor, só em teste. O testador corrigiu o `LiveServerAtaqueCheck` e estendeu a regressão do `docker/gate/` (`6801481`). Revisão de fatia (`revisor-seguranca`, sonnet): aprovada, 0 Críticos e 0 Importantes;
+  - **testador de etapa:** `eb5f589`, `69c6f80`, `71cd5eb`, `ae8652c` e `d83e533` (só testes, detalhes abaixo);
+  - **correção da revisão final:** `ad7b65c` (testador, M2) e `e8e50e4` (orquestrador, I1).
+- **Critérios verificados:**
+  - **Pin e contrato:** `commit=c942a356df5f959e064589cef79e3c8e3cdb0f50`, e o sha256 `98e7f94dac48800af0ee3bc95868663e1a549efbd0bc587c46db1dcafc688094` é igual na cópia, no pin e no `git show` do servidor (`cmp` idêntico). O `README.md` cita o commit novo. `gradlew` e `gradle/wrapper/` iguais entre os pins.
+  - **SDK:** 415 `operationId` amarrados a métodos gerados, com as classes novas `MaintenanceApi`, `PaymentsApi` e `ReportingApi`, sem código à mão. O `PATCH` único continua o `adjustAssignmentPlan`. **Tipos gerados (nota para a M6 E08 e a E13):** as 8 operações `…/csv` e `…/xlsx` retornam `HttpResponseTyped<Any>` (por exemplo, `ReportingApi.getDayPanelCsv` e `getDayPanelXlsx`), nem `String` nem binário, e a tela que as consumir vai precisar decidir como ler o corpo. `expectedArrivalTime` é `Option<String?>` em `ReservationChangeRequest` e em `ReservationResponse`.
+  - **Webhook Pix:** o `SdkPaymentsWebhookTest` prova que `receivePixWebhook` declara só `paymentsWebhookToken` e que é a única operação do contrato com esse esquema, com piso no leitor (415 blocos, os 10 `security:`). O `PaymentsWebhookBoundaryTest` prova que nenhum fonte de `core/src/main` o referencia.
+  - **ADR 0016:** `ReservationChangeInput` ganhou `expectedArrivalTime: String?`, sem padrão, e `BookingsFacade.changeRequestOf` manda `Option.Some(valor)`. Os testes de corpo provam o valor (`"14:30:00"`), o `null` explícito e os outros campos iguais aos de antes. O `ReservationChangeState` reenvia a hora da leitura corrente, inclusive depois de um `412` com releitura (o `ETag` e a hora vêm da mesma leitura). Ao vivo, a `LiveExpectedArrivalCheck` grava a hora, altera pelo state holder real só os pedidos especiais e lê a hora igual. Uma mutação que apaga a hora a fez reprovar ao vivo (`expected Some(14:30:00) but was Some(null)`), o que confirma que o servidor apaga a hora quando recebe `null`. O histórico mostra "hora prevista de chegada".
+  - **Auditoria dos `PUT` do `core`** (`PutBodyCompletenessTest`: as chaves do JSON enviado, no topo e aninhadas, iguais às `properties` do schema no contrato; fica vermelho sozinho quando um pin futuro acrescentar campo). Nenhum campo destes schemas é "mantém o atual".
+
+    | `PUT` | Campos fora do `required` | Como vão |
+    |---|---|---|
+    | `updateCompany` | `address` (e `address.complement`), `billingEmail`, `contactName`, `email`, `municipalRegistration`, `phone`, `stateRegistration`, `tradeName`, `creditLimit` | `address` o lido; os outros o editado, em branco → `null` explícito |
+    | `updateFolio` | `creditLimit`, `payerCompanyId` | o editado, `null` explícito |
+    | `updateGuest` | `address` (e `complement`), `birthDate`, `companyId`, `dietaryRestrictions`, `email`, `gender`, `genderDescription`, `nationality`, `notes`, `phone`, `residenceCountry`, `socialName`, `preferences` (`bed`, `floor`, `pillow`), `vip` | o editado, em branco → `null` explícito; `vip` e `preferences` sempre |
+    | `recordGuestSensitiveData` | `disability`, `raceColor` | o editado; vazio → `null` explícito (a leitura nunca devolve esses dados) |
+    | `changeReservation` | `expectedArrivalTime`, `specialRequests` | **corrigido:** a hora vai com o valor lido, inclusive `null` (antes `Option.Undefined`, que apagava a hora); os pedidos vão com o valor editado |
+    | `updateTrace` | `assigneeUserId` | **corrigido:** o lido, inclusive `null` (antes o nulo ia omitido; pelo contrato, o efeito no servidor é o mesmo) |
+    | `demo-seed`, fora da regra | `updateHotel` (`cadastur`, `logoFileId`, `municipalRegistration`, `address.complement`), `updateHotelTaxSettings` (`tourismFeePerPersonNight`), `iam.updateRole` (`grants[].limits[].max` e `unlimited`), `iam.setUserRoles` (nenhum) | configuração inicial de banco novo (ADR 0016, último parágrafo) |
+  - **Catálogo de erros:** de 426 para 450 códigos, com 24 novos e mensagem pt-BR: `FILE_ALREADY_ATTACHED`, `PAYMENT_PIX_NOT_CONFIGURED`, `PAYMENT_PROVIDER_ENVIRONMENT_NOT_ALLOWED`, `PAYMENT_PROVIDER_NOT_FOUND`, `PAYMENT_PROVIDER_SECRET_REQUIRED_FOR_ENVIRONMENT_CHANGE`, `PAYMENT_PROVIDER_SETTINGS_INCOMPLETE`, `PAYMENT_REQUEST_INVALID_TRANSITION`, `PAYMENT_REQUEST_NOT_FOUND`, `RECEIPT_REQUEST_METHOD_NOT_SUPPORTED`, `RECEIPT_REQUEST_NOT_FOUND`, `RECEIPT_REQUEST_NOT_UNALLOCATED`, `REPORT_PERIOD_INVALID`, `UNKNOWN_AREA`, `UNKNOWN_FILE` e os 10 `WORK_ORDER_*` (`ASSIGNEE_INACTIVE`, `ATTACHMENT_INVALID`, `ATTACHMENT_NOT_FOUND`, `LOCATION_INACTIVE`, `LOCATION_INVALID`, `LOCATION_LOCKED`, `NOT_FOUND`, `NOT_ROOM`, `ROOM_ALREADY_BLOCKED`, `TRANSITION_NOT_ALLOWED`).
+  - **Ambiente:** `down.sh -v` removeu só o `zeny-front` (5 contêineres, 4 volumes e a rede `zeny-front_*`); os contêineres de outros projetos não foram tocados. `up.sh` subiu do zero em 184 s, com o build da imagem `zeny-hotel-manager:c942a356df5f`, e com readiness `{"status":"UP"}`. Houve uma segunda recriação, em 33 s. No `api` não há variável `PAYMENT`, `FNRH` nem `FAKE`.
+  - **Seed:** "Concluído em 9,0 s" (e 9,5 s na segunda recriação), com os segredos de `.server/` reaproveitados (modo 600, conferidos sem imprimir).
+  - **`smokeTest`:** 1 teste, 0 pulados, 0 falhas.
+  - **Verificações ao vivo:** todas passaram, sem nenhuma pulada: as 29 `Live*Check` do `app`, a nova `LiveExpectedArrivalCheck`, a `LiveRealtimeCheck` do `core` e as 7 do `demo-seed`. A queda do servidor (`ZENY_LIVE_OUTAGE`) rodou sem intervenção e deu 1/0/0: o `api` respondeu em 20,0 s, e o `Live` voltou 14,0 s depois da escrita. Nenhuma escrita do front foi recusada, e não houve conserto de produção. Duas verificações estavam velhas desde a M5 E01 e foram corrigidas, porque esperavam a área Hóspedes "em breve": a `LiveServerCheck` (`0c8b544`) e a `LiveServerAtaqueCheck` (`6801481`).
+  - **Ordem entre as verificações** (nota nova para quem roda a lista):
+    - rode a `LiveRegistrationCardCheck` antes da `LiveCheckInCheck` ou depois da `LiveStayActionsCheck`. Logo depois da `LiveCheckInCheck`, ela pega uma hospedada cujo titular não está na estadia, e reprova;
+    - rode as verificações do `demo-seed` logo depois do seed, ou depois de recriar. Depois da `LiveCheckOutCheck`, a `LiveBookingCheck` acha 6 hospedados em vez de 7;
+    - valem também as notas da E04.
+  - **Pix e provedores no `zeny-front`** (notas para a M7 E14 e a E15):
+    - `GET /api/v1/payment-providers/{FAKE_PSP|MANUAL}/status` dá `404 PAYMENT_PROVIDER_NOT_FOUND`;
+    - `POST /api/v1/folios/{folioId}/receipt-requests` dá `422 CASHIER_SHIFT_REQUIRED` sem turno aberto e `422 PAYMENT_PIX_NOT_CONFIGURED` com turno: o turno é conferido antes do provedor;
+    - a lista de pedidos dá 200, com `items` vazia.
+  - **Papéis semeados** (notas para a M6 E12, a M6 E13 e a M7 E14):
+    - o Gerente tem `maintenance.workorders.*`, `payments.integration.manage` e os 5 `reporting.*.read`, sem `payments.settings.manage`, que só o Administrador tem;
+    - a Recepcionista tem `maintenance.workorders.{read,request}`, `reporting.dashboard.read` e `reporting.pending.read`;
+    - a Governanta tem `maintenance.workorders.{read,request}`, `reporting.dashboard.read` e `reporting.housekeeping.read`;
+    - o papel do modelo Manutenção existe, criado pelo servidor, mas **o seed não tem usuário com ele**.
+  - **Revisão de `tools/server-env/`:** `git diff --stat 8c563cda0575 c942a356df5f -- docker/ gradlew gradle/wrapper/` no servidor mostra só os 12 arquivos de `docker/gate/`. O `compose.yaml`, o `.env.example` e o `Dockerfile` não mudaram, e o `application.yaml` ganhou só `zeny.payments.*`, com os valores no próprio arquivo.
+
+    | Arquivo | Resultado | Motivo |
+    |---|---|---|
+    | `compose.override.yaml` | sem mudança | O `compose.yaml` do servidor é igual. `config --images` dá `zeny-hotel-manager:c942a356df5f`, e o override fica no projeto `zeny-front`, em `127.0.0.1:8088`, sem `FAKE_PSP` nem `fnrh-mock`. |
+    | `up.sh` | sem mudança | Subiu do zero duas vezes, com readiness `UP`. |
+    | `down.sh` | sem mudança | Só `-p zeny-front`. |
+    | `package.sh` | sem mudança | Copia a árvore para `server/`, o que inclui `docker/gate/`, mas nada fora de `server/` cita o gate. O pacote foi regenerado no fechamento. |
+    | `save-images.sh` | sem mudança | Lê só as `image:` do `compose.yaml`, que não mudou. Nenhum arquivo novo de `docker/gate/` tem `image:`. |
+    | `gen-env.sh` | sem mudança | Não há segredo novo. |
+    | `lib.sh` | sem mudança | Extraiu o commit fixado e conferiu o `contract_sha256`. |
+    | `.env.example` | sem mudança | As 21 chaves são iguais, e na mesma ordem, às de `docker/.env.example` em `c942a356df5f`. |
+    | `LEIA-ME.md` | sem mudança | Os comandos, as variáveis do seed e a nota das 03:00 continuam valendo, e nada roda o gate. |
+
+    **O pacote e o `LEIA-ME` nunca rodam o gate do servidor.** A regressão `tests/test_package_gate_etapa_ataque.sh` cobre agora os 7 arquivos novos ou mudados do gate: presença só em `server/docker/gate/` e na âncora, e a busca no `LEIA-ME`, com mutantes provados.
+  - **Testador de etapa** (`testador`, opus): verde, sem defeito de produção.
+    - `eb5f589`: o leitor do contrato do `PutBodyCompletenessTest` recusa `$ref` ou `allOf` com `properties` irmãs, em vez de ler de menos.
+    - `69c6f80`: o leitor de `security:` do teste do webhook tem piso.
+    - `71cd5eb`: a regressão do gate cobre os arquivos novos no pacote.
+    - `ae8652c`: a `LiveExpectedArrivalCheck` percorre a janela em ordem, sem sorteio.
+    - `d83e533`: `ReservationChangeArrivalTimeEtapaAtaqueTest`. A hospedada reenvia a hora lida. O `412` cuja releitura perdeu a hora reenvia `null` com o `ETag` novo. A hora lida não transforma o "Nada mudou." em envio.
+    - Não atacado: a recriação do ambiente, que já tinha sido feita na Task 3.
+  - **Gate do projeto:**
+    - em `6801481`: `./gradlew build` com BUILD SUCCESSFUL, e `tests/run.sh` com 77 arquivos e 0 falhas;
+    - em `e8e50e4`: o mesmo. O único arquivo com casos pulados é o `test_gen_env_ataque.sh` ("busybox ausente"), que já pulava antes.
+
+    O gate no HEAD integrado está no relatório do lote.
+  - **Scanner:** `osv-scanner scan source -r --no-ignore .` leu os 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes) e deu "No issues found". O diff não muda dependência, catálogo, plugin nem lockfile.
+  - **Verificação mecânica** (`check_test_integrity.py --base 1310956`): exit 1. A revisão final julgou todos os itens justificados:
+    - 3 `ASSERCAO_REMOVIDA`: a contagem 426 → 450 do `ErrorCatalogTest`, a contagem 376 → 415 do `SdkAttackTest` (trocada pelo dono, o testador) e o `assigneeUserId` ausente, invertido pelo ADR 0016 e trocado por duas asserções mais fortes;
+    - 4 `SEM_SOUL` nos commits de documento do orquestrador (`ebf7d21`, `5c59c74`, `a08b99a` e `a3caa29`). A linha `Soul: orquestrador` está no corpo, mas uma linha em branco a separa do `Co-Authored-By`, e por isso o git não a lê como trailer.
+  - **Servidor só leitura:** `status --porcelain` vazio antes e depois. Do `worktree list`, só o `roadmap/m7-pagamentos-fiscal` mudou (`7e5436e` → `02f4714`), pelo orquestrador do servidor.
+- **Revisão final** (`revisor-seguranca`, opus, `1310956..6801481`): **aprovada com ressalvas**, 0 Críticos.
+  - **I1:** dois relatórios do workspace do SDD (`task-1-testador-report.md` e `task-2-testador-report.md`) tinham entrado no branch por `add -f`. Saíram do Git em `e8e50e4`, sem segredo no conteúdo.
+  - **Menores:** a citação errada de linha no ledger; e o `lateinit` no `finally` da `LiveExpectedArrivalCheck`, que escondia o erro original e foi corrigido em `ad7b65c`. As lacunas de teste das revisões de fatia foram fechadas pelo testador de etapa.
+  - **Re-revisão escopada** (`6801481..e8e50e4`, opus): limpa. Todos os achados foram resolvidos, e os testes novos do testador mordem.
+  - **Sugestões que ficaram:**
+    - o `EXPECTED_OPERATIONS = 415` do `SdkPaymentsWebhookTest` repete o pin do `SdkAttackTest`;
+    - um `$ref` ao lado de `allOf` sem `properties` ainda segue só o `$ref`;
+    - o `updateCompany` reenvia o `address` como veio. Uma leitura sem a chave `complement` a mandaria ausente, mas hoje o servidor serializa `null`. Normalize quando uma etapa tocar a `CompaniesFacade`;
+    - a mensagem de `PAYMENT_PROVIDER_SECRET_REQUIRED_FOR_ENVIRONMENT_CHANGE` ficou curta por limite de linha. Revise na M7 E14.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Rótulo do histórico em minúsculas** ("hora prevista de chegada"), no estilo da lista de `ReceptionText.fieldLabels`, e não "Hora prevista de chegada", como a spec escreve.
+  2. **A `LiveExpectedArrivalCheck` reaproveita o opt-in `ZENY_LIVE_BOOKING`**, sem variável nova no `app/build.gradle.kts`. Ela roda sempre junto da `LiveBookingFlowCheck` e cria uma reserva de ensaio a cada execução (`R-2026-000019` e `R-2026-000020` ficaram na demo do notebook).
+  3. **Os 4 commits de documento do orquestrador sem trailer reconhecido não foram reescritos**, para não mudar SHAs que o ledger e as revisões citam.
+- **Notas para a próxima etapa:**
+  - **Pacote do Windows:** regenerado em `build/demo-package/` no fechamento, sobre o HEAD integrado (`VERSAO.txt`: `server_commit=c942a356df5f…`), com as imagens salvas de novo. Ele substitui o pacote da M5 E05 e leva também o `roteiro-m5.md`. A etapa entrou na lista "Validações acumuladas no Windows" do README como item 8.
+  - **A demo do notebook ficou com as escritas das verificações** (reservas de ensaio, turno, caução). Recrie no dia do roteiro (regra 5).
+  - **M6 E12:** o seed precisa de um usuário com o modelo Manutenção para o roteiro. A OS e o `PUT` dela seguem o ADR 0016: `assigneeEmployeeId`, `dueAt` e `thirdPartyName` "nulo ou omitido retira". Acrescente o `PUT` ao `PutBodyCompletenessTest`.
+  - **M6 E08 e E13:** as exportações CSV/XLSX vêm como `HttpResponseTyped<Any>`.
+  - **M7 E14 e E15:** veja acima as respostas do `zeny-front` sem provedor e a ordem das recusas (turno antes do Pix).
+  - **Servidor:** o `run-gate.sh` e o `lib-roteiro.sh` novos recusam só o projeto `zeny`, não o `zeny-front`. Quem rodar o gate à mão com `-p zeny-front` derrubaria a demo. Nada do front os roda, e o pacote os leva só dentro de `server/`. É candidato a pedido `PF-NN` se um dia o front precisar do gate.
 
 ---
 
@@ -1039,3 +1131,13 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - As capacidades novas foram para o M6 (E08 ampliada, E12, E13 e E14) e para o M7 (E14 e E15).
   - De PF-01 a PF-06, todos seguem abertos, e nenhuma captura "atende PF-NN" foi achada.
   - Nenhuma tag mudou. **O próximo orquestrador começa pela M0 E05.**
+- 2026-11-26 — E05 executada pelo `claude --agent orquestrador`:
+  - pin, contrato e SDK estão em `c942a356df5f` (415 operações), e o webhook Pix foi caracterizado fora do `core`;
+  - o catálogo de erros tem 450 códigos;
+  - a alteração de reserva reenvia a hora prevista lida (ADR 0016), e o `PutBodyCompletenessTest` audita os 6 `PUT` do `core` contra o contrato;
+  - o `zeny-front` foi recriado e semeado, e o `smokeTest`, todas as verificações ao vivo (com a nova `LiveExpectedArrivalCheck`) e a queda do servidor passaram;
+  - `tools/server-env/` foi revisto e não mudou;
+  - a revisão final ficou limpa depois de uma rodada de correção;
+  - a etapa foi integrada na `main`.
+
+  Fica `#em-andamento`, aguardando o Windows (regra 7, item 8 da lista, no gate do M6), e o M6 pode começar. Não resta etapa elegível no M0 até a próxima rodada.

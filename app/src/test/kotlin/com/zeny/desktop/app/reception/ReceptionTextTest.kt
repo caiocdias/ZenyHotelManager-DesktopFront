@@ -69,6 +69,16 @@ class ReceptionTextTest {
         )
     }
 
+    /** A hora prevista de chegada entrou no contrato em `c942a356df5f`: tem nome, não cai em "outros dados". */
+    @Test
+    fun expectedArrivalTimeHasItsLabel() {
+        assertEquals("hora prevista de chegada", ReceptionText.changedFields(listOf("expectedArrivalTime")))
+        assertEquals(
+            "saída, hora prevista de chegada",
+            ReceptionText.changedFields(listOf("departure", "expectedArrivalTime")),
+        )
+    }
+
     @Test
     fun unknownValuesNeverShowFieldNames() {
         assertEquals("situação, outros dados", ReceptionText.changedFields(listOf("status", "fooBar")))

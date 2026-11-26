@@ -50,6 +50,7 @@ private fun rcVersion(
     segment: String = "LEISURE",
     specialRequests: String? = "Andar alto",
     total: String = "720.00",
+    expectedArrivalTime: Option<String?> = Option.Some("14:30:00"),
 ) = ReservationVersion(
     ReservationDetailResponse(
         bookingCode = "B-1",
@@ -73,6 +74,7 @@ private fun rcVersion(
                 createdAt = "2026-11-10T12:00:00Z",
                 dayUse = false,
                 departure = departure,
+                expectedArrivalTime = expectedArrivalTime,
                 folioId = Uuid.random(),
                 guaranteeTerms =
                     GuaranteeTermsResponse(
@@ -204,6 +206,7 @@ class ReservationChangeStateTest {
         plan: Uuid = rcPlan,
         segment: String = "LEISURE",
         specialRequests: String? = "Andar alto",
+        expectedArrivalTime: String? = "14:30:00",
     ) = ReservationChangeInput(
         BusinessDate.parse(arrival),
         BusinessDate.parse(departure),
@@ -214,6 +217,7 @@ class ReservationChangeStateTest {
         segment,
         specialRequests,
         emptyList(),
+        expectedArrivalTime,
     )
 
     @Test
@@ -702,6 +706,62 @@ class ReservationChangeStateTest {
             assertEquals(listOf(RC_ETAG, RC_NEW_ETAG), source.changeCalls.map { it.etag })
             assertNotNull(state.done)
             assertEquals(1, changes)
+        }
+
+    /** ADR 0016: a tela não edita a hora prevista; a alteração reenvia a da leitura, ou a apagaria. */
+    @Test
+    fun dateChangeResendsTheReadArrivalTime() =
+        runTest {
+            val source = source()
+            val state = started(source)
+            state.arrivalText = "21/11/2026"
+            state.departureText = "24/11/2026"
+            confirmNow(state)
+
+            assertEquals(
+                listOf(input(arrival = "2026-11-21", departure = "2026-11-24", expectedArrivalTime = "14:30:00")),
+                source.changeCalls.map { it.input },
+            )
+        }
+
+    /** A leitura nula e a sem o campo (servidor antigo) reenviam `null`, que a fachada manda explícito. */
+    @Test
+    fun nullOrAbsentReadArrivalTimeIsResentAsNull() =
+        runTest {
+            listOf<Option<String?>>(Option.Some(null), Option.Undefined).forEach { read ->
+                val source = source().apply { versions[id] = rcVersion(expectedArrivalTime = read) }
+                val state = started(source)
+                state.departureText = "24/11/2026"
+                confirmNow(state)
+
+                assertEquals(
+                    listOf(input(departure = "2026-11-24", expectedArrivalTime = null)),
+                    source.changeCalls.map { it.input },
+                    "leitura $read",
+                )
+            }
+        }
+
+    /** Depois do `412`, a releitura manda: a hora reenviada é a da leitura nova, a do `ETag` no `If-Match`. */
+    @Test
+    fun staleReloadResendsTheNewReadArrivalTime() =
+        runTest {
+            val source = source().apply { changeOutcomes += ApiError.PreconditionFailed(null) }
+            val state = started(source)
+            state.departureText = "24/11/2026"
+            source.versions[id] = rcVersion(etag = RC_NEW_ETAG, expectedArrivalTime = Option.Some("18:00:00"))
+            confirmNow(state)
+            state.departureText = "24/11/2026"
+            confirmNow(state)
+
+            assertEquals(
+                listOf(
+                    ChangeCall(id, input(departure = "2026-11-24", expectedArrivalTime = "14:30:00"), RC_ETAG),
+                    ChangeCall(id, input(departure = "2026-11-24", expectedArrivalTime = "18:00:00"), RC_NEW_ETAG),
+                ),
+                source.changeCalls,
+            )
+            assertNotNull(state.done)
         }
 
     @Test

@@ -183,6 +183,7 @@ class BookingSourcesTest {
             segment = "LEISURE",
             specialRequests = null,
             nightlyRates = emptyList(),
+            expectedArrivalTime = null,
         )
 
     @Test

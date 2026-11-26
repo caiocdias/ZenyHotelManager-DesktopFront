@@ -106,6 +106,7 @@ class BookingsFacadeAtaqueTest {
             ratePlanId = A_PLAN,
             segment = "LEISURE",
             specialRequests = null,
+            expectedArrivalTime = null,
             nightlyRates = emptyList(),
         )
 

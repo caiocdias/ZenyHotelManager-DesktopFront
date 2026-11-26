@@ -30,6 +30,13 @@ printf 'image: so-do-readme:1\n' >"$srv/docker/gate/README.md"
 printf '#!/usr/bin/env bash\necho rodando-gate\n' >"$srv/docker/gate/run-gate.sh"
 chmod +x "$srv/docker/gate/run-gate.sh"
 printf '{}\n' >"$srv/docker/gate/fnrh-mock/mappings/a.json"
+# Arquivos do gate novos no servidor c942a356df5f (E02): nada deles pode vazar para fora de server/.
+for g in lib-roteiro.sh lib-selftest.sh m5-roteiro.sh m6-roteiro.sh test/lib-edge-selftest.sh test/run-gate-selftest.sh; do
+  mkdir -p "$srv/docker/gate/$(dirname "$g")"
+  printf '#!/usr/bin/env bash\necho rodando-%s\n' "$g" >"$srv/docker/gate/$g"
+  chmod +x "$srv/docker/gate/$g"
+done
+printf 'GATE_X=1\n' >"$srv/docker/gate/gate-env.sh"
 printf 'services:\n  api:\n    image: override-intruso:1\n' >"$srv/docker/compose.override.yaml"
 printf 'services:\n  api:\n    image: prod-intruso:1\n' >"$srv/docker/compose.prod.yaml"
 _fgit "$srv" add -A >/dev/null
@@ -69,7 +76,12 @@ assert_contains "$ASSERT_OUT" "zeny-hotel-manager:${cg:0:12}" "erro cita a image
 assert_exit 0 "package.sh com gate e outros compose" -- bash "$f/tools/server-env/package.sh"
 pkg="$f/build/demo-package"
 assert_file "$pkg/server/docker/gate/compose.gate.yaml" "gate no pacote só dentro de server/"
-anchored='docker/gate|compose\.gate|zeny-gate|run-gate|gate-env|m5-roteiro|fnrh-mock|wiremock'
+# Os arquivos novos do gate (c942a356df5f) vão no pacote, e só dentro de server/docker/gate/ (inclusive test/).
+for g in lib-roteiro.sh lib-selftest.sh m5-roteiro.sh m6-roteiro.sh gate-env.sh test/lib-edge-selftest.sh test/run-gate-selftest.sh; do
+  assert_file "$pkg/server/docker/gate/$g" "$g do gate no pacote, em server/docker/gate/"
+  assert_eq "" "$(find "$pkg" -name "$(basename "$g")" -not -path "$pkg/server/docker/gate/*" -print)" "$g só em server/docker/gate/"
+done
+anchored='docker/gate|compose\.gate|zeny-gate|run-gate|gate-env|m5-roteiro|m6-roteiro|lib-roteiro|lib-selftest|lib-edge-selftest|run-gate-selftest|fnrh-mock|wiremock'
 hits="$(cd "$pkg" && grep -rIlE "$anchored" . --exclude-dir=server || true)"
 assert_eq "" "$hits" "nenhum arquivo do pacote fora de server/ referencia o gate"
 assert_not_contains "$(cat "$pkg/compose.override.yaml")" "gate" "override sem gate"
@@ -77,6 +89,8 @@ assert_not_contains "$(cat "$pkg/server-pin.properties" "$pkg/VERSAO.txt")" "gat
 svc="$(grep -E '^  [a-z-]+:$' "$pkg/compose.override.yaml" | tr -d ' :' | tr '\n' ' ')"
 assert_eq "api proxy " "$svc" "override só declara api e proxy"
 assert_eq "0" "$(grep -cE 'docker/gate|run-gate|compose\.gate|-f [^ ]*gate' "$pkg/LEIA-ME.md")" "LEIA-ME sem comando que rode o gate"
+leia_gate='docker/gate|run-gate|compose\.gate|-f [^ ]*gate|m[0-9]+-roteiro|lib-roteiro|gate-env|selftest'
+assert_eq "0" "$(grep -cE "$leia_gate" "$pkg/LEIA-ME.md")" "LEIA-ME sem roteiro, selftest nem gate-env do gate"
 assert_eq "" "$(find "$pkg" \( -name '.env' -o -name '*.env' \) -print)" "pacote sem .env"
 
 finish
