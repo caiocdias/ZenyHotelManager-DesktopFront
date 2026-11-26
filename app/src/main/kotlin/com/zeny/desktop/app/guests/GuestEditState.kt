@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.FieldError
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.GuestAddressInput
 import com.zeny.desktop.core.facade.GuestPreferencesInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
@@ -26,6 +27,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private const val MANAGE = "guests.profiles.manage"
+private const val COMPANIES_READ = "guests.companies.read"
+private const val COMPANY_INACTIVE = "COMPANY_INACTIVE"
+private const val UNKNOWN_COMPANY = "UNKNOWN_COMPANY"
 private const val OTHER = "OTHER"
 private const val BRAZIL = "BR"
 private const val MAX_NAME = 200
@@ -58,9 +62,12 @@ private const val BAD_COUNTRY = "Use 2 letras, como BR."
 /**
  * A edição da aba Dados sobre a versão [current] do perfil: nome, nome social, e-mail, telefone, nascimento,
  * nacionalidade, país de residência, gênero, descrição do gênero, observações, [vip], endereço, preferências e
- * restrição alimentar; a empresa a fachada reenvia com o valor lido. A descrição do gênero só aparece e só é exigida
- * com o gênero `OTHER`; com outro gênero ela vai como `null`, e [genderDescriptionWarning] avisa que será apagada. Com
- * endereço preenchido, um país de residência fora do Brasil mostra [residenceCountryWarning] antes do envio.
+ * restrição alimentar e, com `guests.companies.read`, a empresa ([chooseCompany] entre as ativas do [companyPicker], ou
+ * nenhuma); sem a permissão, a empresa lida vai como veio. A empresa vai sempre explícita: `null` só quando o usuário
+ * escolhe "Sem empresa", nunca por omissão, e a lida e hoje desativada continua e é reenviada. A descrição do gênero só
+ * aparece e só é exigida com o gênero `OTHER`; com outro gênero ela vai como `null`, e [genderDescriptionWarning]
+ * avisa que será apagada. Com endereço preenchido, um país de residência fora do Brasil mostra
+ * [residenceCountryWarning] antes do envio.
  *
  * O endereço vai inteiro ou nenhum ([removeAddress]): o parcial aponta os campos que faltam, e o CEP, o código IBGE e a
  * UF (lista fechada) são conferidos antes do envio. A restrição alimentar só se edita com [dietaryAllowed]; travada,
@@ -105,7 +112,37 @@ class GuestEditState(
     var addressMessage by mutableStateOf<String?>(null)
         private set
 
+    /** A empresa que vai no `PUT` (id); `null` é "Sem empresa". Começa na lida e só [chooseCompany] a troca. */
+    var companyId by mutableStateOf(linkedCompanyId(current))
+        private set
+
+    /** O nome da empresa de [companyId], lido por id; nulo enquanto não chega, se falhou ou se o id foi trocado. */
+    private var company by mutableStateOf<CompanyChoice?>(null)
+
+    /** O quadro de busca da escolha da empresa está aberto. */
+    var pickingCompany by mutableStateOf(false)
+        private set
+
+    /** A recusa da empresa (`COMPANY_INACTIVE`, `UNKNOWN_COMPANY`), no campo "Empresa". */
+    var companyMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** A empresa só se escolhe com `guests.companies.read` (além de `guests.profiles.manage`). */
+    val canChooseCompany: Boolean = canManage && COMPANIES_READ in permissions
+
+    /** As empresas ativas para escolher; nulo sem [canChooseCompany]. */
+    val companyPicker: GuestCompanyPicker? = if (canChooseCompany) GuestCompanyPicker(source, ownScope) else null
+
+    private var companyGeneration = 0
     private var closed = false
+
+    /** O texto do campo "Empresa": "Sem empresa", o nome (com "(desativada)") ou, sem o nome, "Empresa vinculada". */
+    val companyLabel: String
+        get() =
+            when (val id = companyId) {
+                null -> GuestText.NO_COMPANY
+                else -> company?.takeIf { it.id == id }?.let(GuestText::companyName) ?: GuestText.COMPANY_LINKED
+            }
 
     /** O valor serial do gênero escolhido; vazio é "sem gênero". */
     val gender: String get() = field("gender").text
@@ -141,6 +178,28 @@ class GuestEditState(
     val canSave: Boolean
         get() = canManage && !busy && !saved && !closed && version.guest.status == GuestResponse.Status.ACTIVE
 
+    /** Abre a busca de empresa (sem filtro de nome, a primeira página). */
+    fun openCompanyPicker() {
+        val picker = companyPicker ?: return
+        if (!canSave) return
+        pickingCompany = true
+        picker.search()
+    }
+
+    fun closeCompanyPicker() {
+        pickingCompany = false
+    }
+
+    /** Escolhe a empresa ([choice] nulo é "Sem empresa"); sem [canChooseCompany] ou com a edição travada, nada. */
+    fun chooseCompany(choice: CompanyChoice?) {
+        if (!canChooseCompany || !canSave) return
+        companyGeneration++
+        companyId = choice?.id
+        company = choice
+        companyMessage = null
+        pickingCompany = false
+    }
+
     fun selectGender(value: String) {
         if (value in GuestText.GENDERS) field("gender").onChange(value)
     }
@@ -160,6 +219,7 @@ class GuestEditState(
         if (!canSave) return
         message = null
         addressMessage = null
+        companyMessage = null
         form.clearServerErrors()
         if (!form.validate()) return
         val edit = edit()
@@ -198,6 +258,7 @@ class GuestEditState(
             code == GENDER_DESCRIPTION_REQUIRES_OTHER -> onField(genderTarget(), failure)
             code == ADDRESS_REQUIRES_BRAZIL -> onField("residenceCountry", failure)
             code == DIETARY_REQUIRES_CONSENT -> onField(DIETARY, failure)
+            code == COMPANY_INACTIVE || code == UNKNOWN_COMPANY -> companyMessage = failure.userMessage
             failure is ApiError.Problem && failure.fieldErrors.isNotEmpty() -> onFields(failure)
             else -> message = failure.userMessage
         }
@@ -220,6 +281,7 @@ class GuestEditState(
             version = fresh
             form = formOf(fresh.guest)
             vip = fresh.guest.vip
+            resetCompany(fresh)
             message = GuestText.STALE
             onReread(fresh)
         } catch (
@@ -260,7 +322,34 @@ class GuestEditState(
             address = address(),
             preferences = GuestPreferencesInput(optional(BED), optional(FLOOR), optional(PILLOW)),
             dietaryRestrictions = dietary(),
+            companyId = companyId,
         )
+    }
+
+    /** A empresa de [fresh] vira a escolhida (a lida), e o nome dela é lido de novo. */
+    private fun resetCompany(fresh: GuestVersion) {
+        companyId = linkedCompanyId(fresh)
+        company = null
+        companyMessage = null
+        readCompanyName()
+    }
+
+    /** O nome da empresa de [companyId] (só com [canChooseCompany]); a resposta de uma leitura mais velha cai fora. */
+    private fun readCompanyName() {
+        val id = companyId
+        if (!canChooseCompany || id == null) return
+        val mine = ++companyGeneration
+        ownScope.launch {
+            try {
+                val read = source.company(id)
+                if (!closed && mine == companyGeneration) company = read
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                // Sem o nome o campo mostra "Empresa vinculada"; o id lido continua indo no `PUT`.
+                currentCoroutineContext().ensureActive()
+            }
+        }
     }
 
     /** Travada, a restrição vai com o valor lido; editável, com o digitado (em branco vira `null`). */
@@ -282,6 +371,10 @@ class GuestEditState(
                 postalCode = text(POSTAL_CODE).trim(),
             )
         }
+
+    init {
+        readCompanyName()
+    }
 
     private fun field(name: String): FormField = form.fields.first { it.name == name }
 
@@ -366,6 +459,11 @@ class GuestEditState(
             text.trim().length > MAX_GENDER_DESCRIPTION -> GuestText.GENDER_DESCRIPTION_TOO_LONG
             else -> null
         }
+}
+
+private fun linkedCompanyId(version: GuestVersion): String? {
+    val id = version.guest.companyId.valueOrNull()
+    return id?.toString()
 }
 
 private fun <T> Option<T?>.valueOrNull(): T? = (this as? Option.Some)?.value

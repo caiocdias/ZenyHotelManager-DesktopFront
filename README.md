@@ -12,7 +12,8 @@ Cliente desktop do Zeny Hotel Manager, em Compose Multiplatform (ADR 0001). O re
 - Roteiro da demo do M1 no Windows: [`docs/demo/roteiro-m1.md`](docs/demo/roteiro-m1.md) (vai no pacote como `roteiro-m1.md`). É o passo a passo da demo, do zero, numa pasta nova, num arquivo só.
 - Roteiro da demo do M2: [`docs/demo/roteiro-m2.md`](docs/demo/roteiro-m2.md) (vai no pacote como `roteiro-m2.md`). Um dia na recepção.
 - Roteiro da demo do M3: [`docs/demo/roteiro-m3.md`](docs/demo/roteiro-m3.md) (vai no pacote como `roteiro-m3.md`). Reservas.
-- Roteiro da demo do M4 (gate atual): [`docs/demo/roteiro-m4.md`](docs/demo/roteiro-m4.md) (vai no pacote como `roteiro-m4.md`). Contas, caixa e check-out.
+- Roteiro da demo do M4: [`docs/demo/roteiro-m4.md`](docs/demo/roteiro-m4.md) (vai no pacote como `roteiro-m4.md`). Contas, caixa e check-out.
+- Roteiro da demo do M5 (gate atual): [`docs/demo/roteiro-m5.md`](docs/demo/roteiro-m5.md) (vai no pacote como `roteiro-m5.md`). Hóspedes e empresas.
 
 ## Comandos oficiais do app
 

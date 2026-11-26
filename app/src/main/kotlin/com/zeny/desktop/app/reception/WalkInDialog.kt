@@ -41,6 +41,7 @@ private val SEGMENT_LABELS =
 @Composable
 fun WalkInDialog(
     state: WalkInState,
+    profileOpener: GuestProfileOpener? = null,
     onClose: () -> Unit,
 ) {
     LaunchedEffect(state) { state.start() }
@@ -54,7 +55,7 @@ fun WalkInDialog(
                 Modifier.heightIn(max = DIALOG_MAX_BODY).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (done != null) Done(done) else Form(state)
+                if (done != null) Done(done) else Form(state, profileOpener)
             }
         },
         confirmButton = {
@@ -75,6 +76,7 @@ fun WalkInDialog(
             }
         },
     )
+    GuestProfileLayer(state.picker, profileOpener)
 }
 
 @Composable
@@ -88,12 +90,15 @@ private fun Done(done: WalkInDone) {
 }
 
 @Composable
-private fun Form(state: WalkInState) {
+private fun Form(
+    state: WalkInState,
+    profileOpener: GuestProfileOpener?,
+) {
     StaySection(state)
     if (state.noOffers) Text(ActionText.noOffers(), modifier = Modifier.testTag("walk-in-no-offers"))
     if (state.offers.isNotEmpty()) OffersSection(state)
     if (state.offer != null) RoomSection(state)
-    if (state.stepGuestEnabled) GuestSection(state)
+    if (state.stepGuestEnabled) GuestSection(state, profileOpener)
     state.error?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("walk-in-error"))
     }
@@ -211,7 +216,10 @@ private fun ChoiceRow(
 }
 
 @Composable
-private fun GuestSection(state: WalkInState) {
+private fun GuestSection(
+    state: WalkInState,
+    profileOpener: GuestProfileOpener?,
+) {
     SectionTitle("Hóspede principal")
     var picking by remember { mutableStateOf(false) }
     val primary = state.primary
@@ -222,6 +230,7 @@ private fun GuestSection(state: WalkInState) {
     } else {
         Text(primary.summary.name)
         primary.summary.document?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        RestrictionNotice(primary.restriction, "guest-picked-restricted")
     }
     val frozen = state.inputsLocked || state.done != null
     OutlinedButton(
@@ -230,5 +239,5 @@ private fun GuestSection(state: WalkInState) {
         modifier = Modifier.testTag("swap-guest"),
     ) { Text(if (primary == null) "Escolher hóspede" else "Trocar hóspede") }
     // Fora do ar enquanto escreve ou depois do resultado desconhecido: um cadastro ainda criaria hóspede no servidor.
-    if (picking && !frozen) GuestPickerPanel(state.picker)
+    if (picking && !frozen) GuestPickerPanel(state.picker, profileOpener)
 }

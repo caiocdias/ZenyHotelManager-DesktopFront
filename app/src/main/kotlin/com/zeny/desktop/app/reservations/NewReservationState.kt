@@ -118,6 +118,7 @@ class NewReservationState(
             canSearch = "guests.profiles.read" in permissions,
             canCreate = "guests.profiles.manage" in permissions,
             isLocked = { locked },
+            onRefreshed = { if (holder?.id == it.id) holder = it },
         ) { choose(it) }
 
     var holder by mutableStateOf<GuestPick?>(null)

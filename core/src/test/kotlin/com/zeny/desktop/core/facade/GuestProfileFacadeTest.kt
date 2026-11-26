@@ -95,6 +95,7 @@ class GuestProfileFacadeTest {
         email: String? = "novo@teste.invalid",
         gender: String? = "OTHER",
         address: GuestAddressInput? = EDIT_ADDRESS,
+        companyId: String? = COMPANY_ID,
     ) = GuestProfileEdit(
         fullName = "Fulana Editada",
         socialName = "  ",
@@ -110,6 +111,7 @@ class GuestProfileFacadeTest {
         address = address,
         preferences = GuestPreferencesInput("queen", "  ", "firme"),
         dietaryRestrictions = "vegano",
+        companyId = companyId,
     )
 
     private fun body(request: HttpRequestData): JsonObject =
@@ -440,5 +442,21 @@ class GuestProfileFacadeTest {
                 assertTrue(errors.none { bad in it.message.orEmpty() })
             }
             assertEquals(0, requests.size)
+        }
+
+    @Test
+    fun updateSendsTheChosenCompany() =
+        runTest {
+            val other = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a09"
+            val current = current()
+            core { json(guest(), HttpStatusCode.OK, "ETag" to NEW_ETAG) }.use { core ->
+                core.guests.update(current, edit(companyId = other))
+                core.guests.update(current, edit(companyId = null))
+                assertFailsWith<LocalValidationException> { core.guests.update(current, edit(companyId = "x-1")) }
+            }
+            val (chosen, none) = requests
+            assertEquals(other, body(chosen).getValue("companyId").jsonPrimitive.content)
+            assertEquals(JsonNull, body(none).getValue("companyId"))
+            assertEquals(2, requests.size)
         }
 }

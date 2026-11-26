@@ -89,6 +89,22 @@ class AreasTest {
     }
 
     @Test
+    fun guestsAreaIsOfferedWithCompaniesReadAlone() {
+        assertEquals(
+            listOf(Area.GUESTS),
+            ids(visibleAreas(setOf("guests.companies.read"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(
+            listOf(Area.GUESTS),
+            ids(visibleAreas(setOf("guests.profiles.read"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(
+            emptyList(),
+            ids(visibleAreas(setOf("guests.companies.manage"), Area.entries.toSet(), devMode = false)),
+        )
+    }
+
+    @Test
     fun housekeeperDoesNotSeeReception() {
         val seen = ids(visibleAreas(housekeeper, Area.entries.toSet(), devMode = false))
 

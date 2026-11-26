@@ -1,10 +1,13 @@
 package com.zeny.desktop.app.guests
 
+import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
@@ -20,7 +23,7 @@ import com.zeny.desktop.sdk.model.GuestResponse
 /**
  * A porta da área Hóspedes: a busca, o perfil com o `ETag`, a edição da aba Dados, os documentos da aba Documentos,
  * os dados sensíveis da aba Dados FNRH, os consentimentos da aba Consentimentos, os anexos da aba Anexos e os
- * candidatos a duplicado com a mesclagem do diálogo "Duplicados". Os testes usam um falso.
+ * candidatos a duplicado com a mesclagem do diálogo "Duplicados" e a lista de restrição. Os testes usam um falso.
  */
 @Suppress("TooManyFunctions") // porta que espelha as operações de hóspede sobre o `core`
 interface GuestSource {
@@ -44,6 +47,15 @@ interface GuestSource {
         current: GuestVersion,
         edit: GuestProfileEdit,
     ): GuestVersion
+
+    /** Uma página das empresas ativas por nome, para escolher a empresa do hóspede (exige `guests.companies.read`). */
+    suspend fun activeCompanies(
+        name: String?,
+        cursor: String?,
+    ): Page<CompanyChoice>
+
+    /** A empresa pelo id, ativa ou não, para mostrar o nome da vinculada (exige `guests.companies.read`). */
+    suspend fun company(companyId: String): CompanyChoice
 
     /** Acrescenta um documento; devolve a versão nova do perfil, com o `ETag` novo. */
     suspend fun addDocument(
@@ -130,4 +142,28 @@ interface GuestSource {
         mergedGuestId: String,
         takeFromMerged: Set<String>,
     ): GuestWriteResult
+
+    /**
+     * Inclui o hóspede na lista de restrição, ou troca o motivo, com o [reason] já aparado; exige
+     * `guests.restrictions.manage`. Devolve o perfil inteiro ou o resumo, conforme a permissão.
+     */
+    suspend fun restrictGuest(
+        guestId: String,
+        reason: String,
+    ): GuestWriteResult
+
+    /** Retira o hóspede da lista de restrição; fora da lista, não muda nada. Devolve o perfil inteiro ou o resumo. */
+    suspend fun liftGuestRestriction(guestId: String): GuestWriteResult
+
+    /**
+     * A exportação dos dados do titular (LGPD), como ação que pode pedir aprovação de superior: devolve os bytes que o
+     * servidor mandou, só em memória. Não muda a versão do perfil.
+     */
+    fun exportGuestData(guestId: String): ApprovableAction<GuestDataExport>
+
+    /**
+     * A anonimização do perfil (LGPD, irreversível), como ação que pode pedir aprovação de superior: devolve a versão
+     * nova, com `etag` vazio se o servidor não mandou `ETag`.
+     */
+    fun anonymizeGuest(guestId: String): ApprovableAction<GuestVersion>
 }

@@ -133,6 +133,7 @@ class GuestProfileFacadeAtaqueTest {
                     address = null,
                     preferences = GuestPreferencesInput(null, null, null),
                     dietaryRestrictions = null,
+                    companyId = null,
                 )
             core { json(guest, HttpStatusCode.OK, "ETag" to "\"v4\"") }.use { it.guests.update(read, blank) }
             val sent = body(requests.single())

@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.app.reception.ReceptionText
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.GuestAddressDto
 import com.zeny.desktop.sdk.model.GuestResponse
@@ -54,6 +55,13 @@ internal object GuestText {
     const val SENSITIVE_SAVED = "Gravação concluída."
     const val SENSITIVE_OVERWRITE = "Gravar substitui os dois valores; o que ficar em branco é apagado."
     const val SENSITIVE_ERASE = "Apagar os dados sensíveis gravados?"
+    const val RESTRICTION_TITLE = "Lista de restrição"
+    const val RESTRICTED = "Hóspede na lista de restrição"
+    const val NEED_RESTRICTION_REASON = "Informe o motivo."
+    const val RESTRICTION_REASON_TOO_LONG = "O motivo tem no máximo 500 caracteres."
+    const val LIFT_RESTRICTION_QUESTION = "Retirar o hóspede da lista de restrição?"
+    const val RESTRICTION_NOT_SENT = "A alteração da lista de restrição não foi enviada."
+    const val RESTRICTION_NOT_CONFIRMED = "Não foi possível confirmar a alteração da lista de restrição."
     const val BLANK = "Em branco"
     const val NO_ATTACHMENTS = "Nenhum anexo registrado."
     const val ATTACHMENT_SENT = "Arquivo enviado."
@@ -76,8 +84,9 @@ internal object GuestText {
     const val MERGE_FILLS_EMPTY_FIELDS =
         "Os campos vazios do perfil que fica recebem os do absorvido, mesmo sem marcar."
 
-    /** A fachada recusou o pedido antes da rede: nada foi enviado. */
-    const val MERGE_NOT_SENT = "A mesclagem não foi enviada. Compare os perfis de novo."
+    /** A fachada recusou o pedido antes da rede: nada foi enviado, e a comparação continua aberta. */
+    const val MERGE_NOT_SENT = "A mesclagem não foi enviada."
+    const val RESTRICTION_PROPAGATES = "A restrição do perfil absorvido passa ao perfil que fica."
     const val MERGE_STALE = "Alguém alterou este registro; os dois perfis foram relidos. Revise e mescle de novo."
     const val MERGE_STALE_NOT_RELOADED =
         "Alguém alterou este registro, e não foi possível reler os perfis. Compare de novo."
@@ -152,6 +161,17 @@ internal object GuestText {
         ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
+    /** O campo "Empresa" sem o nome (sem `guests.companies.read`, ou com a leitura do nome falhando). */
+    const val COMPANY_LINKED = "Empresa vinculada"
+
+    const val NO_COMPANY = "Sem empresa"
+    const val CHOOSE_COMPANY = "Escolher empresa"
+    const val CHANGE_COMPANY = "Trocar"
+
+    /** O nome da empresa vinculada; a desativada leva o aviso, porque só sai se o usuário a trocar ou tirar. */
+    fun companyName(company: CompanyChoice): String =
+        if (company.active) company.name else "${company.name} (desativada)"
+
     /** O aviso do `412`, depois de reler o perfil: a tela já recarregou, então não manda recarregar. */
     const val STALE = "Alguém alterou este registro; o perfil foi recarregado. Revise e salve de novo."
 
@@ -207,6 +227,35 @@ internal object GuestText {
     /** As finalidades e as origens do consentimento, na ordem da tela. */
     val PURPOSES: List<String> = purposes.keys.toList()
     val SOURCES: List<String> = sources.keys.toList()
+
+    const val EXPORT_WARNING =
+        "O arquivo traz todos os dados pessoais do hóspede guardados no sistema, inclusive os números dos " +
+            "documentos e os dados sensíveis. Guarde-o só em local protegido e entregue-o apenas ao titular."
+    const val ANONYMIZE_WARNING =
+        "A anonimização não tem volta. Saem o nome, os contatos, o endereço, a data de nascimento, o gênero, os " +
+            "documentos, os anexos, as preferências, as observações, as restrições alimentares, os dados sensíveis, " +
+            "o vínculo com a empresa e a inclusão na lista de restrição. Ficam os consentimentos, a nacionalidade, " +
+            "o país, a UF, o município e a marca VIP. Vale também para os perfis unificados a este."
+    const val ANONYMIZE_WORD = "ANONIMIZAR"
+    const val ANONYMIZED_OK = "Perfil anonimizado."
+    const val ANONYMIZE_UNKNOWN = "Não foi possível confirmar a anonimização."
+    const val RIGHTS_MERGED = "Faça o pedido no perfil atual."
+    const val SAVE_ERROR = "Não foi possível salvar o arquivo."
+    const val APPROVAL_PENDING = "Há outra aprovação em andamento. Conclua-a e tente de novo."
+    private const val EXPORTED = "Dados exportados."
+    private const val EXPORTED_ATTACHMENTS = " O conteúdo dos anexos não vai no arquivo: abra-os na aba Anexos."
+
+    /** O aviso da exportação concluída; com anexos listados no pacote, lembra que o conteúdo deles não vai nele. */
+    fun exported(hasAttachments: Boolean): String = if (hasAttachments) EXPORTED + EXPORTED_ATTACHMENTS else EXPORTED
+
+    /** O aviso da lista de restrição, com ": <motivo>" quando o motivo é conhecido. */
+    fun restricted(reason: String?): String = if (reason.isNullOrBlank()) RESTRICTED else "$RESTRICTED: $reason"
+
+    /** "Hóspede na lista de restrição: <motivo>" do perfil, ou "—" fora da lista. */
+    fun restrictionOf(guest: GuestResponse): String {
+        val restriction = (guest.restriction as? Option.Some)?.value ?: return NOT_FILLED
+        return restricted(restriction.reason)
+    }
 
     fun purpose(value: String): String = purposes[value] ?: NOT_FILLED
 

@@ -2,9 +2,11 @@ package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.FieldError
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.GuestAddressInput
 import com.zeny.desktop.core.facade.GuestPreferencesInput
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.GuestAddressDto
@@ -25,8 +27,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
 
 private const val MANAGE = "guests.profiles.manage"
+private const val COMPANIES_READ = "guests.companies.read"
+private val ACME = CompanyChoice("a0000000-0000-0000-0000-000000000001", "Acme Ltda")
+private val SUL = CompanyChoice("a0000000-0000-0000-0000-000000000002", "Viagens Sul")
+private val MAR = CompanyChoice("a0000000-0000-0000-0000-000000000003", "Mar Azul")
 private const val SECRET_DESCRIPTION = "Descrição reservada 7Q"
 private const val GENDER_CODE = "GENDER_DESCRIPTION_REQUIRES_OTHER_GENDER"
 private const val SERVER_GENDER_TEXT = "A descrição do gênero só vale com o gênero OTHER."
@@ -50,6 +57,7 @@ private val READ_PREFERENCES =
     GuestPreferencesDto(bed = Option.Some("Casal"), floor = Option.Some("Alto"), pillow = Option.Some("Pena"))
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // um teste por regra da edição, a empresa do hóspede inclusive
 class GuestEditStateTest {
     private class Recorder {
         val saved = mutableListOf<GuestVersion>()
@@ -731,5 +739,206 @@ class GuestEditStateTest {
 
             assertFalse("Flores" in state.toString())
             assertFalse(DIETARY_TEXT in state.toString())
+        }
+
+    private fun linkedTo(choice: CompanyChoice?) =
+        GuestVersion(guest().copy(companyId = Option.Some(choice?.let { Uuid.parse(it.id) })), "\"1\"")
+
+    private fun TestScope.withCompanies(
+        version: GuestVersion,
+        source: FakeGuestSource,
+    ) = edit(version, source, permissions = setOf(MANAGE, COMPANIES_READ)).also { runCurrent() }
+
+    private fun FakeGuestSource.sentCompanyId(): String? {
+        val (_, edit) = updateCalls.single()
+        return edit.companyId
+    }
+
+    @Test
+    fun companyIsChosenAmongTheActiveOnes() =
+        runTest {
+            val source = FakeGuestSource()
+            source.companies[ACME.id] = ACME
+            source.companyPages[null] = Page(listOf(SUL), "c2")
+            source.companyPages["c2"] = Page(listOf(MAR), null)
+            val state = withCompanies(linkedTo(ACME), source)
+            assertTrue(state.canChooseCompany)
+            assertEquals(listOf(ACME.id), source.companyCalls)
+            assertEquals("Acme Ltda", state.companyLabel)
+
+            state.openCompanyPicker()
+            runCurrent()
+            val picker = assertNotNull(state.companyPicker)
+            assertEquals(listOf(SUL), picker.rows)
+            assertTrue(state.pickingCompany)
+            picker.loadMore()
+            runCurrent()
+            assertEquals(listOf(SUL, MAR), picker.rows)
+            assertEquals(listOf<Pair<String?, String?>>(null to null, null to "c2"), source.activeCompanyCalls)
+
+            picker.query = "viag"
+            picker.search()
+            runCurrent()
+            assertEquals("viag" to null, source.activeCompanyCalls.last())
+
+            state.chooseCompany(SUL)
+            assertEquals("Viagens Sul", state.companyLabel)
+            assertFalse(state.pickingCompany)
+            state.save()
+            runCurrent()
+
+            assertEquals(SUL.id, source.sentCompanyId())
+        }
+
+    @Test
+    fun companyIsNeverClearedByOmission() =
+        runTest {
+            val source = FakeGuestSource()
+            // A leitura do nome falha, e o campo mostra o texto genérico, mas salvar reenvia o vínculo lido.
+            val failing = withCompanies(linkedTo(ACME), source)
+            assertEquals("Empresa vinculada", failing.companyLabel)
+            failing.field("fullName").onChange("Maria Editada")
+            failing.save()
+            runCurrent()
+            assertEquals(ACME.id, source.sentCompanyId())
+
+            val explicit = FakeGuestSource()
+            explicit.companies[ACME.id] = ACME
+            val state = withCompanies(linkedTo(ACME), explicit)
+            state.chooseCompany(null)
+            assertNull(state.companyId)
+            assertEquals("Sem empresa", state.companyLabel)
+            state.save()
+            runCurrent()
+
+            assertNull(explicit.sentCompanyId())
+        }
+
+    @Test
+    fun savingBeforeTheCompanyNameArrivesStillSendsTheLinkedOne() =
+        runTest {
+            val source = FakeGuestSource()
+            source.companies[ACME.id] = ACME
+            val gate = CompletableDeferred<Unit>()
+            source.companyGates += gate
+            val state = withCompanies(linkedTo(ACME), source)
+
+            state.save()
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+
+            assertEquals(ACME.id, source.sentCompanyId())
+        }
+
+    @Test
+    fun savingWithoutTouchingTheCompanyResendsTheOneRead() =
+        runTest {
+            val source = FakeGuestSource()
+            source.companies[ACME.id] = ACME
+            val linked = withCompanies(linkedTo(ACME), source)
+            linked.field("notes").onChange("Chega tarde")
+            linked.save()
+            runCurrent()
+            assertEquals(ACME.id, source.sentCompanyId())
+
+            val bare = FakeGuestSource()
+            val none = withCompanies(linkedTo(null), bare)
+            assertEquals("Sem empresa", none.companyLabel)
+            none.save()
+            runCurrent()
+            assertNull(bare.sentCompanyId())
+
+            val undefined = FakeGuestSource()
+            val unset = withCompanies(GuestVersion(guest(), "\"1\""), undefined)
+            unset.save()
+            runCurrent()
+            assertNull(undefined.sentCompanyId())
+            assertTrue(undefined.companyCalls.isEmpty())
+        }
+
+    @Test
+    fun companyIsKeptWithoutCompaniesRead() =
+        runTest {
+            val source = FakeGuestSource()
+            source.companies[ACME.id] = ACME
+            val state = edit(linkedTo(ACME), source)
+            runCurrent()
+
+            assertFalse(state.canChooseCompany)
+            assertNull(state.companyPicker)
+            assertEquals("Empresa vinculada", state.companyLabel)
+            state.openCompanyPicker()
+            state.chooseCompany(SUL)
+            state.chooseCompany(null)
+            assertFalse(state.pickingCompany)
+            state.save()
+            runCurrent()
+
+            assertEquals(ACME.id, source.sentCompanyId())
+            assertTrue(source.companyCalls.isEmpty())
+            assertTrue(source.activeCompanyCalls.isEmpty())
+        }
+
+    @Test
+    fun linkedInactiveCompanyIsShownAndKeptOnSave() =
+        runTest {
+            val source = FakeGuestSource()
+            val old = ACME.copy(active = false)
+            source.companies[ACME.id] = old
+            val state = withCompanies(linkedTo(old), source)
+            assertEquals("Acme Ltda (desativada)", state.companyLabel)
+
+            state.field("fullName").onChange("Maria Editada")
+            state.save()
+            runCurrent()
+
+            assertEquals(ACME.id, source.sentCompanyId())
+            assertEquals(GuestText.SAVED, state.message)
+            assertNull(state.companyMessage)
+            assertTrue(state.saved)
+        }
+
+    @Test
+    fun inactiveCompanyRefusalGoesToTheField() =
+        runTest {
+            val source = FakeGuestSource()
+            source.companies[ACME.id] = ACME
+            source.updateFailures += ApiError.Problem(422, "COMPANY_INACTIVE", "x", emptyList())
+            source.updateFailures += ApiError.Problem(422, "UNKNOWN_COMPANY", "y", emptyList())
+            val state = withCompanies(linkedTo(ACME), source)
+            state.chooseCompany(SUL)
+
+            state.save()
+            runCurrent()
+            assertEquals("A empresa está inativa.", state.companyMessage)
+            assertNull(state.message)
+            assertFalse(state.saved)
+
+            state.save()
+            runCurrent()
+            assertEquals("A empresa informada não existe.", state.companyMessage)
+
+            state.chooseCompany(MAR)
+            assertNull(state.companyMessage)
+        }
+
+    @Test
+    fun preconditionFailedRereadsTheLinkedCompany() =
+        runTest {
+            val source = FakeGuestSource()
+            source.companies[ACME.id] = ACME
+            source.companies[SUL.id] = SUL
+            source.updateFailures += ApiError.PreconditionFailed(null)
+            val first = linkedTo(ACME)
+            val newer = GuestVersion(first.guest.copy(companyId = Option.Some(Uuid.parse(SUL.id))), "\"5\"")
+            val state = withCompanies(first, source)
+            source.profiles[first.guest.id.toString()] = newer
+
+            state.save()
+            runCurrent()
+
+            assertEquals(SUL.id, state.companyId)
+            assertEquals("Viagens Sul", state.companyLabel)
         }
 }

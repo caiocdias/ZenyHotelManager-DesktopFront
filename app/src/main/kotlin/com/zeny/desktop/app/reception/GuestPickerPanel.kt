@@ -36,7 +36,10 @@ private const val FIELD_BIRTH = "birthDate"
  * Dado pessoal de risco alto: só o nome e o documento mascarado do hóspede achado aparecem; nenhum id.
  */
 @Composable
-fun GuestPickerPanel(state: GuestPickerState) {
+fun GuestPickerPanel(
+    state: GuestPickerState,
+    profileOpener: GuestProfileOpener? = null,
+) {
     var byDocument by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.canSearch) {
@@ -44,9 +47,29 @@ fun GuestPickerPanel(state: GuestPickerState) {
             state.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("guest-error"))
             }
-            Results(state)
+            state.notice?.let { Text(it, modifier = Modifier.testTag("guest-notice")) }
+            Results(state, profileOpener)
         }
         if (state.canCreate) CreateForm(state)
+    }
+}
+
+/**
+ * O perfil aberto pelo "Ver perfil" do seletor. Fica fora do trecho condicional do painel, ao lado do diálogo de
+ * origem: um perfil aberto só fecha pelo próprio "Fechar", mesmo que o diálogo de origem mude de estado por baixo.
+ */
+@Composable
+fun GuestProfileLayer(
+    state: GuestPickerState,
+    profileOpener: GuestProfileOpener?,
+) {
+    val id = state.profileGuestId
+    if (profileOpener != null && id != null) {
+        profileOpener.Show(
+            guestId = id,
+            onClosedAfterSave = { state.onProfileClosed(saved = true, guestId = id) },
+            onClose = state::closeProfile,
+        )
     }
 }
 
@@ -114,7 +137,10 @@ private fun TypeChips(
 }
 
 @Composable
-private fun Results(state: GuestPickerState) {
+private fun Results(
+    state: GuestPickerState,
+    profileOpener: GuestProfileOpener?,
+) {
     state.results.forEachIndexed { index, pick ->
         Row(
             Modifier.fillMaxWidth().testTag("guest-result-$index"),
@@ -124,6 +150,14 @@ private fun Results(state: GuestPickerState) {
             Column(Modifier.weight(1f)) {
                 Text(pick.summary.name)
                 pick.summary.document?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                RestrictionNotice(pick.restriction, "guest-restricted-$index")
+            }
+            if (profileOpener != null) {
+                OutlinedButton(
+                    onClick = { state.openProfile(pick.id) },
+                    enabled = !state.profileLocked,
+                    modifier = Modifier.testTag("guest-view-profile-$index"),
+                ) { Text(ReceptionText.VIEW_PROFILE) }
             }
             OutlinedButton(onClick = { state.pick(pick) }, modifier = Modifier.testTag("guest-pick-$index")) {
                 Text("Escolher")
@@ -160,4 +194,19 @@ private fun CreateForm(state: GuestPickerState) {
             Text("Cadastrar hóspede")
         }
     }
+}
+
+/** O aviso do hóspede na lista de restrição; não desenha nada quando [reason] é nulo (fora da lista). */
+@Composable
+internal fun RestrictionNotice(
+    reason: String?,
+    tag: String,
+) {
+    if (reason == null) return
+    Text(
+        ReceptionText.restricted(reason),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag(tag),
+    )
 }

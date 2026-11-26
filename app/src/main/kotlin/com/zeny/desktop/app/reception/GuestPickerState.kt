@@ -55,13 +55,14 @@ val GUEST_DOCUMENT_TYPES: List<String> = listOf("CPF", "RG", "CNH", "PASSPORT", 
  *
  * Como o `RoomAllocationState`: as mutações correm no escopo da UI (uma thread só); [close] cancela só o que é daqui.
  */
-@Suppress("TooManyFunctions") // busca por nome, por documento, cadastro e as validações do formulário
+@Suppress("TooManyFunctions", "LongParameterList") // busca, cadastro, validações; porta, permissões e os dois retornos
 class GuestPickerState(
     private val source: ReceptionSource,
     scope: CoroutineScope,
     val canSearch: Boolean,
     val canCreate: Boolean,
     private val isLocked: () -> Boolean = { false },
+    private val onRefreshed: (GuestPick) -> Unit = {},
     private val onPicked: (GuestPick) -> Unit,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -78,6 +79,17 @@ class GuestPickerState(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** O aviso que não é erro: os resultados foram limpos porque o perfil mudou e a busca não dá para refazer. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+
+    /** O hóspede cujo perfil está aberto por cima; o diálogo de origem o desenha ([GuestProfileLayer]). */
+    var profileGuestId by mutableStateOf<String?>(null)
+        private set
+
+    /** O "Ver perfil" fica travado enquanto o diálogo de origem (ou o próprio seletor) escreve ou busca. */
+    val profileLocked: Boolean get() = closed || isLocked() || searching || creating
+
     /** A data operacional lida no `create()`; `null` se a leitura falhou (o servidor decide a idade e a data). */
     private var businessDate: BusinessDate? = null
 
@@ -92,6 +104,9 @@ class GuestPickerState(
     var createError by mutableStateOf<String?>(null)
         private set
 
+    /** A última busca bem formada: por nome (o texto) ou por documento (o número não fica no estado). */
+    private var lastSearch: LastSearch = LastSearch.None
+
     private var searchJob: Job? = null
     private var searchGeneration = 0
     private var closed = false
@@ -103,6 +118,7 @@ class GuestPickerState(
             fail(SHORT_NAME)
             return
         }
+        lastSearch = LastSearch.Name(name)
         search(clearNumber = false) { source.searchGuests(name) }
     }
 
@@ -112,9 +128,72 @@ class GuestPickerState(
         val country = issuingCountry.trim().uppercase().takeIf { it.isNotEmpty() }
         val type = documentType
         when {
-            number.isEmpty() -> fail(NEED_NUMBER)
-            type in COUNTRY_REQUIRED && country == null -> fail(NEED_COUNTRY)
-            else -> search(clearNumber = true) { source.searchGuestsByDocument(type, number, country) }
+            number.isEmpty() -> {
+                fail(NEED_NUMBER)
+            }
+
+            type in COUNTRY_REQUIRED && country == null -> {
+                fail(NEED_COUNTRY)
+            }
+
+            else -> {
+                lastSearch = LastSearch.Document
+                search(clearNumber = true) { source.searchGuestsByDocument(type, number, country) }
+            }
+        }
+    }
+
+    /** Abre o perfil de [guestId] por cima; recusado com o diálogo de origem ocupado. */
+    fun openProfile(guestId: String) {
+        if (profileLocked) return
+        profileGuestId = guestId
+    }
+
+    fun closeProfile() {
+        profileGuestId = null
+    }
+
+    /** Relê o hóspede cujo perfil salvou, para o escolhido de mesmo id (se houver) mostrar o estado novo. */
+    private fun refreshChosen(guestId: String) {
+        ownScope.launch {
+            try {
+                onRefreshed(source.guestPick(guestId))
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                // Sem a releitura o escolhido fica como estava; o recepcionista pode reabrir o perfil.
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
+    /**
+     * O perfil aberto por cima fechou. Se ele salvou, os resultados na tela estão velhos: a busca por nome é refeita; a
+     * por documento não dá (o número não fica no estado), então os resultados saem com o aviso para buscar de novo.
+     */
+    fun onProfileClosed(
+        saved: Boolean,
+        guestId: String? = null,
+    ) {
+        if (!saved || closed) return
+        guestId?.let(::refreshChosen)
+        when (val last = lastSearch) {
+            is LastSearch.Name -> {
+                search(clearNumber = false) { source.searchGuests(last.name) }
+            }
+
+            LastSearch.Document -> {
+                searchJob?.cancel()
+                searchGeneration++
+                searching = false
+                results = emptyList()
+                error = null
+                notice = ReceptionText.SEARCH_AGAIN
+            }
+
+            LastSearch.None -> {
+                Unit
+            }
         }
     }
 
@@ -145,8 +224,10 @@ class GuestPickerState(
     fun close() {
         closed = true
         jobs.cancel()
+        profileGuestId = null
         resetForm()
         documentNumber = ""
+        lastSearch = LastSearch.None
     }
 
     override fun toString(): String = "GuestPickerState(***)"
@@ -156,6 +237,7 @@ class GuestPickerState(
         searchGeneration++
         searching = false
         results = emptyList()
+        notice = null
         error = message
     }
 
@@ -168,6 +250,7 @@ class GuestPickerState(
         val mine = ++searchGeneration
         searching = true
         error = null
+        notice = null
         searchJob =
             ownScope.launch {
                 try {
@@ -347,6 +430,19 @@ class GuestPickerState(
                 }
             }
         }
+}
+
+private sealed interface LastSearch {
+    data object None : LastSearch
+
+    data class Name(
+        val name: String,
+    ) : LastSearch {
+        // Dado pessoal: nunca em log nem em `toString`.
+        override fun toString(): String = "Name(***)"
+    }
+
+    data object Document : LastSearch
 }
 
 private fun apiErrorOf(e: Throwable): ApiError = e as? ApiError ?: ApiError.Network(e)

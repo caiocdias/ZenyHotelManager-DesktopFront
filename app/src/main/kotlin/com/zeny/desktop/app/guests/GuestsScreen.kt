@@ -17,6 +17,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,47 +41,93 @@ private val COUNTRY_WIDTH = 140.dp
  * A área Hóspedes: a busca por nome ou por documento e a lista de resultados, só com o número mascarado. Abrir um
  * resultado abre o perfil ([GuestProfileDialog]); ao fechar um perfil salvo, a última busca é refeita, para a linha
  * mostrar o nome e o VIP novos. Não há "Novo hóspede": o cadastro continua no seletor da Recepção. As peças de arquivo
- * ([files]) seguem para o perfil, para a aba Anexos. Com `guests.profiles.read`, "Duplicados" abre a lista de pares
- * ([GuestDuplicatesDialog]); ao fechá-la depois de uma mesclagem, a busca é refeita (o absorvido some dela).
+ * ([files]) e a aprovação de superior ([approvals]) seguem para o perfil, para as abas Anexos e Direitos do titular.
+ * Com `guests.profiles.read`, "Duplicados" abre a lista de pares
+ * ([GuestDuplicatesDialog]); ao fechá-la depois de uma mesclagem, a busca é refeita (o absorvido some dela). Com
+ * [companies] (a aba só existe com `guests.companies.read`), a área ganha as abas "Hóspedes" e "Empresas". Sem [search]
+ * (a sessão só tem `guests.companies.read`, como o papel Comercial e Eventos), só a aba Empresas existe e a área abre
+ * nela; nada de hóspedes é chamado.
  */
 @Composable
+@Suppress("LongParameterList") // a busca, a porta, as permissões e as três peças opcionais da área
 internal fun GuestsScreen(
-    search: GuestSearchState,
+    search: GuestSearchState?,
     source: GuestSource,
     permissions: Set<String>,
     files: GuestFileTools? = null,
+    approvals: GuestApprovals? = null,
+    companies: CompanyArea? = null,
 ) {
     var opened by remember(search) { mutableStateOf<String?>(null) }
     var duplicates by remember(search) { mutableStateOf(false) }
+    var onCompanies by remember(search) { mutableStateOf(false) }
+    val showCompanies = companies != null && (onCompanies || search == null)
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (companies == null) {
             Text("Hóspedes", style = MaterialTheme.typography.titleLarge)
+        } else {
+            AreaTabs(showCompanies, search != null) { onCompanies = it }
+        }
+        if (showCompanies && companies != null) {
+            CompaniesScreen(companies.search, companies.source, permissions)
+        } else if (search != null) {
             if (GuestDuplicatesState.offered(permissions)) {
                 OutlinedButton(
                     onClick = { duplicates = true },
                     modifier = Modifier.testTag("guest-duplicates-open"),
                 ) { Text(GuestText.DUPLICATES) }
             }
+            NameSearch(search)
+            DocumentSearch(search)
+            search.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Results(search) { opened = it }
         }
-        NameSearch(search)
-        DocumentSearch(search)
-        search.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Results(search) { opened = it }
     }
     opened?.let {
         GuestProfileDialog(
             source,
             it,
             permissions,
-            onClosedAfterSave = search::refresh,
+            onClosedAfterSave = { search?.refresh() },
             files = files,
+            approvals = approvals,
         ) { opened = null }
     }
     if (duplicates) {
         GuestDuplicatesDialog(source, permissions) { searchIsStale ->
             duplicates = false
-            if (searchIsStale) search.refresh()
+            if (searchIsStale) search?.refresh()
         }
+    }
+}
+
+/** A busca e a porta da aba Empresas, que a casca monta só com `guests.companies.read` e a porta na conexão. */
+internal class CompanyArea(
+    val search: CompanySearchState,
+    val source: CompanySource,
+)
+
+@Composable
+private fun AreaTabs(
+    onCompanies: Boolean,
+    withGuests: Boolean,
+    select: (Boolean) -> Unit,
+) {
+    PrimaryTabRow(selectedTabIndex = if (onCompanies && withGuests) 1 else 0) {
+        if (withGuests) {
+            Tab(
+                selected = !onCompanies,
+                onClick = { select(false) },
+                text = { Text(CompanyText.TAB_GUESTS) },
+                modifier = Modifier.testTag("guests-tab-guests"),
+            )
+        }
+        Tab(
+            selected = onCompanies,
+            onClick = { select(true) },
+            text = { Text(CompanyText.TAB_COMPANIES) },
+            modifier = Modifier.testTag("guests-tab-companies"),
+        )
     }
 }
 

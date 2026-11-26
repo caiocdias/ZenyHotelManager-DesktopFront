@@ -40,7 +40,11 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.FolioWiring
 import com.zeny.desktop.app.folio.pdfKind
 import com.zeny.desktop.app.folio.statementCards
+import com.zeny.desktop.app.guests.CompanyArea
+import com.zeny.desktop.app.guests.CompanySearchState
+import com.zeny.desktop.app.guests.GuestApprovals
 import com.zeny.desktop.app.guests.GuestFileTools
+import com.zeny.desktop.app.guests.GuestProfileDialog
 import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
@@ -51,6 +55,7 @@ import com.zeny.desktop.app.login.PasswordChangeState
 import com.zeny.desktop.app.reception.CheckInSeed
 import com.zeny.desktop.app.reception.CheckInState
 import com.zeny.desktop.app.reception.DayPanelState
+import com.zeny.desktop.app.reception.GuestProfileOpener
 import com.zeny.desktop.app.reception.PdfKind
 import com.zeny.desktop.app.reception.ReceptionScreen
 import com.zeny.desktop.app.reception.ReceptionSource
@@ -116,6 +121,13 @@ import java.util.concurrent.Executor
 
 /** A janela do app, pai do diálogo nativo "Salvar como…" da ficha; nula fora da janela real (testes). */
 val LocalWindowFrame = staticCompositionLocalOf<Frame?> { null }
+
+/**
+ * A fábrica das peças de arquivo do perfil de hóspede (a aba Anexos e a exportação do titular); o padrão é a nativa
+ * ([guestFileTools], com os seletores do sistema). Os testes de casca a trocam por seletores falsos, porque o
+ * `FileDialog` sem tela lança e com tela trava o teste.
+ */
+internal val LocalGuestFileToolsFactory = staticCompositionLocalOf<(Frame?) -> GuestFileTools> { ::guestFileTools }
 
 /** Casca de desenvolvimento (áreas "(em breve)"): só com `ZENY_DEV_SHELL=1` ou `-Dzeny.devShell=true`. */
 fun isShellDevMode(
@@ -431,6 +443,7 @@ private fun ReceptionArea(
                 registrationCard = registrationCardFactory(connection, scope, LocalWindowFrame.current),
                 folio = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift),
                 checkOut = remember(connection) { connection.checkOutSource() },
+                guestProfile = rememberGuestProfileOpener(connection, permissions),
             )
         }
     }
@@ -542,7 +555,8 @@ private fun ReservationsContent(
                     refreshDetailAndTable()
                 }
             }
-        ReservationsTabs(availability, pending, newReservation, confirmation, detail, actions) {
+        val guestProfile = rememberGuestProfileOpener(connection, permissions)
+        ReservationsTabs(availability, pending, newReservation, confirmation, detail, actions, guestProfile) {
             ReservationsScreen(search, detail, actions)
         }
     }
@@ -723,6 +737,7 @@ private fun ReservationsTabs(
     confirmation: ((reservationId: String, code: String) -> RegistrationCardState)?,
     detail: ReservationDetailState?,
     actions: ReservationsActions?,
+    guestProfile: GuestProfileOpener?,
     search: @Composable () -> Unit,
 ) {
     var selected by remember { mutableStateOf(ReservationsTab.SEARCH) }
@@ -765,7 +780,7 @@ private fun ReservationsTabs(
             }
         }
     }
-    reserve.Show()
+    reserve.Show(guestProfile)
 }
 
 /**
@@ -981,8 +996,9 @@ private fun HousekeepingMap(connection: ServerConnection) {
 }
 
 /**
- * A busca e o perfil de hóspedes, com as [permissions] da casca. O estado nasce com a chave da porta, do [sessionId] e
- * das [permissions] e fecha ao sair da área ou da sessão; enquanto a sessão ativa da conexão não é a [sessionId] da
+ * A busca e o perfil de hóspedes e, com `guests.companies.read` e a porta na conexão, a aba Empresas, com as
+ * [permissions] da casca. Os estados nascem com a chave da porta, do [sessionId] e das [permissions] e fecham ao sair
+ * da área ou da sessão; enquanto a sessão ativa da conexão não é a [sessionId] da
  * casca, o quadro fica vazio. Sem a porta na conexão, só o aviso.
  */
 @Composable
@@ -992,23 +1008,74 @@ private fun GuestsArea(
     permissions: Set<String>,
 ) {
     val source = remember(connection) { connection.guestSource() }
+    val companySource = remember(connection) { connection.companySource() }
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
     val window = LocalWindowFrame.current
-    val files = remember(window) { guestFileTools(window) }
+    val fileTools = LocalGuestFileToolsFactory.current
+    val files = remember(window, fileTools) { fileTools(window) }
+    val approval = LocalApprovalCoordinatorOrNull.current
+    val approvals = remember(approval) { guestApprovals(approval) }
     when {
         source == null -> {
             Unavailable(GuestText.UNAVAILABLE)
         }
 
         sessionId != null && sessionId == activeSessionId -> {
-            val search = remember(source, sessionId, permissions) { GuestSearchState(source, permissions, scope) }
-            DisposableEffect(search) { onDispose { search.close() } }
-            GuestsScreen(search, source, permissions, files)
+            val search =
+                remember(source, sessionId, permissions) {
+                    if (GUESTS_PROFILES_READ in permissions) GuestSearchState(source, permissions, scope) else null
+                }
+            DisposableEffect(search) { onDispose { search?.close() } }
+            val companies =
+                remember(companySource, sessionId, permissions) {
+                    companySource
+                        ?.takeIf { CompanySearchState.offered(permissions) }
+                        ?.let { CompanyArea(CompanySearchState(it, permissions, scope), it) }
+                }
+            DisposableEffect(companies) { onDispose { companies?.search?.close() } }
+            if (search == null && companies == null) {
+                Unavailable(GuestText.UNAVAILABLE)
+            } else {
+                GuestsScreen(search, source, permissions, files, approvals, companies)
+            }
         }
     }
 }
+
+private const val GUESTS_PROFILES_READ = "guests.profiles.read"
+
+/**
+ * O abridor do perfil do hóspede para o seletor da recepção (ADR 0013): as permissões e as peças de arquivo da janela
+ * vêm da casca. Nulo sem a fonte de hóspedes na conexão ou sem `guests.profiles.read`: o "Ver perfil" nem aparece.
+ */
+@Composable
+private fun rememberGuestProfileOpener(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): GuestProfileOpener? {
+    val source = remember(connection) { connection.guestSource() }
+    val window = LocalWindowFrame.current
+    val fileTools = LocalGuestFileToolsFactory.current
+    val files = remember(window, fileTools) { fileTools(window) }
+    val approval = LocalApprovalCoordinatorOrNull.current
+    val approvals = remember(approval) { guestApprovals(approval) }
+    return remember(source, permissions, files, approvals) {
+        source?.takeIf { GUESTS_PROFILES_READ in permissions }?.let { guests ->
+            GuestProfileOpener { guestId, onClosedAfterSave, onClose ->
+                GuestProfileDialog(guests, guestId, permissions, onClosedAfterSave, files, approvals, onClose)
+            }
+        }
+    }
+}
+
+/** A aprovação de superior das ações do titular: uma função por tipo de resultado, as duas pelo mesmo coordenador. */
+private fun guestApprovals(approval: ApprovalCoordinator?) =
+    GuestApprovals(
+        export = { approveAction(approval, it) },
+        anonymize = { approveAction(approval, it) },
+    )
 
 /** As peças de arquivo da aba Anexos com a janela: os seletores nativos, o pool de E/S e a EDT, como na ficha. */
 internal fun guestFileTools(window: Frame?): GuestFileTools {
@@ -1020,6 +1087,7 @@ internal fun guestFileTools(window: Frame?): GuestFileTools {
         save = FileDialogSaveChooser(window, "Salvar anexo"),
         io = io,
         ui = awt,
+        saveExport = FileDialogSaveChooser(window, "Salvar os dados do titular"),
     )
 }
 

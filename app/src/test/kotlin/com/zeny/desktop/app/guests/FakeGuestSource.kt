@@ -1,17 +1,21 @@
 package com.zeny.desktop.app.guests
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.SensitiveDataInput
+import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.ConsentResponse
@@ -21,6 +25,7 @@ import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestDocumentResponse
 import com.zeny.desktop.sdk.model.GuestPreferencesDto
 import com.zeny.desktop.sdk.model.GuestResponse
+import com.zeny.desktop.sdk.model.GuestRestrictionResponse
 import com.zeny.desktop.sdk.model.GuestWriteSummaryResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
@@ -171,6 +176,16 @@ internal class FakeGuestSource : GuestSource {
     /** As falhas do `update`, uma por chamada, na ordem; sem falha, a versão sobe o `ETag`. */
     val updateFailures = ArrayDeque<ApiError>()
 
+    /** As empresas ativas pelo cursor pedido e as empresas por id (ativas ou não). */
+    val companyPages = mutableMapOf<String?, Page<CompanyChoice>>()
+    val companies = mutableMapOf<String, CompanyChoice>()
+    val activeCompanyCalls = mutableListOf<Pair<String?, String?>>()
+    val companyCalls = mutableListOf<String>()
+    var companyFailure: ApiError? = null
+
+    /** Os portões das leituras de empresa por id, na ordem: cada leitura espera o primeiro que houver. */
+    val companyGates = ArrayDeque<CompletableDeferred<Unit>>()
+
     val addCalls = mutableListOf<Pair<String, GuestDocumentInput>>()
     val removeCalls = mutableListOf<Pair<String, String>>()
     val revealCalls = mutableListOf<Pair<String, String>>()
@@ -265,6 +280,50 @@ internal class FakeGuestSource : GuestSource {
     /** Sem `guests.profiles.read`, o servidor responde só o resumo. */
     var mergeAnswersSummary = false
 
+    /** As chamadas de restrição: `restrict` guarda o motivo; `lift` guarda `null`. */
+    val restrictCalls = mutableListOf<Pair<String, String?>>()
+
+    /** As falhas das escritas de restrição, uma por chamada, na ordem; sem falha, o perfil muda e o `ETag` sobe. */
+    val restrictFailures = ArrayDeque<ApiError>()
+
+    /** Com o portão, incluir e retirar da lista esperam o teste soltá-lo. */
+    var restrictGate: CompletableDeferred<Unit>? = null
+
+    /** Sem `guests.profiles.read`, o servidor responde só o resumo. */
+    var restrictAnswersSummary = false
+
+    /** Os ids pedidos à exportação (uma entrada por ação montada) e os tokens com que cada ação rodou. */
+    val exportCalls = mutableListOf<String>()
+    val exportTokens = mutableListOf<String?>()
+
+    /** O pacote que a exportação devolve. */
+    var exportPackage = GuestDataExport("{\"guestId\":\"x\"}".toByteArray(), hasAttachments = false)
+
+    /** As falhas da exportação, uma por execução, na ordem. */
+    val exportFailures = ArrayDeque<ApiError>()
+
+    /** Com o portão, a execução da exportação espera o teste soltá-lo. */
+    var exportGate: CompletableDeferred<Unit>? = null
+
+    /** Sem token, a exportação responde `APPROVAL_REQUIRED`; com ele, conclui. */
+    var exportNeedsApproval = false
+
+    /** Os ids pedidos à anonimização (uma entrada por ação montada) e os tokens com que cada ação rodou. */
+    val anonymizeCalls = mutableListOf<String>()
+    val anonymizeTokens = mutableListOf<String?>()
+
+    /** As falhas da anonimização, uma por execução, na ordem. */
+    val anonymizeFailures = ArrayDeque<Throwable>()
+
+    /** Com o portão, a execução da anonimização espera o teste soltá-lo. */
+    var anonymizeGate: CompletableDeferred<Unit>? = null
+
+    /** Sem token, a anonimização responde `APPROVAL_REQUIRED`; com ele, conclui. */
+    var anonymizeNeedsApproval = false
+
+    /** O servidor que não manda `ETag` na anonimização: o `etag` da versão devolvida vem vazio. */
+    var anonymizeWithoutEtag = false
+
     private val uploadedByClientId = mutableMapOf<String, GuestAttachmentResponse>()
 
     override suspend fun searchByName(
@@ -284,6 +343,22 @@ internal class FakeGuestSource : GuestSource {
         documentCalls += Triple(type, number, issuingCountry)
         searchFailure?.let { throw it }
         return byDocument
+    }
+
+    override suspend fun activeCompanies(
+        name: String?,
+        cursor: String?,
+    ): Page<CompanyChoice> {
+        activeCompanyCalls += name to cursor
+        companyFailure?.let { throw it }
+        return companyPages[cursor] ?: Page(emptyList(), null)
+    }
+
+    override suspend fun company(companyId: String): CompanyChoice {
+        companyCalls += companyId
+        companyGates.removeFirstOrNull()?.await()
+        companyFailure?.let { throw it }
+        return companies[companyId] ?: throw ApiError.Problem(404, "COMPANY_NOT_FOUND", null, emptyList())
     }
 
     override suspend fun profile(id: String): GuestVersion {
@@ -523,11 +598,76 @@ internal class FakeGuestSource : GuestSource {
         }
     }
 
+    override suspend fun restrictGuest(
+        guestId: String,
+        reason: String,
+    ): GuestWriteResult {
+        restrictCalls += guestId to reason
+        return restrictionWrite(guestId, GuestRestrictionResponse(reason, Option.Some(null), "2026-11-21T13:00:00Z"))
+    }
+
+    override suspend fun liftGuestRestriction(guestId: String): GuestWriteResult {
+        restrictCalls += guestId to null
+        return restrictionWrite(guestId, null)
+    }
+
+    private suspend fun restrictionWrite(
+        guestId: String,
+        restriction: GuestRestrictionResponse?,
+    ): GuestWriteResult {
+        restrictGate?.await()
+        restrictFailures.removeFirstOrNull()?.let { throw it }
+        val saved = bump(guestId) { it.copy(restriction = Option.Some(restriction)) }
+        return if (restrictAnswersSummary) {
+            GuestWriteResult.Summary(GuestWriteSummaryResponse(Uuid.parse(guestId), restriction != null), saved.etag)
+        } else {
+            GuestWriteResult.Full(saved)
+        }
+    }
+
     private suspend fun consentWrite() {
         consentGate?.await()
         consentFailure?.let {
             consentFailure = null
             throw it
+        }
+    }
+
+    override fun exportGuestData(guestId: String): ApprovableAction<GuestDataExport> {
+        exportCalls += guestId
+        return ApprovableAction { token ->
+            exportTokens += token
+            exportGate?.await()
+            if (exportNeedsApproval && token == null) {
+                throw ApiError.ApprovalRequired("GUEST_EXPORT", "guests.data.export", "guest:$guestId", null, null)
+            }
+            exportFailures.removeFirstOrNull()?.let { throw it }
+            ApiResponse(exportPackage, null, 200)
+        }
+    }
+
+    override fun anonymizeGuest(guestId: String): ApprovableAction<GuestVersion> {
+        anonymizeCalls += guestId
+        return ApprovableAction { token ->
+            anonymizeTokens += token
+            anonymizeGate?.await()
+            if (anonymizeNeedsApproval && token == null) {
+                throw ApiError.ApprovalRequired(
+                    "GUEST_ANONYMIZE",
+                    "guests.data.anonymize",
+                    "guest:$guestId",
+                    null,
+                    null,
+                )
+            }
+            anonymizeFailures.removeFirstOrNull()?.let { throw it }
+            val saved =
+                bump(guestId) {
+                    it.copy(fullName = "", status = GuestResponse.Status.ANONYMIZED, documents = emptyList())
+                }
+            attachmentLists[guestId]?.clear()
+            val shown = if (anonymizeWithoutEtag) saved.copy(etag = "") else saved
+            ApiResponse(shown, saved.etag.takeIf { shown.etag.isNotEmpty() }, 200)
         }
     }
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.sdk.model.GuestResponse
 import de.quati.kotlin.util.Option
@@ -16,6 +17,7 @@ import kotlinx.coroutines.launch
 
 private const val MANAGE = "guests.profiles.manage"
 private const val ATTACHMENTS_READ = "guests.attachments.read"
+private const val COMPANIES_READ = "guests.companies.read"
 
 /** As abas do perfil, na ordem da tela. */
 enum class GuestTab(
@@ -26,6 +28,7 @@ enum class GuestTab(
     SENSITIVE("Dados FNRH"),
     CONSENTS("Consentimentos"),
     ATTACHMENTS("Anexos"),
+    RIGHTS("Direitos do titular"),
 }
 
 /**
@@ -40,6 +43,8 @@ enum class GuestTab(
  * voo, porque toda escrita sobe o `ETag`. Trocar e reler a versão compartilham a geração: a leitura mais velha é
  * descartada. O envio e a retirada de anexo também passam pela trava, mas não mudam a versão.
  *
+ * A lista de restrição ([restriction]) fica no corpo do perfil, acima das abas.
+ *
  * A aba Anexos só existe com `guests.attachments.read` ([tabs]); as peças de arquivo ([files]) vêm do `AppRoot`, e
  * sem elas a aba não envia.
  */
@@ -50,6 +55,7 @@ class GuestProfileState(
     private val permissions: Set<String>,
     scope: CoroutineScope,
     files: GuestFileTools? = null,
+    approvals: GuestApprovals? = null,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -65,6 +71,12 @@ class GuestProfileState(
 
     /** A aba Anexos; a lista é lida ao abrir a aba pela primeira vez e depois da releitura do perfil. */
     val attachments = GuestAttachmentsState(this, source, permissions, files, ownScope)
+
+    /** A lista de restrição, acima das abas; o aviso vem do perfil, e as ações passam pela trava única de escrita. */
+    val restriction = GuestRestrictionState(this, source, permissions, ownScope)
+
+    /** A aba Direitos do titular; a exportação passa pela trava única de escrita e pela aprovação de superior. */
+    val rights = GuestRightsState(this, source, files, approvals, ownScope)
 
     /** As abas que este usuário vê, na ordem da tela. */
     val tabs: List<GuestTab> = GuestTab.entries.filter { it != GuestTab.ATTACHMENTS || ATTACHMENTS_READ in permissions }
@@ -89,7 +101,7 @@ class GuestProfileState(
     var notice by mutableStateOf<String?>(null)
         private set
 
-    /** A edição dos Dados já salvou o perfil ao menos uma vez: a busca de quem abriu o perfil está velha. */
+    /** A edição dos Dados ou a lista de restrição já mudou o perfil: a busca de quem abriu o perfil está velha. */
     var saved by mutableStateOf(false)
         private set
 
@@ -101,8 +113,22 @@ class GuestProfileState(
     var writeBusy by mutableStateOf(false)
         private set
 
+    /** O nome da empresa vinculada, lido por id a cada versão lida ou trocada (só com `guests.companies.read`). */
+    private var company by mutableStateOf<CompanyChoice?>(null)
+
     private var generation = 0
+    private var companyGeneration = 0
     private var closed = false
+
+    /**
+     * A empresa para a visão de leitura: nulo sem empresa vinculada; o nome (com "(desativada)") quando lido; senão
+     * "Empresa vinculada" (sem a permissão, com a leitura em voo ou falha).
+     */
+    val companyText: String?
+        get() {
+            val id = linkedCompanyId() ?: return null
+            return company?.takeIf { it.id == id }?.let(GuestText::companyName) ?: GuestText.COMPANY_LINKED
+        }
 
     private val status: GuestResponse.Status? get() = version?.guest?.status
 
@@ -146,22 +172,19 @@ class GuestProfileState(
 
     fun reload() {
         if (closed || writeBusy) return
-        closeEdit()
-        documents.hide()
-        sensitive.clear()
-        notice = null
+        clearShown()
         val mine = ++generation
         val id = guestId
         loading = true
         error = null
-        consents.load(id)
-        attachments.reset(id)
-        if (tab == GuestTab.ATTACHMENTS) attachments.open()
+        reloadLists(id)
         ownScope.launch {
             try {
                 val read = source.profile(id)
                 if (mine == generation) {
                     version = read
+                    restriction.onVersionRead()
+                    readCompany()
                     if (tab == GuestTab.SENSITIVE) sensitive.open()
                 }
             } catch (
@@ -175,6 +198,74 @@ class GuestProfileState(
         }
     }
 
+    private fun linkedCompanyId(): String? = (version?.guest?.companyId as? Option.Some)?.value?.toString()
+
+    /** Lê o nome da empresa vinculada; a resposta de uma leitura mais velha, ou de outra versão, cai fora. */
+    private fun readCompany() {
+        val mine = ++companyGeneration
+        company = null
+        val id = linkedCompanyId()
+        if (id == null || COMPANIES_READ !in permissions) return
+        ownScope.launch {
+            try {
+                val read = source.company(id)
+                if (!closed && mine == companyGeneration) company = read
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                // O nome é só de leitura: sem ele a tela mostra "Empresa vinculada".
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
+    /** O que o perfil mostra de uma leitura anterior sai: edição, documento revelado, escolhas sensíveis e aviso. */
+    private fun clearShown() {
+        closeEdit()
+        documents.hide()
+        sensitive.clear()
+        notice = null
+    }
+
+    /** Os consentimentos e os anexos são lidos de novo, e o visualizador de anexo fecha. */
+    private fun reloadLists(id: String) {
+        consents.load(id)
+        attachments.reset(id)
+        if (tab == GuestTab.ATTACHMENTS) attachments.open()
+    }
+
+    /**
+     * O servidor anonimizou o perfil com a trava reservada: tudo o que o perfil mostra fica como numa releitura
+     * ([clearShown], as listas relidas, a seção de restrição atualizada), e a busca de quem o abriu fica velha. Com
+     * `etag` vazio (o servidor não mandou), a versão não é trocada aqui: [rereadVersion] a lê antes de soltar a trava.
+     */
+    internal fun applyAnonymized(v: GuestVersion) {
+        if (closed) return
+        if (v.etag.isNotEmpty()) {
+            replaceVersion(v)
+            restriction.onVersionRead()
+        }
+        settleAnonymized()
+    }
+
+    /** O perfil está anonimizado: limpo como numa releitura, listas relidas e a busca de quem o abriu fica velha. */
+    private fun settleAnonymized() {
+        clearShown()
+        reloadLists(guestId)
+        saved = true
+    }
+
+    /**
+     * Depois de uma releitura que seguiu um resultado desconhecido ou um conflito: se ela trouxe o perfil
+     * `ANONYMIZED`, a tela fica como no sucesso. Com a releitura falha ([GuestText.REREAD_FAILED]) não muda nada.
+     * Devolve se aplicou.
+     */
+    internal fun settleIfRereadAnonymized(): Boolean {
+        if (closed || status != GuestResponse.Status.ANONYMIZED || notice == GuestText.REREAD_FAILED) return false
+        settleAnonymized()
+        return true
+    }
+
     /**
      * Toda escrita do perfil devolve a versão nova: ela passa a ser a guardada, e uma leitura em curso, mais velha, é
      * descartada (sem deixar o `loading` preso).
@@ -184,7 +275,26 @@ class GuestProfileState(
         generation++
         loading = false
         version = v
+        readCompany()
         clearRereadFailure()
+    }
+
+    /**
+     * O resumo do ADR 0010 (sem `guests.profiles.read`) só traz o `ETag` novo: ele passa a ser o guardado, sem tocar
+     * nos campos do perfil, e uma leitura em curso, mais velha, é descartada.
+     */
+    internal fun replaceEtag(etag: String) {
+        val current = version
+        if (closed || current == null) return
+        generation++
+        loading = false
+        version = current.copy(etag = etag)
+        clearRereadFailure()
+    }
+
+    /** Uma escrita de fora da edição (a lista de restrição) mudou o perfil: a busca de quem abriu está velha. */
+    internal fun markChanged() {
+        saved = true
     }
 
     /** O aviso de releitura falha some quando uma escrita seguinte troca a versão. */
@@ -218,6 +328,8 @@ class GuestProfileState(
                 val read = source.profile(guestId)
                 if (mine == generation && guestId == this@GuestProfileState.guestId) {
                     version = read
+                    restriction.onVersionRead()
+                    readCompany()
                     clearRereadFailure()
                 }
             } catch (
@@ -294,7 +406,9 @@ class GuestProfileState(
         documents.close()
         sensitive.close()
         consents.close()
+        restriction.close()
         attachments.close()
+        rights.close()
         jobs.cancel()
     }
 

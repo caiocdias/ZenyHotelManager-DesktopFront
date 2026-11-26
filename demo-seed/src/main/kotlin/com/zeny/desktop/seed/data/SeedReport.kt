@@ -25,12 +25,15 @@ enum class SeedItem(
 }
 
 /** Relatório do seed: só contagens por tipo de item, nunca dado de hóspede ou empresa (LGPD). */
+@Suppress("TooManyFunctions") // uma função por linha do relatório: o registro de cada seeder é o conteúdo
 class SeedReport {
     private val created = IntArray(SeedItem.entries.size)
     private val kept = IntArray(SeedItem.entries.size)
     private val warnings = mutableListOf<String>()
     private var serviceChargeLine: String? = null
     private var duplicatePairLine: String? = null
+    private val careGuestLines = mutableMapOf<CareGuestKind, String>()
+    private var attachmentLine: String? = null
 
     /** Consumos de exemplo lançados e já presentes nas contas. Contados à parte dos `SeedItem`: não são cadastro. */
     var consumptionsCreated = 0
@@ -64,6 +67,19 @@ class SeedReport {
         duplicatePairLine = "par de duplicados: ${if (created) "criado" else "já existia"}"
     }
 
+    /** Linha de um hóspede do cuidado com o cadastro: `created` é `true` se esta execução o criou. */
+    fun careGuest(
+        kind: CareGuestKind,
+        created: Boolean,
+    ) {
+        careGuestLines[kind] = "${kind.label}: ${if (created) "criado" else "já existia"}"
+    }
+
+    /** Linha do anexo do hóspede restrito: `created` é `true` se esta execução o enviou. */
+    fun attachment(created: Boolean) {
+        attachmentLine = "anexo de hóspede: ${if (created) "criado" else "já existia"}"
+    }
+
     /** Aviso que não falha o seed; texto fixo, sem dado de hóspede ou empresa (LGPD). */
     fun warn(message: String) {
         warnings += message
@@ -77,7 +93,7 @@ class SeedReport {
 
     /**
      * A taxa de serviço vem logo depois do hotel (primeiro item), onde o seed a configura; a linha dos consumos
-     * fecha os itens, seguida da do par de duplicados, e os avisos vêm por último.
+     * fecha os itens, seguida da do par de duplicados e das do cuidado com o cadastro, e os avisos vêm por último.
      */
     fun lines(): List<String> {
         val consumptions =
@@ -89,7 +105,8 @@ class SeedReport {
                 .map { "${it.label}: ${createdCount(it)} criados, ${keptCount(it)} já existiam" } + consumptions
         val afterHotel = if (createdCount(SeedItem.HOTEL) + keptCount(SeedItem.HOTEL) > 0) 1 else 0
         return items.take(afterHotel) + listOfNotNull(serviceChargeLine) + items.drop(afterHotel) +
-            listOfNotNull(duplicatePairLine) + warnings.map { "aviso: $it" }
+            listOfNotNull(duplicatePairLine) + CareGuestKind.entries.mapNotNull { careGuestLines[it] } +
+            listOfNotNull(attachmentLine) + warnings.map { "aviso: $it" }
     }
 
     /** Só rótulos e contagens; nunca o hash de identidade do objeto. */

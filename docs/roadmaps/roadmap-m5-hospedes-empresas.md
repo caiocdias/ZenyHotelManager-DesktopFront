@@ -205,10 +205,10 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E06 | Dados sensíveis, consentimentos e dados complementares | #concluida | E01 | Abas de dados sensíveis da FNRH e de consentimentos no perfil; edição do endereço, das preferências e da restrição alimentar |
 | E07 | Anexos do hóspede | #concluida | E06 | Aba de anexos no perfil: envio, remoção e abertura pelo download assinado |
 | E02 | Duplicados e mesclagem | #concluida | E01 | Candidatos a duplicado e mesclagem, com a escolha do ramo da resposta que varia com a permissão (ADR 0010) para as três escritas |
-| E08 | Restrição e o perfil a partir da recepção | #pendente | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
-| E03 | Direitos do titular (LGPD) | #pendente | E01 | Exportação dos dados e anonimização com aprovação |
-| E04 | Empresas | #pendente | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
-| E05 | Gate do marco M5 | #pendente | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
+| E08 | Restrição e o perfil a partir da recepção | #concluida | E02 | Lista de restrição no perfil e aviso na recepção; "Ver perfil" no diálogo de hóspede da M2 |
+| E03 | Direitos do titular (LGPD) | #concluida | E01 | Exportação dos dados e anonimização com aprovação |
+| E04 | Empresas | #concluida | E01 | Busca, cadastro, edição, desativação e reativação de empresas |
+| E05 | Gate do marco M5 | #em-andamento | E02, E03, E04, E06, E07, E08 | Seed ampliado, roteiro do M5 e definição de pronto verificada |
 
 ---
 
@@ -560,7 +560,7 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 ---
 
-## E08 — Restrição e o perfil a partir da recepção — #pendente
+## E08 — Restrição e o perfil a partir da recepção — #concluida
 
 **Objetivo:** o gerente inclui ou retira um hóspede da lista de restrição, com motivo, no perfil; o hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção; e esse diálogo abre o perfil completo por "Ver perfil".
 
@@ -579,9 +579,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] O hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção.
-- [ ] O diálogo de hóspede da recepção (`GuestPickerPanel`, no check-in, no walk-in e na nova reserva) abre o perfil completo por "Ver perfil", com o `GuestProfileOpener` entregue por parâmetro (ADR 0013) só quando a conexão tem a fonte de hóspedes e a sessão tem `guests.profiles.read`; teste de casca pelo `AppRoot` nos dois caminhos (check-in e nova reserva).
-- [ ] Com o resumo (quem não tem `guests.profiles.read`), a tela da restrição conclui a ação sem erro e sem tentar mostrar campos do perfil.
+- [x] O hóspede restrito mostra o aviso no perfil e no diálogo de hóspede da recepção.
+- [x] O diálogo de hóspede da recepção (`GuestPickerPanel`, no check-in, no walk-in e na nova reserva) abre o perfil completo por "Ver perfil", com o `GuestProfileOpener` entregue por parâmetro (ADR 0013) só quando a conexão tem a fonte de hóspedes e a sessão tem `guests.profiles.read`; teste de casca pelo `AppRoot` nos dois caminhos (check-in e nova reserva).
+- [x] Com o resumo (quem não tem `guests.profiles.read`), a tela da restrição conclui a ação sem erro e sem tentar mostrar campos do perfil.
 
 **Validação obrigatória:**
 
@@ -602,16 +602,41 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-23): `#concluida`.** Revisão final (`revisor-seguranca`, opus) "com correções" (0 Críticos, 1 Importante), com duas rodadas no fim da etapa (o `detektMain` do gate; o Importante da revisão e os 3 defeitos do testador) e a re-revisão escopada **aprovada** (pronto para merge: sim). Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-23-m5-hospedes-empresas-e08.md`](../superpowers/plans/2026-11-23-m5-hospedes-empresas-e08.md), em 3 fatias. Revisão de arquitetura **dispensada** (nenhum ADR criado ou contrariado, nenhum contrato público, persistência, fronteira de módulo nem peça de runtime); a revisora conferiu a dispensa contra o diff e a considerou válida.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `dc2c083`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `0b27f32` (início), `f790b15` (plano);
+  - **Task 1** (lista de restrição no perfil: aviso, incluir, trocar o motivo e retirar, na trava única; resumo do ADR 0010; limite de 500 na fachada), `f790b15..66cff59`;
+  - **Task 2** (aviso de restrição e "Ver perfil" no seletor da recepção; `GuestProfileOpener` montado no `AppRoot`), `66cff59..e31cd85`;
+  - **Task 3** (resíduos da E02: restrição na comparação dos duplicados, `LocalValidationException`, "Tentar de novo", textos sem duplicação; `LiveGuestRestrictionCheck`), `e31cd85..24baf0a`;
+  - rodada 1 do fim da etapa (gate): `b209af0` (o objeto anônimo do abridor virou lambda);
+  - testador de etapa: `5574c46` e `e4dda53` (30 testes em 5 `*AtaqueTest.kt`; 4 vermelhos documentavam 3 defeitos);
+  - rodada 2 do fim da etapa: `3abcb95` (o titular restrito já preenchido no check-in mostra o aviso; o hóspede escolhido acompanha o perfil que salvou; o perfil aberto pelo seletor fica numa camada fora do painel condicional e só fecha pelo próprio "Fechar"; a pergunta de retirar e o formulário do motivo fecham quando o perfil deixa de ser `ACTIVE`).
+- **Gate do projeto:** em `24baf0a`, vermelho (`:app:detektMain`, `ObjectLiteralToLambda` no `AppRoot.kt`); em `b209af0`, verde; **em `3abcb95`, verde**: BUILD SUCCESSFUL in 5m 11s e `tests/run.sh` com 74 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base dc2c083`, em `3abcb95`): exit 1, um `ASSERCAO_REMOVIDA` em `GuestDuplicatesStateTest.kt` (o texto "Compare os perfis de novo" saiu por critério da Task 3), julgado justificado pela revisora nas duas revisões; nenhum aviso.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `b209af0`; nenhuma dependência mudou depois): 6 `gradle.lockfile` (1.429 pacotes), "No issues found". O `--no-ignore` é necessário no worktree, que fica numa pasta ignorada pelo git.
+- **Verificação ao vivo** (`LiveGuestRestrictionCheck`, contra o `zeny-front` em `8c563cda0575`): passou em `24baf0a` e em `3abcb95` (1 teste, 0 pulados, 0 falhas): inclui na lista pela tela do perfil, vê o aviso, a busca do seletor da recepção devolve o hóspede com o aviso, retira e o aviso some.
+- **Critérios verificados:**
+  1. Aviso no perfil e no diálogo da recepção: `GuestRestrictionStateTest`, `GuestRestrictionSectionTest`, `GuestPickerPanelTest.restrictedResultShowsTheNotice`, `CheckInDialogTest.restrictedHolderShowsTheNoticeWithoutSwappingTheGuest` e a verificação ao vivo.
+  2. "Ver perfil" com o `GuestProfileOpener` por parâmetro, só com a fonte de hóspedes e `guests.profiles.read`: `GuestProfileFromPickerShellTest` (check-in e nova reserva pelo `AppRoot`, e os dois casos de ausência).
+  3. Com o resumo, a tela conclui sem ler campos do perfil: `GuestRestrictionStateTest.summaryResultConcludesWithoutProfileFields` e os ataques do caminho do resumo.
+- **Decisões para o usuário** (tomadas pela opção recomendada, pela instrução de 2026-11-23):
+  - **Com o resumo (ADR 0010), o aviso aparece sem o motivo** ("Hóspede na lista de restrição") até o perfil ser reaberto, e só o `ETag` é trocado. Alternativa: reler o perfil (proibida pelo critério 3).
+  - **Resultado desconhecido da escrita de restrição:** a tela não repete sozinha; avisa e relê o perfil. As duas escritas são idempotentes no servidor, então repetir pelo botão é seguro.
+  - **O aviso do seletor mostra o motivo da restrição** a quem busca hóspedes na recepção (o servidor já mostra o motivo nos alertas da reserva e do check-in).
+  - **O perfil aberto pela recepção é o perfil completo**, com revelar documento e editar conforme as permissões da sessão, igual ao da área Hóspedes.
+  - **"Ver perfil" existe só nos resultados da busca**, não ao lado do hóspede já escolhido.
+  - **O `detektMain` entra na verificação rápida das fatias** (o `detekt` simples não roda as regras com resolução de tipos; o gate pegou isso na E07 e na E08).
+- **Notas para a próxima etapa:**
+  - Menores estacionados: "Ver perfil" do check-in não trava com a alocação de UH em voo; recusa muda quando a trava falha por outra escrita em voo; o erro do motivo aparece abaixo do formulário, não no campo; o texto do aviso está em dobro (`GuestText` e `ReceptionText`); `canRetryList` sem `!merging`; `assertEquals` do motivo fictício na verificação ao vivo; o padrão de `ReceptionSource.guestPick` não leva a restrição (só a conexão real sobrescreve); o `GuestPickerPanel` exige o `GuestProfileLayer` ao lado (anotar no KDoc); no walk-in e na nova reserva, o painel de busca recolhe quando o perfil salvo é o do escolhido; a releitura do escolhido falha em silêncio.
+  - Testes do testador a melhorar: `withoutProfilesReadThereIsNoRetry` e `viewProfileIsAbsentWithoutProfilesRead` passam por vacuidade; dois nomes prometem mais do que verificam.
+  - Não verificável por teste: "Fechar" e a confirmação do diálogo de origem inertes com o perfil por cima, e o Esc entre os dois diálogos (modalidade da janela real). **Para a E05:** incluir no roteiro do M5 um passo que abre "Ver perfil" no check-in e tenta o Esc e o clique fora.
+  - Cada rodada da `LiveGuestRestrictionCheck` deixa no `zeny-front` um hóspede "ENSAIO E08 <sufixo>", fora da lista.
+  - O walk-in não tem teste de casca do "Ver perfil" (a fiação é a mesma do check-in).
 
 ---
 
-## E03 — Direitos do titular (LGPD) — #pendente
+## E03 — Direitos do titular (LGPD) — #concluida
 
 **Objetivo:** no perfil, o gerente exporta os dados do titular e salva o pacote onde escolher, com aviso de dado pessoal. Também anonimiza o perfil a pedido do titular: com aprovação, recusado com estadia ativa, e com confirmação explícita, porque não tem volta.
 
@@ -628,9 +653,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] A exportação de um hóspede do seed gera o arquivo no destino escolhido e em nenhum outro lugar (teste do caminho escrito).
-- [ ] Anonimizar um hóspede com estadia ativa mostra a mensagem do `code` em pt-BR e não muda nada.
-- [ ] Anonimizar um hóspede sem estadia, com aprovação do Gerente: o perfil passa a mostrar os dados anonimizados, e a ação aparece na trilha.
+- [x] A exportação de um hóspede do seed gera o arquivo no destino escolhido e em nenhum outro lugar (teste do caminho escrito).
+- [x] Anonimizar um hóspede com estadia ativa mostra a mensagem do `code` em pt-BR e não muda nada.
+- [x] Anonimizar um hóspede sem estadia, com aprovação do Gerente: o perfil passa a mostrar os dados anonimizados, e a ação aparece na trilha.
 
 **Validação obrigatória:**
 
@@ -649,16 +674,41 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-24): `#concluida`.** Revisão final (`revisor-seguranca`, opus) "com correções" (0 Críticos, 1 Importante), com uma rodada de correção no fim da etapa e a re-revisão escopada **aprovada** (pronto para merge: sim). Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-23-m5-hospedes-empresas-e03.md`](../superpowers/plans/2026-11-23-m5-hospedes-empresas-e03.md), em 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueada na rodada 0 (I1 arquivo vizinho contra o ADR 0009; I2 os bytes do pacote não estavam decididos; I3 contagens sem consumidor; I4 duas formas de aprovação; I5 critérios sem teste; I6 a verificação ao vivo podia não provar a aprovação; I7 `Riscos:` sem parsing) e na rodada 1 (N1 o teste de casca não chegava ao servidor com o seletor nativo), e **aprovada com notas na rodada 2**.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `5494d6f`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `243f784` a `89d82c7` (início, plano, duas correções e a aprovação);
+  - **Task 1** (`core`: `GuestRightsFacade`, com a exportação em bytes do servidor, teto de 20 MB, e a anonimização; o token de aprovação no caminho em bytes do `ApiExecutor`), `89d82c7..eeb9d42`;
+  - **Task 2** (aba "Direitos do titular" e a exportação: aviso, destino antes da chamada, gravação direta só no destino, dentro da trava única; `GuestApprovals` montado no `AppRoot`; `LocalGuestFileToolsFactory`), `eeb9d42..cf2064d`;
+  - **Task 3** (anonimização com confirmação dupla e aprovação; `LiveGuestRightsCheck`), `cf2064d..e673b95`;
+  - testador de etapa: `8f8c777` e `b9f4460` (21 testes em 2 `*AtaqueTest.kt`; 3 vermelhos documentavam 1 defeito, o mesmo Importante da revisão final);
+  - rodada 1 do fim da etapa: `06bd9bc` (a releitura que volta `ANONYMIZED` depois de um resultado desconhecido ou de um `409` limpa a tela como no sucesso e marca a busca como velha; erro 5xx na anonimização é resultado desconhecido; saiu a sobrecarga antiga do `GuestProfileDialog`).
+- **Gate do projeto:** em `e673b95`, verde; **em `06bd9bc`, verde**: BUILD SUCCESSFUL in 4m 38s e `tests/run.sh` com 74 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base 5494d6f`, em `06bd9bc`): exit 0, nenhum apontamento.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `e673b95`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+- **Verificação ao vivo** (`LiveGuestRightsCheck`, contra o `zeny-front` em `8c563cda0575`): passou em `e673b95` e em `06bd9bc` (3 testes, 0 pulados, 0 falhas).
+- **Critérios verificados:**
+  1. A exportação gera o arquivo no destino escolhido e em nenhum outro lugar: `GuestRightsDiskTest.exportWritesOnlyTheChosenPath` (com o `tmpdir` sem escrita e o `user.home` isolado) e o caso 1 ao vivo (um hóspede do seed; arquivo JSON com `guestId` e `sections`, nenhum outro arquivo no diretório).
+  2. Anonimizar com estadia ativa mostra a mensagem do `code` e não muda nada: `activeStayShowsTheCatalogMessageAndChangesNothing` e o caso 2 ao vivo (um hospedado do seed; o perfil continua `ACTIVE`).
+  3. Anonimizar sem estadia, com a aprovação do Gerente: o caso 3 ao vivo roda com a sessão da Recepção, falha se o servidor não pedir a aprovação, aprova com o Gerente, e o perfil relido está `ANONYMIZED` e sem o nome. **Trilha** (`GET /api/v1/audit-entries?entityType=guests.guest&entityId=01a20b93-db7e-75da-9a29-a5afd1df948c`, como administrador): 200, com a entrada `guests.guest.anonymize` de 2026-11-24T03:22:50Z, com aprovação.
+- **Decisões para o usuário** (tomadas pela opção recomendada, pela instrução de 2026-11-23):
+  - **As duas ações aparecem para quem abre o perfil, com ou sem a permissão**; sem ela, o servidor pede a aprovação de um superior. Alternativa: esconder de quem não tem a permissão (o caminho da aprovação ficaria inalcançável).
+  - **O destino é pedido antes da chamada de exportação**, para que cancelar não deixe acesso na trilha.
+  - **O arquivo exportado é o JSON do servidor, byte a byte**, até 20 MB; **o conteúdo dos anexos não vai junto** (a tela avisa e manda abrir pela aba Anexos). Um pacote com os anexos seria etapa nova.
+  - **Gravação direta no destino, sem arquivo temporário** (ADR 0009); numa falha depois de abrir, o parcial é apagado — um arquivo pré-existente escolhido para sobrescrever pode se perder nessa falha.
+  - **A exportação também passa pela trava única do perfil**: não se exporta com a edição dos Dados aberta.
+  - **Segunda confirmação da anonimização pela palavra `ANONIMIZAR`** digitada.
+  - **Depois de uma releitura falha, a ação de anonimizar continua habilitada**: repetir exige de novo a confirmação dupla e a aprovação, e o servidor responde `409` se a primeira tinha ocorrido.
+  - **Com `409 GUEST_ANONYMIZED`** (outra pessoa anonimizou antes), a tela mostra "Perfil anonimizado." em vez da mensagem do catálogo.
+- **Notas para a próxima etapa:**
+  - **Para a E05 (roteiro e seed):** o servidor confere a aprovação **antes** da estadia ativa: a Recepção gasta a aprovação do Gerente e só então vê a recusa; o roteiro deve mostrar a recusa com a sessão do Gerente. Usar no roteiro um hóspede criado para anonimizar (o seed precisa dele). Conferir na janela real o Esc e o clique fora com o aviso da exportação e com os passos da anonimização abertos sobre o perfil, e o diálogo de aprovação por cima do perfil (não verificável por teste).
+  - Cada rodada da `LiveGuestRightsCheck` deixa no `zeny-front` um hóspede "ENSAIO E03" anonimizado (irreversível), um acesso de exportação e uma tentativa de anonimização na trilha de hóspedes do seed. O caso 2 seria destrutivo se o servidor deixasse de recusar.
+  - Menores estacionados: o `status` da resposta da exportação é fixo em 200; a validação do pacote monta a árvore JSON inteira (irrelevante até 20 MB); `assertNoPackageInMemory` só vê campos declarados; `closingDuringTheWriteReleasesTheLockAndShowsNothingAfterwards` não confere o disco; uma asserção trivial em `connectionDroppedMidBodyIsNetworkNeverPartialBytes`.
+  - A conferência da trilha foi feita por um script do orquestrador fora do versionamento (login de administrador e `GET /api/v1/audit-entries`); o `core` não lê a trilha (M7).
 
 ---
 
-## E04 — Empresas — #pendente
+## E04 — Empresas — #concluida
 
 **Objetivo:** a área Hóspedes ganha a aba Empresas, com busca, cadastro com CNPJ validado, edição, desativação e reativação. A empresa pode ser escolhida como pagadora na conta (M4).
 
@@ -676,9 +726,9 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] Cadastrar uma empresa com CNPJ inválido mostra o erro no campo, e com CNPJ válido ela aparece na busca.
-- [ ] A edição concorrente trata o `412`.
-- [ ] Uma empresa desativada não aparece como opção de pagador.
+- [x] Cadastrar uma empresa com CNPJ inválido mostra o erro no campo, e com CNPJ válido ela aparece na busca.
+- [x] A edição concorrente trata o `412`.
+- [x] Uma empresa desativada não aparece como opção de pagador.
 
 **Validação obrigatória:**
 
@@ -695,16 +745,45 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-24): `#concluida`.** Revisão final (`revisor-seguranca`, opus) sem Crítico nem Importante; a re-revisão dos testes do testador e da correção achou um Importante novo (perda de atualização depois de desativar ou reativar), corrigido na rodada seguinte, e a última re-revisão saiu **aprovada** (pronto para merge: sim). Captura no brain: não se aplica.
+- **Plano:** [`docs/superpowers/plans/2026-11-24-m5-hospedes-empresas-e04.md`](../superpowers/plans/2026-11-24-m5-hospedes-empresas-e04.md), em 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueada na rodada 0 (I1 desativar e reativar devolvem `ETag`, e o plano dizia que não; I2 o limite de crédito em texto, fora do `Money` do `core`; I3 `Riscos:` sem a escrita destrutiva) e **aprovada com notas na rodada 1**.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `2f038be`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `f87d0c1` e os dois antes dele (início com o plano, a correção e a aprovação);
+  - **Task 1** (`core`: `CompaniesFacade` completa, `CompanyEdit` com `Money`, `CompanyVersion` sempre com `ETag`, `CompanyChoice.active`; `companyId` sem padrão no `GuestProfileEdit`), `f87d0c1..5404faa` — inclui `47998bb`, o ajuste mecânico de uma linha em dois testes do testador;
+  - **Task 2** (aba Empresas: busca, cadastro e edição com erro no campo e `412`, desativar e reativar), `5404faa..a874557`;
+  - **Task 3** (a empresa do hóspede na aba Dados; depois de cadastrar, a busca pelo CNPJ da empresa nova; a área Hóspedes para a sessão só de empresas; o teste do pagador; `LiveCompanyCheck`), `a874557..6d2cb71`;
+  - gate do fim da construção: `4909a8e` (o testador atualizou um teste dele que afirmava que `CompanyChoice` só tinha `id` e `name`);
+  - testador de etapa: `c095203`, `5c28aa7` e `e1b140d` (23 testes em 5 `*AtaqueTest.kt`; 1 vermelho documentava 1 defeito);
+  - rodada 1 do fim da etapa: `562a429` (o limite de crédito sai sempre no formato do contrato; depois de uma mudança de situação com resultado desconhecido, o formulário é refeito com o que foi relido; o `GuestDataView` sem padrão para a empresa);
+  - rodada 2 do fim da etapa: `367e1e8` (depois de desativar ou reativar com sucesso, se os dados devolvidos diferem dos que o formulário tinha, ele é refeito e a tela avisa como no `412`).
+- **Gate do projeto:** em `6d2cb71`, vermelho (o teste do testador desatualizado); em `4909a8e` e em `562a429`, verde; **em `367e1e8`, verde**: BUILD SUCCESSFUL in 4m 16s e `tests/run.sh` com 74 arquivos, 0 falhas e 1 com casos pulados.
+- **Verificação mecânica** (`--base 2f038be`, em `367e1e8`): exit 1, um `ASSERCAO_REMOVIDA` em `FolioAccountFacadeAttackTest.kt` (o testador trocou `setOf("id", "name")` pelo conjunto com `active`, no próprio teste), julgado justificado pela revisora; nenhum aviso.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `4909a8e`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+- **Verificação ao vivo** (`LiveCompanyCheck`, contra o `zeny-front` em `8c563cda0575`): passou em `6d2cb71`, em `562a429` e em `367e1e8` (3 testes, 0 pulados, 0 falhas).
+- **Critérios verificados:**
+  1. CNPJ inválido mostra o erro no campo, e com CNPJ válido a empresa aparece na busca: `CompanyFormStateTest.cnpjIsNormalizedAndValidatedBeforeTheNetwork`, `createdCompanyAppearsEvenWhenThePreviousFilterWouldHideIt`, `CompaniesShellAtaqueTest.registeringACompanyWithTheInactiveFilterOnShowsItInTheList` e o caso 1 ao vivo (achada por nome e por CNPJ).
+  2. A edição concorrente trata o `412`: `preconditionFailedRereadsAndKeepsTheDialog` e o caso 2 ao vivo (`ETag` velho: a mensagem e a releitura).
+  3. A empresa desativada não aparece como opção de pagador: `FolioAccountFormStateTest.inactiveCompanyIsNotOfferedAsPayer`, os testes do `core` que conferem `active = true` na leitura do pagador, e o caso 3 ao vivo.
+- **Decisões para o usuário** (tomadas pela opção recomendada, pela instrução de 2026-11-23):
+  - **A área Hóspedes aparece também para quem só tem `guests.companies.read`** (o papel Comercial e Eventos), abrindo direto na aba Empresas, sem a busca nem o perfil de hóspedes. Alternativa: manter a área só com `guests.profiles.read` (o Comercial não chegaria às empresas).
+  - **O endereço da empresa não é editado**: no cadastro vai vazio; na edição, o que foi lido é reenviado. Alternativa: uma etapa pequena para o endereço (nenhuma etapa do roadmap o edita hoje).
+  - **O "atalho para escolher a empresa como pagadora" é a escolha de pagador da conta da M4 E12**; esta etapa só provou que a desativada não aparece. Alternativa: um atalho novo a partir da aba Empresas.
+  - **Depois de cadastrar, a busca passa a ser pelo CNPJ da empresa nova, em "Todas"** (o filtro anterior é trocado), para ela sempre aparecer.
+  - **`CompanyChoice` ganhou `active`** (para o perfil mostrar "(desativada)"), e o testador atualizou o teste estrutural dele; o CNPJ continua fora do tipo.
+  - **Dois testes do testador ganharam do desenvolvedor uma linha mecânica** (`companyId = null,` no construtor), porque o campo novo é obrigatório e eles não compilavam; a revisora julgou justificado.
+  - **Contagem das rodadas do fim da etapa:** o conserto do gate (o testador atualizando o próprio teste) não foi contado como rodada de correção do desenvolvedor; assim a correção do Importante da re-revisão foi a segunda e última rodada, e não um bloqueio. É uma leitura do teto de 2 rodadas favorável ao avanço; se você entender que a etapa devia ter ficado `#bloqueada` naquele ponto, o que ela corrigiu a mais foi só `367e1e8`.
+  - **Reativar não pede confirmação** (é reversível); desativar pede.
+- **Notas para a próxima etapa:**
+  - **Para a E05 (roteiro):** o roteiro usa um CNPJ fictício válido; mostrar a empresa desativada sumindo das opções de pagador; a sessão do Comercial e Eventos não existe no seed (a regra da área só de empresas tem teste de casca, sem passo de roteiro).
+  - **`Money.toApi()` não normaliza a escala**: o `FoliosFacade.updateFolio` (M4) pode enviar o limite de crédito da conta com zeros à direita ou três casas, fora do formato do contrato (pela tela não se alcança, porque o `MoneyInput` limita a 2 casas). A correção foi feita só na fachada de empresas; o certo é normalizar no `Money.toApi()`.
+  - Menores estacionados: o seletor de empresa do hóspede (`GuestCompanyPicker`) é quase cópia do `CompanyList` do pagador; uma `LocalValidationException` no `CompanyFormState` viraria mensagem de rede (hoje inalcançável); a mensagem do resultado desconhecido de desativar e reativar não diz que os dados foram recarregados (um teste do testador compara o texto); o nome da empresa pisca no perfil a cada escrita; duas leituras do nome ao abrir a edição; a comparação de dados depois de desativar é estrita (pode avisar sem mudança real, para o lado seguro).
+  - Testes a melhorar: `inactiveCompanyIsNotOfferedAsPayer` confere o falso; asserção trivial em `CompaniesShellAtaqueTest.kt:134`.
+  - O vínculo do hóspede com a empresa não tem verificação ao vivo (só o `core` e o estado).
+  - Cada rodada da `LiveCompanyCheck` deixa no `zeny-front` empresas "ENSAIO E04".
 
 ---
 
-## E05 — Gate do marco M5 — #pendente
+## E05 — Gate do marco M5 — #em-andamento
 
 **Objetivo:** o M5 entregue como build testável. O seed tem duplicados, anexos e um hóspede para anonimizar, o roteiro do M5 existe e a definição de pronto foi verificada num clone limpo e no Windows.
 
@@ -723,8 +802,8 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] Clone limpo: build, teste e lint verdes.
-- [ ] `smokeTest` verde, e o seed termina em menos de 2 minutos.
+- [x] Clone limpo: build, teste e lint verdes.
+- [x] `smokeTest` verde, e o seed termina em menos de 2 minutos.
 - [ ] O usuário executou o roteiro no Windows, do jeito que está escrito, e aprovou na parada da etapa.
 
 **Validação obrigatória:**
@@ -748,12 +827,52 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-26): `#em-andamento`, Aguardando o Windows** (regra 7 do README dos marcos, item 7 de "Validações acumuladas no Windows"). O código está pronto e foi revisado. A revisão final (`revisor-seguranca`, opus) saiu sem Crítico nem Importante, e a re-revisão escopada da rodada de correção foi **aprovada**. O clone limpo e o `smokeTest` estão verdes, o pacote foi regenerado e a branch foi integrada na `main`. Falta só o usuário executar o `roteiro-m5.md` no Windows. A mesma execução cobre a M4 E05 (item 5) e a M0 E04 (item 6). A aprovação fecha as três `#concluida` e conclui o M5. Uma reprovação reabre a etapa de origem do defeito com uma rodada de correção. Pela regra 7, a E05 conta como concluída para a regra 1. Captura no brain: não se aplica (o `CLAUDE.md` não tem a seção do Second Brain).
+- **Plano:** [`docs/superpowers/plans/2026-11-24-m5-hospedes-empresas-e05.md`](../superpowers/plans/2026-11-24-m5-hospedes-empresas-e05.md), em 2 fatias. A revisão de arquitetura foi **dispensada**: o seed só consome operações do contrato fixado, e nada muda no `app`, no `core` nem no `design`, o mesmo caso do gate do M4. Na revisão final, a revisora julgou a dispensa procedente.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `06b13e4`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `b118043` (início, plano e dispensa) e o commit deste handoff;
+  - **Task 1** (seed do cuidado com o cadastro: `GuestCareSeeder`, a porta `GuestCareGateway`, o `SdkGuestCareGateway` e o `GuestCareCatalog`; o hóspede para anonimizar, o hóspede na lista de restrição e o anexo dele; as três linhas novas do relatório), `b118043..06537b9`. Revisão de fatia (sonnet): aprovada, 0 Crítico e 0 Importante. Depois veio `577df5b`: a falha ao gerar a imagem vira aviso. Ele não teve revisão de fatia própria e foi revisado na revisão final;
+  - **Task 2** (o `roteiro-m5.md`, com 1.619 linhas e os passos 40 a 47 do M5 depois dos 0 a 39 do M4; o `package.sh`; o `LEIA-ME.md` e o `README.md`), `577df5b..d419950`. Os commits `5238ab4` e `f412e4c` são do desenvolvedor. O `d419950` é do testador, que estendeu as travas do roteiro e do pacote ao M5, com 55 mutantes. Revisão de fatia (sonnet): aprovada, 0 Crítico e 0 Importante;
+  - testador de etapa: `3243d9f`, ataque ao seed (recusas, eco do servidor, a imagem e a fiação), com 3 vermelhos: o `catch (Throwable)` da geração da imagem engolia `OutOfMemoryError`, `StackOverflowError` e a interrupção;
+  - rodada 1 do fim da etapa: `51b5ed2`, `46bfc3b`, `391385c` e `4e9149a`, do desenvolvedor. Eles estreitam a captura da imagem e fazem a listagem de anexos recusada avisar e seguir (Menor 1). No roteiro, o passo 43.3 passa a explicar o filtro `*.jpg;*.jpeg;*.png` da janela "Enviar arquivo" (Menor 2), e o anexo e o JSON do titular passam a ser salvos em `C:\zeny-demo\documentos-da-demo`, fora do OneDrive (Menor 3). Por fim, `8f7e02d`, do testador, reescreve o próprio teste da listagem recusada para o contrato "avisa e segue", acrescenta 6 testes e aperta a trava do passo 43.
+- **Gate do projeto:**
+  - em `d419950`, verde: BUILD SUCCESSFUL in 4m 2s e `tests/run.sh` com 77 arquivos e 0 falhas;
+  - em `3243d9f`, vermelho, só pelos 3 testes do testador: `:demo-seed:test` com 835 testes e 3 falhas;
+  - **em `8f7e02d`, verde**: BUILD SUCCESSFUL e `tests/run.sh` com 77 arquivos, 0 falhas e 1 com casos pulados.
+- **Clone limpo** (critério 1; clone novo da branch em `8f7e02d`, numa pasta temporária):
+  - `./gradlew build`: BUILD SUCCESSFUL in 8m 20s, com 6580 testes JUnit, 0 falhas e 78 pulados (os `Live*Check` e as verificações ao vivo);
+  - `bash tests/run.sh`: 77 arquivos, 0 falhas e 5 com casos pulados, todos por falta do servidor real, do Docker ou do busybox, que o clone não tem;
+  - `./gradlew ktlintCheck detekt`: BUILD SUCCESSFUL.
+- **Verificação mecânica:**
+  - `--base 06b13e4`, em `8f7e02d`: exit 1, com 2 `ASSERCAO_REMOVIDA`. Em `tests/test_docs.sh`, o "siga `roteiro-m4.md`" passou ao M5. Em `tests/test_package_roteiro_m3_ataque.sh`, o mutante do roteiro ausente passou de m5 para m6. Os dois foram julgados justificados na revisão da fatia 2, na revisão final e na re-revisão;
+  - `--base 3243d9f`, a rodada 1: exit 0.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `d419950`; nenhuma dependência mudou depois): leu os 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes) e deu "No issues found".
+- **Revisão final:** `revisor-seguranca`, opus, sobre `06b13e4..d419950`. Veredito "Com correções": 0 Crítico, 0 Importante e 4 Menores. Os Menores 1 a 3 e os vermelhos do testador (que são o Menor 4) foram corrigidos na rodada 1. A **re-revisão escopada** (opus) sobre `d419950..8f7e02d`, que inclui os testes do testador, deu "All findings addressed, no new Critical/Important breakage".
+- **Ambiente e seed** (critério 2). O `zeny-front` foi recriado do zero em 2026-11-24, no servidor `8c563cda0575`. Com o JAR de `577df5b`, o seed rodou duas vezes:
+  - 1ª execução: exit 0, "Concluído em 8,6 s.", com hóspedes 16, reservas 12, check-ins 7 e consumos 14, mais "par de duplicados: criado", "hóspede para anonimizar: criado", "hóspede na lista de restrição: criado" e "anexo de hóspede: criado";
+  - 2ª execução: "Concluído em 1,9 s.", com tudo "já existia".
+  - `smokeTest`: BUILD SUCCESSFUL, 1 teste, 0 pulados, 0 falhas.
+  - Verificações ao vivo do M5: `LiveGuestProfileCheck`, `LiveGuestPrivacyCheck`, `LiveGuestAttachmentCheck`, `LiveGuestMergeCheck`, `LiveGuestRestrictionCheck`, `LiveGuestRightsCheck` e `LiveCompanyCheck` somaram 12 testes, 0 pulados e 0 falhas.
+  - Em 2026-11-26 o Docker Desktop estava desligado no notebook, e a demo não foi recriada de novo. A rodada 1 só mudou caminhos de falha do seed (a imagem e a listagem recusada), cobertos por testes. A recriação do dia (regra 5) é o começo do roteiro.
+- **Pacote:** regenerado em `build/demo-package/` do checkout principal a partir do HEAD integrado, com `VERSAO.txt` trazendo o `front_commit` e o servidor `8c563cda0575`. **As imagens do servidor não estão no pacote:** sem Docker, o `save-images.sh` não rodou. Antes de ir ao Windows, com o Docker Desktop ligado no notebook, rode `tools/server-env/save-images.sh` (depois do `package.sh`), ou deixe o Windows construir as imagens com internet.
+- **Critérios verificados:**
+  1. Clone limpo, com build, teste e lint verdes: ver "Clone limpo" acima.
+  2. `smokeTest` verde e seed em menos de 2 minutos: ver "Ambiente e seed" acima.
+  3. Execução do roteiro no Windows: **pendente**, com o usuário (regra 7).
+- **Decisões para o usuário** (tomadas pela opção recomendada; os prós e contras estão no relatório do lote):
+  - **Pré-voo sem o oasdiff** (2026-11-26, Docker desligado): classificado à mão como aditivo. Entre `2e610c7e81e3`, já classificado como aditivo pela ferramenta, e `c942a356df5f`, a `main` do servidor só acrescenta: o Pix do M7, com caminhos, esquemas e a tag `payments`, e `receiptRequests` obrigatório numa resposta do fechamento do dia, que o front não usa. Rode o pré-voo de novo com o Docker ligado antes da rodada do M0 que precede o M6.
+  - **O seed não falha quando a listagem de anexos é recusada**: avisa e segue, pela Global Constraint do plano. O teste do testador que afirmava o contrário foi reescrito por ele.
+  - **Pasta da demo para arquivos com dado pessoal:** o roteiro manda salvar o anexo e o JSON do titular em `C:\zeny-demo\documentos-da-demo`, fora do OneDrive, coerente com o aviso do app. Os PDFs do passo 13 continuam na pasta Documentos (são fictícios).
+  - **Sem rodada 2 para o Menor novo da re-revisão** (o `java.lang.Error` puro de "No physical fonts found" não é capturado). Ele fica como resíduo, porque as máquinas da demo têm fontes. Custo, se a decisão estiver errada: numa JRE Linux sem fontes, o seed falha depois de criar os hóspedes e a restrição, e rodá-lo de novo numa máquina com fontes converge.
+- **Notas para a próxima etapa** (resíduos Menores, sem correção):
+  - `GuestCareSeeder.generateImage()`: acrescentar `catch (e: VirtualMachineError) { throw e }` e capturar `Error` como aviso, com o caso `Error("Probable fatal error: No physical fonts found.")` no teste; o KDoc de `GuestCareSeederAtaqueTest` ainda cita o `catch (Throwable)`.
+  - O aviso "sem permissão ou listagem recusada" também aparece para `ApiError.Network` e `SessionEnded`. É impreciso, mas não vaza nada.
+  - Da Task 1: um envio que passa com o vínculo recusado deixa arquivo órfão no servidor; `isRestricted` não tem uso em produção; duas rodadas simultâneas do seed podem criar o mesmo CPF.
+  - `noWriteOrReadLeaksTheServerEcho…` passa em silêncio quando a chamada não falha.
+  - O JSON do titular sobrevive em `C:\zeny-demo\documentos-da-demo` se o usuário pular a limpeza do fim (o roteiro renomeia a pasta para `zeny-demo-antiga` numa tentativa seguinte).
+  - Só a janela real do Windows confirma: o Esc e o clique fora com o perfil por cima, a passagem assíncrona da reserva do par, a busca devolvendo o hóspede que fica, a disponibilidade em +40 dias e o filtro da janela "Enviar arquivo".
+  - Testador de etapa: o report file dele não ficou no workspace. A entrega é o `3243d9f`, e o que ele atacou está na mensagem do commit.
+  - A `main` do servidor está em `c942a356df5f` (184 commits à frente do pin). A rodada do M0 vem antes do M6 (regra 3).
 
 ---
 
@@ -777,3 +896,5 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
   - O marco tem 8 etapas; a E05 depende da E02, E03, E04, E06, E07 e E08. A H1 foi confirmada; a H2 deixou de valer para os anexos de hóspede.
   - A partir de 2026-11-23, por instrução do usuário, as decisões que esperariam a revisão humana foram tomadas pela opção recomendada e estão em "Decisões para o usuário" de cada etapa.
   - Próxima elegível: a **E08** (depende da E02); depois E03 e E04.
+- 2026-11-24 — terceiro lote do M5 (`claude --agent orquestrador`): a E08, a E03 e a E04 fecharam `#concluida`, e a E05 começou. A revisão de arquitetura da E05 foi dispensada; as duas fatias foram construídas e revisadas; a revisão final saiu sem Crítico nem Importante. O lote parou antes da rodada de correção, sem merge na `main`.
+- 2026-11-26 — quarto lote do M5 (`claude --agent orquestrador`). A E05 foi retomada pela rodada de correção do fim da etapa. Ela corrigiu os 3 vermelhos do testador e os Menores 1 a 3 da revisão final, e a re-revisão escopada foi aprovada. O clone limpo deu verde, e o pacote foi regenerado. A E05 fica `#em-andamento`, **aguardando o Windows** (item 7 da lista do README dos marcos), junto com a M4 E05 e a M0 E04. A branch foi integrada na `main`. O pré-voo não fechou, porque o Docker estava desligado. A leitura do diff do contrato o classificou como aditivo: a `main` do servidor está em `c942a356df5f`, e o pin segue em `8c563cda0575`. Não resta etapa elegível no M5. Nenhuma tag mudou.

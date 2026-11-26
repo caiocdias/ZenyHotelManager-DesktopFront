@@ -14,7 +14,8 @@ data class GuestVersion(
 /**
  * Os campos que a aba Dados edita. Texto em branco vira "sem valor" (`null` explícito no `PUT`). `gender` é o valor
  * serial do enum (`FEMALE`, `MALE`, `OTHER`, `NOT_INFORMED`) ou `null`. O [address], as [preferences] e as
- * [dietaryRestrictions] não têm valor padrão: nenhum chamador apaga por omissão (ADR 0014). É dado pessoal: o
+ * [dietaryRestrictions] e o [companyId] (`null` = sem empresa) não têm valor padrão: nenhum chamador apaga por
+ * omissão (ADR 0014). É dado pessoal: o
  * `toString` não mostra nada.
  */
 data class GuestProfileEdit(
@@ -32,6 +33,7 @@ data class GuestProfileEdit(
     val address: GuestAddressInput?,
     val preferences: GuestPreferencesInput,
     val dietaryRestrictions: String?,
+    val companyId: String?,
 ) {
     override fun toString(): String = "GuestProfileEdit(***)"
 }

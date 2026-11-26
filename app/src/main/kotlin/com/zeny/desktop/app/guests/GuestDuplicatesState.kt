@@ -8,8 +8,10 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.WriteFailure
 import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.GuestVersion
+import com.zeny.desktop.core.facade.LocalValidationException
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.GuestResponse
+import com.zeny.desktop.sdk.model.GuestRestrictionResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -62,7 +64,14 @@ class GuestComparison(
     val rows: List<ComparisonRow> =
         comparisonLines(first.guest).zip(comparisonLines(second.guest)) { (label, one), (_, other) ->
             ComparisonRow(label, one, other)
-        }
+        } + restrictionRow(first.guest, second.guest)
+
+    /** A restrição só do absorvido passa ao perfil que fica na mesclagem (nota da E02): aviso fixo, só nesse caso. */
+    val restrictionNote: String?
+        get() =
+            GuestText.RESTRICTION_PROPAGATES.takeIf {
+                absorbed.guest.restriction.isSet && !survivor.guest.restriction.isSet
+            }
 
     override fun toString(): String = "GuestComparison(survivorIsFirst=$survivorIsFirst)"
 }
@@ -83,6 +92,21 @@ private fun comparisonLines(guest: GuestResponse): List<Pair<String, String>> =
         "Documentos" to GuestText.documents(guest),
         "VIP" to if (guest.vip) "Sim" else "Não",
     ).map { (label, value) -> label to (value?.takeIf { it.isNotBlank() } ?: GuestText.NOT_FILLED) }
+
+private val Option<GuestRestrictionResponse?>.isSet: Boolean get() = (this as? Option.Some)?.value != null
+
+/** A linha da lista de restrição, só quando algum dos dois perfis está nela. */
+private fun restrictionRow(
+    first: GuestResponse,
+    second: GuestResponse,
+): List<ComparisonRow> =
+    if (first.restriction.isSet || second.restriction.isSet) {
+        listOf(
+            ComparisonRow(GuestText.RESTRICTION_TITLE, GuestText.restrictionOf(first), GuestText.restrictionOf(second)),
+        )
+    } else {
+        emptyList()
+    }
 
 private fun Option<String?>.text(): String? = (this as? Option.Some)?.value
 
@@ -107,7 +131,7 @@ private fun DuplicateCandidateResponse.toPair() =
  *
  * "Mesclar" só existe com `guests.profiles.merge` ([mergeOffered]) e pede confirmação ([requestMerge], depois
  * [confirmMerge]); a confirmação diz o nome, a coluna e os documentos mascarados de cada um. No `412`, relê os dois
- * perfis e avisa, sem reenviar. A recusa local da fachada (`IllegalArgumentException`, antes da rede) é definitiva:
+ * perfis e avisa, sem reenviar. A recusa local da fachada (`LocalValidationException`, antes da rede) é definitiva:
  * avisa que nada foi enviado e mantém a comparação. A falha que o `core` não classifica como definitiva
  * (`classifyWriteFailure`) ou o `409 GUEST_ALREADY_MERGED` deixam o resultado desconhecido: a lista é relida. No êxito
  * (perfil inteiro ou resumo), avisa "Perfis unificados." e relê a lista, sem ler campos do perfil; nos dois casos, os
@@ -171,6 +195,9 @@ class GuestDuplicatesState(
     /** Uma mesclagem terminou (ou pode ter terminado): a busca da área está velha. */
     var searchIsStale by mutableStateOf(false)
         private set
+
+    /** A leitura da lista de pares falhou e nada a refaz: "Tentar de novo" relê. */
+    val canRetryList: Boolean get() = canRead && !closed && !loading && error != null
 
     val canMerge: Boolean get() = mergeOffered && comparison != null && !merging && !comparing
 
@@ -283,7 +310,7 @@ class GuestDuplicatesState(
                 merged(GuestText.MERGED_OK)
             } catch (
                 // A recusa local da fachada (antes da rede) é definitiva: nada foi enviado, a comparação fica.
-                @Suppress("SwallowedException") e: IllegalArgumentException,
+                @Suppress("SwallowedException") e: LocalValidationException,
             ) {
                 message = GuestText.MERGE_NOT_SENT
             } catch (

@@ -396,6 +396,12 @@ class FakeReceptionSource : ReceptionSource {
         return snapshot
     }
 
+    /** O hóspede como o seletor o guarda (com restrição); sem entrada, vale o titular de [holders]. */
+    val guestPicks = mutableMapOf<String, GuestPick>()
+
+    override suspend fun guestPick(guestId: String): GuestPick =
+        guestPicks[guestId]?.also { holderCalls += guestId } ?: GuestPick(guestId, holder(guestId))
+
     override suspend fun holder(guestId: String): HolderSummary {
         holderCalls += guestId
         val snapshot = holders[guestId]

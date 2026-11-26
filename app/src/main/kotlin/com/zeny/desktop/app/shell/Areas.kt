@@ -11,7 +11,7 @@ enum class Area(
     RECEPTION("recepcao", "Recepção", setOf("frontdesk.stays.checkin", "frontdesk.stays.checkout")),
     RESERVATIONS("reservas", "Reservas", setOf("reservations.reservations.read")),
     ACCOUNTS("contas", "Contas e caixa", setOf("billing.folios.read", "billing.cashier.operate")),
-    GUESTS("hospedes", "Hóspedes", setOf("guests.profiles.read")),
+    GUESTS("hospedes", "Hóspedes", setOf("guests.profiles.read", "guests.companies.read")),
     HOUSEKEEPING("governanca", "Governança", setOf("rooms.status.read")),
     MANAGEMENT(
         "gestao",

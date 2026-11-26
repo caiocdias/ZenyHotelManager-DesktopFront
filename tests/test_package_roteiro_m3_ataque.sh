@@ -147,15 +147,15 @@ leia_problems() {
 }
 assert_eq "" "$(leia_problems "$pk5/LEIA-ME.md" "$pk5")" "LEIA-ME do pacote: cita só os roteiros presentes, todos eles, e manda seguir o roteiro mais novo"
 # A conferência reprova um LEIA-ME que cita roteiro ausente, que esquece um presente ou que aponta um roteiro velho.
-# Desde a M4 E05 o pacote leva o roteiro-m4.md: o roteiro ausente do mutante passa a ser o roteiro-m5.md.
-sed 's/`roteiro-m1\.md`\./`roteiro-m1.md` e `roteiro-m5.md`./' "$pk5/LEIA-ME.md" >"$tmp/leia-m5.md"
-assert_contains "$(leia_problems "$tmp/leia-m5.md" "$pk5")" "cita roteiro-m5.md, que não está no pacote" "mutante: o LEIA-ME cita um roteiro ausente"
+# Desde a M4 E05 o pacote leva o roteiro-m4.md e, desde a M5 E05, o roteiro-m5.md: o roteiro ausente do mutante passa a ser o roteiro-m6.md.
+sed 's/`roteiro-m1\.md`\./`roteiro-m1.md` e `roteiro-m6.md`./' "$pk5/LEIA-ME.md" >"$tmp/leia-m6.md"
+assert_contains "$(leia_problems "$tmp/leia-m6.md" "$pk5")" "cita roteiro-m6.md, que não está no pacote" "mutante: o LEIA-ME cita um roteiro ausente"
 sed 's/`roteiro-m2\.md` e `roteiro-m1\.md`/`roteiro-m1.md`/' "$pk5/LEIA-ME.md" >"$tmp/leia-sem-m2.md"
 assert_contains "$(leia_problems "$tmp/leia-sem-m2.md" "$pk5")" "não cita roteiro-m2.md" "mutante: o LEIA-ME esquece um roteiro do pacote"
-# O topo manda seguir o roteiro mais novo (o m3 até a M3, o m4 desde a M4 E05): o mutante o troca pelo do M2.
+# O topo manda seguir o roteiro mais novo (o m3 até a M3, o m4 desde a M4 E05, o m5 desde a M5 E05): o mutante o troca pelo do M2.
 sed -E 's/siga `roteiro-m[0-9]+\.md` do início ao fim/siga `roteiro-m2.md` do início ao fim/' "$pk5/LEIA-ME.md" >"$tmp/leia-velho.md"
 assert_contains "$(leia_problems "$tmp/leia-velho.md" "$pk5")" "o topo não manda seguir o roteiro mais novo" "mutante: o topo aponta o roteiro do M2"
-for m in leia-m5 leia-sem-m2 leia-velho; do
+for m in leia-m6 leia-sem-m2 leia-velho; do
   cmp -s "$pk5/LEIA-ME.md" "$tmp/$m.md" && _assert_fail "mutante $m difere do LEIA-ME (a expressão não casou)"
 done
 # README do repositório: cita só roteiros que o pacote leva e aponta o mais novo como o gate atual.

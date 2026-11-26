@@ -91,6 +91,7 @@ fun ReceptionScreen(
     registrationCard: ((reservationId: String, code: String) -> RegistrationCardState)? = null,
     folio: FolioWiring? = null,
     checkOut: CheckOutSource? = null,
+    guestProfile: GuestProfileOpener? = null,
 ) {
     val currentCard by rememberUpdatedState(registrationCard)
     val card = rememberRegistrationCard(detail) { currentCard }
@@ -138,14 +139,14 @@ fun ReceptionScreen(
             }
         }
     }
-    checkInUi.Show(detail, card)
+    checkInUi.Show(detail, card, guestProfile)
     card.Show()
     stay.Show(detail)
     tracesUi.ShowForm()
     folioUi.Show(folio)
     checkOutUi.Show(folio)
     walkInState?.let { state ->
-        WalkInDialog(state) {
+        WalkInDialog(state, guestProfile) {
             state.close()
             walkInState = null
             panel.refresh()
@@ -171,6 +172,7 @@ private class CheckInUi {
     fun Show(
         detail: ReservationDetailState,
         card: RegistrationCardUi,
+        guestProfile: GuestProfileOpener?,
     ) {
         val open = state ?: return
         val cardTarget = target
@@ -182,6 +184,7 @@ private class CheckInUi {
         }
         CheckInDialog(
             open,
+            profileOpener = guestProfile,
             onClose = close,
             onOpenCard =
                 cardTarget?.takeIf { card.available }?.let { t ->

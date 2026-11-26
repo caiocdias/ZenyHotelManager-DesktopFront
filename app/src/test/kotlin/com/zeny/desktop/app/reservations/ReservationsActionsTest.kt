@@ -9,11 +9,15 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.AppController
 import com.zeny.desktop.app.AppRoot
+import com.zeny.desktop.app.guests.FakeGuestSource
+import com.zeny.desktop.app.guests.GuestSource
+import com.zeny.desktop.app.guests.guest
 import com.zeny.desktop.app.reception.FakeReceptionSource
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
@@ -23,6 +27,7 @@ import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovalInput
+import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.PdfDocument
@@ -176,6 +181,7 @@ private class ActionsConnection(
     val confirm: ReservationConfirmSource? = null,
     val confirmations: ReservationConfirmations? = null,
     val granted: Set<String> = emptySet(),
+    val guests: GuestSource? = null,
 ) : ServerConnection {
     override val state = MutableStateFlow<SessionState>(SessionState.LoggedOut)
     var meCalls = 0
@@ -222,6 +228,8 @@ private class ActionsConnection(
     override fun availabilitySource(): AvailabilitySource? = availability
 
     override fun newReservationSource(): NewReservationSource? = newReservation
+
+    override fun guestSource(): GuestSource? = guests
 
     override fun reservationChangeSource(): ReservationChangeSource? = change
 
@@ -626,6 +634,7 @@ class ReservationsActionsTest {
         permissions: Set<String>,
         withBooking: Boolean = true,
         confirmations: ReservationConfirmations? = null,
+        guests: GuestSource? = null,
     ): Reserve {
         val rig = rig(item("CONFIRMED"))
         // O `me` da conexão falsa devolve este conjunto: as permissões efetivas da sessão, que a casca entrega.
@@ -640,6 +649,7 @@ class ReservationsActionsTest {
                 availability,
                 newReservation = booking.takeIf { withBooking },
                 confirmations = confirmations,
+                guests = guests,
             )
         return Reserve(rig, availability, booking, connection)
     }
@@ -684,6 +694,38 @@ class ReservationsActionsTest {
             onNodeWithTag("new-reservation-dialog").assertDoesNotExist()
             onNodeWithTag("registration-card-dialog").assertExists()
             assertEquals(listOf(arCreatedId.toString()), asked)
+        }
+    }
+
+    @Test
+    fun newReservationPickerOpensTheGuestProfile() {
+        val guests =
+            FakeGuestSource().apply {
+                val ana = guest(id = Uuid.parse(arGuest.id), fullName = "Ana Perfil")
+                profiles[arGuest.id] = GuestVersion(ana, "\"1\"")
+            }
+        val setup = reserve(setOf(MANAGE, READ, GUESTS_READ, AVAILABILITY_READ), guests = guests)
+        shell(setup.connection) {
+            open("Reservas")
+            quoteTheStay()
+            click("quote-reserve-0")
+            onNodeWithTag("guest-query").performTextInput("Ana")
+            click("guest-search")
+            onNodeWithTag("guest-view-profile-0").performScrollTo()
+            click("guest-view-profile-0")
+
+            onNodeWithTag("guest-profile").assertExists()
+            assertEquals(listOf(arGuest.id), guests.profileCalls)
+            assertEquals(0, setup.booking.calls.size)
+
+            click("guest-close")
+
+            onNodeWithTag("guest-profile").assertDoesNotExist()
+            onNodeWithTag("new-reservation-dialog").assertExists()
+            onNodeWithTag("guest-result-0").assertExists()
+            click("guest-pick-0")
+            click("new-reservation-submit")
+            assertEquals(1, setup.booking.calls.size)
         }
     }
 
