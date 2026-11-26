@@ -53,7 +53,9 @@
 
 ## Revisão de arquitetura
 
-(pendente)
+- **Veredito:** aprovado com notas (rodada 1), `revisor-arquitetura`, modelo opus.
+- **Rodadas:** 1. Rodada 0: bloqueado (I1 enums fechados do contrato tratados como extensíveis; I2 `Riscos:` sem dado pessoal; I3 ciclo de vida e versão dos estados do painel indefinidos; I4 fiação da `AreaContent` e regra do `C-M6`; I5 testes de tela sem nome; 13 Menores). Rodada 1: aprovado com notas, os achados da rodada 0 resolvidos.
+- **Notas Menores:** N1 com `user` depois de `onOpenShift`, a chamada do `AppRoot` com lambda no fim deixa de compilar: o desenvolvedor passa a usar `onOpenShift = { … }, user = state.user` (o `AppRoot.kt` já está na Task 2); N2 o rótulo antigo da verificação ao vivo (aplicada no texto); a falta de `ARCHITECTURE.md` fica como nota (julgado contra a spec, o design, os ADRs e o código).
 
 ---
 
@@ -123,7 +125,7 @@
 - `RoomMapScreenTest` (histórico no painel): `room-history`, `room-history-row-<índice>`, `room-history-more` (traz a página seguinte) e `room-history-retry`. `RoomDiscrepanciesScreenTest` (aba): `housekeeping-tab-map` e `housekeeping-tab-discrepancies` trocam de aba; `discrepancy-row-<índice>` mostra a linha e, clicada, volta ao mapa com a UH aberta; `discrepancies-empty` no vazio; `discrepancies-refresh` relê.
 - `LiveRoomGovernanceCheck` (opt-in por `ZENY_LIVE_HOUSEKEEPING=1`, no molde da `LiveRoomMapCheck`; com `ZENY_LIVE_URL`, `ZENY_LIVE_HOUSEKEEPER_*` e `ZENY_LIVE_VIEWER_*`; credenciais nunca impressas; nada além de ids e números de UH na saída):
   1. a Governanta, pelo state holder real sobre o `CoreConnection`, muda a governança de uma UH vaga; o `RoomMapState` da Recepcionista, em outra sessão, mostra a situação nova em até 2 s (critério 1 da etapa), medido como na `LiveRoomMapCheck`;
-  2. o estado das ações da Recepcionista não oferece transição nem "Registrar ocupação"; a transição chamada direto no estado recebe `403` e mostra a mensagem do catálogo (critério 2);
+  2. o estado das ações da Recepcionista não oferece transição nem a seção "Ocupação encontrada"; a transição chamada direto no estado recebe `403` e mostra a mensagem do catálogo (critério 2);
   3. o histórico da UH, lido pelo state holder da Governanta, mostra a mudança com o nome dela, a origem "Manual" e a hora no fuso do hotel (critério 3);
   4. uma observação "Vaga" registrada numa UH que a recepção tem ocupada aparece na aba Divergências; a verificação desfaz o que fez (volta a situação de governança e registra a observação coerente, que tira a divergência; as observações ficam gravadas, porque o servidor só acrescenta), para não sujar o roteiro. Sem UH ocupada no ambiente (o seed deixa hospedados), o teste **falha** com a mensagem dizendo isso, nunca pula.
   O orquestrador roda: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 540 ./gradlew :app:test --tests '*LiveRoomGovernanceCheck' --rerun)`, com a contagem conferida no XML do JUnit (4 testes, 0 pulados).
