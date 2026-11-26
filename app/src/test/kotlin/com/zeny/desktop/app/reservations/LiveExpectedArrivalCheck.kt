@@ -19,7 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.util.UUID
-import kotlin.random.Random
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,7 +48,7 @@ private const val AVAILABILITY_READ = "reservations.availability.read"
 private const val G1_CPF_BASE = "202600101"
 private const val CPF_FIRST_WEIGHT = 10
 private const val CPF_MODULUS = 11
-private const val NO_OFFER = "NEED_SEED: sem unidade do STD/BALCAO na data do ensaio; recrie a demo"
+private const val NO_OFFER = "NEED_SEED: sem unidade do STD/BALCAO em nenhum dia da janela do ensaio; recrie a demo"
 private const val NO_G1 = "NEED_SEED: o hóspede G1 do seed não foi achado pelo CPF fictício; rode o demo-seed"
 
 /**
@@ -121,14 +120,20 @@ class LiveExpectedArrivalCheck {
                     ?.id
                     ?.toString() ?: fail(NO_G1)
             val today = core.hotel.businessDate()
-            val arrival = BusinessDate(today.value.plusDays(Random.nextLong(FIRST_ARRIVAL_DAYS, LAST_ARRIVAL_DAYS + 1)))
+            // Percorre a janela em ordem (sem sorteio): só é NEED_SEED se nenhum dia dela tiver unidade.
+            val (arrival, offer) =
+                (FIRST_ARRIVAL_DAYS..LAST_ARRIVAL_DAYS).firstNotNullOfOrNull { days ->
+                    val day = BusinessDate(today.value.plusDays(days))
+                    core.reservations
+                        .quoteStay(day, BusinessDate(day.value.plusDays(1)), ADULTS, emptyList())
+                        .offers
+                        .firstOrNull { it.roomTypeCode == STD && it.ratePlanCode == BALCAO && it.availableUnits > 0 }
+                        ?.let { day to it }
+                } ?: fail(
+                    "$NO_OFFER (${BusinessDate(today.value.plusDays(FIRST_ARRIVAL_DAYS)).toApi()} a " +
+                        "${BusinessDate(today.value.plusDays(LAST_ARRIVAL_DAYS)).toApi()})",
+                )
             val departure = BusinessDate(arrival.value.plusDays(1))
-            val offer =
-                core.reservations
-                    .quoteStay(arrival, departure, ADULTS, emptyList())
-                    .offers
-                    .firstOrNull { it.roomTypeCode == STD && it.ratePlanCode == BALCAO && it.availableUnits > 0 }
-                    ?: fail("$NO_OFFER (${arrival.toApi()})")
             val input =
                 BookingInput(
                     holderGuestId = holder,
