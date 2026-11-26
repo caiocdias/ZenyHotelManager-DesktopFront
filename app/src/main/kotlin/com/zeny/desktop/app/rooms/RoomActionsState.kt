@@ -1,0 +1,268 @@
+package com.zeny.desktop.app.rooms
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.WriteFailure
+import com.zeny.desktop.core.error.classifyWriteFailure
+import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.HousekeepingTransition
+import com.zeny.desktop.core.facade.HousekeepingTransition.MARK_CLEAN
+import com.zeny.desktop.core.facade.HousekeepingTransition.MARK_DIRTY
+import com.zeny.desktop.core.facade.HousekeepingTransition.MARK_INSPECTED
+import com.zeny.desktop.core.facade.HousekeepingTransition.REJECT_INSPECTION
+import com.zeny.desktop.core.facade.RoomServiceFlag
+import com.zeny.desktop.core.facade.RoomStatusVersion
+import com.zeny.desktop.sdk.model.RoomStatusResponse
+import com.zeny.desktop.sdk.model.RoomStatusResponse.HousekeepingStatus
+import com.zeny.desktop.sdk.model.RoomStatusResponse.Occupancy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+private const val MANAGE = "rooms.status.manage"
+private const val OBSERVE = "rooms.status.observe"
+private const val FLAG = "rooms.status.flag"
+private const val GUEST_COUNT_FIELD = "guestCount"
+private const val PRECONDITION_REQUIRED = 428
+private val GUEST_COUNT_RANGE = 1..40
+private val DIGITS = Regex("\\d+")
+
+internal const val STALE_ROOM =
+    "A UH foi alterada por outra pessoa. A situação foi recarregada; confira e tente de novo."
+internal const val UNCONFIRMED_CHANGE = "Não foi possível confirmar a alteração."
+internal const val GUEST_COUNT_REFUSED = "Informe um número de 1 a 40."
+internal const val OBSERVATION_RECORDED = "Ocupação registrada."
+
+/**
+ * As ações do painel de uma UH: a mudança de governança, a ocupação encontrada e a sinalização, oferecidas conforme
+ * as [permissions] da casca (ADR 0013) e a situação mostrada; quem decide é o servidor, e por isso a ação chamada
+ * direto, sem a permissão, vai assim mesmo e mostra o `403`.
+ *
+ * Com alguma ação a oferecer, lê ao nascer o status com o `ETag` ([version], a versão guardada); a resposta das
+ * escritas que devolvem o status passa a ser a guardada. [onStatus] recebe a versão do mapa: mais nova que a
+ * guardada, as ações ficam desabilitadas e a UH é relida. O `412` e o `428` mostram [STALE_ROOM] e releem; o
+ * resultado desconhecido mostra [UNCONFIRMED_CHANGE] e relê; nada se repete sozinho (nenhuma escrita tem
+ * `Idempotency-Key`). Como o `RoomMapState`: as mutações correm no escopo da UI, e [close] cancela a leitura e a
+ * escrita em voo.
+ */
+@Suppress("TooManyFunctions") // uma função por ação do painel, mais a leitura e o tratamento das falhas
+class RoomActionsState(
+    private val source: RoomsSource,
+    scope: CoroutineScope,
+    private val roomId: String,
+    permissions: Set<String>,
+) {
+    val canManage = MANAGE in permissions
+    val canObserve = OBSERVE in permissions
+    val canFlag = FLAG in permissions
+
+    /** A última leitura ou resposta com `ETag`: a que a mudança de governança usa no `If-Match`. */
+    var version by mutableStateOf<RoomStatusVersion?>(null)
+        private set
+
+    /** O texto do resultado da última ação (ou da falha da leitura), já em pt-BR. */
+    var message by mutableStateOf<String?>(null)
+        private set
+    var guestCountError by mutableStateOf<String?>(null)
+        private set
+
+    /** A opção "Deixar a inspeção pendente" de "Marcar limpa". */
+    var requiresInspection by mutableStateOf(false)
+
+    /** A ocupação encontrada; `null` até a escolha. Com "Vaga", o número some e o erro dele também. */
+    var occupancy: FoundOccupancy?
+        get() = occupancyChoice
+        set(value) {
+            occupancyChoice = value
+            if (value == FoundOccupancy.VACANT) guestCountError = null
+        }
+    private var occupancyChoice by mutableStateOf<FoundOccupancy?>(null)
+
+    /** O número de pessoas digitado; em branco é "não contou". */
+    var guestCount by mutableStateOf("")
+
+    private var mapStatus by mutableStateOf<RoomStatusResponse?>(null)
+    private var reading by mutableStateOf(false)
+    private var writing by mutableStateOf(false)
+    private var closed = false
+    private val offersActions = canManage || canObserve || canFlag
+
+    private val jobs = SupervisorJob(scope.coroutineContext[Job])
+    private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
+
+    /** A maior versão entre a do mapa e a guardada: a própria escrita chega antes do tempo real. */
+    val status: RoomStatusResponse?
+        get() {
+            val stored = version?.status
+            val shown = mapStatus
+            return if (stored == null || (shown != null && shown.version > stored.version)) shown else stored
+        }
+
+    /** As transições da SPEC §8.4 para a situação mostrada; vazia sem `rooms.status.manage`. */
+    val transitions: List<HousekeepingTransition>
+        get() = status?.takeIf { canManage }?.let(::transitionsFor).orEmpty()
+
+    /** A sinalização só numa UH ocupada e com `rooms.status.flag`. */
+    val flags: List<RoomServiceFlag>
+        get() = if (canFlag && status?.occupancy == Occupancy.OCCUPIED) RoomServiceFlag.entries else emptyList()
+
+    /** Fora da leitura e da escrita, e com a versão guardada tão nova quanto a do mapa. */
+    val enabled: Boolean
+        get() {
+            val stored = version ?: return false
+            return !closed && !reading && !writing && stored.status.version >= (mapStatus?.version ?: 0)
+        }
+
+    init {
+        if (offersActions) read()
+    }
+
+    /**
+     * A versão do mapa; mais nova que a guardada, relê antes de habilitar as ações. Sem versão guardada (a leitura
+     * falhou), a mudança no mapa tenta a leitura de novo.
+     */
+    fun onStatus(status: RoomStatusResponse) {
+        if (closed) return
+        val known = mapStatus
+        if (known == null || status.version > known.version) mapStatus = status
+        if (!reading && (version == null || behindTheMap())) read()
+    }
+
+    fun change(transition: HousekeepingTransition) {
+        val current = version
+        if (!enabled || current == null) return
+        val inspection = requiresInspection
+        write {
+            version = source.changeHousekeeping(current, transition, inspection)
+            requiresInspection = false
+        }
+    }
+
+    fun setFlag(flag: RoomServiceFlag) {
+        if (!enabled) return
+        write { version = source.setServiceFlag(roomId, flag) }
+    }
+
+    /**
+     * Registra a ocupação escolhida. O número em branco é "não contou" (`null`); só dígitos, de 1 a 40, vai como
+     * número; o resto fica no campo, sem ir à rede. Com "Vaga", vai `null` qualquer que seja o texto.
+     */
+    fun record() {
+        val found = occupancy
+        if (!enabled || found == null) return
+        val typed = guestCount.trim()
+        val count = typed.takeIf { DIGITS.matches(it) }?.toIntOrNull()?.takeIf { it in GUEST_COUNT_RANGE }
+        if (found == FoundOccupancy.OCCUPIED && typed.isNotEmpty() && count == null) {
+            guestCountError = GUEST_COUNT_REFUSED
+            return
+        }
+        guestCountError = null
+        write {
+            source.recordObservation(roomId, found, count.takeIf { found == FoundOccupancy.OCCUPIED })
+            occupancy = null
+            guestCount = ""
+            message = OBSERVATION_RECORDED
+        }
+    }
+
+    /** O painel saiu de cena ou mudou de UH: cancela a leitura e a escrita em voo. */
+    fun close() {
+        closed = true
+        jobs.cancel()
+    }
+
+    override fun toString(): String = "RoomActionsState(roomId=$roomId, writing=$writing)"
+
+    /** A versão do mapa é mais nova que a guardada: o `ETag` guardado ficou velho. */
+    private fun behindTheMap(): Boolean {
+        val stored = version ?: return false
+        return (mapStatus?.version ?: 0) > stored.status.version
+    }
+
+    private fun read() {
+        reading = true
+        ownScope.launch {
+            var readOk = false
+            try {
+                val fresh = source.statusVersion(roomId)
+                val stored = version
+                if (stored == null || fresh.status.version >= stored.status.version) version = fresh
+                readOk = true
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                message = e.asApiError().userMessage
+            }
+            reading = false
+            // O mapa avançou enquanto a leitura voava: lê de novo, para não habilitar com o `ETag` velho.
+            if (readOk && behindTheMap()) read()
+        }
+    }
+
+    private fun write(action: suspend () -> Unit) {
+        writing = true
+        message = null
+        ownScope.launch {
+            try {
+                action()
+                if (behindTheMap()) read()
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                fail(e.asApiError())
+            }
+            writing = false
+        }
+    }
+
+    private fun fail(failure: ApiError) {
+        when {
+            failure.isStale() -> {
+                message = STALE_ROOM
+                read()
+            }
+
+            classifyWriteFailure(failure) != WriteFailure.DEFINITIVE -> {
+                message = UNCONFIRMED_CHANGE
+                read()
+            }
+
+            else -> {
+                val field = (failure as? ApiError.Problem)?.fieldErrors?.firstOrNull { it.field == GUEST_COUNT_FIELD }
+                if (field != null) guestCountError = field.message else message = failure.userMessage
+            }
+        }
+    }
+}
+
+/** SPEC §8.4: Suja → Limpa; Limpa → Inspecionada ou Suja (com a reprovação se a inspeção está pendente). */
+private fun transitionsFor(status: RoomStatusResponse): List<HousekeepingTransition> =
+    when (status.housekeepingStatus) {
+        HousekeepingStatus.DIRTY -> {
+            listOf(MARK_CLEAN)
+        }
+
+        HousekeepingStatus.CLEAN -> {
+            if (status.inspectionPending) {
+                listOf(MARK_INSPECTED, REJECT_INSPECTION, MARK_DIRTY)
+            } else {
+                listOf(MARK_INSPECTED, MARK_DIRTY)
+            }
+        }
+
+        HousekeepingStatus.INSPECTED -> {
+            listOf(MARK_DIRTY)
+        }
+    }
+
+private fun ApiError.isStale() =
+    this is ApiError.PreconditionFailed || (this is ApiError.Problem && status == PRECONDITION_REQUIRED)
+
+private fun Exception.asApiError(): ApiError = this as? ApiError ?: ApiError.Network(this)

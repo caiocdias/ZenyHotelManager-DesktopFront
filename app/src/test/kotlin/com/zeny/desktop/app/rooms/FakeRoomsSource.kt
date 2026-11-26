@@ -1,7 +1,12 @@
 package com.zeny.desktop.app.rooms
 
+import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.HousekeepingTransition
+import com.zeny.desktop.core.facade.RoomServiceFlag
+import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.realtime.RealtimeStatus
+import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
 import com.zeny.desktop.sdk.model.OutOfOrderOverlayResponse
 import com.zeny.desktop.sdk.model.RoomResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
@@ -82,6 +87,16 @@ fun roomOf(status: RoomStatusResponse) =
         updatedAt = "2026-11-01T10:00:00Z",
     )
 
+/** O `ETag` que o servidor de mentira dá a cada versão da UH. */
+fun etagOf(status: RoomStatusResponse) = "\"room-${status.version}\""
+
+/** Uma escrita de governança que o servidor de mentira recebeu. */
+data class HousekeepingCall(
+    val etag: String,
+    val transition: HousekeepingTransition,
+    val requiresInspection: Boolean,
+)
+
 /**
  * Servidor de mentira para o mapa: o estado das UHs fica em [server]; cada leitura tira a foto do estado no momento
  * da chamada e, com o `hold` ligado, só responde quando o teste solta o portão (respostas atrasadas, fora de ordem).
@@ -105,6 +120,20 @@ class FakeRoomsSource : RoomsSource {
     var roomTypesCalls = 0
     val statusCalls = mutableListOf<String>()
     val roomCalls = mutableListOf<String>()
+
+    /** A leitura com `ETag` do painel: o erro, o portão e as UHs pedidas, à parte das leituras do mapa. */
+    var statusVersionError: Exception? = null
+    var holdStatusVersion = false
+    val heldStatusVersion = mutableListOf<Pair<String, CompletableDeferred<Unit>>>()
+    val statusVersionCalls = mutableListOf<String>()
+
+    /** As escritas do painel: o erro (que vale até o teste o tirar), o portão e o que cada uma recebeu. */
+    var writeError: Exception? = null
+    var holdWrites = false
+    val heldWrites = mutableListOf<CompletableDeferred<Unit>>()
+    val housekeepingCalls = mutableListOf<HousekeepingCall>()
+    val observationCalls = mutableListOf<Triple<String, FoundOccupancy, Int?>>()
+    val flagCalls = mutableListOf<Pair<String, RoomServiceFlag>>()
 
     var subscriptions = 0
     var activeSubscriptions = 0
@@ -161,6 +190,82 @@ class FakeRoomsSource : RoomsSource {
         if (holdStatus) CompletableDeferred<Unit>().also { heldStatus += id to it }.await()
         error?.let { throw it }
         return checkNotNull(snapshot) { "UH $id fora do servidor de mentira" }
+    }
+
+    override suspend fun statusVersion(id: String): RoomStatusVersion {
+        statusVersionCalls += id
+        val snapshot = server[id]
+        val error = statusVersionError
+        if (holdStatusVersion) CompletableDeferred<Unit>().also { heldStatusVersion += id to it }.await()
+        error?.let { throw it }
+        val status = checkNotNull(snapshot) { "UH $id fora do servidor de mentira" }
+        return RoomStatusVersion(status, etagOf(status))
+    }
+
+    /** Aplica a transição como o servidor (SPEC §8.4), sem conferir se ela cabe: a recusa vem do [writeError]. */
+    override suspend fun changeHousekeeping(
+        current: RoomStatusVersion,
+        transition: HousekeepingTransition,
+        requiresInspection: Boolean,
+    ): RoomStatusVersion {
+        housekeepingCalls += HousekeepingCall(current.etag, transition, requiresInspection)
+        val id = current.status.roomId.toString()
+        return write(id) { status ->
+            when (transition) {
+                HousekeepingTransition.MARK_CLEAN -> {
+                    status.copy(housekeepingStatus = HousekeepingStatus.CLEAN, inspectionPending = requiresInspection)
+                }
+
+                HousekeepingTransition.MARK_INSPECTED -> {
+                    status.copy(housekeepingStatus = HousekeepingStatus.INSPECTED, inspectionPending = false)
+                }
+
+                HousekeepingTransition.MARK_DIRTY, HousekeepingTransition.REJECT_INSPECTION -> {
+                    status.copy(housekeepingStatus = HousekeepingStatus.DIRTY, inspectionPending = false)
+                }
+            }
+        }
+    }
+
+    override suspend fun recordObservation(
+        id: String,
+        occupancy: FoundOccupancy,
+        guestCount: Int?,
+    ): HousekeepingObservationResponse {
+        observationCalls += Triple(id, occupancy, guestCount)
+        awaitWrite()
+        return HousekeepingObservationResponse(
+            guestCount = guestCount?.let { Option.Some(it) } ?: Option.Undefined,
+            id = Uuid.random(),
+            observedAt = "2026-11-12T10:00:00Z",
+            observedBy = Uuid.random(),
+            occupancy = HousekeepingObservationResponse.Occupancy.valueOf(occupancy.name),
+            roomId = Uuid.parse(id),
+        )
+    }
+
+    override suspend fun setServiceFlag(
+        id: String,
+        flag: RoomServiceFlag,
+    ): RoomStatusVersion {
+        flagCalls += id to flag
+        return write(id) { it.copy(serviceFlag = ServiceFlag.valueOf(flag.name)) }
+    }
+
+    private suspend fun awaitWrite() {
+        val error = writeError
+        if (holdWrites) CompletableDeferred<Unit>().also { heldWrites += it }.await()
+        error?.let { throw it }
+    }
+
+    private suspend fun write(
+        id: String,
+        change: (RoomStatusResponse) -> RoomStatusResponse,
+    ): RoomStatusVersion {
+        awaitWrite()
+        val status = change(server.getValue(id)).let { it.copy(version = it.version + 1) }
+        server[id] = status
+        return RoomStatusVersion(status, etagOf(status))
     }
 
     override fun events(topics: Set<String>): Flow<RealtimeEvent> =

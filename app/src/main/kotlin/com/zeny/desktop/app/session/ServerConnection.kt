@@ -49,12 +49,14 @@ import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.FoundOccupancy
 import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
+import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.NewGuest
@@ -69,6 +71,8 @@ import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomMoveInput
+import com.zeny.desktop.core.facade.RoomServiceFlag
+import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
@@ -100,6 +104,7 @@ import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
+import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
 import com.zeny.desktop.sdk.model.PostingResponse
@@ -269,6 +274,25 @@ class CoreConnection(
             override suspend fun room(id: String): RoomResponse = core.rooms.room(id)
 
             override suspend fun status(id: String): RoomStatusResponse = core.rooms.status(id)
+
+            override suspend fun statusVersion(id: String): RoomStatusVersion = core.rooms.statusVersion(id)
+
+            override suspend fun changeHousekeeping(
+                current: RoomStatusVersion,
+                transition: HousekeepingTransition,
+                requiresInspection: Boolean,
+            ): RoomStatusVersion = core.rooms.changeHousekeeping(current, transition, requiresInspection)
+
+            override suspend fun recordObservation(
+                id: String,
+                occupancy: FoundOccupancy,
+                guestCount: Int?,
+            ): HousekeepingObservationResponse = core.rooms.recordObservation(id, occupancy, guestCount)
+
+            override suspend fun setServiceFlag(
+                id: String,
+                flag: RoomServiceFlag,
+            ): RoomStatusVersion = core.rooms.setServiceFlag(id, flag)
 
             override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
 
