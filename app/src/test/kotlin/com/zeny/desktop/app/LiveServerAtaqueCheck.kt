@@ -326,18 +326,20 @@ class LiveServerAtaqueCheck {
                 assertEquals(DateInput.format(date), state.businessDate)
                 onNodeWithText(expectedHotel).assertExists()
                 onNodeWithText("Data operacional: ${DateInput.format(date)}").assertExists()
-                // Independente do IMPLEMENTED_AREAS de produção: Recepção, Reservas, Contas e Governança.
+                // Independente do IMPLEMENTED_AREAS de produção: Recepção, Reservas, Contas, Hóspedes e Governança.
                 val ready =
                     setOf(
                         Area.RECEPTION,
                         Area.RESERVATIONS,
                         Area.ACCOUNTS,
+                        Area.GUESTS,
                         Area.HOUSEKEEPING,
                     )
                 assertEquals(Area.entries.map { it to (it in ready) }, state.areas)
                 (Area.entries - ready).forEach { onNodeWithText("${it.label} (em breve)").assertExists() }
                 onNodeWithText("Governança").assertExists()
                 onNodeWithText("Governança (em breve)").assertDoesNotExist()
+                onNodeWithText("Hóspedes (em breve)").assertDoesNotExist()
             }
         }
 
