@@ -633,7 +633,27 @@ arqs="$(awk '/^### Os arquivos salvos na demo$/ {on = 1; next} on && /^###? / {e
 assert_contains "$arqs" "\`anexo-$short.$ext\` do passo 43" "No fim: o PNG salvo no passo 43"
 assert_contains "$arqs" '`dados-do-titular.json` do passo 46' "No fim: o JSON exportado no passo 46"
 assert_contains "$arqs" "esvazie a Lixeira" "No fim: a Lixeira também"
-assert_contains "$(step 43)" "O \`anexo-$short.$ext\` da pasta Documentos" "43: o PNG salvo é lembrado no passo"
+assert_contains "$(step 43)" "O \`anexo-$short.$ext\` da pasta Documentos da demo" "43: o PNG salvo é lembrado no passo"
+# A pasta local da demo (fora do OneDrive): criada no 43.2, usada no 43, no 46 e no fim, com o caminho certo e o filtro do envio.
+demo_dir='C:\zeny-demo\documentos-da-demo'
+assert_contains "$(step 43)" "crie a pasta \`$demo_dir\`" "43.2: o roteiro manda criar a pasta local da demo antes do Salvar como"
+assert_contains "$(step 43)" "fora de qualquer sincronização" "43.2: a pasta da demo é local, fora de sincronização"
+assert_contains "$(step 43)" "Escolha a pasta Documentos da demo (\`$demo_dir\`)" "43.2: o Salvar como guarda na pasta da demo"
+assert_contains "$(step 43)" "Na pasta Documentos da demo (\`$demo_dir\`), clique no \`anexo-$short.$ext\`" "43.3: o envio parte da pasta da demo"
+assert_contains "$(step 46)" "Escolha a pasta Documentos da demo (\`$demo_dir\`" "46.1: a exportação guarda na pasta da demo"
+assert_contains "$arqs" "na pasta Documentos da demo (\`$demo_dir\`), o \`anexo-$short.$ext\`" "No fim: o PNG e o JSON estão na pasta da demo"
+assert_contains "$arqs" "os PDFs do passo 13, na pasta Documentos," "No fim: os PDFs do 13 continuam na pasta Documentos do Windows"
+# Nenhum "pasta Documentos" solto nos passos 43 e 46: é a pasta da demo, e a do Windows só aparece para explicar o OneDrive.
+assert_eq "" "$(for n in 43 46; do step "$n"; done | grep -oE 'pasta Documentos( da demo| do Windows)?' | grep -vxF -e 'pasta Documentos da demo' -e 'pasta Documentos do Windows')" "43 e 46: nenhuma \"pasta Documentos\" solta (a da demo, ou a do Windows só como motivo)"
+assert_eq "" "$(for n in 43 46; do step "$n"; done | grep -F 'OneDrive' | grep -vF 'sincroniza com a nuvem')" "43 e 46: o OneDrive só aparece como o motivo da pasta da demo"
+# O filtro da janela "Enviar arquivo" é o padrão que o app pré-preenche (FileDialogOpenChooser): as extensões de foto, nesta ordem.
+open_kt="$ROOT/design/src/main/kotlin/com/zeny/desktop/design/pdf/OpenFileChooser.kt"
+att_kt="$ROOT/app/src/main/kotlin/com/zeny/desktop/app/guests/GuestAttachmentsState.kt"
+assert_contains "$(cat "$open_kt")" 'extensions.joinToString(";") { "*.$it" }' "o filtro do envio é o das extensões unidas por ponto e vírgula (FileDialogOpenChooser)"
+photo_ext="$(grep -m1 'PHOTO_EXTENSIONS = setOf' "$att_kt" | grep -oE '"[a-z]+"' | tr -d '"' | sed 's/^/*./' | paste -sd';')"
+assert_eq '*.jpg;*.jpeg;*.png' "$photo_ext" "as extensões de foto do app são as do filtro que o roteiro cita"
+assert_contains "$(step 43)" "\`$photo_ext\`" "43.3: o roteiro cita o filtro pré-preenchido pelo app"
+assert_eq "2" "$(step 43 | grep -cF "\`$photo_ext\`")" "43: o filtro está no resultado esperado e na reprovação"
 assert_contains "$(step 46)" "apague-o no fim da demo" "46.1: o JSON exportado é para apagar no fim"
 # Se o seed parou no meio: o restrito sem a restrição só se corrige recriando a demo, e o sintoma é o do 45.1.
 assert_contains "$fim" "rodá-lo de novo não restringe um hóspede que já existe" "No fim: o seed interrompido no restrito não se corrige rodando de novo"

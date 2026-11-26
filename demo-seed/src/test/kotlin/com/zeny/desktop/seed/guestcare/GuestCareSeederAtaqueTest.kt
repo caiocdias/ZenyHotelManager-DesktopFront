@@ -87,16 +87,66 @@ class GuestCareSeederAtaqueTest {
         }
 
     @Test
-    fun attachmentCountRefusedStopsTheSeedWithTheGuestsAndTheRestrictionKept() =
+    fun anyApiErrorFromTheListingWarnsWithTheFixedTextNeverGeneratesTheImageAndKeepsTheRest() =
+        runTest {
+            val errors =
+                listOf(
+                    REFUSED,
+                    ApiError.Problem(422, "VALIDATION_FAILED", "DETALHE-MARCADO CPF 52998224725", emptyList()),
+                    ApiError.Problem(500, null, "DETALHE-MARCADO", emptyList()),
+                    ApiError.PreconditionFailed("DETALHE-MARCADO"),
+                    ApiError.Unexpected(502),
+                )
+            errors.forEach { error ->
+                val inner = FakeGuestCareGateway()
+                val gateway =
+                    object : GuestCareGateway by inner {
+                        override suspend fun attachmentCount(guestId: String): Int = throw error
+                    }
+                var generated = 0
+                val report = SeedReport()
+                GuestCareSeeder(gateway, report) { generated++.let { bytes } }.seed(spec)
+                assertEquals(
+                    listOf("o anexo do hóspede restrito não foi conferido (sem permissão ou listagem recusada)."),
+                    report.warnings(),
+                    error.toString(),
+                )
+                assertTrue(report.lines().none { "DETALHE" in it || "52998224725" in it }, report.lines().toString())
+                assertEquals(2, inner.guests.size)
+                assertEquals(1, inner.restrictCalls)
+                assertEquals(0, inner.attachCalls, "sem conferir a listagem, nada é enviado")
+                assertEquals(0, generated, "sem conferir a listagem, a imagem nem é gerada")
+                assertTrue(report.lines().none { it.startsWith("anexo de hóspede") }, report.lines().toString())
+            }
+        }
+
+    @Test
+    fun nonApiErrorFromTheListingIsNotSwallowedAsARefusal() =
         runTest {
             val gateway =
                 object : GuestCareGateway by fake {
-                    override suspend fun attachmentCount(guestId: String): Int = throw REFUSED
+                    override suspend fun attachmentCount(guestId: String): Int = throw java.io.IOException("rede")
                 }
-            assertFailsWith<ApiError.Problem> { seeder(gateway).seed(spec) }
-            assertEquals(2, fake.guests.size)
-            assertEquals(1, fake.restrictCalls)
+            assertFailsWith<java.io.IOException> { seeder(gateway).seed(spec) }
+        }
+
+    @Test
+    fun listingRefusedOnTheFirstRunIsConferredAndSentOnTheNextOne() =
+        runTest {
+            var refuse = true
+            val gateway =
+                object : GuestCareGateway by fake {
+                    override suspend fun attachmentCount(guestId: String): Int =
+                        if (refuse) throw REFUSED else fake.attachmentCount(guestId)
+                }
+            seeder(gateway).seed(spec)
             assertEquals(0, fake.attachCalls)
+            refuse = false
+            val report = SeedReport()
+            seeder(gateway, report).seed(spec)
+            assertEquals(1, fake.attachCalls)
+            assertTrue("anexo de hóspede: criado" in report.lines(), report.lines().toString())
+            assertTrue(report.warnings().isEmpty(), report.warnings().toString())
         }
 
     @Test
@@ -216,6 +266,24 @@ class GuestCareSeederAtaqueTest {
                 GuestCareSeeder(gateway, report) { throw failure }.seed(spec)
                 assertEquals(1, report.warnings().size, failure.toString())
                 assertEquals(0, gateway.attachCalls)
+            }
+        }
+
+    @Test
+    fun awtErrorSubclassBecomesAWarning() =
+        runTest {
+            class FontAwtError : java.awt.AWTError("sem fontes")
+            val report = SeedReport()
+            GuestCareSeeder(fake, report) { throw FontAwtError() }.seed(spec)
+            assertEquals(listOf("o anexo do hóspede restrito não foi gerado nesta máquina."), report.warnings())
+            assertEquals(0, fake.attachCalls)
+        }
+
+    @Test
+    fun otherFatalVirtualMachineErrorsAreNotTurnedIntoAWarning() =
+        runTest {
+            assertFailsWith<InternalError>("um erro interno da JVM não pode virar aviso e seguir") {
+                GuestCareSeeder(fake, SeedReport()) { throw InternalError("jvm") }.seed(spec)
             }
         }
 

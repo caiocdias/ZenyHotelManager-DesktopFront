@@ -125,6 +125,29 @@ class DemoSeedGuestCareAtaqueTest {
         }
 
     @Test
+    fun refusedAttachmentListingExitsZeroWithTheFixedWarningAndNoAttachmentLine() =
+        runTest {
+            val inner = FakeGuestCareGateway()
+            val care =
+                object : GuestCareGateway by inner {
+                    override suspend fun attachmentCount(guestId: String): Int =
+                        throw ApiError.Problem(403, null, ECHO, emptyList())
+                }
+            assertEquals(0, execute { context(care) })
+            val text = lines.joinToString("\n")
+            assertFalse("52998224725" in text, text)
+            assertTrue(lines.none { it.startsWith("anexo de hóspede") }, text)
+            val restricted = lines.indexOf("hóspede na lista de restrição: criado")
+            val warning =
+                lines.indexOf(
+                    "aviso: o anexo do hóspede restrito não foi conferido (sem permissão ou listagem recusada).",
+                )
+            assertTrue(restricted >= 0 && warning > restricted, text)
+            assertEquals(0, inner.attachCalls)
+            assertEquals("Concluído em 1,0 s.", lines.last())
+        }
+
+    @Test
     fun secondRunPrintsOnlyKeptForTheCareLinesAndSendsNothingAgain() =
         runTest {
             val care = FakeGuestCareGateway()
