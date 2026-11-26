@@ -89,6 +89,7 @@ class SyncE04AttackTest {
         ratePlanId = PLAN,
         segment = "LEISURE",
         specialRequests = null,
+        expectedArrivalTime = "14:00:00",
         nightlyRates = nightlyRates,
     )
 
@@ -101,6 +102,7 @@ class SyncE04AttackTest {
             assertEquals(JsonArray(emptyList()), body["childAges"], "childAges vazio sai []")
             assertEquals(JsonArray(emptyList()), body["nightlyRates"], "nightlyRates vazio sai []")
             assertNull(body["guests"], "a alteração não ganha guests: ReservationChangeRequest está fora do ADR 0014")
+            assertEquals(JsonPrimitive("14:00:00"), body["expectedArrivalTime"], "a hora prevista lida volta explícita")
             assertEquals(requests.single().method, HttpMethod.Put)
         }
 
