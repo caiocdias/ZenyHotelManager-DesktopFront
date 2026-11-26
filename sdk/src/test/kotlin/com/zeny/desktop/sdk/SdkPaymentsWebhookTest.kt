@@ -17,6 +17,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Caracterização do webhook Pix: `receivePixWebhook` é a única operação que declara `paymentsWebhookToken`, e
@@ -39,12 +40,15 @@ class SdkPaymentsWebhookTest {
     private fun securitySchemesOf(request: HttpRequestData) =
         request.attributes[ogenAuthAttr].flatMap { it.requirements }.map { (it as SecurityRequirementObject.Http).name }
 
+    private val contract by lazy { File("../api/openapi.yaml").readText() }
+    private val paths by lazy { contract.substringAfter("\npaths:\n").substringBefore("\ncomponents:\n") }
+    private val operationId = Regex("(?m)^ {6}operationId: (\\S+)$")
+
+    private fun operationBlocks() = paths.split(Regex("(?m)^ {4}(?:get|post|put|delete|patch):\\n")).drop(1)
+
     /** `operationId` -> esquemas do `security:` próprio da operação; ausente do mapa = herda o global. */
     private fun declaredSecurityByOperation(): Map<String, List<String>> {
-        val text = File("../api/openapi.yaml").readText()
-        val paths = text.substringAfter("\npaths:\n").substringBefore("\ncomponents:\n")
-        val operations = paths.split(Regex("(?m)^ {4}(?:get|post|put|delete|patch):\\n")).drop(1)
-        val operationId = Regex("(?m)^ {6}operationId: (\\S+)$")
+        val operations = operationBlocks()
         val security = Regex("(?m)^ {6}security:(?: \\[])?\\n((?: {6}- .*\\n)*)")
         val scheme = Regex("- (\\w+): \\[]")
         return operations
@@ -70,5 +74,27 @@ class SdkPaymentsWebhookTest {
         val withScheme = declared.filterValues { "paymentsWebhookToken" in it }.keys
         assertEquals(setOf("receivePixWebhook"), withScheme)
         assertEquals(listOf("paymentsWebhookToken"), declared["receivePixWebhook"])
+    }
+
+    /**
+     * Piso do leitor por indentação (testador): ele tem de achar as 415 operações do pin (as mesmas que o
+     * `SdkAttackTest` amarra), cada `operationId` do arquivo inteiro, cada `security:` próprio e cada esquema
+     * listado neles. Se uma mudança de forma do YAML o fizer ler de menos, isto fica vermelho antes que a
+     * exclusividade do `paymentsWebhookToken` passe por não ter lido a operação.
+     */
+    @Test
+    fun securityParserReadsEveryOperationAndEverySecurityBlockOfTheContract() {
+        val parsedIds = operationBlocks().mapNotNull { operationId.find(it)?.groupValues?.get(1) }
+        val declared = declaredSecurityByOperation()
+
+        assertEquals(EXPECTED_OPERATIONS, parsedIds.size)
+        assertEquals(Regex("(?m)^\\s+operationId: ").findAll(contract).count(), parsedIds.toSet().size)
+        assertEquals(Regex("(?m)^ {6}security:").findAll(paths).count(), declared.size)
+        assertEquals(Regex("(?m)^ {6}- \\w+: \\[]$").findAll(paths).count(), declared.values.sumOf { it.size })
+        assertTrue(declared.values.flatten().containsAll(listOf("paymentsWebhookToken", "printAgentToken")))
+    }
+
+    private companion object {
+        const val EXPECTED_OPERATIONS = 415
     }
 }
