@@ -583,11 +583,14 @@ class SdkAttackTest {
                 "Housekeeping",
                 "Hotel",
                 "Iam",
+                "Maintenance",
                 "EndOfDay",
                 "Meta",
                 "Notifications",
+                "Payments",
                 "Printing",
                 "Rates",
+                "Reporting",
                 "Reservations",
                 "Rooms",
                 "Staff",
@@ -603,7 +606,7 @@ class SdkAttackTest {
                 .flatMap { it.declaredMethods.toList() }
                 .filter { it.name.startsWith("prepare") && it.name.contains('$').not() }
 
-        assertEquals(376, contract)
+        assertEquals(415, contract)
         assertEquals(contract, methods.size)
         assertEquals(contract, prepares.size)
     }
