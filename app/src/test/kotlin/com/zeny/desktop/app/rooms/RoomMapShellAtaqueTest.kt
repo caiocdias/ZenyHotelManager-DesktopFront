@@ -1,6 +1,8 @@
 package com.zeny.desktop.app.rooms
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -364,7 +366,7 @@ class RoomMapShellAtaqueTest {
         runComposeUiTest {
             val rooms = BroadcastRoomsSource()
             val fake = Fake(rooms = rooms, initial = SessionState.Ended("Sua sessão foi encerrada. Entre novamente."))
-            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, null, emptySet()) } }
+            setContent { ZenyTheme { ActiveSessionAreaContent(fake) } }
             waitForIdle()
             onNodeWithText("Mapa de UHs").assertDoesNotExist()
             assertEquals(0, rooms.subscriptions)
@@ -383,6 +385,18 @@ class RoomMapShellAtaqueTest {
             waitForIdle()
             assertEquals(2, rooms.subscriptions)
             assertEquals(1, rooms.active)
+        }
+
+    @Test
+    fun activeSessionDifferentFromShellSessionLeavesBoardEmptyAndOpensNoSubscription() =
+        runComposeUiTest {
+            val rooms = BroadcastRoomsSource()
+            val fake = Fake(rooms = rooms, initial = SessionState.Active("u-ana", "s-2", false))
+            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, "s-1", emptySet()) } }
+            waitForIdle()
+
+            onNodeWithText("Mapa de UHs").assertDoesNotExist()
+            assertEquals(0, rooms.subscriptions, "o mapa abriu com a sessão ativa diferente da da casca")
         }
 
     @Test
@@ -610,4 +624,11 @@ class RoomMapShellAtaqueTest {
             onNodeWithText("Entrar").assertExists()
         }
     }
+}
+
+/** A `AreaContent` da Governança como a casca a chama: com o `sessionId` ativo da conexão (ADR 0013). */
+@Composable
+private fun ActiveSessionAreaContent(connection: ServerConnection) {
+    val session by connection.state.collectAsState()
+    AreaContent(Area.HOUSEKEEPING, connection, (session as? SessionState.Active)?.sessionId, emptySet())
 }
