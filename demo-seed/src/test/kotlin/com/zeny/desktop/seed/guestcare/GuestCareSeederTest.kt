@@ -86,6 +86,24 @@ class GuestCareSeederTest {
         }
 
     @Test
+    fun refusedListingWarnsAndGoesOn() =
+        runTest {
+            val gateway =
+                object : GuestCareGateway by fake {
+                    override suspend fun attachmentCount(guestId: String): Int =
+                        throw ApiError.Problem(403, "FORBIDDEN", "DETALHE-MARCADO", emptyList())
+                }
+            val report = SeedReport()
+            GuestCareSeeder(gateway, report) { bytes }.seed(spec)
+            assertEquals(2, fake.guests.size)
+            assertEquals(setOf(restrictedId()), fake.restricted)
+            assertEquals(0, fake.attachCalls)
+            assertEquals(1, report.warnings().size)
+            assertTrue(report.warnings().none { "DETALHE-MARCADO" in it }, report.warnings().toString())
+            assertTrue(report.lines().none { it.startsWith("anexo de hóspede") }, report.lines().toString())
+        }
+
+    @Test
     fun imageGenerationFailureWarnsAndGoesOn() =
         runTest {
             val failures = listOf<Throwable>(java.awt.AWTError("sem fontes"), IllegalStateException("sem fontes"))

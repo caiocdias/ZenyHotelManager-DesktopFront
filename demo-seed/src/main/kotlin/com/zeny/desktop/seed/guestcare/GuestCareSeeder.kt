@@ -50,8 +50,13 @@ class GuestCareSeeder(
         guestId: String,
         purpose: String,
     ) {
-        if (gateway.attachmentCount(guestId) > 0) {
-            report.attachment(created = false)
+        try {
+            if (gateway.attachmentCount(guestId) > 0) {
+                report.attachment(created = false)
+                return
+            }
+        } catch (e: ApiError) {
+            report.warn("o anexo do hóspede restrito não foi conferido (sem permissão ou listagem recusada).")
             return
         }
         val image = generateImage() ?: return
@@ -63,15 +68,29 @@ class GuestCareSeeder(
         }
     }
 
-    /** Um JRE sem fontes ou gráficos lança `Error` e `RuntimeException` no AWT: vira aviso, nunca derruba o seed. */
-    @Suppress("TooGenericExceptionCaught", "SwallowedException") // aviso de texto fixo; o cancelamento é relançado
+    /**
+     * Um JRE sem fontes ou gráficos falha no AWT com `Exception` (`HeadlessException`), `LinkageError`
+     * (`NoClassDefFoundError`, `UnsatisfiedLinkError`, `ExceptionInInitializerError`) ou `AWTError`: vira aviso.
+     * Cancelamento, interrupção e erro fatal da JVM (`OutOfMemoryError`, `StackOverflowError`) saem do seed.
+     */
+    @Suppress("TooGenericExceptionCaught", "SwallowedException") // aviso de texto fixo
     private fun generateImage(): ByteArray? =
         try {
             png()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
-            report.warn("o anexo do hóspede restrito não foi gerado nesta máquina.")
-            null
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: Exception) {
+            imageWarning()
+        } catch (e: LinkageError) {
+            imageWarning()
+        } catch (e: java.awt.AWTError) {
+            imageWarning()
         }
+
+    private fun imageWarning(): ByteArray? {
+        report.warn("o anexo do hóspede restrito não foi gerado nesta máquina.")
+        return null
+    }
 }
