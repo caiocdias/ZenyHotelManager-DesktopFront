@@ -16,6 +16,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -206,7 +207,8 @@ class TracesFacadeTest {
                 core.traces.update(TRACE, change(USER), ETAG)
                 core.traces.update(TRACE, change(null), ETAG)
                 assertEquals(USER, bodyOf(requests[0])["assigneeUserId"]!!.jsonPrimitive.content)
-                assertFalse(bodyOf(requests[1]).containsKey("assigneeUserId"))
+                assertTrue(bodyOf(requests[1]).containsKey("assigneeUserId"))
+                assertEquals(JsonNull, bodyOf(requests[1])["assigneeUserId"])
             }
         }
 

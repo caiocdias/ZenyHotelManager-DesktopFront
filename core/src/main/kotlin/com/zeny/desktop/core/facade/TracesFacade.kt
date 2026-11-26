@@ -60,7 +60,10 @@ data class NewTrace(
         "NewTrace(departmentId=$departmentId, dueOn=${dueOn.toApi()}, reservationId=$reservationId, roomId=$roomId)"
 }
 
-/** A edição de um recado; `assigneeUserId` nulo não vai. O texto fica fora do `toString`. */
+/**
+ * A edição de um recado; `assigneeUserId` é o responsável que deve ficar, e nulo vai como `null` explícito ("sem
+ * responsável", ADR 0016). O texto fica fora do `toString`.
+ */
 data class TraceChange(
     val departmentId: String,
     val dueOn: BusinessDate,
@@ -128,7 +131,7 @@ class TracesFacade internal constructor(
         etag: String,
     ): TraceVersion {
         val traceId = idOf(id, "recado")
-        val assignee = change.assigneeUserId?.let { Option.Some(idOf(it, "responsável")) } ?: Option.Undefined
+        val assignee = Option.Some(change.assigneeUserId?.let { idOf(it, "responsável") })
         val request =
             TraceChangeRequest(
                 assigneeUserId = assignee,
