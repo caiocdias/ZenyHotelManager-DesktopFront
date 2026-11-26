@@ -802,8 +802,8 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Critérios de aceite:**
 
-- [ ] Clone limpo: build, teste e lint verdes.
-- [ ] `smokeTest` verde, e o seed termina em menos de 2 minutos.
+- [x] Clone limpo: build, teste e lint verdes.
+- [x] `smokeTest` verde, e o seed termina em menos de 2 minutos.
 - [ ] O usuário executou o roteiro no Windows, do jeito que está escrito, e aprovou na parada da etapa.
 
 **Validação obrigatória:**
@@ -827,12 +827,52 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-26): `#em-andamento`, Aguardando o Windows** (regra 7 do README dos marcos, item 7 de "Validações acumuladas no Windows"). O código está pronto e foi revisado. A revisão final (`revisor-seguranca`, opus) saiu sem Crítico nem Importante, e a re-revisão escopada da rodada de correção foi **aprovada**. O clone limpo e o `smokeTest` estão verdes, o pacote foi regenerado e a branch foi integrada na `main`. Falta só o usuário executar o `roteiro-m5.md` no Windows. A mesma execução cobre a M4 E05 (item 5) e a M0 E04 (item 6). A aprovação fecha as três `#concluida` e conclui o M5. Uma reprovação reabre a etapa de origem do defeito com uma rodada de correção. Pela regra 7, a E05 conta como concluída para a regra 1. Captura no brain: não se aplica (o `CLAUDE.md` não tem a seção do Second Brain).
+- **Plano:** [`docs/superpowers/plans/2026-11-24-m5-hospedes-empresas-e05.md`](../superpowers/plans/2026-11-24-m5-hospedes-empresas-e05.md), em 2 fatias. A revisão de arquitetura foi **dispensada**: o seed só consome operações do contrato fixado, e nada muda no `app`, no `core` nem no `design`, o mesmo caso do gate do M4. Na revisão final, a revisora julgou a dispensa procedente.
+- **Commits** (branch `roadmap/m5-hospedes-empresas`, `MERGE_BASE` `06b13e4`, todos com o trailer `Soul:`):
+  - documentos do orquestrador: `b118043` (início, plano e dispensa) e o commit deste handoff;
+  - **Task 1** (seed do cuidado com o cadastro: `GuestCareSeeder`, a porta `GuestCareGateway`, o `SdkGuestCareGateway` e o `GuestCareCatalog`; o hóspede para anonimizar, o hóspede na lista de restrição e o anexo dele; as três linhas novas do relatório), `b118043..06537b9`. Revisão de fatia (sonnet): aprovada, 0 Crítico e 0 Importante. Depois veio `577df5b`: a falha ao gerar a imagem vira aviso. Ele não teve revisão de fatia própria e foi revisado na revisão final;
+  - **Task 2** (o `roteiro-m5.md`, com 1.619 linhas e os passos 40 a 47 do M5 depois dos 0 a 39 do M4; o `package.sh`; o `LEIA-ME.md` e o `README.md`), `577df5b..d419950`. Os commits `5238ab4` e `f412e4c` são do desenvolvedor. O `d419950` é do testador, que estendeu as travas do roteiro e do pacote ao M5, com 55 mutantes. Revisão de fatia (sonnet): aprovada, 0 Crítico e 0 Importante;
+  - testador de etapa: `3243d9f`, ataque ao seed (recusas, eco do servidor, a imagem e a fiação), com 3 vermelhos: o `catch (Throwable)` da geração da imagem engolia `OutOfMemoryError`, `StackOverflowError` e a interrupção;
+  - rodada 1 do fim da etapa: `51b5ed2`, `46bfc3b`, `391385c` e `4e9149a`, do desenvolvedor. Eles estreitam a captura da imagem e fazem a listagem de anexos recusada avisar e seguir (Menor 1). No roteiro, o passo 43.3 passa a explicar o filtro `*.jpg;*.jpeg;*.png` da janela "Enviar arquivo" (Menor 2), e o anexo e o JSON do titular passam a ser salvos em `C:\zeny-demo\documentos-da-demo`, fora do OneDrive (Menor 3). Por fim, `8f7e02d`, do testador, reescreve o próprio teste da listagem recusada para o contrato "avisa e segue", acrescenta 6 testes e aperta a trava do passo 43.
+- **Gate do projeto:**
+  - em `d419950`, verde: BUILD SUCCESSFUL in 4m 2s e `tests/run.sh` com 77 arquivos e 0 falhas;
+  - em `3243d9f`, vermelho, só pelos 3 testes do testador: `:demo-seed:test` com 835 testes e 3 falhas;
+  - **em `8f7e02d`, verde**: BUILD SUCCESSFUL e `tests/run.sh` com 77 arquivos, 0 falhas e 1 com casos pulados.
+- **Clone limpo** (critério 1; clone novo da branch em `8f7e02d`, numa pasta temporária):
+  - `./gradlew build`: BUILD SUCCESSFUL in 8m 20s, com 6580 testes JUnit, 0 falhas e 78 pulados (os `Live*Check` e as verificações ao vivo);
+  - `bash tests/run.sh`: 77 arquivos, 0 falhas e 5 com casos pulados, todos por falta do servidor real, do Docker ou do busybox, que o clone não tem;
+  - `./gradlew ktlintCheck detekt`: BUILD SUCCESSFUL.
+- **Verificação mecânica:**
+  - `--base 06b13e4`, em `8f7e02d`: exit 1, com 2 `ASSERCAO_REMOVIDA`. Em `tests/test_docs.sh`, o "siga `roteiro-m4.md`" passou ao M5. Em `tests/test_package_roteiro_m3_ataque.sh`, o mutante do roteiro ausente passou de m5 para m6. Os dois foram julgados justificados na revisão da fatia 2, na revisão final e na re-revisão;
+  - `--base 3243d9f`, a rodada 1: exit 0.
+- **Scanner** (`osv-scanner scan -r --no-ignore .`, em `d419950`; nenhuma dependência mudou depois): leu os 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes) e deu "No issues found".
+- **Revisão final:** `revisor-seguranca`, opus, sobre `06b13e4..d419950`. Veredito "Com correções": 0 Crítico, 0 Importante e 4 Menores. Os Menores 1 a 3 e os vermelhos do testador (que são o Menor 4) foram corrigidos na rodada 1. A **re-revisão escopada** (opus) sobre `d419950..8f7e02d`, que inclui os testes do testador, deu "All findings addressed, no new Critical/Important breakage".
+- **Ambiente e seed** (critério 2). O `zeny-front` foi recriado do zero em 2026-11-24, no servidor `8c563cda0575`. Com o JAR de `577df5b`, o seed rodou duas vezes:
+  - 1ª execução: exit 0, "Concluído em 8,6 s.", com hóspedes 16, reservas 12, check-ins 7 e consumos 14, mais "par de duplicados: criado", "hóspede para anonimizar: criado", "hóspede na lista de restrição: criado" e "anexo de hóspede: criado";
+  - 2ª execução: "Concluído em 1,9 s.", com tudo "já existia".
+  - `smokeTest`: BUILD SUCCESSFUL, 1 teste, 0 pulados, 0 falhas.
+  - Verificações ao vivo do M5: `LiveGuestProfileCheck`, `LiveGuestPrivacyCheck`, `LiveGuestAttachmentCheck`, `LiveGuestMergeCheck`, `LiveGuestRestrictionCheck`, `LiveGuestRightsCheck` e `LiveCompanyCheck` somaram 12 testes, 0 pulados e 0 falhas.
+  - Em 2026-11-26 o Docker Desktop estava desligado no notebook, e a demo não foi recriada de novo. A rodada 1 só mudou caminhos de falha do seed (a imagem e a listagem recusada), cobertos por testes. A recriação do dia (regra 5) é o começo do roteiro.
+- **Pacote:** regenerado em `build/demo-package/` do checkout principal a partir do HEAD integrado, com `VERSAO.txt` trazendo o `front_commit` e o servidor `8c563cda0575`. **As imagens do servidor não estão no pacote:** sem Docker, o `save-images.sh` não rodou. Antes de ir ao Windows, com o Docker Desktop ligado no notebook, rode `tools/server-env/save-images.sh` (depois do `package.sh`), ou deixe o Windows construir as imagens com internet.
+- **Critérios verificados:**
+  1. Clone limpo, com build, teste e lint verdes: ver "Clone limpo" acima.
+  2. `smokeTest` verde e seed em menos de 2 minutos: ver "Ambiente e seed" acima.
+  3. Execução do roteiro no Windows: **pendente**, com o usuário (regra 7).
+- **Decisões para o usuário** (tomadas pela opção recomendada; os prós e contras estão no relatório do lote):
+  - **Pré-voo sem o oasdiff** (2026-11-26, Docker desligado): classificado à mão como aditivo. Entre `2e610c7e81e3`, já classificado como aditivo pela ferramenta, e `c942a356df5f`, a `main` do servidor só acrescenta: o Pix do M7, com caminhos, esquemas e a tag `payments`, e `receiptRequests` obrigatório numa resposta do fechamento do dia, que o front não usa. Rode o pré-voo de novo com o Docker ligado antes da rodada do M0 que precede o M6.
+  - **O seed não falha quando a listagem de anexos é recusada**: avisa e segue, pela Global Constraint do plano. O teste do testador que afirmava o contrário foi reescrito por ele.
+  - **Pasta da demo para arquivos com dado pessoal:** o roteiro manda salvar o anexo e o JSON do titular em `C:\zeny-demo\documentos-da-demo`, fora do OneDrive, coerente com o aviso do app. Os PDFs do passo 13 continuam na pasta Documentos (são fictícios).
+  - **Sem rodada 2 para o Menor novo da re-revisão** (o `java.lang.Error` puro de "No physical fonts found" não é capturado). Ele fica como resíduo, porque as máquinas da demo têm fontes. Custo, se a decisão estiver errada: numa JRE Linux sem fontes, o seed falha depois de criar os hóspedes e a restrição, e rodá-lo de novo numa máquina com fontes converge.
+- **Notas para a próxima etapa** (resíduos Menores, sem correção):
+  - `GuestCareSeeder.generateImage()`: acrescentar `catch (e: VirtualMachineError) { throw e }` e capturar `Error` como aviso, com o caso `Error("Probable fatal error: No physical fonts found.")` no teste; o KDoc de `GuestCareSeederAtaqueTest` ainda cita o `catch (Throwable)`.
+  - O aviso "sem permissão ou listagem recusada" também aparece para `ApiError.Network` e `SessionEnded`. É impreciso, mas não vaza nada.
+  - Da Task 1: um envio que passa com o vínculo recusado deixa arquivo órfão no servidor; `isRestricted` não tem uso em produção; duas rodadas simultâneas do seed podem criar o mesmo CPF.
+  - `noWriteOrReadLeaksTheServerEcho…` passa em silêncio quando a chamada não falha.
+  - O JSON do titular sobrevive em `C:\zeny-demo\documentos-da-demo` se o usuário pular a limpeza do fim (o roteiro renomeia a pasta para `zeny-demo-antiga` numa tentativa seguinte).
+  - Só a janela real do Windows confirma: o Esc e o clique fora com o perfil por cima, a passagem assíncrona da reserva do par, a busca devolvendo o hóspede que fica, a disponibilidade em +40 dias e o filtro da janela "Enviar arquivo".
+  - Testador de etapa: o report file dele não ficou no workspace. A entrega é o `3243d9f`, e o que ele atacou está na mensagem do commit.
+  - A `main` do servidor está em `c942a356df5f` (184 commits à frente do pin). A rodada do M0 vem antes do M6 (regra 3).
 
 ---
 
@@ -856,3 +896,5 @@ O diálogo de hóspede da M2 passa a abrir o perfil completo: **movido para a E0
   - O marco tem 8 etapas; a E05 depende da E02, E03, E04, E06, E07 e E08. A H1 foi confirmada; a H2 deixou de valer para os anexos de hóspede.
   - A partir de 2026-11-23, por instrução do usuário, as decisões que esperariam a revisão humana foram tomadas pela opção recomendada e estão em "Decisões para o usuário" de cada etapa.
   - Próxima elegível: a **E08** (depende da E02); depois E03 e E04.
+- 2026-11-24 — terceiro lote do M5 (`claude --agent orquestrador`): a E08, a E03 e a E04 fecharam `#concluida`, e a E05 começou. A revisão de arquitetura da E05 foi dispensada; as duas fatias foram construídas e revisadas; a revisão final saiu sem Crítico nem Importante. O lote parou antes da rodada de correção, sem merge na `main`.
+- 2026-11-26 — quarto lote do M5 (`claude --agent orquestrador`). A E05 foi retomada pela rodada de correção do fim da etapa. Ela corrigiu os 3 vermelhos do testador e os Menores 1 a 3 da revisão final, e a re-revisão escopada foi aprovada. O clone limpo deu verde, e o pacote foi regenerado. A E05 fica `#em-andamento`, **aguardando o Windows** (item 7 da lista do README dos marcos), junto com a M4 E05 e a M0 E04. A branch foi integrada na `main`. O pré-voo não fechou, porque o Docker estava desligado. A leitura do diff do contrato o classificou como aditivo: a `main` do servidor está em `c942a356df5f`, e o pin segue em `8c563cda0575`. Não resta etapa elegível no M5. Nenhuma tag mudou.
