@@ -102,6 +102,9 @@ import com.zeny.desktop.app.rooms.HousekeepingTabs
 import com.zeny.desktop.app.rooms.OutOfOrderFormState
 import com.zeny.desktop.app.rooms.OutOfOrderListState
 import com.zeny.desktop.app.rooms.RoomMapState
+import com.zeny.desktop.app.schedule.ScheduleScreen
+import com.zeny.desktop.app.schedule.ScheduleState
+import com.zeny.desktop.app.schedule.ScheduleText
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.Area
 import com.zeny.desktop.app.shell.SessionUser
@@ -316,13 +319,13 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
 /**
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
  * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
- * Governança, o mapa de UHs; os Checklists, as execuções do usuário; as demais ainda mostram só o nome.
- * [sessionId] e [permissions] são os da casca (ADR 0013): a Recepção, as Reservas, o caixa, os Hóspedes, a
- * Governança e os Checklists só desenham quando a sessão ativa da conexão é a mesma [sessionId]. [onShiftChanged]
- * é o que o caixa chama quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta
- * na Recepção e nas Reservas (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o atalho troca para a aba
- * "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem leitura), que a Governança e os
- * Checklists recebem.
+ * Governança, o mapa de UHs; os Checklists, as execuções do usuário; a Escala, a escala do dia; as demais ainda
+ * mostram só o nome. [sessionId] e [permissions] são os da casca (ADR 0013): a Recepção, as Reservas, o caixa, os
+ * Hóspedes, a Governança, os Checklists e a Escala só desenham quando a sessão ativa da conexão é a mesma
+ * [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o topo). [onOpenShift] é o
+ * atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e caixa"); dentro de "Contas e
+ * caixa", o atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem
+ * leitura), que a Governança e os Checklists recebem.
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -342,6 +345,7 @@ internal fun AreaContent(
         Area.GUESTS -> GuestsArea(connection, sessionId, permissions)
         Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
+        Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
         else -> EmptyState(area.label)
     }
 }
@@ -1171,6 +1175,34 @@ private fun ChecklistsArea(
             DisposableEffect(execution) { onDispose { execution.close() } }
             DisposableEffect(reports) { onDispose { reports.close() } }
             ChecklistsScreen(list, execution, reports)
+        }
+    }
+}
+
+/**
+ * A escala vive enquanto "Escala" está aberta na mesma sessão: nasce com a chave da porta, do [sessionId] e das
+ * [permissions] da casca, lê a data operacional ao nascer e fecha ao sair da área, da casca ou da sessão. Enquanto a
+ * sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso.
+ */
+@Composable
+private fun ScheduleArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+) {
+    val source = remember(connection) { connection.scheduleSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    val scope = rememberCoroutineScope()
+    when {
+        source == null -> {
+            Unavailable(ScheduleText.UNAVAILABLE)
+        }
+
+        sessionId != null && sessionId == activeSessionId -> {
+            val state = remember(source, sessionId, permissions) { ScheduleState(source, scope, permissions) }
+            DisposableEffect(state) { onDispose { state.close() } }
+            ScheduleScreen(state)
         }
     }
 }

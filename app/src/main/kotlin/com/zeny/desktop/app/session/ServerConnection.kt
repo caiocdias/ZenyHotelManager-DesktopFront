@@ -29,6 +29,7 @@ import com.zeny.desktop.app.reservations.ReservationReactivateSource
 import com.zeny.desktop.app.reservations.ReservationSearchSource
 import com.zeny.desktop.app.rooms.NaturalOrder
 import com.zeny.desktop.app.rooms.RoomsSource
+import com.zeny.desktop.app.schedule.ScheduleSource
 import com.zeny.desktop.app.traces.RoomOption
 import com.zeny.desktop.app.traces.TracesSource
 import com.zeny.desktop.core.ZenyCore
@@ -91,6 +92,7 @@ import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
+import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
@@ -197,6 +199,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os recados; `null` quando a conexão não os oferece. */
     fun tracesSource(): TracesSource? = null
+
+    /** A escala do dia, os setores e o dia do hotel; `null` quando a conexão não os oferece. */
+    fun scheduleSource(): ScheduleSource? = null
 
     /** A busca de reservas; `null` quando a conexão não a oferece. */
     fun reservationSearchSource(): ReservationSearchSource? = null
@@ -434,6 +439,18 @@ class CoreConnection(
      * relatórios sobre `core.checklistReports` e as UHs do histórico sobre `core.rooms`.
      */
     override fun checklistsSource(): ChecklistsSource = checklists
+
+    private val schedule =
+        object : ScheduleSource {
+            override suspend fun scheduleOf(date: BusinessDate): List<ScheduleEntry> = core.staff.scheduleOf(date)
+
+            override suspend fun departments(): List<Department> = core.staff.departments()
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+        }
+
+    /** A escala sobre `core.staff` e o dia do hotel sobre `core.hotel`. */
+    override fun scheduleSource(): ScheduleSource = schedule
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
     private val reception =
