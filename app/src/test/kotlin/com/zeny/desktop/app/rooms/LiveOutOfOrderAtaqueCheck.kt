@@ -324,35 +324,7 @@ class LiveOutOfOrderAtaqueCheck {
             Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { ui ->
                 val scope = CoroutineScope(SupervisorJob() + ui)
                 try {
-                    val hk =
-                        runBlocking(ui) {
-                            val map = RoomMapState(session.source, scope)
-                            val approvals = ApprovalCoordinator(session.connection::grant, emptyFlow(), scope)
-                            val approve: ApproveBlock = { approvals.run(it) }
-                            lateinit var list: OutOfOrderListState
-                            val form =
-                                OutOfOrderFormState(
-                                    session.source,
-                                    scope,
-                                    session.me.permissions,
-                                    map::roomNumber,
-                                    approve,
-                                ) {
-                                    list.reload()
-                                }
-                            list =
-                                OutOfOrderListState(
-                                    session.source,
-                                    scope,
-                                    session.me.permissions,
-                                    AuthorNames(session.source, session.me.permissions, session.user),
-                                    map::roomNumber,
-                                    approve,
-                                    form::edit,
-                                    form::dismissNotice,
-                                )
-                            Housekeeping(session, ui, map, approvals, form, list)
-                        }
+                    val hk = runBlocking(ui) { newHousekeeping(session, ui, scope) }
                     val answering =
                         scope.launch {
                             while (isActive) {
@@ -383,6 +355,34 @@ class LiveOutOfOrderAtaqueCheck {
                 }
             }
         }
+
+    /** Os estados da Governanta, ligados como no `HousekeepingArea`: o fim do formulário refaz a lista mostrada. */
+    private fun newHousekeeping(
+        session: Session,
+        ui: CoroutineDispatcher,
+        scope: CoroutineScope,
+    ): Housekeeping {
+        val map = RoomMapState(session.source, scope)
+        val approvals = ApprovalCoordinator(session.connection::grant, emptyFlow(), scope)
+        val approve: ApproveBlock = { approvals.run(it) }
+        lateinit var list: OutOfOrderListState
+        val form =
+            OutOfOrderFormState(session.source, scope, session.me.permissions, map::roomNumber, approve) {
+                list.reload()
+            }
+        list =
+            OutOfOrderListState(
+                session.source,
+                scope,
+                session.me.permissions,
+                AuthorNames(session.source, session.me.permissions, session.user),
+                map::roomNumber,
+                approve,
+                form::edit,
+                form::dismissNotice,
+            )
+        return Housekeeping(session, ui, map, approvals, form, list)
+    }
 
     private fun <T> withSession(
         prefix: String,
