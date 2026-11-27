@@ -154,6 +154,55 @@ class StaffSeederTest {
         }
 
     @Test
+    fun shiftNamesMatchWithoutCase() =
+        runTest {
+            gateway.shifts += ShiftFound("shift-antigo", dep(DepartmentKey.RECEPTION), "manhã")
+            seed()
+            val reception = dep(DepartmentKey.RECEPTION)
+            assertTrue(gateway.createdShifts.none { it.departmentId == reception && it.name == "Manhã" })
+            assertTrue(gateway.recorded.any { it.shiftId == "shift-antigo" })
+        }
+
+    @Test
+    fun shiftConflictWithOtherCaseIsReadBack() =
+        runTest {
+            gateway.shifts += ShiftFound("shift-antigo", dep(DepartmentKey.RECEPTION), "MANHÃ")
+            // A leitura antes da escrita não vê o turno: a criação recebe o 409 e a releitura o acha.
+            gateway.staleNextListings()
+            val report = seed()
+            assertTrue(gateway.recorded.any { it.shiftId == "shift-antigo" })
+            assertEquals(listOf("Escala: 5 turnos, 7 colaboradores, 84 entradas"), report.lines())
+        }
+
+    @Test
+    fun inactiveFictitiousEmployeeIsNotReused() =
+        runTest {
+            gateway.employees += EmployeeFound("employee-inativo", "Camareira Ana Demo", null, active = false)
+            seed()
+            assertTrue(gateway.createdEmployees.any { it.name == "Camareira Ana Demo" })
+            assertTrue(gateway.recorded.none { it.employeeId == "employee-inativo" })
+            gateway.recorded.clear()
+            seed()
+            assertEquals(1, gateway.createdEmployees.count { it.name == "Camareira Ana Demo" }, "prefere o ativo")
+        }
+
+    @Test
+    fun inactiveLinkedEmployeeIsWarnedAndLeftOffTheSchedule() =
+        runTest {
+            gateway.employees += EmployeeFound("employee-inativo", "Outro nome", userId("recepcao"), active = false)
+            val report = seed()
+            assertTrue(gateway.createdEmployees.none { it.userId == userId("recepcao") })
+            assertTrue(gateway.recorded.none { it.employeeId == "employee-inativo" })
+            assertEquals(
+                listOf(
+                    "Escala: 5 turnos, 7 colaboradores, 70 entradas",
+                    "aviso: Escala: um colaborador ligado a usuário da demo está desativado e ficou fora da escala.",
+                ),
+                report.lines(),
+            )
+        }
+
+    @Test
     fun otherRefusalsAreNotSwallowed() =
         runTest {
             val refusing =

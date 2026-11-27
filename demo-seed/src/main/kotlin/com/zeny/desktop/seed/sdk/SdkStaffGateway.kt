@@ -21,7 +21,7 @@ import kotlin.uuid.Uuid
 
 private const val PAGE_SIZE = 200
 
-/** O contrato pede o horário do turno em horas e minutos: segundos são recusados (`SHIFT_TIMES_INVALID`). */
+/** O horário do turno vai em horas e minutos: o servidor recusa segundos diferentes de zero (`SHIFT_TIMES_INVALID`). */
 private val HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm")
 
 /** O pessoal e a escala sobre o `sdk`. O colaborador vai sem e-mail nem telefone; o `to` vai sempre explícito. */
@@ -69,7 +69,7 @@ class SdkStaffGateway(
         allPages { cursor, limit ->
             val page = executor.execute { staffApi.listEmployees(null, null, cursor, limit, it.headers) }.value
             Page(page.items, page.nextCursor.valueOrNull())
-        }.map { EmployeeFound(it.id.toString(), it.name, it.userId.valueOrNull()?.toString()) }
+        }.map { EmployeeFound(it.id.toString(), it.name, it.userId.valueOrNull()?.toString(), it.active) }
 
     override suspend fun createEmployee(
         departmentId: String,

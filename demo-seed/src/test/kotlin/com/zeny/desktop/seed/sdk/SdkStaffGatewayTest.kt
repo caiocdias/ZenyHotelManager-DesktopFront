@@ -79,9 +79,12 @@ class SdkStaffGatewayTest {
         id: String,
         name: String,
         userId: String?,
-    ) = """{"active":true,"createdAt":"2026-11-27T10:00:00Z","departmentId":"$DEPT_RECEPTION","id":"$id",
+        active: Boolean = true,
+    ) = """{"active":$active,"createdAt":"2026-11-27T10:00:00Z","departmentId":"$DEPT_RECEPTION","id":"$id",
         "name":"$name","position":"Recepcionista","updatedAt":"2026-11-27T10:00:00Z",
         "userId":${userId?.let { "\"$it\"" } ?: "null"}}"""
+
+    private val inactiveAna = employee(EMPLOYEE_2, "Camareira Ana Demo", null, active = false)
 
     private fun entry(date: String) =
         """{"date":"$date","departmentId":"$DEPT_RECEPTION","employeeId":"$EMPLOYEE","employeeName":"Fictício",
@@ -137,7 +140,7 @@ class SdkStaffGatewayTest {
                                 if (first) {
                                     """{"items":[${employee(EMPLOYEE, "Recepção da Demo", USER)}],"nextCursor":"p2"}"""
                                 } else {
-                                    """{"items":[${employee(EMPLOYEE_2, "Camareira Ana Demo", null)}]}"""
+                                    """{"items":[$inactiveAna]}"""
                                 },
                             )
                         }
@@ -150,7 +153,7 @@ class SdkStaffGatewayTest {
             assertEquals(
                 listOf(
                     EmployeeFound(EMPLOYEE, "Recepção da Demo", USER),
-                    EmployeeFound(EMPLOYEE_2, "Camareira Ana Demo", null),
+                    EmployeeFound(EMPLOYEE_2, "Camareira Ana Demo", null, active = false),
                 ),
                 staff.employees(),
             )

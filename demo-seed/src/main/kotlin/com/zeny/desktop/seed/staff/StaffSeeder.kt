@@ -64,9 +64,10 @@ private val ROSTER =
 
 /**
  * Semeia o pessoal da demo com a sessão do administrador, depois dos usuários: os turnos nos setores pré-carregados
- * (por nome e setor), os colaboradores (os ligados aos usuários semeados pelo `userId`, os fictícios pelo nome, sem
- * e-mail nem telefone) e a escala de hoje a hoje+13, gravada de novo a cada execução (o servidor substitui a entrada
- * de cada data). O `409` de nome de turno ou de usuário já vinculado é lido de volta como "já existe".
+ * (por nome e setor, sem diferenciar maiúsculas, como o servidor), os colaboradores (os ligados aos usuários semeados
+ * pelo `userId`, os fictícios pelo nome, entre os ativos, sem e-mail nem telefone) e a escala de hoje a hoje+13,
+ * gravada de novo a cada execução (o servidor substitui a entrada de cada data). O `409` de nome de turno ou de
+ * usuário já vinculado é lido de volta como "já existe"; o ligado desativado vira aviso e fica fora da escala.
  */
 class StaffSeeder(
     private val gateway: StaffGateway,
@@ -84,8 +85,9 @@ class StaffSeeder(
         var entries = 0
         ROSTER.forEach { member ->
             val shift = member.shift ?: return@forEach
+            val employeeId = employeeIds.getValue(member) ?: return@forEach
             val dayOff = member.dayOff?.let(today::plusDays)
-            entries += schedule(employeeIds.getValue(member), shiftIds.getValue(shift), today, last, dayOff)
+            entries += schedule(employeeId, shiftIds.getValue(shift), today, last, dayOff)
         }
         report.staff(SHIFTS.size, ROSTER.size, entries)
     }
@@ -94,7 +96,10 @@ class StaffSeeder(
         val existing = gateway.shifts()
         return SHIFTS.associateWith { spec ->
             val departmentId = departmentOf(departments, spec.department)
-            val matches = { shift: ShiftFound -> shift.departmentId == departmentId && shift.name == spec.name }
+            // O servidor não diferencia maiúsculas no nome do turno: "manhã" já é o "Manhã" do setor.
+            val matches = { shift: ShiftFound ->
+                shift.departmentId == departmentId && shift.name.equals(spec.name, ignoreCase = true)
+            }
             existing.firstOrNull(matches)?.id
                 ?: createOrReadBack("SHIFT_NAME_ALREADY_IN_USE", { gateway.shifts().firstOrNull(matches)?.id }) {
                     gateway.createShift(departmentId, spec.name, spec.start, spec.end)
@@ -105,25 +110,40 @@ class StaffSeeder(
     private suspend fun ensureEmployees(
         departments: Map<DepartmentKey, String>,
         seededUsers: List<UserSpec>,
-    ): Map<StaffMember, String> {
+    ): Map<StaffMember, String?> {
         val existing = gateway.employees()
         return ROSTER.associateWith { member ->
             val departmentId = departmentOf(departments, member.department)
             val role = member.role
             if (role == null) {
+                // O desativado não recebe escala: sem um ativo com o nome, cria outro.
                 val name = checkNotNull(member.name)
-                existing.firstOrNull { it.name == name }?.id
+                existing.firstOrNull { it.name == name && it.active }?.id
                     ?: gateway.createEmployee(departmentId, name, member.position, null)
             } else {
-                val user = seededUsers.firstOrNull { it.role == role } ?: throw missingUser()
-                val userId = users.findUser(user.login)?.id ?: throw missingUser()
-                val matches = { employee: EmployeeFound -> employee.userId == userId }
-                existing.firstOrNull(matches)?.id
-                    ?: createOrReadBack("USER_ALREADY_LINKED", { gateway.employees().firstOrNull(matches)?.id }) {
-                        gateway.createEmployee(departmentId, user.name, member.position, userId)
-                    }
+                linkedEmployee(member, departmentId, seededUsers.firstOrNull { it.role == role }, existing)
             }
         }
+    }
+
+    /** O colaborador do usuário semeado; desativado, vira aviso e `null` (fica fora da escala, sem derrubar o seed). */
+    private suspend fun linkedEmployee(
+        member: StaffMember,
+        departmentId: String,
+        user: UserSpec?,
+        existing: List<EmployeeFound>,
+    ): String? {
+        val userId = user?.let { users.findUser(it.login) }?.id ?: throw missingUser()
+        val matches = { employee: EmployeeFound -> employee.userId == userId }
+        val found =
+            existing.firstOrNull(matches)
+                ?: createOrReadBack("USER_ALREADY_LINKED", { gateway.employees().firstOrNull(matches) }) {
+                    val id = gateway.createEmployee(departmentId, user.name, member.position, userId)
+                    EmployeeFound(id, user.name, userId)
+                }
+        if (found.active) return found.id
+        report.warn("Escala: um colaborador ligado a usuário da demo está desativado e ficou fora da escala.")
+        return null
     }
 
     /** O turno em cada data de [from] a [to], com a folga em [dayOff], se houver; devolve quantas entradas gravou. */
@@ -147,11 +167,11 @@ class StaffSeeder(
     }
 
     /** Cria; o `409` com [code] é lido de volta por [readBack], e sem o registro na leitura a recusa sobe. */
-    private suspend fun createOrReadBack(
+    private suspend fun <T : Any> createOrReadBack(
         code: String,
-        readBack: suspend () -> String?,
-        create: suspend () -> String,
-    ): String =
+        readBack: suspend () -> T?,
+        create: suspend () -> T,
+    ): T =
         try {
             create()
         } catch (e: ApiError.Problem) {

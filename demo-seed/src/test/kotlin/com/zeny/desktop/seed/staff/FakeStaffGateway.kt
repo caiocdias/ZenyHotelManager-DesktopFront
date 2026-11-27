@@ -33,7 +33,8 @@ data class Recorded(
 )
 
 /**
- * O pessoal em memória, com as regras do servidor: nome de turno único no setor (`409 SHIFT_NAME_ALREADY_IN_USE`) e
+ * O pessoal em memória, com as regras do servidor: nome de turno único no setor, sem diferenciar maiúsculas
+ * (`409 SHIFT_NAME_ALREADY_IN_USE`), e
  * no máximo um colaborador por usuário (`409 USER_ALREADY_LINKED`). Depois de [staleNextListings], a próxima leitura de
  * turnos volta vazia e a de colaboradores, sem os vinculados a usuário, como se outra execução os tivesse criado entre
  * a leitura e a escrita (os fictícios, sem regra de unicidade no servidor, ficam visíveis).
@@ -66,7 +67,7 @@ class FakeStaffGateway(
         start: LocalTime,
         end: LocalTime,
     ): String {
-        if (shifts.any { it.departmentId == departmentId && it.name == name }) {
+        if (shifts.any { it.departmentId == departmentId && it.name.equals(name, ignoreCase = true) }) {
             throw conflict("SHIFT_NAME_ALREADY_IN_USE")
         }
         createdShifts += CreatedShift(departmentId, name, start, end)

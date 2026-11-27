@@ -16,13 +16,14 @@ data class ShiftFound(
     val name: String,
 )
 
-/** Um colaborador já gravado; o nome fica fora do `toString` (LGPD). */
+/** Um colaborador já gravado; o desativado não recebe entrada na escala. O nome fica fora do `toString` (LGPD). */
 data class EmployeeFound(
     val id: String,
     val name: String,
     val userId: String?,
+    val active: Boolean = true,
 ) {
-    override fun toString(): String = "EmployeeFound(id=$id, linked=${userId != null})"
+    override fun toString(): String = "EmployeeFound(id=$id, linked=${userId != null}, active=$active)"
 }
 
 /** O que o seed do pessoal e da escala precisa do servidor. */
