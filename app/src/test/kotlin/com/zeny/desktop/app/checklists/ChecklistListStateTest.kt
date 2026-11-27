@@ -96,6 +96,26 @@ class ChecklistListStateTest {
             assertEquals(listOf(executionId(2)), state.lines.map { it.execution.id.toString() })
         }
 
+    /** Trocar o filtro tira as linhas do anterior na hora: o "Assumir" e o "Abrir" delas não ficam à mão. */
+    @Test
+    fun changingTheFilterClearsTheShownLines() =
+        runTest {
+            source.executions += listOf(execution(1, Status.PENDING, executor = null), execution(2))
+            val state = list()
+            assertEquals(1, state.lines.size)
+            source.nextExecutions = CompletableDeferred()
+            val reading = source.nextExecutions
+
+            state.select(ExecutionStatus.IN_PROGRESS)
+
+            assertTrue(state.lines.isEmpty(), "as linhas do filtro anterior ficaram")
+            assertFalse(state.empty, "o vazio apareceu antes da leitura")
+            assertFalse(state.hasMore)
+            reading?.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(executionId(2)), state.lines.map { it.execution.id.toString() })
+        }
+
     @Test
     fun pendingIncludesTheRoutinesTheUserCanAssume() =
         runTest {

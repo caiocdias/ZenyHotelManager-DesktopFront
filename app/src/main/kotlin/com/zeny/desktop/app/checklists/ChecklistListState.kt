@@ -96,7 +96,13 @@ class ChecklistListState(
         if (!closed) fetch(null)
     }
 
+    /** Troca o filtro: as linhas do anterior saem na hora (as ações delas não ficam à mão) e o novo é lido. */
     fun select(status: ExecutionStatus) {
+        if (status != filter) {
+            lines = emptyList()
+            nextCursor = null
+            loaded = false
+        }
         filter = status
         refresh()
     }
