@@ -3,6 +3,7 @@ package com.zeny.desktop.app.session
 import com.zeny.desktop.app.cashier.CashierSource
 import com.zeny.desktop.app.checklists.ChecklistsSource
 import com.zeny.desktop.app.checklists.RoomChoice
+import com.zeny.desktop.app.endofday.EndOfDaySource
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationSource
 import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
@@ -57,6 +58,7 @@ import com.zeny.desktop.core.facade.CompanyVersion
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.FoundOccupancy
@@ -155,6 +157,7 @@ import com.zeny.desktop.sdk.model.WalkInResponse
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
+import java.time.ZoneId
 
 private const val GUEST_SEARCH_LIMIT = 20
 
@@ -202,6 +205,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A escala do dia, os setores e o dia do hotel; `null` quando a conexão não os oferece. */
     fun scheduleSource(): ScheduleSource? = null
+
+    /** As pendências antes de fechar o dia e o fuso do hotel; `null` quando a conexão não os oferece. */
+    fun endOfDaySource(): EndOfDaySource? = null
 
     /** A busca de reservas; `null` quando a conexão não a oferece. */
     fun reservationSearchSource(): ReservationSearchSource? = null
@@ -451,6 +457,16 @@ class CoreConnection(
 
     /** A escala sobre `core.staff` e o dia do hotel sobre `core.hotel`. */
     override fun scheduleSource(): ScheduleSource = schedule
+
+    private val endOfDay =
+        object : EndOfDaySource {
+            override suspend fun pending(): EndOfDayPending = core.endOfDay.pending()
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** O fechamento do dia sobre `core.endOfDay` e o fuso do hotel sobre `core.hotel`. */
+    override fun endOfDaySource(): EndOfDaySource = endOfDay
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
     private val reception =

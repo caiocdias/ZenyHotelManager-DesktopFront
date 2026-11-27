@@ -39,6 +39,7 @@ import com.zeny.desktop.app.checklists.ChecklistReportsState
 import com.zeny.desktop.app.checklists.ChecklistText
 import com.zeny.desktop.app.checklists.ChecklistsScreen
 import com.zeny.desktop.app.checklists.photoPortOf
+import com.zeny.desktop.app.endofday.EndOfDayArea
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsScreen
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsState
 import com.zeny.desktop.app.folio.FolioAccounts
@@ -319,13 +320,14 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
 /**
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
  * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
- * Governança, o mapa de UHs; os Checklists, as execuções do usuário; a Escala, a escala do dia; as demais ainda
- * mostram só o nome. [sessionId] e [permissions] são os da casca (ADR 0013): a Recepção, as Reservas, o caixa, os
- * Hóspedes, a Governança, os Checklists e a Escala só desenham quando a sessão ativa da conexão é a mesma
- * [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o topo). [onOpenShift] é o
- * atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e caixa"); dentro de "Contas e
- * caixa", o atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem
- * leitura), que a Governança e os Checklists recebem.
+ * Governança, o mapa de UHs; os Checklists, as execuções do usuário; a Escala, a escala do dia; o Fechamento do dia,
+ * as pendências antes de fechar; as demais ainda mostram só o nome. [sessionId] e [permissions] são os da casca
+ * (ADR 0013): a Recepção, as Reservas, o caixa, os Hóspedes, a Governança, os Checklists, a Escala e o Fechamento do
+ * dia só desenham quando a sessão ativa da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama
+ * quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas
+ * Reservas e "Ir para o caixa" no Fechamento do dia (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o
+ * atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem leitura),
+ * que a Governança, os Checklists e o Fechamento do dia recebem.
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -346,6 +348,7 @@ internal fun AreaContent(
         Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
+        Area.END_OF_DAY -> EndOfDayArea(connection, sessionId, permissions, onOpenShift, user)
         else -> EmptyState(area.label)
     }
 }
@@ -466,7 +469,7 @@ private fun AccountsTabs(
  * hora do atalho, sem entrar na chave.
  */
 @Composable
-private fun rememberFolioWiring(
+internal fun rememberFolioWiring(
     connection: ServerConnection,
     sessionId: String,
     permissions: Set<String>,

@@ -41,6 +41,9 @@ class AreasTest {
             "checklists.templates.read",
             "staff.employees.read",
             "staff.schedule.read",
+            "endofday.runs.read",
+            "endofday.runs.execute",
+            "reporting.pending.read",
         )
 
     private val receptionist =
@@ -56,6 +59,8 @@ class AreasTest {
             "rooms.registry.read",
             "hotel.settings.read",
             "rates.plans.read",
+            "endofday.runs.read",
+            "reporting.pending.read",
         )
 
     private val housekeeper =
@@ -85,7 +90,14 @@ class AreasTest {
         val seen = ids(visibleAreas(receptionist, Area.entries.toSet(), devMode = false))
 
         assertEquals(
-            listOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING),
+            listOf(
+                Area.RECEPTION,
+                Area.RESERVATIONS,
+                Area.ACCOUNTS,
+                Area.GUESTS,
+                Area.HOUSEKEEPING,
+                Area.END_OF_DAY,
+            ),
             seen,
         )
         assertFalse(Area.MANAGEMENT in seen)
@@ -148,8 +160,23 @@ class AreasTest {
             ids(visibleAreas(setOf("staff.employees.read"), Area.entries.toSet(), devMode = false)),
         )
         assertEquals(Area.CHECKLISTS.ordinal + 1, Area.SCHEDULE.ordinal, "fora da ordem do menu")
-        assertEquals(Area.MANAGEMENT.ordinal - 1, Area.SCHEDULE.ordinal, "fora da ordem do menu")
         assertEquals("Escala", Area.SCHEDULE.label)
+    }
+
+    /** O fechamento vem com qualquer uma das duas leituras; executar sozinho não o oferece. */
+    @Test
+    fun endOfDayIsOfferedWithEitherRead() {
+        listOf("endofday.runs.read", "reporting.pending.read").forEach {
+            assertEquals(listOf(Area.END_OF_DAY), ids(visibleAreas(setOf(it), Area.entries.toSet(), devMode = false)))
+        }
+        assertEquals(
+            emptyList(),
+            ids(visibleAreas(setOf("endofday.runs.execute"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(Area.SCHEDULE.ordinal + 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
+        assertEquals(Area.MANAGEMENT.ordinal - 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
+        assertEquals("fechamento", Area.END_OF_DAY.id)
+        assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
     }
 
     @Test
@@ -188,7 +215,7 @@ class AreasTest {
     }
 
     @Test
-    fun receptionReservationsAccountsGuestsHousekeepingChecklistsAndScheduleAreImplemented() {
+    fun everyAreaButManagementIsImplemented() {
         assertEquals(
             setOf(
                 Area.RECEPTION,
@@ -198,6 +225,7 @@ class AreasTest {
                 Area.HOUSEKEEPING,
                 Area.CHECKLISTS,
                 Area.SCHEDULE,
+                Area.END_OF_DAY,
             ),
             IMPLEMENTED_AREAS,
         )

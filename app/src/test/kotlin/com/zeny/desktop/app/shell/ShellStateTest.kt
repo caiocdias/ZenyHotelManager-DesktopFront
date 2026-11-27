@@ -47,6 +47,8 @@ class ShellStateTest {
             "rooms.registry.read",
             "hotel.settings.read",
             "rates.plans.read",
+            "endofday.runs.read",
+            "reporting.pending.read",
         )
 
     private class FakeConnection(
@@ -255,7 +257,14 @@ class ShellStateTest {
 
             assertEquals(2, connection.meCalls)
             assertEquals(
-                listOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING),
+                listOf(
+                    Area.RECEPTION,
+                    Area.RESERVATIONS,
+                    Area.ACCOUNTS,
+                    Area.GUESTS,
+                    Area.HOUSEKEEPING,
+                    Area.END_OF_DAY,
+                ),
                 state.areas.map { it.first },
             )
         }
@@ -268,7 +277,14 @@ class ShellStateTest {
 
             assertEquals(Area.entries, admin.areas.map { it.first })
             assertEquals(
-                listOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING),
+                listOf(
+                    Area.RECEPTION,
+                    Area.RESERVATIONS,
+                    Area.ACCOUNTS,
+                    Area.GUESTS,
+                    Area.HOUSEKEEPING,
+                    Area.END_OF_DAY,
+                ),
                 front.areas.map { it.first },
             )
             assertNotEquals(admin.areas, front.areas)
@@ -297,6 +313,7 @@ class ShellStateTest {
                     Area.HOUSEKEEPING to true,
                     Area.CHECKLISTS to true,
                     Area.SCHEDULE to true,
+                    Area.END_OF_DAY to true,
                 ),
                 release.areas,
             )
