@@ -298,7 +298,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #concluida | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
 | E05 | Notificações | #concluida | — | Painel, contador ao vivo, marcar como lida e preferências |
-| E06 | Escala do dia | #em-andamento | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
+| E06 | Escala do dia | #concluida | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
 
 **Bloco B — Fechamento do dia e tarefas de governança**
 
@@ -683,7 +683,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 ---
 
-## E06 — Escala do dia — #em-andamento
+## E06 — Escala do dia — #concluida
 
 **Objetivo:** a tela "Escala" mostra quem trabalha hoje, e em outra data escolhida, por departamento e turno, só para consulta.
 
@@ -697,8 +697,8 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 **Critérios de aceite:**
 
-- [ ] Contra o seed (com escala criada por ele ou por `curl`), a escala de hoje mostra os funcionários por turno.
-- [ ] Trocar a data recarrega a escala.
+- [x] Contra o seed (com escala criada por ele ou por `curl`), a escala de hoje mostra os funcionários por turno.
+- [x] Trocar a data recarrega a escala.
 
 **Validação obrigatória:**
 
@@ -715,12 +715,30 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e06.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e06.md), com 2 fatias. Revisão de arquitetura **dispensada** pelo orquestrador (fachada no `core` e área nova nos moldes da E03, seeder no padrão revisado; nenhum contrato, persistência, fronteira ou peça de runtime nova); a revisão final conferiu a dispensa contra o diff e a julgou procedente. A linha `Riscos:` ganhou, depois da revisão final, escrita destrutiva e concorrência (`a11881e`).
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `5399a0d`:
+  - documentação: `5399a0d` (início), `1b9202b` (plano), `a11881e` (riscos) e o commit deste handoff;
+  - **Task 1**, `1b9202b..c16ec37`: a `StaffFacade` no `core` (`3ffe1eb`), o `StaffSeeder` com turnos, colaboradores e 14 dias de escala (`d44d73b`), o `when` exaustivo do tipo (`29df74d`) e o turno achado sem diferenciar maiúsculas, com o colaborador desativado tratado (`c16ec37`). Revisão de fatia (opus): 1 Importante (a busca do turno sensível a maiúsculas, que o servidor não é), resolvido na rodada 1;
+  - **Task 2**, `c16ec37..fd84dd3`: o estado (`a35cfd3`), a tela (`3b7a434`) e a área "Escala" na casca (`cbbd714`); o testador adaptou os testes dele que enumeram as áreas (`fd84dd3`). Revisão de fatia (opus): 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `5a0a753`, `fa53748` e `50ddd0b` (27 testes, nenhum vermelho; a `LiveScheduleCheck`).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `5399a0d..fd84dd3`: aprovada com ressalvas, 0 Críticos, 1 Importante de processo (a linha `Riscos:` sem escrita destrutiva e concorrência), resolvido em `a11881e` e atacado pelo testador; scanner limpo. Re-revisão de `fd84dd3..50ddd0b`: Importante resolvido, testes novos fortes e íntegros. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto.
+- **Critérios verificados:**
+  - **A escala de hoje mostra os funcionários por turno, contra o seed:** o seed contra o `zeny-front` cria "Escala: 5 turnos, 7 colaboradores, 84 entradas" (idêntico em três execuções, idempotente). `LiveScheduleCheck` em `50ddd0b` (rodada pelo orquestrador): 2 testes, 0 pulados, 0 falhas; pelo `ScheduleState` real da Governanta, 27/11 mostra 6 entradas em 3 setores, iguais às que a fachada lê da API.
+  - **Trocar a data recarrega a escala:** ao vivo, "Próximo dia" recarrega e 28/11 mostra a folga da segunda camareira em "Ausências"; `changingTheDateReloads` e `dateIsParsedAndStaleResponsesDiscarded`.
+  - **Gate do projeto** em `50ddd0b`: `./gradlew build` BUILD SUCCESSFUL (4 min 10 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `fd84dd3`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 5399a0d`, em `50ddd0b`): exit 1 com 3 `ASSERCAO_REMOVIDA` (a lista de áreas e a ordem do menu com a área nova), julgados justificados nas duas revisões: substituídos por asserções exatas iguais ou mais fortes.
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação de 2026-11-27; revisáveis):
+  - Área própria "Escala" com `staff.schedule.read`, entre "Checklists" e "Gestão"; com escopo `OWN` (Camareira, Manutenção, Garçom) o servidor devolve só a própria escala; os nomes dos setores só com `staff.employees.read` (senão "Setor").
+  - O seed passa a criar pessoal: 5 turnos nos setores pré-carregados, 7 colaboradores (Recepcionista, Governanta e Gerente ligados aos usuários semeados; fictícios sem e-mail nem telefone) e a escala de hoje a hoje+13, **regravada como `MANUAL` a cada execução** (substitui lançamentos manuais nesse período desses colaboradores).
+  - O Gerente é colaborador da Administração sem escala (nenhum turno nesse setor).
+  - Com "Hoje" em voo, "Próximo dia" parte da data mostrada.
+  - A `note` da entrada não aparece na tela (texto livre, LGPD).
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveScheduleCheck' --rerun`, com `ZENY_LIVE_HOUSEKEEPER_*`; exige o seed do dia (escala vazia hoje falha com "rode o seed"). Só lê.
+  - A E09 (H4) pode contar com colaboradores e escala semeados (a Governança tem "Manhã" e "Tarde", com duas camareiras fictícias).
+  - Menores adiados: "Hoje" em voo seguido de texto ilegível ou incompleto sobrescreve o campo (`ScheduleState`; o `setDate` inválido não cancela o "Hoje"); o aviso de data inválida duplicado depois do blur (o `supportingText` do campo e o `error-date`); a asserção tautológica de `ScheduleStateTest.emptyScheduleSaysSo` (o texto já é conferido na tela); seeds simultâneos podem duplicar os fictícios; o nome `staffIsSeededAfterTheUsers…` promete mais que verifica; o escopo `OWN` não foi exercitado ao vivo (sem credencial de Camareira ou Manutenção).
 
 ---
 
