@@ -296,7 +296,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | E01 | Governança no mapa de UHs | #concluida | — | Status de governança, observações, sinalização, histórico e divergências |
 | E02 | OOO e OOS | #concluida | E01 | Lista, abertura, edição e liberação com aprovação |
 | E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
-| E04 | Relatórios de checklist | #pendente | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
+| E04 | Relatórios de checklist | #em-andamento | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
 | E05 | Notificações | #pendente | — | Painel, contador ao vivo, marcar como lida e preferências |
 | E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
 
@@ -546,7 +546,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E04 — Relatórios de checklist — #pendente
+## E04 — Relatórios de checklist — #em-andamento
 
 **Objetivo:** o gerente vê três relatórios: conformidade por modelo, itens mais reprovados e histórico por local. Cada um tem filtros de período e um gráfico simples onde ajudar.
 
