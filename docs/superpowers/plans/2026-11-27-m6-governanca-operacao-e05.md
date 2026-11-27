@@ -131,11 +131,12 @@ Produzidas pela Task 1:
 // core.facade
 data class NotificationPreference(val type: String, val description: String, val inApp: Boolean, val push: Boolean, val mandatory: Boolean)
 data class PreferenceChange(val type: String, val inApp: Boolean, val push: Boolean)
+data class AppNotification(val id: String, val type: String, val title: String, val body: String, val createdAt: String, val readAt: String?, val version: Long)   // toString sem título nem corpo (LGPD)
 class NotificationsFacade {
-    suspend fun page(unreadOnly: Boolean, cursor: String?, limit: Int = 30): Page<NotificationResponse>
+    suspend fun page(unreadOnly: Boolean, cursor: String?, limit: Int = 30): Page<AppNotification>
     suspend fun unreadCount(): Int
-    suspend fun notification(id: String): NotificationResponse
-    suspend fun read(id: String): NotificationResponse
+    suspend fun notification(id: String): AppNotification
+    suspend fun read(id: String): AppNotification
     suspend fun readAll(): Int
     suspend fun preferences(): List<NotificationPreference>
     suspend fun updatePreferences(changes: List<PreferenceChange>): List<NotificationPreference>
