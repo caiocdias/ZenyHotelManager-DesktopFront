@@ -341,7 +341,7 @@ private fun situationText(
     }
 
 /** A data do contrato (aaaa-mm-dd); ilegível, o servidor quebrou o contrato, e a causa não leva o texto. */
-private fun dateOf(text: String): BusinessDate =
+internal fun dateOf(text: String): BusinessDate =
     try {
         BusinessDate.parse(text)
     } catch (e: IllegalArgumentException) {
