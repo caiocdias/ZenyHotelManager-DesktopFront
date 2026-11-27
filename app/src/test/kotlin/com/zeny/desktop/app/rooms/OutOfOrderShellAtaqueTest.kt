@@ -83,7 +83,8 @@ class OutOfOrderShellAtaqueTest {
             input: ApprovalInput,
         ): String {
             grants += input
-            if (input.approverPin == WRONG_PIN) throw ApiError.Problem(401, "APPROVAL_CREDENTIALS_INVALID", null, emptyList())
+            val refused = ApiError.Problem(401, "APPROVAL_CREDENTIALS_INVALID", null, emptyList())
+            if (input.approverPin == WRONG_PIN) throw refused
             return "token-1"
         }
 
