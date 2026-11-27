@@ -60,7 +60,8 @@ private val DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy")
  * que continua à vista. Nenhum dado de hóspede aparece: da ocupação, só o número de hóspedes. Com a porta
  * ([source]), o painel oferece as ações conforme as [permissions] da casca; o estado delas nasce com a chave da
  * porta, do [sessionId], das [permissions] e da UH, e fecha ao trocar de UH ou ao sair. Com os [authors] da área, o
- * painel mostra também o histórico da UH, com o mesmo ciclo de vida.
+ * painel mostra também o histórico da UH, com o mesmo ciclo de vida. Com o [form] da área, o painel oferece "Bloquear
+ * UH" a quem pode abrir algum tipo.
  */
 @Composable
 fun RoomMapScreen(
@@ -69,6 +70,7 @@ fun RoomMapScreen(
     sessionId: String? = null,
     permissions: Set<String> = emptySet(),
     authors: AuthorNames? = null,
+    form: OutOfOrderFormState? = null,
 ) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -83,7 +85,7 @@ fun RoomMapScreen(
             state.selected?.let { detail ->
                 val actions = rememberRoomActions(detail, source, sessionId, permissions)
                 val history = rememberRoomHistory(detail, source, sessionId, authors)
-                RoomDetailPanel(detail, actions, history, state.roomTypeNames, state::clearSelection)
+                RoomDetailPanel(detail, actions, history, state.roomTypeNames, state::clearSelection, form)
             }
         }
     }
@@ -223,6 +225,7 @@ private fun RoomDetailPanel(
     history: RoomHistoryState?,
     typeNames: Map<String, String>,
     onClose: () -> Unit,
+    form: OutOfOrderFormState? = null,
 ) {
     val status = actions?.status ?: detail.status
     val typeId = status.roomTypeId.toString()
@@ -247,7 +250,7 @@ private fun RoomDetailPanel(
             HousekeepingLine(status)
             ServiceFlagLine(status)
         } else {
-            RoomActionSections(actions, status)
+            RoomActionSections(actions, status, form)
         }
         history?.let { HistorySection(it) }
         OutlinedButton(onClick = onClose) { Text("Fechar") }

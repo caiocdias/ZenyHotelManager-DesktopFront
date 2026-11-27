@@ -61,12 +61,14 @@ internal fun ServiceFlagLine(status: RoomStatusResponse) {
 
 /**
  * As seções "Situação", "Ocupação encontrada" (só com `rooms.status.observe`) e "Sinalização" do painel, com as
- * ações que o [actions] oferece para a [status] mostrada, e o resultado da última ação.
+ * ações que o [actions] oferece para a [status] mostrada, e o resultado da última ação. Com o [form] oferecido, a ação
+ * "Bloquear UH" abre o formulário do bloqueio nesta UH.
  */
 @Composable
 internal fun RoomActionSections(
     actions: RoomActionsState,
     status: RoomStatusResponse,
+    form: OutOfOrderFormState? = null,
 ) {
     SectionTitle("Situação")
     HousekeepingLine(status)
@@ -75,6 +77,12 @@ internal fun RoomActionSections(
     SectionTitle("Sinalização")
     ServiceFlagLine(status)
     FlagActions(actions, status)
+    if (form?.offered == true) {
+        OutlinedButton(
+            onClick = { form.openFor(status.roomId.toString()) },
+            modifier = Modifier.testTag("room-block"),
+        ) { Text("Bloquear UH") }
+    }
     actions.message?.let { Text(it, Modifier.testTag("room-action-message")) }
     if (actions.retryOffered) {
         OutlinedButton(onClick = actions::retry, modifier = Modifier.testTag("room-actions-retry")) {

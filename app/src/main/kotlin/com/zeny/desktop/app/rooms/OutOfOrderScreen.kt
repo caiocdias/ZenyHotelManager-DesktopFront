@@ -39,10 +39,14 @@ private val COLUMNS = listOf("UH", "Tipo", "Período", "Motivo", "Responsável",
 /**
  * A aba "Bloqueios": os filtros "De", "Até" e "Tipo", "Atualizar", a lista com "Editar" e "Liberar" nas linhas que
  * os oferecem, "Carregar mais" e a confirmação da liberação. Vazia, o aviso; na falha, a mensagem com "Tentar de
- * novo".
+ * novo". "Editar" abre o formulário da área; o resultado com que ele fechou (o período liberado ou que sumiu) aparece
+ * aqui, com o [form] fechado.
  */
 @Composable
-fun OutOfOrderScreen(state: OutOfOrderListState) {
+fun OutOfOrderScreen(
+    state: OutOfOrderListState,
+    form: OutOfOrderFormState? = null,
+) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Bloqueios", style = MaterialTheme.typography.titleLarge)
@@ -53,6 +57,7 @@ fun OutOfOrderScreen(state: OutOfOrderListState) {
             ) { Text("Atualizar") }
         }
         BlockFilters(state)
+        form?.let { OutOfOrderFormNotice(it) }
         state.message?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("blocks-message"))
         }

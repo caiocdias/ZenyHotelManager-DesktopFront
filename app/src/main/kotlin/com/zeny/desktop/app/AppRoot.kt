@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,7 @@ import com.zeny.desktop.app.reservations.rememberNewReservationHost
 import com.zeny.desktop.app.rooms.ApproveBlock
 import com.zeny.desktop.app.rooms.AuthorNames
 import com.zeny.desktop.app.rooms.HousekeepingTabs
+import com.zeny.desktop.app.rooms.OutOfOrderFormState
 import com.zeny.desktop.app.rooms.OutOfOrderListState
 import com.zeny.desktop.app.rooms.RoomMapState
 import com.zeny.desktop.app.session.ServerConnection
@@ -1004,8 +1006,10 @@ private suspend fun <T : Any> approveAction(
  * mostraria a ela um mapa nascido na anterior, e as [permissions] de uma sessão nunca valem na outra. As ações do
  * painel seguem as [permissions]. Os autores do histórico, das divergências e dos bloqueios ([AuthorNames], com o
  * [user] da casca como "o próprio usuário") nascem com a mesma chave, compartilhados pelas abas. A lista de bloqueios
- * nasce com a chave da porta, do [sessionId] e das [permissions], fecha ao sair, e libera pela aprovação do
- * coordenador da casca. Corre no escopo da composição, numa thread só.
+ * nasce com a chave da porta, do [sessionId], das [permissions] e dos autores, fecha ao sair, e libera pela aprovação
+ * do coordenador da casca. O formulário do bloqueio ("Bloquear UH" no painel, "Editar" na lista) nasce com a chave
+ * da porta, do [sessionId] e das [permissions], escreve pela mesma aprovação, refaz a lista ao terminar e fecha ao
+ * sair. Corre no escopo da composição, numa thread só.
  */
 @Composable
 private fun HousekeepingArea(
@@ -1027,14 +1031,25 @@ private fun HousekeepingArea(
         sessionId != null && sessionId == activeSessionId -> {
             val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
             val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
-            val blocks =
+            // A lista nasce depois do formulário (o "Editar" dela o abre); o fim do formulário refaz a lista da vez.
+            val shownBlocks = remember(source, sessionId, permissions) { mutableStateOf<OutOfOrderListState?>(null) }
+            val form =
                 remember(source, sessionId, permissions) {
                     val approve: ApproveBlock = { approveAction(approval, it) }
-                    OutOfOrderListState(source, scope, permissions, authors, map::roomNumber, approve)
+                    OutOfOrderFormState(source, scope, permissions, map::roomNumber, approve) {
+                        shownBlocks.value?.refresh()
+                    }
                 }
+            val blocks =
+                remember(source, sessionId, permissions, authors) {
+                    val approve: ApproveBlock = { approveAction(approval, it) }
+                    OutOfOrderListState(source, scope, permissions, authors, map::roomNumber, approve, form::edit)
+                }
+            SideEffect { shownBlocks.value = blocks }
             DisposableEffect(map) { onDispose { map.close() } }
             DisposableEffect(blocks) { onDispose { blocks.close() } }
-            HousekeepingTabs(map, source, sessionId, permissions, authors, blocks)
+            DisposableEffect(form) { onDispose { form.close() } }
+            HousekeepingTabs(map, source, sessionId, permissions, authors, blocks, form)
         }
     }
 }

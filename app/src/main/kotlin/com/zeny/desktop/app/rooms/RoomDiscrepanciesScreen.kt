@@ -49,7 +49,8 @@ private enum class HousekeepingTab(
  * As abas da Governança: "Mapa", com o [map] (que vive acima das abas e não se perde ao trocar), "Divergências",
  * cujo estado nasce ao abrir a aba (e por isso lê a cada abertura) e fecha ao sair dela, e "Bloqueios", com os
  * [blocks] da área (que vivem acima das abas, com os filtros) quando eles são oferecidos: a lista lê a cada abertura
- * da aba. Clicar numa divergência abre a UH no painel do mapa.
+ * da aba. Clicar numa divergência abre a UH no painel do mapa. O [form] da área ("Bloquear UH" no painel e
+ * "Editar" na lista) aparece sobre a aba em que foi aberto.
  */
 @Composable
 fun HousekeepingTabs(
@@ -59,6 +60,7 @@ fun HousekeepingTabs(
     permissions: Set<String>,
     authors: AuthorNames,
     blocks: OutOfOrderListState? = null,
+    form: OutOfOrderFormState? = null,
 ) {
     var tab by remember(map) { mutableStateOf(HousekeepingTab.MAP) }
     val tabs = HousekeepingTab.entries.filter { it != HousekeepingTab.BLOCKS || blocks?.offered == true }
@@ -77,7 +79,7 @@ fun HousekeepingTabs(
         Box(Modifier.weight(1f)) {
             when (current) {
                 HousekeepingTab.MAP -> {
-                    RoomMapScreen(map, source, sessionId, permissions, authors)
+                    RoomMapScreen(map, source, sessionId, permissions, authors, form)
                 }
 
                 HousekeepingTab.DISCREPANCIES -> {
@@ -93,12 +95,13 @@ fun HousekeepingTabs(
                 HousekeepingTab.BLOCKS -> {
                     if (blocks != null) {
                         LaunchedEffect(blocks) { blocks.open() }
-                        OutOfOrderScreen(blocks)
+                        OutOfOrderScreen(blocks, form)
                     }
                 }
             }
         }
     }
+    form?.let { OutOfOrderForm(it) }
 }
 
 /** A lista das UHs em divergência, com "Atualizar"; vazia, o aviso; na falha, a mensagem com "Tentar de novo". */
