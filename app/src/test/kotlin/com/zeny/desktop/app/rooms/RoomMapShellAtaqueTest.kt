@@ -311,7 +311,7 @@ class RoomMapShellAtaqueTest {
             val rooms = BroadcastRoomsSource()
             val fake = Fake(rooms = rooms, initial = SessionState.Active("u-ana", "s-1", false))
             var area by mutableStateOf(Area.HOUSEKEEPING)
-            setContent { ZenyTheme { AreaContent(area, fake, "s-1", emptySet()) } }
+            setContent { ZenyTheme { AreaContent(area, fake, "s-1", setOf(ROOMS)) } }
             waitForIdle()
             emit(rooms, RealtimeEvent.Ready)
             tile(1).assertExists()
@@ -342,7 +342,7 @@ class RoomMapShellAtaqueTest {
             val rooms = BroadcastRoomsSource()
             val fake = Fake(rooms = rooms, initial = SessionState.Active("u-ana", "s-1", false))
             var shown by mutableStateOf(true)
-            setContent { ZenyTheme { if (shown) AreaContent(Area.HOUSEKEEPING, fake, "s-1", emptySet()) } }
+            setContent { ZenyTheme { if (shown) AreaContent(Area.HOUSEKEEPING, fake, "s-1", setOf(ROOMS)) } }
             waitForIdle()
             emit(rooms, RealtimeEvent.Ready)
             assertEquals(1, rooms.statusesStarted)
@@ -392,7 +392,7 @@ class RoomMapShellAtaqueTest {
         runComposeUiTest {
             val rooms = BroadcastRoomsSource()
             val fake = Fake(rooms = rooms, initial = SessionState.Active("u-ana", "s-2", false))
-            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, "s-1", emptySet()) } }
+            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, "s-1", setOf(ROOMS)) } }
             waitForIdle()
 
             onNodeWithText("Mapa de UHs").assertDoesNotExist()
@@ -666,5 +666,5 @@ class RoomMapShellAtaqueTest {
 @Composable
 private fun ActiveSessionAreaContent(connection: ServerConnection) {
     val session by connection.state.collectAsState()
-    AreaContent(Area.HOUSEKEEPING, connection, (session as? SessionState.Active)?.sessionId, emptySet())
+    AreaContent(Area.HOUSEKEEPING, connection, (session as? SessionState.Active)?.sessionId, setOf(ROOMS))
 }
