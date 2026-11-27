@@ -32,6 +32,9 @@ class AreasAtaqueTest {
             "hotel.settings.read",
             "rates.plans.read",
             "rates.plans.manage",
+            "checklists.executions.read",
+            "checklists.executions.execute",
+            "checklists.templates.read",
         )
 
     private val receptionist =
@@ -78,6 +81,14 @@ class AreasAtaqueTest {
     @Test
     fun managerSeesEveryAreaThroughRatesPlansManage() {
         assertEquals(Area.entries, seen(manager))
+    }
+
+    @Test
+    fun onlyChecklistsExecutionsReadSeesOnlyChecklists() {
+        // Manutenção e Garçom (escopo OWN) têm checklists.executions.read; traces.read não abre outra área.
+        assertEquals(listOf(Area.CHECKLISTS), seen(setOf("checklists.executions.read")))
+        assertEquals(listOf(Area.CHECKLISTS), seen(maintenance + "checklists.executions.read"))
+        assertEquals(emptyList(), seen(setOf("checklists.executions.execute", "checklists.templates.read")))
     }
 
     @Test
@@ -179,7 +190,7 @@ class AreasAtaqueTest {
         val ids = first.map { it.first.id }
 
         assertEquals(first, reversed)
-        assertEquals(listOf("recepcao", "reservas", "contas", "hospedes", "governanca", "gestao"), ids)
+        assertEquals(listOf("recepcao", "reservas", "contas", "hospedes", "governanca", "checklists", "gestao"), ids)
     }
 
     @Test
