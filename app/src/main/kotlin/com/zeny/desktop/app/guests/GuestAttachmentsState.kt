@@ -3,6 +3,9 @@ package com.zeny.desktop.app.guests
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.files.ChosenFile
+import com.zeny.desktop.app.files.Refusal
+import com.zeny.desktop.app.files.readSafely
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.AttachmentIntent
@@ -11,7 +14,6 @@ import com.zeny.desktop.design.pdf.PdfActions
 import com.zeny.desktop.design.pdf.PdfDocumentState
 import com.zeny.desktop.design.pdf.PrintDialog
 import com.zeny.desktop.design.pdf.PrintOutcome
-import com.zeny.desktop.design.pdf.hasAllowedExtension
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 import kotlinx.coroutines.CoroutineScope
@@ -21,11 +23,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.attribute.BasicFileAttributes
 import java.time.ZoneId
 
 private const val READ = "guests.attachments.read"
@@ -51,18 +49,6 @@ private class PendingUpload(
     val input: AttachmentUpload,
     val intent: AttachmentIntent,
 )
-
-/** O arquivo escolhido lido do disco, ou o porquê da recusa. */
-private sealed interface ChosenFile {
-    class Read(
-        val extension: String,
-        val bytes: ByteArray,
-    ) : ChosenFile
-
-    class Refused(
-        val message: String,
-    ) : ChosenFile
-}
 
 /**
  * A aba Anexos do [profile]: a lista é lida ao abrir a aba pela primeira vez ([open]) e de novo depois de reler o
@@ -211,7 +197,7 @@ class GuestAttachmentsState(
                 val path = withContext(tools.ui) { tools.open.choose(extensionsOf(purpose)) }
                 when (val chosen = path?.let { withContext(tools.io) { read(it, purpose) } }) {
                     null -> Unit
-                    is ChosenFile.Refused -> error = chosen.message
+                    is ChosenFile.Refused -> error = refusalMessage(chosen.reason, purpose)
                     is ChosenFile.Read -> next = PendingUpload(guestId, chosen.upload(purpose), AttachmentIntent())
                 }
             } catch (
@@ -422,45 +408,22 @@ class GuestAttachmentsState(
 
 private fun ChosenFile.Read.upload(purpose: String) = AttachmentUpload(purpose, extension, bytes)
 
-/**
- * Confere e lê o arquivo escolhido (no despachante de E/S): a extensão pela finalidade, só arquivo regular, sem seguir
- * link, e o tamanho pelo sistema de arquivos antes de ler; a leitura tem o teto, caso o arquivo cresça no meio.
- */
+/** Confere e lê o arquivo escolhido (no despachante de E/S) pela leitura segura, com as extensões da finalidade. */
 private fun read(
     path: Path,
     purpose: String,
-): ChosenFile {
-    val name = path.fileName?.toString().orEmpty()
-    val extensions = extensionsOf(purpose)
-    if (!hasAllowedExtension(name, extensions)) {
-        val message =
-            if (purpose == PDF_PURPOSE) GuestText.ATTACHMENT_PDF_EXTENSION else GuestText.ATTACHMENT_PHOTO_EXTENSION
-        return ChosenFile.Refused(message)
-    }
-    return try {
-        val attributes = Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        when {
-            !attributes.isRegularFile -> ChosenFile.Refused(GuestText.ATTACHMENT_UNREADABLE)
-            attributes.size() > MAX_UPLOAD_BYTES -> ChosenFile.Refused(GuestText.ATTACHMENT_TOO_LARGE)
-            attributes.size() == 0L -> ChosenFile.Refused(GuestText.ATTACHMENT_EMPTY)
-            else -> readBounded(path, name.substringAfterLast('.').lowercase())
-        }
-    } catch (_: IOException) {
-        ChosenFile.Refused(GuestText.ATTACHMENT_UNREADABLE)
-    } catch (_: SecurityException) {
-        ChosenFile.Refused(GuestText.ATTACHMENT_UNREADABLE)
-    }
-}
+): ChosenFile = readSafely(path, MAX_UPLOAD_BYTES, extensionsOf(purpose))
 
-private fun readBounded(
-    path: Path,
-    extension: String,
-): ChosenFile {
-    val bytes =
-        Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(MAX_UPLOAD_BYTES.toInt() + 1) }
-    return when {
-        bytes.size > MAX_UPLOAD_BYTES -> ChosenFile.Refused(GuestText.ATTACHMENT_TOO_LARGE)
-        bytes.isEmpty() -> ChosenFile.Refused(GuestText.ATTACHMENT_EMPTY)
-        else -> ChosenFile.Read(extension, bytes)
+private fun refusalMessage(
+    reason: Refusal,
+    purpose: String,
+): String =
+    when (reason) {
+        Refusal.EXTENSION -> extensionMessageOf(purpose)
+        Refusal.UNREADABLE -> GuestText.ATTACHMENT_UNREADABLE
+        Refusal.TOO_LARGE -> GuestText.ATTACHMENT_TOO_LARGE
+        Refusal.EMPTY -> GuestText.ATTACHMENT_EMPTY
     }
-}
+
+private fun extensionMessageOf(purpose: String): String =
+    if (purpose == PDF_PURPOSE) GuestText.ATTACHMENT_PDF_EXTENSION else GuestText.ATTACHMENT_PHOTO_EXTENSION
