@@ -228,7 +228,7 @@ class RoomMapShellTest {
             val rooms = FakeRoomsSource()
             val fake = Fake(rooms = rooms, initial = SessionState.Active("u-1", "s-1", false))
             var area by mutableStateOf(Area.GUESTS)
-            setContent { ZenyTheme { AreaContent(area, fake, "s-1", emptySet()) } }
+            setContent { ZenyTheme { AreaContent(area, fake, "s-1", setOf("rooms.status.read")) } }
             waitForIdle()
             assertEquals(0, rooms.subscriptions, "outra área assinou o mapa")
 
@@ -249,7 +249,7 @@ class RoomMapShellTest {
         runComposeUiTest {
             val rooms = FakeRoomsSource()
             val fake = Fake(rooms = rooms, initial = SessionState.LoggedOut)
-            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, null, emptySet()) } }
+            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, null, setOf("rooms.status.read")) } }
             waitForIdle()
 
             onNodeWithText("Mapa de UHs").assertDoesNotExist()

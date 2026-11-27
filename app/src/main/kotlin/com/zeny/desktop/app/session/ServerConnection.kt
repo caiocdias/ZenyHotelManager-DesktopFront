@@ -11,6 +11,7 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
+import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
@@ -52,6 +53,8 @@ import com.zeny.desktop.core.facade.ChecklistAnswer
 import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
+import com.zeny.desktop.core.facade.CleaningType
+import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.CompanyEdit
 import com.zeny.desktop.core.facade.CompanyVersion
@@ -69,6 +72,7 @@ import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
+import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.LocationHistoryEntry
@@ -273,6 +277,9 @@ interface ServerConnection : AutoCloseable {
 
     /** O sino e o painel de notificações; `null` quando a conexão não os oferece (o sino não aparece). */
     fun notificationsSource(): NotificationsSource? = null
+
+    /** As tarefas de governança; `null` quando a conexão não as oferece (a aba "Tarefas" não existe). */
+    fun housekeepingTasksSource(): HousekeepingTasksSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -1162,6 +1169,34 @@ class CoreConnection(
 
     /** O sino e o painel sobre `core.notifications`, `core.hotel` (o fuso) e `core.realtime`. */
     override fun notificationsSource(): NotificationsSource = notifications
+
+    private val housekeepingTasks =
+        object : HousekeepingTasksSource {
+            override suspend fun tasksOf(
+                date: BusinessDate,
+                cursor: String?,
+                limit: Int,
+            ): Page<HousekeepingTask> = core.housekeeping.tasksOf(date, cursor, limit)
+
+            override suspend fun task(id: String): HousekeepingTask = core.housekeeping.task(id)
+
+            override suspend fun cleaningTypes(): List<CleaningType> = core.housekeeping.cleaningTypes()
+
+            override suspend fun areas(): List<CommonArea> = core.housekeeping.areas()
+
+            override suspend fun roomNumbers(): Map<String, String> =
+                core.rooms.statuses().associate { it.roomId.toString() to it.number }
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
+        }
+
+    /**
+     * As tarefas sobre `core.housekeeping`, os números das UHs sobre `core.rooms`, o dia do hotel sobre `core.hotel` e
+     * o stream, `core.realtime`.
+     */
+    override fun housekeepingTasksSource(): HousekeepingTasksSource = housekeepingTasks
 
     override fun close() = core.close()
 }

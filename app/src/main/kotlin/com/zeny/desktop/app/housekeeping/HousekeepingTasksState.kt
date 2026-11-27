@@ -1,0 +1,446 @@
+package com.zeny.desktop.app.housekeeping
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.HousekeepingTask
+import com.zeny.desktop.core.http.CursorPager
+import com.zeny.desktop.core.realtime.RealtimeEvent
+import com.zeny.desktop.core.types.BusinessDate
+import com.zeny.desktop.design.input.DateInput
+import com.zeny.desktop.design.input.InputResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import java.time.ZoneId
+
+private const val TASKS_READ = "housekeeping.tasks.read"
+private const val CONFIG_READ = "housekeeping.config.read"
+private const val REGISTRY_READ = "rooms.registry.read"
+private const val STATUS_READ = "rooms.status.read"
+private const val TOPIC = "housekeeping"
+private const val TASK_EVENT = "housekeeping.task"
+private const val PLAN_EVENT = "housekeeping.assignment-plan"
+private const val PAGE_LIMIT = 50
+
+/**
+ * Uma tarefa na lista, com a [version] conhecida (nula na linha vinda da lista: desconhecida) e os textos da linha:
+ * local, situação, tipo de limpeza, camareira, prioridade, créditos e "Chegada prevista" ([arrival], nulo sem ela). O
+ * local e a camareira ficam fora do `toString`.
+ */
+data class TaskLine(
+    val id: String,
+    val version: Long?,
+    val location: String,
+    val status: String,
+    val cleaningType: String,
+    val housekeeper: String,
+    val priority: String,
+    val credits: String,
+    val arrival: String?,
+) {
+    override fun toString(): String = "TaskLine(id=$id, version=$version, status=$status)"
+}
+
+/** A tarefa aberta: o local ([title]), as linhas do detalhe e as observações. Só o id no `toString`. */
+data class TaskDetailView(
+    val id: String,
+    val title: String,
+    val lines: List<String>,
+    val notes: String?,
+) {
+    override fun toString(): String = "TaskDetailView(id=$id, lines=${lines.size})"
+}
+
+/**
+ * A aba "Tarefas" da Governança: as tarefas de uma data na ordem do servidor (sem reordenar; "Carregar mais" pelo
+ * cursor), com a tarefa aberta ([open]) no detalhe. Nasce na data operacional ([today]); "Dia anterior" ([previous]),
+ * "Próximo dia" ([next]) e o campo ([setDate], dd/mm/aaaa) trocam a data e releem, e a data ilegível fica no campo, sem
+ * ir à rede. Cada recarga da lista é uma geração: a resposta de uma geração superada (data antiga, recarga
+ * sobreposta) é descartada, e uma leitura por id iniciada antes da geração corrente também.
+ *
+ * Só com `housekeeping.tasks.read` nas [permissions] ela lê e assina o tópico `housekeeping`:
+ * - `housekeeping.task` relê a tarefa por id e a aplica na linha (e no detalhe aberto) se a versão for maior que a
+ *   conhecida (a linha da lista tem versão nula: aplica); a tarefa de outra data é ignorada, e a da data fora da lista
+ *   entra pela recarga da primeira página, que preserva a ordem do servidor; a falha da releitura só perde a
+ *   atualização ("Atualizar" relê);
+ * - `housekeeping.assignment-plan`, o `reset` e o primeiro `ready` recarregam a lista; outro `type` é ignorado.
+ *
+ * Os nomes vêm com a leitura de cada um, lidos uma vez com sucesso (a falha tenta de novo na próxima recarga): o tipo
+ * de limpeza com `housekeeping.config.read` (senão "Tipo de limpeza"), a área com `rooms.registry.read` (senão
+ * "Área") e o número da UH com `rooms.status.read` (senão "UH"). A camareira aparece como "Camareira" (ou "Sem
+ * camareira"). Os instantes vão no fuso do hotel (sem ele, "—"). [add] põe na lista, na hora, uma tarefa que a sessão
+ * acabou de criar. As mutações correm no escopo da UI; [close] cancela a assinatura e o que voa.
+ */
+@Suppress("TooManyFunctions") // as ações da tela e um passo por regra das releituras
+class HousekeepingTasksState(
+    private val source: HousekeepingTasksSource,
+    scope: CoroutineScope,
+    permissions: Set<String>,
+) {
+    private val reads = TASKS_READ in permissions
+    private val readsTypes = CONFIG_READ in permissions
+    private val readsAreas = REGISTRY_READ in permissions
+    private val readsRooms = STATUS_READ in permissions
+    private val jobs = SupervisorJob(scope.coroutineContext[Job])
+    private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
+    private var generation = 0
+    private var listJob: Job? = null
+    private var pager: CursorPager<HousekeepingTask>? = null
+    private var shown: List<HousekeepingTask> = emptyList()
+    private var typeNames: Map<String, String>? = null
+    private var areaNames: Map<String, String>? = null
+    private var roomNumbers: Map<String, String>? = null
+    private var zone: ZoneId? = null
+    private var closed = false
+
+    /** A data mostrada; nula até a data operacional chegar. */
+    var date by mutableStateOf<BusinessDate?>(null)
+        private set
+
+    /** O campo "Data" como a operadora o vê (dd/mm/aaaa). */
+    var dateText by mutableStateOf("")
+        private set
+
+    var dateError by mutableStateOf<String?>(null)
+        private set
+
+    /** As tarefas carregadas; nula até a primeira página da data chegar. */
+    var tasks by mutableStateOf<List<TaskLine>?>(null)
+        private set
+
+    var hasMore by mutableStateOf(false)
+        private set
+
+    var loading by mutableStateOf(false)
+        private set
+
+    var error by mutableStateOf<ApiError?>(null)
+        private set
+
+    var openId by mutableStateOf<String?>(null)
+        private set
+
+    var detail by mutableStateOf<TaskDetailView?>(null)
+        private set
+
+    /** A leitura da data chegou sem nenhuma tarefa. */
+    val empty: Boolean
+        get() = tasks?.isEmpty() == true && !loading && error == null
+
+    init {
+        if (reads) {
+            ownScope.launch { listen() }
+            today()
+        }
+    }
+
+    fun previous() {
+        date?.let { show(BusinessDate(it.value.minusDays(1))) }
+    }
+
+    fun next() {
+        date?.let { show(BusinessDate(it.value.plusDays(1))) }
+    }
+
+    /** Volta à data operacional, relida do servidor. */
+    fun today() {
+        closeDetail()
+        read(null, keep = false)
+    }
+
+    /** O texto do campo; a data válida relê, a ilegível ou em branco fica no campo, sem ir à rede. */
+    fun setDate(text: String) {
+        if (closed || !reads) return
+        dateText = text
+        when (val parsed = DateInput.parse(text)) {
+            InputResult.Empty -> dateError = HousekeepingText.NEEDS_DATE
+            is InputResult.Invalid -> dateError = parsed.message
+            is InputResult.Valid -> show(parsed.value)
+        }
+    }
+
+    /** Abre a tarefa [taskId] da lista no detalhe. */
+    fun open(taskId: String) {
+        if (closed) return
+        val task = shown.firstOrNull { it.id == taskId } ?: return
+        openId = taskId
+        detail = detailOf(task)
+    }
+
+    fun closeDetail() {
+        openId = null
+        detail = null
+    }
+
+    /** A próxima página da data; uma por vez. */
+    fun loadMore() {
+        val current = pager ?: return
+        if (closed || loading || !current.hasMore) return
+        val mine = generation
+        loading = true
+        ownScope.launch {
+            try {
+                val items = current.next()
+                currentCoroutineContext().ensureActive()
+                if (mine != generation) return@launch
+                val known = shown.map { it.id }.toSet()
+                shown = shown + items.filter { it.id !in known }
+                hasMore = current.hasMore
+                publish()
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                if (mine == generation) error = apiErrorOf(e)
+            } finally {
+                if (mine == generation) loading = false
+            }
+        }
+    }
+
+    /** "Atualizar": relê a primeira página da data mostrada (sem ela, a data operacional); a lista fica à vista. */
+    fun refresh() {
+        val shownDate = date
+        if (shownDate == null) today() else read(shownDate, keep = true)
+    }
+
+    /** "Tentar de novo": como [refresh]. */
+    fun retry() = refresh()
+
+    /** A tarefa que a sessão acabou de criar entra no topo da lista, se for da data mostrada e ainda não estiver lá. */
+    fun add(task: HousekeepingTask) {
+        if (closed || !reads || task.date != date) return
+        val index = shown.indexOfFirst { it.id == task.id }
+        shown =
+            when {
+                index < 0 -> listOf(task) + shown
+                isNewer(task, shown[index]) -> shown.toMutableList().also { it[index] = task }
+                else -> return
+            }
+        publish()
+    }
+
+    fun close() {
+        closed = true
+        jobs.cancel()
+    }
+
+    override fun toString(): String =
+        "HousekeepingTasksState(date=${date?.toApi()}, tasks=${tasks?.size}, loading=$loading, " +
+            "error=${error != null}, openId=$openId)"
+
+    /** A data muda na hora: um segundo "Próximo dia" parte da data do primeiro, e não da que ainda carrega. */
+    private fun show(target: BusinessDate) {
+        if (closed || !reads) return
+        mark(target)
+        closeDetail()
+        read(target, keep = false)
+    }
+
+    private fun mark(day: BusinessDate) {
+        date = day
+        dateText = DateInput.format(day)
+        dateError = null
+    }
+
+    /**
+     * Uma geração nova: lê a primeira página de [target] (nula: a data operacional). Com [keep], a lista à vista fica
+     * até a nova chegar; sem ele (outra data), some na hora.
+     */
+    private fun read(
+        target: BusinessDate?,
+        keep: Boolean,
+    ) {
+        if (closed || !reads) return
+        listJob?.cancel()
+        val mine = ++generation
+        pager = null
+        hasMore = false
+        loading = true
+        error = null
+        if (!keep) {
+            shown = emptyList()
+            tasks = null
+        }
+        listJob =
+            ownScope.launch {
+                try {
+                    val day = target ?: businessDate(mine)
+                    loadNames()
+                    val next = CursorPager(PAGE_LIMIT) { cursor, limit -> source.tasksOf(day, cursor, limit) }
+                    val items = next.next()
+                    currentCoroutineContext().ensureActive()
+                    if (mine != generation) return@launch
+                    pager = next
+                    shown = items
+                    hasMore = next.hasMore
+                    publish()
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    if (mine == generation) error = apiErrorOf(e)
+                } finally {
+                    if (mine == generation) loading = false
+                }
+            }
+    }
+
+    /** A data operacional (e o fuso do hotel), marcada no campo se a geração [mine] ainda for a corrente. */
+    private suspend fun businessDate(mine: Int): BusinessDate {
+        val day = source.businessDay()
+        currentCoroutineContext().ensureActive()
+        day.zone?.let { zone = it }
+        if (mine == generation) mark(day.date)
+        return day.date
+    }
+
+    /** Os nomes que as [permissions] deixam ler e que ainda faltam; a falha de um deixa o rótulo genérico. */
+    private suspend fun loadNames() {
+        if (readsTypes && typeNames == null) {
+            typeNames = optional { source.cleaningTypes().associate { it.id to it.name } }
+        }
+        if (readsAreas && areaNames == null) areaNames = optional { source.areas().associate { it.id to it.name } }
+        if (readsRooms && roomNumbers == null) roomNumbers = optional { source.roomNumbers() }
+    }
+
+    private suspend fun <T> optional(read: suspend () -> T): T? =
+        try {
+            read()
+        } catch (
+            // Sem o nome, a linha mostra o rótulo genérico; a próxima recarga tenta de novo.
+            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+
+    private suspend fun listen() {
+        var readySeen = false
+        try {
+            source.events(setOf(TOPIC)).collect { event ->
+                val firstReady = event == RealtimeEvent.Ready && !readySeen
+                if (event == RealtimeEvent.Ready) readySeen = true
+                onEvent(event, firstReady)
+            }
+        } catch (
+            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+        ) {
+            // O fim da assinatura só tira o acompanhamento ao vivo; a aba segue com "Atualizar".
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    private fun onEvent(
+        event: RealtimeEvent,
+        firstReady: Boolean,
+    ) {
+        if (closed) return
+        when (event) {
+            RealtimeEvent.Ready -> if (firstReady) refresh()
+            RealtimeEvent.Reset -> refresh()
+            is RealtimeEvent.Message -> if (event.topic == TOPIC) onMessage(event)
+        }
+    }
+
+    private fun onMessage(event: RealtimeEvent.Message) {
+        when (event.type) {
+            TASK_EVENT -> reread(event.id)
+            PLAN_EVENT -> refresh()
+        }
+    }
+
+    /** Relê a tarefa [taskId]; a resposta vale só na geração em que a leitura começou e na data mostrada. */
+    private fun reread(taskId: String) {
+        val day = date ?: return
+        val mine = generation
+        ownScope.launch {
+            val task =
+                try {
+                    source.task(taskId)
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    return@launch
+                }
+            if (closed || mine != generation || task.date != day) return@launch
+            val index = shown.indexOfFirst { it.id == task.id }
+            when {
+                index < 0 -> {
+                    refresh()
+                }
+
+                isNewer(task, shown[index]) -> {
+                    shown = shown.toMutableList().also { it[index] = task }
+                    publish()
+                }
+            }
+        }
+    }
+
+    private fun publish() {
+        tasks = shown.map(::lineOf)
+        val open = openId ?: return
+        shown.firstOrNull { it.id == open }?.let { detail = detailOf(it) }
+    }
+
+    private fun lineOf(task: HousekeepingTask) =
+        TaskLine(
+            id = task.id,
+            version = task.version,
+            location = locationOf(task),
+            status = HousekeepingText.status(task.status),
+            cleaningType = typeOf(task),
+            housekeeper = housekeeperOf(task),
+            priority = HousekeepingText.priority(task.priority),
+            credits = HousekeepingText.credits(task.credits),
+            arrival = HousekeepingText.ARRIVAL.takeIf { task.arrivalExpected },
+        )
+
+    private fun detailOf(task: HousekeepingTask): TaskDetailView {
+        val lines =
+            listOfNotNull(
+                "Situação: ${HousekeepingText.status(task.status)}",
+                "${HousekeepingText.CLEANING_TYPE}: ${typeOf(task)}",
+                "Origem: ${HousekeepingText.source(task.source)}",
+                HousekeepingText.priority(task.priority),
+                HousekeepingText.credits(task.credits),
+                HousekeepingText.ARRIVAL.takeIf { task.arrivalExpected },
+                housekeeperOf(task),
+                task.refusalReason?.let { "Recusa: ${HousekeepingText.refusal(it)}" },
+                "Criada em ${HousekeepingText.instant(task.createdAt, zone)}",
+                task.startedAt?.let { "Iniciada em ${HousekeepingText.instant(it, zone)}" },
+                task.finishedAt?.let { "Terminada em ${HousekeepingText.instant(it, zone)}" },
+            )
+        return TaskDetailView(task.id, locationOf(task), lines, task.notes)
+    }
+
+    private fun locationOf(task: HousekeepingTask): String =
+        task.roomId?.let { HousekeepingText.room(roomNumbers?.get(it)) }
+            ?: task.areaId?.let { areaNames?.get(it) }
+            ?: HousekeepingText.AREA
+
+    private fun typeOf(task: HousekeepingTask): String =
+        typeNames?.get(task.cleaningTypeId) ?: HousekeepingText.CLEANING_TYPE
+
+    private fun housekeeperOf(task: HousekeepingTask): String =
+        if (task.assignedEmployeeId == null) HousekeepingText.NO_HOUSEKEEPER else HousekeepingText.HOUSEKEEPER
+}
+
+/** A leitura [read] substitui a [known]: a conhecida não tem versão, ou a lida tem uma maior. */
+private fun isNewer(
+    read: HousekeepingTask,
+    known: HousekeepingTask,
+): Boolean {
+    val knownVersion = known.version
+    val readVersion = read.version
+    return knownVersion == null || (readVersion != null && readVersion > knownVersion)
+}
+
+private fun apiErrorOf(e: Exception): ApiError = e as? ApiError ?: ApiError.Network(e)

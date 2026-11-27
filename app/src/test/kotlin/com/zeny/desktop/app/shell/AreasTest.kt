@@ -57,6 +57,8 @@ class AreasTest {
             "guests.profiles.read",
             "rooms.status.read",
             "rooms.registry.read",
+            "housekeeping.tasks.read",
+            "housekeeping.tasks.request",
             "hotel.settings.read",
             "rates.plans.read",
             "endofday.runs.read",
@@ -68,6 +70,8 @@ class AreasTest {
             "frontdesk.traces.read",
             "rooms.status.read",
             "rooms.registry.read",
+            "housekeeping.tasks.read",
+            "housekeeping.assignments.manage",
             "checklists.executions.read",
             "checklists.executions.execute",
             "checklists.templates.read",
@@ -177,6 +181,25 @@ class AreasTest {
         assertEquals(Area.MANAGEMENT.ordinal - 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
         assertEquals("fechamento", Area.END_OF_DAY.id)
         assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
+    }
+
+    /**
+     * A Governança vem com o mapa ou com a leitura das tarefas (a Recepção, a Governanta e o Gerente); a Camareira, só
+     * com a execução das tarefas dela, não a vê (ADR 0015).
+     */
+    @Test
+    fun housekeepingIsOfferedWithStatusOrTasksRead() {
+        listOf("rooms.status.read", "housekeeping.tasks.read").forEach {
+            assertEquals(
+                listOf(Area.HOUSEKEEPING),
+                ids(visibleAreas(setOf(it), Area.entries.toSet(), devMode = false)),
+            )
+        }
+        val roomAttendant = setOf("housekeeping.tasks.execute", "checklists.executions.read")
+        assertEquals(listOf(Area.CHECKLISTS), ids(visibleAreas(roomAttendant, Area.entries.toSet(), devMode = false)))
+        listOf("housekeeping.tasks.request", "housekeeping.assignments.manage", "housekeeping.config.read").forEach {
+            assertEquals(emptyList(), ids(visibleAreas(setOf(it), Area.entries.toSet(), devMode = false)))
+        }
     }
 
     @Test
