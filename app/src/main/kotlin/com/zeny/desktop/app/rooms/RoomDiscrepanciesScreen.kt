@@ -1,0 +1,140 @@
+package com.zeny.desktop.app.rooms
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.zeny.desktop.design.feedback.EmptyState
+import com.zeny.desktop.design.feedback.ErrorState
+import com.zeny.desktop.design.feedback.LoadingState
+import com.zeny.desktop.design.theme.ZenyColors
+
+private const val NO_DISCREPANCIES = "Nenhuma divergência entre a governança e a recepção."
+
+private enum class HousekeepingTab(
+    val label: String,
+    val tag: String,
+) {
+    MAP("Mapa", "housekeeping-tab-map"),
+    DISCREPANCIES("Divergências", "housekeeping-tab-discrepancies"),
+}
+
+/**
+ * As abas da Governança: "Mapa", com o [map] (que vive acima das abas e não se perde ao trocar), e "Divergências",
+ * cujo estado nasce ao abrir a aba (e por isso lê a cada abertura) e fecha ao sair dela. Clicar numa divergência abre
+ * a UH no painel do mapa.
+ */
+@Composable
+fun HousekeepingTabs(
+    map: RoomMapState,
+    source: RoomsSource,
+    sessionId: String?,
+    permissions: Set<String>,
+    authors: AuthorNames,
+) {
+    var tab by remember(map) { mutableStateOf(HousekeepingTab.MAP) }
+    Column(Modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+            HousekeepingTab.entries.forEach {
+                Tab(
+                    selected = tab == it,
+                    onClick = { tab = it },
+                    text = { Text(it.label) },
+                    modifier = Modifier.testTag(it.tag),
+                )
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                HousekeepingTab.MAP -> {
+                    RoomMapScreen(map, source, sessionId, permissions, authors)
+                }
+
+                HousekeepingTab.DISCREPANCIES -> {
+                    val scope = rememberCoroutineScope()
+                    val state = remember(source, sessionId, authors) { RoomDiscrepanciesState(source, scope, authors) }
+                    DisposableEffect(state) { onDispose { state.close() } }
+                    RoomDiscrepanciesScreen(state) { roomId ->
+                        map.select(roomId)
+                        tab = HousekeepingTab.MAP
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A lista das UHs em divergência, com "Atualizar"; vazia, o aviso; na falha, a mensagem com "Tentar de novo". */
+@Composable
+fun RoomDiscrepanciesScreen(
+    state: RoomDiscrepanciesState,
+    onOpen: (roomId: String) -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Divergências", style = MaterialTheme.typography.titleLarge)
+            OutlinedButton(
+                onClick = state::refresh,
+                enabled = !state.loading,
+                modifier = Modifier.testTag("discrepancies-refresh"),
+            ) { Text("Atualizar") }
+        }
+        val error = state.error
+        when {
+            error != null -> ErrorState(error, onRetry = state::refresh)
+            state.empty -> EmptyState(NO_DISCREPANCIES, Modifier.testTag("discrepancies-empty"))
+            state.lines.isEmpty() -> LoadingState()
+            else -> DiscrepancyRows(state.lines, onOpen)
+        }
+    }
+}
+
+@Composable
+private fun DiscrepancyRows(
+    lines: List<DiscrepancyLine>,
+    onOpen: (roomId: String) -> Unit,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        lines.forEachIndexed { index, line ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("discrepancy-row-$index")
+                    .border(1.dp, ZenyColors.Outline, MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button) { onOpen(line.roomId) }
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("UH ${line.number}", style = MaterialTheme.typography.titleMedium)
+                Text(line.kind)
+                Text("Recepção: ${line.frontDesk}")
+                Text("Governança: ${line.observed}")
+                Text("${line.author} · ${line.at}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}

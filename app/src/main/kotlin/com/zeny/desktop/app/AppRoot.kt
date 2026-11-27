@@ -84,7 +84,8 @@ import com.zeny.desktop.app.reservations.ReservationsActions
 import com.zeny.desktop.app.reservations.ReservationsScreen
 import com.zeny.desktop.app.reservations.asCards
 import com.zeny.desktop.app.reservations.rememberNewReservationHost
-import com.zeny.desktop.app.rooms.RoomMapScreen
+import com.zeny.desktop.app.rooms.AuthorNames
+import com.zeny.desktop.app.rooms.HousekeepingTabs
 import com.zeny.desktop.app.rooms.RoomMapState
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.Area
@@ -999,10 +1000,11 @@ private suspend fun <T : Any> approveAction(
  * sobrevivesse reassinaria na sessão nova). Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o
  * quadro fica vazio de propósito, como nas outras áreas: uma assinatura aberta sem sessão esperaria pela próxima e
  * mostraria a ela um mapa nascido na anterior, e as [permissions] de uma sessão nunca valem na outra. As ações do
- * painel seguem as [permissions]. Corre no escopo da composição, numa thread só.
+ * painel seguem as [permissions]. Os autores do histórico e das divergências ([AuthorNames], com o [user] da casca
+ * como "o próprio usuário") nascem com a mesma chave, compartilhados pelas abas "Mapa" e "Divergências". Corre no
+ * escopo da composição, numa thread só.
  */
 @Composable
-@Suppress("UnusedParameter") // o [user] é o autor "o próprio usuário" do histórico, que vem na Task 3 da M6 E01
 private fun HousekeepingArea(
     connection: ServerConnection,
     sessionId: String?,
@@ -1020,8 +1022,9 @@ private fun HousekeepingArea(
 
         sessionId != null && sessionId == activeSessionId -> {
             val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
+            val authors = remember(source, sessionId, permissions) { AuthorNames(source, permissions, user) }
             DisposableEffect(map) { onDispose { map.close() } }
-            RoomMapScreen(map, source, sessionId, permissions)
+            HousekeepingTabs(map, source, sessionId, permissions, authors)
         }
     }
 }

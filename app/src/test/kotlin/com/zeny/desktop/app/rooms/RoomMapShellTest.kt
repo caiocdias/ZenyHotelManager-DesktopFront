@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -49,6 +51,7 @@ class RoomMapShellTest {
         private val permissions: Set<String> = setOf("rooms.status.read"),
         private val rooms: RoomsSource? = FakeRoomsSource(),
         initial: SessionState = SessionState.LoggedOut,
+        private val userId: String = "u-1",
     ) : ServerConnection {
         override val state = MutableStateFlow(initial)
 
@@ -70,7 +73,7 @@ class RoomMapShellTest {
             state.value = SessionState.LoggedOut
         }
 
-        override suspend fun me(): Me = Me("u-1", "ana", "Ana Souza", permissions)
+        override suspend fun me(): Me = Me(userId, "ana", "Ana Souza", permissions)
 
         override suspend fun hotel(): HotelInfo = HotelInfo("Hotel Mar Azul", configured = true)
 
@@ -147,6 +150,30 @@ class RoomMapShellTest {
                     transitions.forEach { it.assertDoesNotExist() }
                 }
             }
+        }
+    }
+
+    /** A área tem as abas "Mapa" e "Divergências"; o histórico do painel dá ao próprio usuário o nome da casca. */
+    @Test
+    fun housekeepingAreaHasTabsAndTheHistoryNamesTheShellUser() {
+        val rooms = FakeRoomsSource()
+        rooms.put(roomStatus(roomId(1), "101"))
+        rooms.history[roomId(1)] = listOf(statusChange(1, changedBy = userId(1)))
+        rooms.discrepancyList += discrepancy(roomId(1), "101", observedBy = userId(1))
+        shell(Fake(rooms = rooms, userId = userId(1))) {
+            openHousekeeping()
+            rooms.emit(RealtimeEvent.Ready)
+            waitForIdle()
+            onNodeWithTag("housekeeping-tab-map").assertExists()
+            onNodeWithTag("room-tile-${roomId(1)}").performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-history-row-0").assert(hasText("Manual · Ana Souza · 12/11/2026 07:00"))
+            assertEquals(0, rooms.userNamesCalls, "leu /users sem iam.users.read")
+
+            onNodeWithTag("housekeeping-tab-discrepancies").performClick()
+            waitForIdle()
+            onNodeWithTag("discrepancy-row-0").assert(hasText("Ana Souza · 12/11/2026 07:00"))
         }
     }
 
