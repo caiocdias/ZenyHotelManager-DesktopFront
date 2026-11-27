@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.FoundOccupancy
 import com.zeny.desktop.core.facade.HousekeepingTransition
@@ -31,6 +32,7 @@ import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.realtime.RealtimeStatus
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.OutOfOrderOverlayResponse
+import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse.HousekeepingStatus
 import com.zeny.desktop.sdk.model.RoomStatusResponse.Occupancy
 import de.quati.kotlin.util.Option
@@ -65,6 +67,21 @@ class RoomMapScreenTest {
             val scope = rememberCoroutineScope()
             val state = remember { RoomMapState(source, scope) }
             ZenyTheme { RoomMapScreen(state, source, "s-1", permissions) }
+        }
+        waitForIdle()
+        ready(source)
+    }
+
+    /** O mapa da área: a porta, as permissões e os autores, com o histórico no painel. */
+    private fun ComposeUiTest.mapWithHistory(
+        source: FakeRoomsSource,
+        permissions: Set<String>,
+    ) {
+        setContent {
+            val scope = rememberCoroutineScope()
+            val state = remember { RoomMapState(source, scope) }
+            val authors = remember { AuthorNames(source, permissions, SessionUser(userId(1), "Ana Souza")) }
+            ZenyTheme { RoomMapScreen(state, source, "s-1", permissions, authors) }
         }
         waitForIdle()
         ready(source)
@@ -547,5 +564,66 @@ class RoomMapScreenTest {
             onNodeWithTag("room-detail").assertExists()
             tile(a).assertExists()
             assertTrue(screenTexts().none { it.contains("PERMISSION_DENIED") })
+        }
+
+    private fun ComposeUiTest.historyText(text: String) =
+        onNode(hasText(text) and hasAnyAncestor(hasTestTag("room-history")), useUnmergedTree = true)
+
+    @Test
+    fun panelShowsTheHistoryAndLoadsMore() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101"))
+            source.historyPageSize = 2
+            source.history[a] =
+                listOf(
+                    statusChange(1, changedBy = userId(1)),
+                    statusChange(2, RoomStatusChangeResponse.Field.OCCUPANCY, "OCCUPIED", "VACANT").copy(
+                        source = RoomStatusChangeResponse.Source.CHECK_OUT,
+                    ),
+                    statusChange(3, RoomStatusChangeResponse.Field.INSPECTION_PENDING, "true", "false"),
+                )
+            mapWithHistory(source, desk)
+            tile(a).performClick()
+            waitForIdle()
+
+            historyText("Histórico").assertExists()
+            onNodeWithTag("room-history-row-0")
+                .assert(hasText("Situação da governança: Limpa → Suja"))
+                .assert(hasText("Manual · Ana Souza · 12/11/2026 07:00"))
+            onNodeWithTag("room-history-row-1")
+                .assert(hasText("Ocupação: Ocupada → Vaga"))
+                .assert(hasText("Check-out · Sistema · 12/11/2026 07:00"))
+            onNodeWithTag("room-history-row-2").assertDoesNotExist()
+
+            onNodeWithTag("room-history-more").assert(hasText("Carregar mais")).performScrollTo().performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-history-row-2").assert(hasText("Inspeção pendente: Sim → Não"))
+            onNodeWithTag("room-history-row-3").assertDoesNotExist()
+            onNodeWithTag("room-history-more").assertDoesNotExist()
+            assertTrue(screenTexts().none { it.contains(userId(1)) }, "id do autor na tela")
+        }
+
+    @Test
+    fun historyFailureShowsRetryAndKeepsThePanel() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101"))
+            source.history[a] = listOf(statusChange(1))
+            source.historyError = ApiError.IncompatibleResponse(IllegalArgumentException("Unknown enum value 'X'"))
+            mapWithHistory(source, desk)
+            tile(a).performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-detail").assertExists()
+            tile(a).assertExists()
+            historyText(VERSION_MESSAGE).assertExists()
+            source.historyError = null
+            onNodeWithTag("room-history-retry").assert(hasText("Tentar de novo")).performScrollTo().performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-history-retry").assertDoesNotExist()
+            onNodeWithTag("room-history-row-0").assert(hasText("Situação da governança: Limpa → Suja"))
         }
 }

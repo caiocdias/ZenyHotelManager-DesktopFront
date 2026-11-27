@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // detekt: o mapa, o painel da UH e uma composição por seção
+
 package com.zeny.desktop.app.rooms
 
 import androidx.compose.foundation.border
@@ -20,6 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -53,7 +59,8 @@ private val DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy")
  * status), o quadro por andar e o painel da UH escolhida. O erro com ladrilhos na tela vira uma faixa sobre o mapa,
  * que continua à vista. Nenhum dado de hóspede aparece: da ocupação, só o número de hóspedes. Com a porta
  * ([source]), o painel oferece as ações conforme as [permissions] da casca; o estado delas nasce com a chave da
- * porta, do [sessionId], das [permissions] e da UH, e fecha ao trocar de UH ou ao sair.
+ * porta, do [sessionId], das [permissions] e da UH, e fecha ao trocar de UH ou ao sair. Com os [authors] da área, o
+ * painel mostra também o histórico da UH, com o mesmo ciclo de vida.
  */
 @Composable
 fun RoomMapScreen(
@@ -61,6 +68,7 @@ fun RoomMapScreen(
     source: RoomsSource? = null,
     sessionId: String? = null,
     permissions: Set<String> = emptySet(),
+    authors: AuthorNames? = null,
 ) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -74,7 +82,8 @@ fun RoomMapScreen(
             Box(Modifier.weight(1f).fillMaxHeight()) { MapBody(state) }
             state.selected?.let { detail ->
                 val actions = rememberRoomActions(detail, source, sessionId, permissions)
-                RoomDetailPanel(detail, actions, state.roomTypeNames, state::clearSelection)
+                val history = rememberRoomHistory(detail, source, sessionId, authors)
+                RoomDetailPanel(detail, actions, history, state.roomTypeNames, state::clearSelection)
             }
         }
     }
@@ -207,6 +216,7 @@ private fun Tile(
 private fun RoomDetailPanel(
     detail: RoomDetail,
     actions: RoomActionsState?,
+    history: RoomHistoryState?,
     typeNames: Map<String, String>,
     onClose: () -> Unit,
 ) {
@@ -235,7 +245,59 @@ private fun RoomDetailPanel(
         } else {
             RoomActionSections(actions, status)
         }
+        history?.let { HistorySection(it) }
         OutlinedButton(onClick = onClose) { Text("Fechar") }
+    }
+}
+
+/**
+ * O histórico da UH aberta no painel, ou nulo sem a porta ou sem os [authors]: nasce com a chave da porta, do
+ * [sessionId], dos [authors] (que trazem as permissões) e da UH, fecha ao trocar de UH ou ao sair e recebe a versão do
+ * mapa a cada mudança dela, como as ações.
+ */
+@Composable
+private fun rememberRoomHistory(
+    detail: RoomDetail,
+    source: RoomsSource?,
+    sessionId: String?,
+    authors: AuthorNames?,
+): RoomHistoryState? {
+    val roomId = detail.status.roomId.toString()
+    val scope = rememberCoroutineScope()
+    val history =
+        remember(source, sessionId, authors, roomId) {
+            if (source != null && authors != null) RoomHistoryState(source, scope, roomId, authors) else null
+        }
+    DisposableEffect(history) { onDispose { history?.close() } }
+    LaunchedEffect(history, detail.status) { history?.onStatus(detail.status) }
+    return history
+}
+
+/** A seção "Histórico": uma linha por mudança, "Carregar mais" com página seguinte e "Tentar de novo" na falha. */
+@Composable
+private fun HistorySection(history: RoomHistoryState) {
+    Column(Modifier.fillMaxWidth().testTag("room-history"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Histórico", style = MaterialTheme.typography.titleSmall)
+        history.lines.forEachIndexed { index, line ->
+            Column(Modifier.testTag("room-history-row-$index").semantics(mergeDescendants = true) {}) {
+                Text("${line.field}: ${line.change}")
+                Text(
+                    "${line.origin} · ${line.author} · ${line.at}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        history.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (history.error != null) {
+            OutlinedButton(onClick = history::retry, modifier = Modifier.testTag("room-history-retry")) {
+                Text("Tentar de novo")
+            }
+        }
+        if (history.hasMore) {
+            OutlinedButton(onClick = history::more, modifier = Modifier.testTag("room-history-more")) {
+                Text("Carregar mais")
+            }
+        }
     }
 }
 
