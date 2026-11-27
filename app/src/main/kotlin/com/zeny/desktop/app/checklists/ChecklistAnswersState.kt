@@ -357,9 +357,9 @@ class ChecklistAnswersState(
     }
 
     /**
-     * Confere os itens visíveis sem ir à rede: o obrigatório sem resposta mostra "Responda este item." e o número
-     * fora do formato ou dos limites, a recusa dele. Sem [requireAnswers] ("Salvar"), só o formato. Com uma foto
-     * subindo, devolve falso.
+     * Confere os itens visíveis sem ir à rede: o obrigatório sem resposta mostra "Responda este item.", o número
+     * fora do formato ou dos limites, a recusa dele, e a observação num item sem resposta pede a resposta. Sem
+     * [requireAnswers] ("Salvar"), não exige os obrigatórios. Com uma foto subindo, devolve falso.
      */
     fun validate(requireAnswers: Boolean = true): Boolean {
         message = null
@@ -575,7 +575,10 @@ private fun problemOf(
     item: ChecklistItemState,
     requireAnswers: Boolean,
 ): String? =
-    inputErrorOf(item) ?: ChecklistText.REQUIRED.takeIf { requireAnswers && item.definition.required && !item.answered }
+    inputErrorOf(item)
+        ?: ChecklistText.REQUIRED.takeIf { requireAnswers && item.definition.required && !item.answered }
+        // A resposta só com observação não vai ao servidor (ele a recusaria): a observação se perderia calada.
+        ?: ChecklistText.NOTE_NEEDS_ANSWER.takeIf { !item.answered && item.note.isNotBlank() }
 
 /** A recusa do número digitado (vazio não é recusa: é sem resposta). */
 private fun inputErrorOf(item: ChecklistItemState): String? =

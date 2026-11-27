@@ -583,4 +583,26 @@ class ChecklistAnswersStateTest {
             runCurrent()
             assertEquals(listOf(PHOTO_ID, OTHER_PHOTO_ID), photos.downloads, "a foto nova não foi baixada")
         }
+
+    /** A observação de um item sem resposta não teria como ir ao servidor: o item pede a resposta, sem ir à rede. */
+    @Test
+    fun aNoteWithoutAnAnswerIsMarkedInTheItem() =
+        runTest {
+            val state = state(versionOf(item("ok", Type.CHECK), item("free", Type.TEXT)))
+            state.setNote("ok", "Lâmpada queimada")
+
+            assertFalse(state.validate(), "a observação sem resposta passou")
+            assertEquals("Responda o item para guardar a observação.", state.item("ok").error)
+            assertFalse(state.validate(requireAnswers = false), "o Salvar perderia a observação")
+            assertNull(state.item("free").error)
+            assertEquals(0, photos.pickCount + photos.uploads.size + photos.downloads.size, "a validação foi à rede")
+
+            state.setCheck("ok", ChecklistCheck.NOT_OK)
+
+            assertTrue(state.validate())
+            assertEquals(
+                ChecklistAnswer("ok", check = ChecklistCheck.NOT_OK, note = "Lâmpada queimada"),
+                state.answerOf("ok"),
+            )
+        }
 }

@@ -18,6 +18,7 @@ object ChecklistText {
     const val PHOTO_SENDING = "Enviando a foto…"
 
     const val REQUIRED = "Responda este item."
+    const val NOTE_NEEDS_ANSWER = "Responda o item para guardar a observação."
     const val QUANTITY_INVALID = "Informe a quantidade de 0 a 999999, com até 3 casas decimais."
     const val NUMBER_INVALID = "Informe um número até 9999999999 (positivo ou negativo), com até 4 casas decimais."
     const val MISSING_ELSEWHERE = "Há itens obrigatórios sem resposta que não aparecem aqui."
@@ -62,6 +63,8 @@ object ChecklistText {
     const val COMPLETION_UNCONFIRMED = "Não foi possível confirmar a conclusão."
     const val SAVED = "Respostas salvas."
     const val COMPLETED = "Checklist concluído."
+    const val COMPLETED_ELSEWHERE =
+        "Checklist concluído em outra sessão; as respostas não gravadas aqui foram descartadas."
 
     /** "Executor: <nome>", ou "Sem executor" na pendente de rotina. */
     fun executor(name: String?): String = name?.let { "Executor: $it" } ?: NO_EXECUTOR
