@@ -18,6 +18,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,12 +42,14 @@ private enum class HousekeepingTab(
 ) {
     MAP("Mapa", "housekeeping-tab-map"),
     DISCREPANCIES("Divergências", "housekeeping-tab-discrepancies"),
+    BLOCKS("Bloqueios", "housekeeping-tab-blocks"),
 }
 
 /**
- * As abas da Governança: "Mapa", com o [map] (que vive acima das abas e não se perde ao trocar), e "Divergências",
- * cujo estado nasce ao abrir a aba (e por isso lê a cada abertura) e fecha ao sair dela. Clicar numa divergência abre
- * a UH no painel do mapa.
+ * As abas da Governança: "Mapa", com o [map] (que vive acima das abas e não se perde ao trocar), "Divergências",
+ * cujo estado nasce ao abrir a aba (e por isso lê a cada abertura) e fecha ao sair dela, e "Bloqueios", com os
+ * [blocks] da área (que vivem acima das abas, com os filtros) quando eles são oferecidos: a lista lê a cada abertura
+ * da aba. Clicar numa divergência abre a UH no painel do mapa.
  */
 @Composable
 fun HousekeepingTabs(
@@ -55,13 +58,16 @@ fun HousekeepingTabs(
     sessionId: String?,
     permissions: Set<String>,
     authors: AuthorNames,
+    blocks: OutOfOrderListState? = null,
 ) {
     var tab by remember(map) { mutableStateOf(HousekeepingTab.MAP) }
+    val tabs = HousekeepingTab.entries.filter { it != HousekeepingTab.BLOCKS || blocks?.offered == true }
+    val current = tab.takeIf { it in tabs } ?: HousekeepingTab.MAP
     Column(Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-            HousekeepingTab.entries.forEach {
+        PrimaryTabRow(selectedTabIndex = tabs.indexOf(current)) {
+            tabs.forEach {
                 Tab(
-                    selected = tab == it,
+                    selected = current == it,
                     onClick = { tab = it },
                     text = { Text(it.label) },
                     modifier = Modifier.testTag(it.tag),
@@ -69,7 +75,7 @@ fun HousekeepingTabs(
             }
         }
         Box(Modifier.weight(1f)) {
-            when (tab) {
+            when (current) {
                 HousekeepingTab.MAP -> {
                     RoomMapScreen(map, source, sessionId, permissions, authors)
                 }
@@ -81,6 +87,13 @@ fun HousekeepingTabs(
                     RoomDiscrepanciesScreen(state) { roomId ->
                         map.select(roomId)
                         tab = HousekeepingTab.MAP
+                    }
+                }
+
+                HousekeepingTab.BLOCKS -> {
+                    if (blocks != null) {
+                        LaunchedEffect(blocks) { blocks.open() }
+                        OutOfOrderScreen(blocks)
                     }
                 }
             }

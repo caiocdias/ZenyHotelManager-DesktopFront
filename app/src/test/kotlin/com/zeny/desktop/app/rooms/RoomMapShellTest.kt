@@ -53,6 +53,8 @@ class RoomMapShellTest {
         initial: SessionState = SessionState.LoggedOut,
         private val userId: String = "u-1",
     ) : ServerConnection {
+        val grants = mutableListOf<ApprovalInput>()
+
         override val state = MutableStateFlow(initial)
 
         override suspend fun login(
@@ -82,7 +84,10 @@ class RoomMapShellTest {
         override suspend fun grant(
             required: ApiError.ApprovalRequired,
             input: ApprovalInput,
-        ): String = error("não usado")
+        ): String {
+            grants += input
+            return "token-1"
+        }
 
         override fun roomsSource(): RoomsSource? = rooms
 
@@ -174,6 +179,46 @@ class RoomMapShellTest {
             onNodeWithTag("housekeeping-tab-discrepancies").performClick()
             waitForIdle()
             onNodeWithTag("discrepancy-row-0").assert(hasText("Ana Souza · 12/11/2026 07:00"))
+        }
+    }
+
+    /** A aba "Bloqueios" com `rooms.outoforder.read`; a liberação que o servidor recusa vai pela aprovação da casca. */
+    @Test
+    fun blocksTabReleasesThroughTheShellApproval() {
+        val rooms = FakeRoomsSource()
+        rooms.put(roomStatus(roomId(1), "101"))
+        rooms.blocks += blockPeriod(1, roomId(1))
+        rooms.blockRequiresApproval =
+            ApiError.ApprovalRequired("rooms.out-of-order.release", "rooms.outoforder.manage", "room", null, null)
+        val fake = Fake(setOf("rooms.status.read", "rooms.outoforder.read"), rooms)
+        shell(fake) {
+            openHousekeeping()
+            rooms.emit(RealtimeEvent.Ready)
+            waitForIdle()
+            onNodeWithTag("housekeeping-tab-blocks").performClick()
+            waitForIdle()
+            onNodeWithTag("block-row-0").assert(hasText("UH 101"))
+
+            onNodeWithTag("block-release-0").performClick()
+            waitForIdle()
+            onNodeWithTag("block-release-confirm").performClick()
+            waitForIdle()
+            onNodeWithText("Aprovação de superior").assertExists()
+            onNodeWithTag("approval-login").performTextInput("joana.gerente")
+            onNodeWithTag("approval-pin").performTextInput("1234")
+            onNodeWithTag("approval-reason").performTextInput("Vazamento resolvido")
+            onNodeWithTag("approval-confirm").performClick()
+            waitForIdle()
+
+            assertEquals(listOf(ApprovalInput("joana.gerente", "1234", "Vazamento resolvido")), fake.grants)
+            assertEquals(listOf(null, "token-1"), rooms.blockRuns.map { it.token })
+            onNodeWithTag("block-row-0").assert(hasText("Liberado em 12/11/2026"))
+        }
+        val without = FakeRoomsSource()
+        shell(Fake(rooms = without)) {
+            openHousekeeping()
+            onNodeWithTag("housekeeping-tab-map").assertExists()
+            onNodeWithTag("housekeeping-tab-blocks").assertDoesNotExist()
         }
     }
 

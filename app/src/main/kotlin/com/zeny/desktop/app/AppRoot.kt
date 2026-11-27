@@ -84,8 +84,10 @@ import com.zeny.desktop.app.reservations.ReservationsActions
 import com.zeny.desktop.app.reservations.ReservationsScreen
 import com.zeny.desktop.app.reservations.asCards
 import com.zeny.desktop.app.reservations.rememberNewReservationHost
+import com.zeny.desktop.app.rooms.ApproveBlock
 import com.zeny.desktop.app.rooms.AuthorNames
 import com.zeny.desktop.app.rooms.HousekeepingTabs
+import com.zeny.desktop.app.rooms.OutOfOrderListState
 import com.zeny.desktop.app.rooms.RoomMapState
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.Area
@@ -1000,9 +1002,10 @@ private suspend fun <T : Any> approveAction(
  * sobrevivesse reassinaria na sessão nova). Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o
  * quadro fica vazio de propósito, como nas outras áreas: uma assinatura aberta sem sessão esperaria pela próxima e
  * mostraria a ela um mapa nascido na anterior, e as [permissions] de uma sessão nunca valem na outra. As ações do
- * painel seguem as [permissions]. Os autores do histórico e das divergências ([AuthorNames], com o [user] da casca
- * como "o próprio usuário") nascem com a mesma chave, compartilhados pelas abas "Mapa" e "Divergências". Corre no
- * escopo da composição, numa thread só.
+ * painel seguem as [permissions]. Os autores do histórico, das divergências e dos bloqueios ([AuthorNames], com o
+ * [user] da casca como "o próprio usuário") nascem com a mesma chave, compartilhados pelas abas. A lista de bloqueios
+ * nasce com a chave da porta, do [sessionId] e das [permissions], fecha ao sair, e libera pela aprovação do
+ * coordenador da casca. Corre no escopo da composição, numa thread só.
  */
 @Composable
 private fun HousekeepingArea(
@@ -1015,6 +1018,7 @@ private fun HousekeepingArea(
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
+    val approval = LocalApprovalCoordinatorOrNull.current
     when {
         source == null -> {
             Unavailable("Mapa indisponível nesta conexão.")
@@ -1023,8 +1027,14 @@ private fun HousekeepingArea(
         sessionId != null && sessionId == activeSessionId -> {
             val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
             val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
+            val blocks =
+                remember(source, sessionId, permissions) {
+                    val approve: ApproveBlock = { approveAction(approval, it) }
+                    OutOfOrderListState(source, scope, permissions, authors, map::roomNumber, approve)
+                }
             DisposableEffect(map) { onDispose { map.close() } }
-            HousekeepingTabs(map, source, sessionId, permissions, authors)
+            DisposableEffect(blocks) { onDispose { blocks.close() } }
+            HousekeepingTabs(map, source, sessionId, permissions, authors, blocks)
         }
     }
 }
