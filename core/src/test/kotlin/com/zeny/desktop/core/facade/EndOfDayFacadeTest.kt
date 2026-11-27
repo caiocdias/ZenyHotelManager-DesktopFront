@@ -4,17 +4,31 @@ import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.http.ApiExecutor
+import com.zeny.desktop.core.http.Intent
+import com.zeny.desktop.core.http.createCoreHttpClient
+import com.zeny.desktop.core.http.ogenBase
 import com.zeny.desktop.core.json
 import com.zeny.desktop.core.problem
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.Money
+import com.zeny.desktop.sdk.client.EndOfDayApi
+import com.zeny.desktop.sdk.client.ReportingApi
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -23,6 +37,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -37,6 +53,8 @@ private const val RUN = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a06"
 private const val RUN_OLDER = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a07"
 private const val ISSUE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a08"
 private const val ISSUE_MESSAGE = "Turno T-SIGILO-7 do operador ainda aberto"
+private const val LONG_TIMEOUT = 60_000L
+private const val DEFAULT_TIMEOUT = 30_000L
 
 /** As pendências antes de fechar o dia contra o `MockEngine`; só dados fictícios. */
 class EndOfDayFacadeTest {
@@ -115,6 +133,180 @@ class EndOfDayFacadeTest {
     ) = """{"id":"$ISSUE","runId":"$RUN","kind":"CASHIER_SHIFT_OPEN","message":"$ISSUE_MESSAGE",
         "stepName":${step?.let { "\"$it\"" } ?: "null"},"reference":"shift:T-SIGILO-7","resolved":$resolved,
         "createdAt":"2026-11-27T06:00:03Z"}"""
+
+    private val today = BusinessDate(LocalDate.of(2026, 11, 27))
+
+    private val approvalProblem =
+        """{"code":"APPROVAL_REQUIRED","detail":"d","action":"endofday.run.start","permission":"endofday.runs.execute",
+        "resourceRef":"endofday.business-date:2026-11-27"}"""
+
+    private fun refusal(
+        code: String,
+        extension: String = "",
+    ) = """{"code":"$code","detail":"detalhe"$extension}"""
+
+    @Test
+    fun startSendsTheBusinessDateWithAnIdempotencyKey() =
+        runTest {
+            core { json(run(date = "2026-11-27", status = "RUNNING", finishedAt = "null"), HttpStatusCode.Created) }
+                .use { core ->
+                    val intent = Intent()
+                    val action = core.endOfDay.start(today, intent)
+                    val started = action.run(null)
+                    action.run(null)
+
+                    assertEquals(201, started.status)
+                    assertEquals(RUN, started.value.id)
+                    assertEquals("RUNNING", started.value.status)
+                    assertEquals(today, started.value.businessDate)
+                    val first = requests.first()
+                    assertEquals(HttpMethod.Post, first.method)
+                    assertEquals("/api/v1/end-of-day/runs", first.url.encodedPath)
+                    assertEquals(intent.key, first.headers["Idempotency-Key"])
+                    assertNull(first.headers["X-Approval-Token"])
+                    val body = Json.parseToJsonElement(first.body.toByteArray().decodeToString()).jsonObject
+                    assertEquals(setOf("businessDate"), body.keys)
+                    assertEquals("2026-11-27", body.getValue("businessDate").jsonPrimitive.content)
+                    assertEquals(first.headers["Idempotency-Key"], requests[1].headers["Idempotency-Key"])
+                }
+
+            requests.clear()
+            core { request ->
+                if (request.headers["X-Approval-Token"] == null) {
+                    json(approvalProblem, HttpStatusCode.Forbidden)
+                } else {
+                    json(run(date = "2026-11-27"), HttpStatusCode.Created)
+                }
+            }.use { core ->
+                val intent = Intent()
+                val action = core.endOfDay.start(today, intent)
+                assertFailsWith<ApiError.ApprovalRequired> { action.run(null) }
+                action.run("tok-gerente")
+                action.run(null)
+
+                assertEquals(3, requests.size)
+                assertNull(requests[0].headers["X-Approval-Token"])
+                assertEquals("tok-gerente", requests[1].headers["X-Approval-Token"])
+                assertNotEquals(requests[0].headers["Idempotency-Key"], requests[1].headers["Idempotency-Key"])
+                assertEquals(requests[1].headers["Idempotency-Key"], requests[2].headers["Idempotency-Key"])
+                assertEquals("tok-gerente", requests[2].headers["X-Approval-Token"])
+            }
+        }
+
+    @Test
+    fun resumeSendsNoBody() =
+        runTest {
+            core { json(run(status = "RUNNING", finishedAt = "null")) }.use { core ->
+                val intent = Intent()
+                val action = core.endOfDay.resume(RUN, intent)
+                val resumed = action.run(null)
+                action.run(null)
+
+                assertEquals("RUNNING", resumed.value.status)
+                val first = requests.first()
+                assertEquals(HttpMethod.Post, first.method)
+                assertEquals("/api/v1/end-of-day/runs/$RUN/resume", first.url.encodedPath)
+                assertTrue(first.body.toByteArray().isEmpty())
+                assertNull(first.headers["If-Match"])
+                assertEquals(intent.key, first.headers["Idempotency-Key"])
+                assertEquals(first.headers["Idempotency-Key"], requests[1].headers["Idempotency-Key"])
+            }
+            core { error("não deveria chamar o servidor") }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> { core.endOfDay.resume("execucao-1", Intent()) }
+            }
+        }
+
+    @Test
+    fun startAndResumeUseTheLongerTimeout() =
+        runTest {
+            core { json(run(date = "2026-11-27"), HttpStatusCode.Created) }.use { core ->
+                core.endOfDay.start(today, Intent()).run(null)
+                core.endOfDay.resume(RUN, Intent()).run(null)
+                core.endOfDay.run(RUN)
+            }
+
+            val (start, resume, read) = requests.map { assertNotNull(it.getCapabilityOrNull(HttpTimeoutCapability)) }
+            listOf(start, resume).forEach {
+                assertEquals(LONG_TIMEOUT, it.requestTimeoutMillis)
+                assertEquals(LONG_TIMEOUT, it.socketTimeoutMillis)
+            }
+            assertEquals(DEFAULT_TIMEOUT, read.requestTimeoutMillis)
+            assertEquals(DEFAULT_TIMEOUT, read.socketTimeoutMillis)
+        }
+
+    /** O prazo da chamada vale sobre o do cliente: com o padrão em 100 ms, a resposta de 300 ms ainda chega. */
+    @Test
+    fun startOutlivesTheClientDefaultTimeout() =
+        runBlocking {
+            val client =
+                createCoreHttpClient(
+                    MockEngine {
+                        delay(300)
+                        json(run(date = "2026-11-27"), HttpStatusCode.Created)
+                    },
+                ) { install(HttpTimeout) { requestTimeoutMillis = 100 } }
+            client.use {
+                val base = ogenBase(it, "http://servidor.teste")
+                val facade = EndOfDayFacade(ReportingApi(base), EndOfDayApi(base), ApiExecutor())
+
+                assertEquals(
+                    RUN,
+                    facade
+                        .start(today, Intent())
+                        .run(null)
+                        .value.id,
+                )
+                assertEquals(
+                    RUN,
+                    facade
+                        .resume(RUN, Intent())
+                        .run(null)
+                        .value.id,
+                )
+                assertFailsWith<ApiError.Network> { facade.run(RUN) }
+            }
+        }
+
+    @Test
+    fun runExistsExposesTheRunIdWhenPresent() =
+        runTest {
+            val withId = ""","runId":"$RUN""""
+            listOf(withId to RUN, "" to null, ""","runId":"execucao-1"""" to null, ""","runId":null""" to null)
+                .forEach { (extension, expected) ->
+                    core { json(refusal("END_OF_DAY_RUN_EXISTS", extension), HttpStatusCode.Conflict) }.use { core ->
+                        val error = assertFailsWith<ApiError.Problem> { core.endOfDay.start(today, Intent()).run(null) }
+                        assertEquals(
+                            "Já existe um fechamento em andamento ou com falha para esta data.",
+                            error.userMessage,
+                        )
+                        assertEquals(EndOfDayRefusal.RunExists(expected), endOfDayRefusalOf(error))
+                    }
+                }
+            core { json(refusal("END_OF_DAY_ALREADY_CLOSED", withId), HttpStatusCode.Conflict) }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.endOfDay.start(today, Intent()).run(null) }
+                assertNull(endOfDayRefusalOf(error))
+            }
+            assertNull(endOfDayRefusalOf(ApiError.Unexpected(502)))
+        }
+
+    @Test
+    fun dateMismatchExposesTheCurrentBusinessDate() =
+        runTest {
+            val cases =
+                listOf(
+                    ""","currentBusinessDate":"2026-11-28"""" to BusinessDate(LocalDate.of(2026, 11, 28)),
+                    "" to null,
+                    ""","currentBusinessDate":"28/11/2026"""" to null,
+                    ""","currentBusinessDate":20261128""" to null,
+                )
+            cases.forEach { (extension, expected) ->
+                core { json(refusal("END_OF_DAY_DATE_MISMATCH", extension), HttpStatusCode.Conflict) }.use { core ->
+                    val error = assertFailsWith<ApiError.Problem> { core.endOfDay.start(today, Intent()).run(null) }
+                    assertEquals("A data informada não é a data operacional atual.", error.userMessage)
+                    assertEquals(EndOfDayRefusal.DateMismatch(expected), endOfDayRefusalOf(error))
+                }
+            }
+        }
 
     @Test
     fun runsPageReadsTheCursor() =

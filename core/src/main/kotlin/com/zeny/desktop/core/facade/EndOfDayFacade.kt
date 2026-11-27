@@ -2,6 +2,8 @@ package com.zeny.desktop.core.facade
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.http.ApiExecutor
+import com.zeny.desktop.core.http.ApiResponse
+import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.core.types.BusinessDate
@@ -16,9 +18,22 @@ import com.zeny.desktop.sdk.model.PendingCashierShiftResponse
 import com.zeny.desktop.sdk.model.PendingFnrhSubmissionResponse
 import com.zeny.desktop.sdk.model.PendingFolioResponse
 import com.zeny.desktop.sdk.model.PendingReceiptRequestResponse
+import com.zeny.desktop.sdk.model.StartEndOfDayRunRequest
 import de.quati.kotlin.util.Option
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import kotlin.uuid.Uuid
+
+private const val RUN_EXISTS = "END_OF_DAY_RUN_EXISTS"
+private const val DATE_MISMATCH = "END_OF_DAY_DATE_MISMATCH"
+
+/**
+ * O prazo do disparo e da retomada, de requisição e de socket: o servidor espera até 30 s (`manual-wait`) sem mandar
+ * um byte, então o prazo padrão do cliente (30 s) cortaria a resposta que chega no limite.
+ */
+private const val LONG_WAIT_MILLIS = 60_000L
 
 /** Uma conta com saldo (positivo: o hóspede deve). O número da conta e o código da reserva ficam fora do `toString`. */
 data class PendingFolio(
@@ -127,10 +142,47 @@ data class RunIssue(
 }
 
 /**
+ * As recusas do fechamento que trazem um dado além do código, lido do problema no `core` (ADR 0008): a tela não vê
+ * as extensões. Extensão ausente ou ilegível vira `null`.
+ */
+sealed interface EndOfDayRefusal {
+    /** `END_OF_DAY_RUN_EXISTS`: a execução da data; [runId] nulo quando outra criação passou à frente. */
+    data class RunExists(
+        val runId: String?,
+    ) : EndOfDayRefusal
+
+    /** `END_OF_DAY_DATE_MISMATCH`: a data operacional corrente no servidor. */
+    data class DateMismatch(
+        val currentBusinessDate: BusinessDate?,
+    ) : EndOfDayRefusal
+}
+
+/** A recusa tipada do fechamento, ou `null` se [error] não for uma delas. */
+fun endOfDayRefusalOf(error: ApiError): EndOfDayRefusal? {
+    val problem = error as? ApiError.Problem ?: return null
+    return when (problem.code) {
+        RUN_EXISTS -> EndOfDayRefusal.RunExists(problem.text("runId")?.takeIf { Uuid.parseOrNull(it) != null })
+        DATE_MISMATCH -> EndOfDayRefusal.DateMismatch(problem.text("currentBusinessDate")?.let(::dateOrNull))
+        else -> null
+    }
+}
+
+private fun ApiError.Problem.text(key: String): String? =
+    (extensions[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun dateOrNull(text: String): BusinessDate? =
+    try {
+        BusinessDate.parse(text)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+/**
  * O fechamento do dia: as pendências antes de fechar (`reporting.pending.read`) e as execuções com as etapas e as
  * pendências delas (`endofday.runs.read`); o servidor decide. Valores, datas e instantes fora do contrato são
  * `IncompatibleResponse`, sem o valor na mensagem; o valor é lido sem arredondar.
  */
+@Suppress("TooManyFunctions") // uma função por operação do fechamento, mais os auxiliares de conversão
 class EndOfDayFacade internal constructor(
     private val reporting: ReportingApi,
     private val endOfDay: EndOfDayApi,
@@ -172,6 +224,40 @@ class EndOfDayFacade internal constructor(
         val page = executor.execute { endOfDay.listEndOfDayRunIssues(uuid, cursor, limit, it.headers) }.value
         return Page(page.items.map(::issueOf), page.nextCursor.orNull()?.takeIf { it.isNotBlank() })
     }
+
+    /**
+     * Dispara o fechamento da [date] (a data operacional que o usuário confirmou), com a `Idempotency-Key` da
+     * [intent] e a aprovação pela D2. O servidor espera até 30 s e responde no estado em que estiver (`RUNNING`:
+     * continua); o prazo desta chamada é de 60 s.
+     */
+    fun start(
+        date: BusinessDate,
+        intent: Intent,
+    ): ApprovableAction<EndOfDayRun> {
+        val request = StartEndOfDayRunRequest(businessDate = date.toApi())
+        return executor
+            .approvable(intent) {
+                endOfDay.startEndOfDayRun(it.requireIdempotencyKey(), it.approvalToken, request, longWait(it.headers))
+            }.asRun()
+    }
+
+    /** Retoma a execução [runId] que falhou, sem corpo e sem `If-Match`; o mesmo prazo e a mesma D2 do [start]. */
+    fun resume(
+        runId: String,
+        intent: Intent,
+    ): ApprovableAction<EndOfDayRun> {
+        val uuid = uuidOf(runId)
+        return executor
+            .approvable(intent) {
+                endOfDay.resumeEndOfDayRun(uuid, it.requireIdempotencyKey(), it.approvalToken, longWait(it.headers))
+            }.asRun()
+    }
+
+    private fun ApprovableAction<EndOfDayRunResponse>.asRun(): ApprovableAction<EndOfDayRun> =
+        ApprovableAction { token ->
+            val response = run(token)
+            ApiResponse(runOf(response.value), response.etag, response.status)
+        }
 
     private fun runOf(it: EndOfDayRunResponse) =
         EndOfDayRun(
@@ -267,6 +353,16 @@ private fun instantOf(text: String): Instant =
         parseApiInstant(text)
     } catch (_: IllegalArgumentException) {
         throw unreadable("instante ilegível")
+    }
+
+/** Os cabeçalhos da chamada e o prazo de 60 s, de requisição e de socket, só nesta requisição. */
+private fun longWait(headers: HttpRequestBuilder.() -> Unit): HttpRequestBuilder.() -> Unit =
+    {
+        headers()
+        timeout {
+            requestTimeoutMillis = LONG_WAIT_MILLIS
+            socketTimeoutMillis = LONG_WAIT_MILLIS
+        }
     }
 
 /** O id da execução vem do servidor (a lista ou o tópico): fora de UUID, a resposta é incompatível. */
