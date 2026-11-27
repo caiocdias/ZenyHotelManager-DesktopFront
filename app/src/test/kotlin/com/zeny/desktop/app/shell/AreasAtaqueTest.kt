@@ -83,7 +83,10 @@ class AreasAtaqueTest {
 
     @Test
     fun managerSeesEveryAreaThroughRatesPlansManage() {
-        assertEquals(Area.entries, seen(manager))
+        // O Gerente real não tem endofday.runs.read nem reporting.pending.read: não vê o Fechamento do dia.
+        assertEquals(Area.entries - Area.END_OF_DAY, seen(manager))
+        assertEquals(Area.entries, seen(manager + "endofday.runs.read"))
+        assertEquals(Area.entries, seen(manager + "reporting.pending.read"))
     }
 
     @Test
@@ -194,7 +197,17 @@ class AreasAtaqueTest {
 
         assertEquals(first, reversed)
         assertEquals(
-            listOf("recepcao", "reservas", "contas", "hospedes", "governanca", "checklists", "escala", "gestao"),
+            listOf(
+                "recepcao",
+                "reservas",
+                "contas",
+                "hospedes",
+                "governanca",
+                "checklists",
+                "escala",
+                "fechamento",
+                "gestao",
+            ),
             ids,
         )
     }
@@ -276,5 +289,31 @@ class AreasAtaqueTest {
             listOf(Area.CHECKLISTS, Area.SCHEDULE),
             seen(maintenance + checklistsExecutor + "staff.schedule.read"),
         )
+    }
+
+    @Test
+    fun endOfDayOpensWithEitherPermissionAloneAndOnlyThem() {
+        assertEquals(listOf(Area.END_OF_DAY), seen(setOf("endofday.runs.read")))
+        assertEquals(listOf(Area.END_OF_DAY), seen(setOf("reporting.pending.read")))
+        assertEquals(listOf(Area.END_OF_DAY), seen(setOf("endofday.runs.read", "reporting.pending.read")))
+        assertEquals(emptyList(), seen(setOf("endofday.runs.execute", "reporting.pending.manage")))
+        assertEquals(emptyList(), seen(setOf("ENDOFDAY.RUNS.READ", " reporting.pending.read")))
+    }
+
+    @Test
+    fun endOfDaySitsBetweenScheduleAndManagement() {
+        val entries = Area.entries
+        assertEquals(entries.indexOf(Area.SCHEDULE) + 1, entries.indexOf(Area.END_OF_DAY))
+        assertEquals(entries.indexOf(Area.END_OF_DAY) + 1, entries.indexOf(Area.MANAGEMENT))
+        assertEquals(setOf("endofday.runs.read", "reporting.pending.read"), Area.END_OF_DAY.permissions)
+        assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
+    }
+
+    @Test
+    fun endOfDayIsAnImplementedArea() {
+        assertTrue(Area.END_OF_DAY in IMPLEMENTED_AREAS)
+        val result = visibleAreas(setOf("endofday.runs.read"), IMPLEMENTED_AREAS, devMode = false)
+
+        assertEquals(listOf(Area.END_OF_DAY to true), result)
     }
 }
