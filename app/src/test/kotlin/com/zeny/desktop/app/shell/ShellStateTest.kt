@@ -190,6 +190,33 @@ class ShellStateTest {
         }
 
     @Test
+    fun userFollowsThePermissions() =
+        runTest {
+            val connection = FakeConnection()
+            val state = loaded(connection)
+            assertEquals(SessionUser("user-1", "Ana Souza"), state.user)
+            assertFalse(state.user.toString().contains("Ana"), "o nome apareceu no toString")
+
+            val gate = CompletableDeferred<Unit>()
+            connection.me = {
+                gate.await()
+                Me("user-2", "bia", "Bia Lima", setOf("rooms.status.read"))
+            }
+            state.reload()
+            assertNull(state.permissions)
+            assertNull(state.user, "o usuário da leitura anterior ficou ao lado do conjunto vazio")
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(SessionUser("user-2", "Bia Lima"), state.user)
+
+            connection.me = { throw ApiError.Network(RuntimeException("sem rede")) }
+            state.reload()
+            advanceUntilIdle()
+            assertNull(state.permissions)
+            assertNull(state.user)
+        }
+
+    @Test
     fun businessDateErrorKeepsRetry() =
         runTest {
             val failure = ApiError.Problem(500, null, null, emptyList())
@@ -268,6 +295,8 @@ class ShellStateTest {
                     Area.ACCOUNTS to true,
                     Area.GUESTS to true,
                     Area.HOUSEKEEPING to true,
+                    Area.CHECKLISTS to true,
+                    Area.SCHEDULE to true,
                 ),
                 release.areas,
             )

@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,15 +23,20 @@ import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovalInput
 import com.zeny.desktop.core.facade.HotelInfo
+import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.ProbeResult
+import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.design.theme.ZenyTheme
+import com.zeny.desktop.sdk.model.RoomStatusResponse.HousekeepingStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+
+private val MANAGER = setOf("rooms.status.read", "rooms.status.manage")
 
 /** O mapa de UHs ligado à casca: só a Governança o abre, uma assinatura por sessão, fechada ao sair. */
 @OptIn(ExperimentalTestApi::class)
@@ -44,7 +51,10 @@ class RoomMapShellTest {
         private val permissions: Set<String> = setOf("rooms.status.read"),
         private val rooms: RoomsSource? = FakeRoomsSource(),
         initial: SessionState = SessionState.LoggedOut,
+        private val userId: String = "u-1",
     ) : ServerConnection {
+        val grants = mutableListOf<ApprovalInput>()
+
         override val state = MutableStateFlow(initial)
 
         override suspend fun login(
@@ -65,7 +75,7 @@ class RoomMapShellTest {
             state.value = SessionState.LoggedOut
         }
 
-        override suspend fun me(): Me = Me("u-1", "ana", "Ana Souza", permissions)
+        override suspend fun me(): Me = Me(userId, "ana", "Ana Souza", permissions)
 
         override suspend fun hotel(): HotelInfo = HotelInfo("Hotel Mar Azul", configured = true)
 
@@ -74,7 +84,10 @@ class RoomMapShellTest {
         override suspend fun grant(
             required: ApiError.ApprovalRequired,
             input: ApprovalInput,
-        ): String = error("não usado")
+        ): String {
+            grants += input
+            return "token-1"
+        }
 
         override fun roomsSource(): RoomsSource? = rooms
 
@@ -118,6 +131,94 @@ class RoomMapShellTest {
             assertEquals(1, rooms.subscriptions)
             assertEquals(1, rooms.activeSubscriptions)
             assertEquals(listOf(setOf("rooms")), rooms.subscribedTopics)
+        }
+    }
+
+    /** As ações do painel seguem as permissões do `me` da casca, não as lidas pela tela. */
+    @Test
+    fun housekeepingAreaReceivesTheShellPermissions() {
+        for ((permissions, offered) in listOf(setOf("rooms.status.read") to false, MANAGER to true)) {
+            val rooms = FakeRoomsSource()
+            rooms.put(roomStatus(roomId(1), "101", housekeeping = HousekeepingStatus.DIRTY))
+            shell(Fake(permissions = permissions, rooms = rooms)) {
+                openHousekeeping()
+                rooms.emit(RealtimeEvent.Ready)
+                waitForIdle()
+                onNodeWithTag("room-tile-${roomId(1)}").performClick()
+                waitForIdle()
+
+                onNodeWithText("UH 101").assertExists()
+                val transitions = HousekeepingTransition.entries.map { onNodeWithTag("room-action-${it.name}") }
+                if (offered) {
+                    transitions[HousekeepingTransition.MARK_CLEAN.ordinal].assertExists()
+                } else {
+                    transitions.forEach { it.assertDoesNotExist() }
+                }
+            }
+        }
+    }
+
+    /** A área tem as abas "Mapa" e "Divergências"; o histórico do painel dá ao próprio usuário o nome da casca. */
+    @Test
+    fun housekeepingAreaHasTabsAndTheHistoryNamesTheShellUser() {
+        val rooms = FakeRoomsSource()
+        rooms.put(roomStatus(roomId(1), "101"))
+        rooms.history[roomId(1)] = listOf(statusChange(1, changedBy = userId(1)))
+        rooms.discrepancyList += discrepancy(roomId(1), "101", observedBy = userId(1))
+        shell(Fake(rooms = rooms, userId = userId(1))) {
+            openHousekeeping()
+            rooms.emit(RealtimeEvent.Ready)
+            waitForIdle()
+            onNodeWithTag("housekeeping-tab-map").assertExists()
+            onNodeWithTag("room-tile-${roomId(1)}").performClick()
+            waitForIdle()
+
+            onNodeWithTag("room-history-row-0").assert(hasText("Manual · Ana Souza · 12/11/2026 07:00"))
+            assertEquals(0, rooms.userNamesCalls, "leu /users sem iam.users.read")
+
+            onNodeWithTag("housekeeping-tab-discrepancies").performClick()
+            waitForIdle()
+            onNodeWithTag("discrepancy-row-0").assert(hasText("Ana Souza · 12/11/2026 07:00"))
+        }
+    }
+
+    /** A aba "Bloqueios" com `rooms.outoforder.read`; a liberação que o servidor recusa vai pela aprovação da casca. */
+    @Test
+    fun blocksTabReleasesThroughTheShellApproval() {
+        val rooms = FakeRoomsSource()
+        rooms.put(roomStatus(roomId(1), "101"))
+        rooms.blocks += blockPeriod(1, roomId(1))
+        rooms.blockRequiresApproval =
+            ApiError.ApprovalRequired("rooms.out-of-order.release", "rooms.outoforder.manage", "room", null, null)
+        val fake = Fake(setOf("rooms.status.read", "rooms.outoforder.read"), rooms)
+        shell(fake) {
+            openHousekeeping()
+            rooms.emit(RealtimeEvent.Ready)
+            waitForIdle()
+            onNodeWithTag("housekeeping-tab-blocks").performClick()
+            waitForIdle()
+            onNodeWithTag("block-row-0").assert(hasText("UH 101"))
+
+            onNodeWithTag("block-release-0").performClick()
+            waitForIdle()
+            onNodeWithTag("block-release-confirm").performClick()
+            waitForIdle()
+            onNodeWithText("Aprovação de superior").assertExists()
+            onNodeWithTag("approval-login").performTextInput("joana.gerente")
+            onNodeWithTag("approval-pin").performTextInput("1234")
+            onNodeWithTag("approval-reason").performTextInput("Vazamento resolvido")
+            onNodeWithTag("approval-confirm").performClick()
+            waitForIdle()
+
+            assertEquals(listOf(ApprovalInput("joana.gerente", "1234", "Vazamento resolvido")), fake.grants)
+            assertEquals(listOf(null, "token-1"), rooms.blockRuns.map { it.token })
+            onNodeWithTag("block-row-0").assert(hasText("Liberado em 12/11/2026"))
+        }
+        val without = FakeRoomsSource()
+        shell(Fake(rooms = without)) {
+            openHousekeeping()
+            onNodeWithTag("housekeeping-tab-map").assertExists()
+            onNodeWithTag("housekeeping-tab-blocks").assertDoesNotExist()
         }
     }
 

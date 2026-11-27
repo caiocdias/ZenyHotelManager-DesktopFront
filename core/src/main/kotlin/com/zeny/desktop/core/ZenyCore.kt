@@ -7,6 +7,8 @@ import com.zeny.desktop.core.facade.ApprovalFacade
 import com.zeny.desktop.core.facade.BookingsFacade
 import com.zeny.desktop.core.facade.CashierFacade
 import com.zeny.desktop.core.facade.CheckOutFacade
+import com.zeny.desktop.core.facade.ChecklistReportsFacade
+import com.zeny.desktop.core.facade.ChecklistsFacade
 import com.zeny.desktop.core.facade.CompaniesFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.FoliosFacade
@@ -16,14 +18,18 @@ import com.zeny.desktop.core.facade.GuestPrivacyFacade
 import com.zeny.desktop.core.facade.GuestRightsFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
+import com.zeny.desktop.core.facade.NotificationsFacade
+import com.zeny.desktop.core.facade.OutOfOrderFacade
 import com.zeny.desktop.core.facade.PaymentsFacade
 import com.zeny.desktop.core.facade.PendingFacade
 import com.zeny.desktop.core.facade.RatesFacade
 import com.zeny.desktop.core.facade.ReservationsFacade
 import com.zeny.desktop.core.facade.RoomsFacade
+import com.zeny.desktop.core.facade.StaffFacade
 import com.zeny.desktop.core.facade.TracesFacade
 import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.createCoreHttpClient
+import com.zeny.desktop.core.http.createStorageHttpClient
 import com.zeny.desktop.core.http.ogenBase
 import com.zeny.desktop.core.realtime.RealtimeClient
 import com.zeny.desktop.core.session.AuthPlugin
@@ -33,6 +39,7 @@ import com.zeny.desktop.core.session.SessionManager
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.session.TokenStore
 import com.zeny.desktop.sdk.client.BillingApi
+import com.zeny.desktop.sdk.client.ChecklistsApi
 import com.zeny.desktop.sdk.client.FNRHApi
 import com.zeny.desktop.sdk.client.FilesApi
 import com.zeny.desktop.sdk.client.FrontdeskApi
@@ -40,6 +47,7 @@ import com.zeny.desktop.sdk.client.GuestsApi
 import com.zeny.desktop.sdk.client.HotelApi
 import com.zeny.desktop.sdk.client.IamApi
 import com.zeny.desktop.sdk.client.MetaApi
+import com.zeny.desktop.sdk.client.NotificationsApi
 import com.zeny.desktop.sdk.client.RatesApi
 import com.zeny.desktop.sdk.client.ReservationsApi
 import com.zeny.desktop.sdk.client.RoomsApi
@@ -82,6 +90,9 @@ class ZenyCore internal constructor(
 
     /** O `AuthPlugin` pede o `Authenticator` a cada requisição, então o cliente nasce antes dele. */
     private val http: HttpClient = createCoreHttpClient(engine) { install(AuthPlugin) { authenticator = { auth } } }
+
+    /** O cliente das URLs diretas ao armazenamento: sem a sessão nem outro cabeçalho do `core`. */
+    private val storageHttp: HttpClient = createStorageHttpClient(engine)
     internal val sdkApis = Apis(ogenBase(http, serverUrl.value))
     internal val sdkExecutor = ApiExecutor()
     private val auth: Authenticator =
@@ -95,6 +106,7 @@ class ZenyCore internal constructor(
     val hotel: HotelFacade = HotelFacade(sdkApis.hotel, sdkExecutor)
     val approvals: ApprovalFacade = ApprovalFacade(sdkApis.iam, sdkExecutor)
     val rooms: RoomsFacade = RoomsFacade(sdkApis.rooms, sdkExecutor)
+    val outOfOrder: OutOfOrderFacade = OutOfOrderFacade(sdkApis.rooms, sdkExecutor)
     val reservations: ReservationsFacade = ReservationsFacade(sdkApis.reservations, sdkApis.frontdesk, sdkExecutor)
     val bookings: BookingsFacade = BookingsFacade(sdkApis.reservations, sdkExecutor)
     val pending: PendingFacade = PendingFacade(sdkApis.reservations, sdkExecutor)
@@ -112,6 +124,10 @@ class ZenyCore internal constructor(
     val payments: PaymentsFacade = PaymentsFacade(sdkApis.billing, sdkExecutor)
     val checkOut: CheckOutFacade = CheckOutFacade(sdkApis.frontdesk, sdkExecutor)
     val companies: CompaniesFacade = CompaniesFacade(sdkApis.guests, sdkExecutor)
+    val checklists: ChecklistsFacade = ChecklistsFacade(sdkApis.checklists, sdkApis.files, sdkExecutor, storageHttp)
+    val checklistReports: ChecklistReportsFacade = ChecklistReportsFacade(sdkApis.checklists, sdkExecutor)
+    val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
+    val staff: StaffFacade = StaffFacade(sdkApis.staff, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
@@ -145,6 +161,7 @@ class ZenyCore internal constructor(
     override fun close() {
         scope.cancel()
         http.close()
+        storageHttp.close()
         engine.close()
     }
 }
@@ -166,4 +183,6 @@ class Apis(
     val staff: StaffApi by lazy { StaffApi(base) }
     val billing: BillingApi by lazy { BillingApi(base) }
     val files: FilesApi by lazy { FilesApi(base) }
+    val checklists: ChecklistsApi by lazy { ChecklistsApi(base) }
+    val notifications: NotificationsApi by lazy { NotificationsApi(base) }
 }

@@ -13,6 +13,8 @@ enum class Area(
     ACCOUNTS("contas", "Contas e caixa", setOf("billing.folios.read", "billing.cashier.operate")),
     GUESTS("hospedes", "Hóspedes", setOf("guests.profiles.read", "guests.companies.read")),
     HOUSEKEEPING("governanca", "Governança", setOf("rooms.status.read")),
+    CHECKLISTS("checklists", "Checklists", setOf("checklists.executions.read")),
+    SCHEDULE("escala", "Escala", setOf("staff.schedule.read")),
     MANAGEMENT(
         "gestao",
         "Gestão",
@@ -22,10 +24,19 @@ enum class Area(
 
 /**
  * Áreas já construídas: a Recepção, com o painel do dia (M2), as Reservas, com a busca (M3), Contas e caixa, com o
- * turno de caixa (M4), os Hóspedes, com a busca e o perfil (M5), e a Governança, com o mapa de UHs (E06).
+ * turno de caixa (M4), os Hóspedes, com a busca e o perfil (M5), a Governança, com o mapa de UHs (E06), os
+ * Checklists, com a execução (M6 E03), e a Escala, com a escala do dia (M6 E06).
  */
 val IMPLEMENTED_AREAS: Set<Area> =
-    setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING)
+    setOf(
+        Area.RECEPTION,
+        Area.RESERVATIONS,
+        Area.ACCOUNTS,
+        Area.GUESTS,
+        Area.HOUSEKEEPING,
+        Area.CHECKLISTS,
+        Area.SCHEDULE,
+    )
 
 /**
  * Áreas que o usuário pode ver, na ordem do enum, com `true` quando já estão implementadas.

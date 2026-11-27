@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -40,17 +39,12 @@ import com.zeny.desktop.design.pdf.SaveResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jetbrains.skia.Codec
-import org.jetbrains.skia.Data
 import java.nio.file.Files
+import com.zeny.desktop.app.files.decodeImage as decodeBoundedImage
 
 private const val DIALOG_FRACTION = 0.92f
 private const val SAVED_MESSAGE = "Arquivo salvo."
 private const val SAVE_ERROR = "Não foi possível salvar o arquivo."
-
-/** O teto da imagem aberta: 8192 px de lado e 40 megapixels (o PNG regravado pelo servidor vai até 2048 px). */
-private const val MAX_IMAGE_SIDE = 8192L
-private const val MAX_IMAGE_PIXELS = 40_000_000L
 
 /**
  * O anexo aberto por "Abrir", só em memória: a imagem decodificada ([Picture]) ou o PDF ([Document]). Os bytes vivem
@@ -106,34 +100,8 @@ sealed interface GuestAttachmentViewer {
     }
 }
 
-/**
- * Decodifica a imagem pelo Skia, em memória; nula se o conteúdo não for imagem legível ou se o cabeçalho declarar mais
- * que [MAX_IMAGE_SIDE] px de lado ou [MAX_IMAGE_PIXELS] pixels (lido antes de alocar o raster).
- */
-internal fun decodeImage(bytes: ByteArray): ImageBitmap? =
-    try {
-        if (fitsTheLimits(bytes)) {
-            org.jetbrains.skia.Image
-                .makeFromEncoded(bytes)
-                .use { it.toComposeImageBitmap() }
-        } else {
-            null
-        }
-    } catch (
-        @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
-    ) {
-        null
-    }
-
-/** Só as dimensões do cabeçalho, sem decodificar os pixels. */
-private fun fitsTheLimits(bytes: ByteArray): Boolean =
-    Data.makeFromBytes(bytes).use { data ->
-        Codec.makeFromData(data).use { codec ->
-            val width = codec.width.toLong()
-            val height = codec.height.toLong()
-            width in 1..MAX_IMAGE_SIDE && height in 1..MAX_IMAGE_SIDE && width * height <= MAX_IMAGE_PIXELS
-        }
-    }
+/** A decodificação com teto, compartilhada com os checklists ([com.zeny.desktop.app.files.decodeImage]). */
+internal fun decodeImage(bytes: ByteArray): ImageBitmap? = decodeBoundedImage(bytes)
 
 /** O visualizador num diálogo grande: o PDF pelo `PdfViewer` (sem "Imprimir") ou a imagem; "Fechar" o solta. */
 @Composable

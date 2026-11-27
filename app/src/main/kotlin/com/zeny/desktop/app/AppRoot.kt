@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,12 @@ import com.zeny.desktop.app.approval.LocalApprovalCoordinator
 import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
 import com.zeny.desktop.app.cashier.CashierScreen
 import com.zeny.desktop.app.cashier.CashierState
+import com.zeny.desktop.app.checklists.ChecklistExecutionState
+import com.zeny.desktop.app.checklists.ChecklistListState
+import com.zeny.desktop.app.checklists.ChecklistReportsState
+import com.zeny.desktop.app.checklists.ChecklistText
+import com.zeny.desktop.app.checklists.ChecklistsScreen
+import com.zeny.desktop.app.checklists.photoPortOf
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsScreen
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsState
 import com.zeny.desktop.app.folio.FolioAccounts
@@ -52,6 +59,11 @@ import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
 import com.zeny.desktop.app.login.PasswordChangeState
+import com.zeny.desktop.app.notifications.NotificationPreferencesDialog
+import com.zeny.desktop.app.notifications.NotificationPreferencesState
+import com.zeny.desktop.app.notifications.NotificationsBell
+import com.zeny.desktop.app.notifications.NotificationsSource
+import com.zeny.desktop.app.notifications.NotificationsState
 import com.zeny.desktop.app.reception.CheckInSeed
 import com.zeny.desktop.app.reception.CheckInState
 import com.zeny.desktop.app.reception.DayPanelState
@@ -84,10 +96,18 @@ import com.zeny.desktop.app.reservations.ReservationsActions
 import com.zeny.desktop.app.reservations.ReservationsScreen
 import com.zeny.desktop.app.reservations.asCards
 import com.zeny.desktop.app.reservations.rememberNewReservationHost
-import com.zeny.desktop.app.rooms.RoomMapScreen
+import com.zeny.desktop.app.rooms.ApproveBlock
+import com.zeny.desktop.app.rooms.AuthorNames
+import com.zeny.desktop.app.rooms.HousekeepingTabs
+import com.zeny.desktop.app.rooms.OutOfOrderFormState
+import com.zeny.desktop.app.rooms.OutOfOrderListState
 import com.zeny.desktop.app.rooms.RoomMapState
+import com.zeny.desktop.app.schedule.ScheduleScreen
+import com.zeny.desktop.app.schedule.ScheduleState
+import com.zeny.desktop.app.schedule.ScheduleText
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.Area
+import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.app.shell.ShellScreen
 import com.zeny.desktop.app.shell.ShellState
 import com.zeny.desktop.app.traces.TraceFormState
@@ -205,16 +225,83 @@ internal fun AppRoot(
                 ) {
                     // A área recebe o conjunto lido por esta casca e o `sessionId` dela (ADR 0013); a de caixa relê o
                     // turno do topo depois de abrir ou fechar um turno.
-                    ShellScreen(state, onLogout = { scope.launch { controller.logout() } }) { area, permissions ->
-                        AreaContent(area, connection, sessionId, permissions, state::refreshShift) {
-                            state.select(Area.ACCOUNTS)
-                        }
+                    ShellScreen(
+                        state,
+                        onLogout = { scope.launch { controller.logout() } },
+                        notifications = rememberSessionBell(connection, sessionId, scope),
+                    ) { area, permissions ->
+                        ShellArea(area, connection, sessionId, permissions, state)
                     }
                     insideShell()
                     ApprovalHost(approvals)
                 }
             }
         }
+    }
+}
+
+/**
+ * A área aberta na [state], com o que a casca entrega (ADR 0013): o conjunto e o usuário lidos por ela e o `sessionId`
+ * dela; a de caixa relê o turno do topo, e o atalho "Abrir turno" abre "Contas e caixa".
+ */
+@Composable
+private fun ShellArea(
+    area: Area,
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    state: ShellState,
+) {
+    AreaContent(
+        area,
+        connection,
+        sessionId,
+        permissions,
+        state::refreshShift,
+        onOpenShift = { state.select(Area.ACCOUNTS) },
+        user = state.user,
+    )
+}
+
+/**
+ * O sino da sessão [sessionId] para o topo da casca, com o diálogo de preferências que o painel abre: os estados nascem
+ * com a chave da porta e da sessão (outra sessão tem estado e assinatura novos) e fecham ao sair da casca ou trocar de
+ * sessão, o que cancela a assinatura e as chamadas em voo. Sem a porta, o sino não aparece; como nas áreas, também não
+ * enquanto a sessão ativa da conexão não é a [sessionId] da casca.
+ */
+@Composable
+internal fun rememberSessionBell(
+    connection: ServerConnection,
+    sessionId: String?,
+    scope: CoroutineScope,
+): @Composable () -> Unit {
+    val source = remember(connection) { connection.notificationsSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    return if (source != null && sessionId != null && sessionId == activeSessionId) {
+        val bell = remember(source, sessionId) { SessionBell(source, scope) }
+        DisposableEffect(bell) { onDispose { bell.close() } }
+        val content: @Composable () -> Unit = {
+            NotificationsBell(bell.notifications, onPreferences = bell.preferences::open)
+            NotificationPreferencesDialog(bell.preferences)
+        }
+        content
+    } else {
+        {}
+    }
+}
+
+/** O sino e as preferências de uma sessão, fechados juntos. */
+private class SessionBell(
+    source: NotificationsSource,
+    scope: CoroutineScope,
+) {
+    val notifications = NotificationsState(source, scope)
+    val preferences = NotificationPreferencesState(source, scope)
+
+    fun close() {
+        notifications.close()
+        preferences.close()
     }
 }
 
@@ -232,11 +319,13 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
 /**
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
  * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
- * Governança, o mapa de UHs; as demais ainda mostram só o nome. [sessionId] e [permissions] são os da casca
- * (ADR 0013): a Recepção, as Reservas, o caixa e os Hóspedes, que os recebem, só desenham quando a sessão ativa
- * da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o
- * topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e
- * caixa"); dentro de "Contas e caixa", o atalho troca para a aba "Caixa".
+ * Governança, o mapa de UHs; os Checklists, as execuções do usuário; a Escala, a escala do dia; as demais ainda
+ * mostram só o nome. [sessionId] e [permissions] são os da casca (ADR 0013): a Recepção, as Reservas, o caixa, os
+ * Hóspedes, a Governança, os Checklists e a Escala só desenham quando a sessão ativa da conexão é a mesma
+ * [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o topo). [onOpenShift] é o
+ * atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e caixa"); dentro de "Contas e
+ * caixa", o atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem
+ * leitura), que a Governança e os Checklists recebem.
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -247,13 +336,16 @@ internal fun AreaContent(
     permissions: Set<String>,
     onShiftChanged: () -> Unit = {},
     onOpenShift: () -> Unit = {},
+    user: SessionUser? = null,
 ) {
     when (area) {
         Area.RECEPTION -> ReceptionArea(connection, sessionId, permissions, onOpenShift)
         Area.RESERVATIONS -> ReservationsArea(connection, sessionId, permissions, onOpenShift)
         Area.ACCOUNTS -> CashierArea(connection, sessionId, permissions, onShiftChanged)
         Area.GUESTS -> GuestsArea(connection, sessionId, permissions)
-        Area.HOUSEKEEPING -> HousekeepingMap(connection)
+        Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
+        Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
+        Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
         else -> EmptyState(area.label)
     }
 }
@@ -970,27 +1062,147 @@ private suspend fun <T : Any> approveAction(
 ): ApiResponse<T>? = if (approval == null) action.run(null) else approval.run(action)
 
 /**
- * O mapa de UHs vive enquanto a Governança está aberta na mesma sessão: nasce com a chave do `sessionId` vigente e
- * fecha ao sair da área, da casca ou da sessão (o `retry` de um mapa que sobrevivesse reassinaria na sessão nova).
- * Sem sessão `Active` o quadro fica vazio de propósito: uma assinatura aberta sem sessão esperaria pela próxima e
- * mostraria a ela um mapa nascido na anterior. Isso só dura o instante entre a sessão sair (logout, `Ended`) e a
- * tela deixar a casca. Corre no escopo da composição, numa thread só.
+ * O mapa de UHs vive enquanto a Governança está aberta na mesma sessão: nasce com a chave da porta, do [sessionId]
+ * da casca e das [permissions] dela, e fecha ao sair da área, da casca ou da sessão (o `retry` de um mapa que
+ * sobrevivesse reassinaria na sessão nova). Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o
+ * quadro fica vazio de propósito, como nas outras áreas: uma assinatura aberta sem sessão esperaria pela próxima e
+ * mostraria a ela um mapa nascido na anterior, e as [permissions] de uma sessão nunca valem na outra. As ações do
+ * painel seguem as [permissions]. Os autores do histórico, das divergências e dos bloqueios ([AuthorNames], com o
+ * [user] da casca como "o próprio usuário") nascem com a mesma chave, compartilhados pelas abas. A lista de bloqueios
+ * nasce com a chave da porta, do [sessionId], das [permissions] e dos autores, fecha ao sair, e libera pela aprovação
+ * do coordenador da casca. O formulário do bloqueio ("Bloquear UH" no painel, "Editar" na lista) nasce com a chave
+ * da porta, do [sessionId] e das [permissions], escreve pela mesma aprovação, refaz a lista mostrada ao terminar
+ * (o aviso dele sai quando a lista se atualiza) e fecha ao sair. Corre no escopo da composição, numa thread só.
  */
 @Composable
-private fun HousekeepingMap(connection: ServerConnection) {
+private fun HousekeepingArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    user: SessionUser?,
+) {
     val source = remember(connection) { connection.roomsSource() }
     val session by connection.state.collectAsState()
-    val sessionId = (session as? SessionState.Active)?.sessionId
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
+    val approval = LocalApprovalCoordinatorOrNull.current
     when {
         source == null -> {
             Unavailable("Mapa indisponível nesta conexão.")
         }
 
-        sessionId != null -> {
-            val map = remember(source, sessionId) { RoomMapState(source, scope) }
+        sessionId != null && sessionId == activeSessionId -> {
+            val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
+            val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
+            // A lista nasce depois do formulário (o "Editar" dela o abre); o fim do formulário refaz a lista da vez.
+            val shownBlocks = remember(source, sessionId, permissions) { mutableStateOf<OutOfOrderListState?>(null) }
+            val form =
+                remember(source, sessionId, permissions) {
+                    val approve: ApproveBlock = { approveAction(approval, it) }
+                    OutOfOrderFormState(source, scope, permissions, map::roomNumber, approve) {
+                        shownBlocks.value?.reload()
+                    }
+                }
+            val blocks =
+                remember(source, sessionId, permissions, authors) {
+                    val approve: ApproveBlock = { approveAction(approval, it) }
+                    OutOfOrderListState(
+                        source,
+                        scope,
+                        permissions,
+                        authors,
+                        map::roomNumber,
+                        approve,
+                        form::edit,
+                        form::dismissNotice,
+                    )
+                }
+            SideEffect { shownBlocks.value = blocks }
             DisposableEffect(map) { onDispose { map.close() } }
-            RoomMapScreen(map)
+            DisposableEffect(blocks) { onDispose { blocks.close() } }
+            DisposableEffect(form) { onDispose { form.close() } }
+            HousekeepingTabs(map, source, sessionId, permissions, authors, blocks, form)
+        }
+    }
+}
+
+/**
+ * A lista das execuções e a execução aberta vivem enquanto "Checklists" está aberta na mesma sessão: nascem com a
+ * chave da porta, do [sessionId] da casca e das [permissions] dela (a execução também com o [user], o executor que
+ * responde e conclui) e fecham ao sair da área, da casca ou da sessão. Os executores ([AuthorNames]) nascem com a
+ * chave da porta, do [sessionId], das [permissions] e do [user]. A foto dos itens é escolhida pelo seletor das peças de
+ * arquivo da casca (as mesmas dos anexos do hóspede), lida no despachante de E/S e enviada e baixada pela porta. A
+ * lista lê ao abrir a área. Os relatórios (a aba "Relatórios", com `checklists.reports.read`) nascem com a chave da
+ * porta, do [sessionId], das [permissions] e dos executores da área, fecham como a lista e leem ao abrir a aba.
+ * Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso.
+ */
+@Composable
+private fun ChecklistsArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    user: SessionUser?,
+) {
+    val source = remember(connection) { connection.checklistsSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    val scope = rememberCoroutineScope()
+    val window = LocalWindowFrame.current
+    val fileTools = LocalGuestFileToolsFactory.current
+    val files = remember(window, fileTools) { fileTools(window) }
+    when {
+        source == null -> {
+            Unavailable(ChecklistText.UNAVAILABLE)
+        }
+
+        sessionId != null && sessionId == activeSessionId -> {
+            val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
+            val photos = remember(source, files) { photoPortOf(source, files.open, files.ui, files.io) }
+            val list =
+                remember(source, sessionId, permissions, authors) {
+                    ChecklistListState(source, scope, permissions, authors)
+                }
+            val execution =
+                remember(source, sessionId, permissions, user, authors, photos) {
+                    ChecklistExecutionState(source, scope, permissions, user, authors, photos, list::refresh)
+                }
+            val reports =
+                remember(source, sessionId, permissions, authors) {
+                    ChecklistReportsState(source, scope, permissions, authors)
+                }
+            LaunchedEffect(list) { list.open() }
+            DisposableEffect(list) { onDispose { list.close() } }
+            DisposableEffect(execution) { onDispose { execution.close() } }
+            DisposableEffect(reports) { onDispose { reports.close() } }
+            ChecklistsScreen(list, execution, reports)
+        }
+    }
+}
+
+/**
+ * A escala vive enquanto "Escala" está aberta na mesma sessão: nasce com a chave da porta, do [sessionId] e das
+ * [permissions] da casca, lê a data operacional ao nascer e fecha ao sair da área, da casca ou da sessão. Enquanto a
+ * sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso.
+ */
+@Composable
+private fun ScheduleArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+) {
+    val source = remember(connection) { connection.scheduleSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    val scope = rememberCoroutineScope()
+    when {
+        source == null -> {
+            Unavailable(ScheduleText.UNAVAILABLE)
+        }
+
+        sessionId != null && sessionId == activeSessionId -> {
+            val state = remember(source, sessionId, permissions) { ScheduleState(source, scope, permissions) }
+            DisposableEffect(state) { onDispose { state.close() } }
+            ScheduleScreen(state)
         }
     }
 }

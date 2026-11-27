@@ -1,6 +1,8 @@
 package com.zeny.desktop.app.rooms
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -364,7 +366,7 @@ class RoomMapShellAtaqueTest {
         runComposeUiTest {
             val rooms = BroadcastRoomsSource()
             val fake = Fake(rooms = rooms, initial = SessionState.Ended("Sua sessão foi encerrada. Entre novamente."))
-            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, null, emptySet()) } }
+            setContent { ZenyTheme { ActiveSessionAreaContent(fake) } }
             waitForIdle()
             onNodeWithText("Mapa de UHs").assertDoesNotExist()
             assertEquals(0, rooms.subscriptions)
@@ -381,6 +383,54 @@ class RoomMapShellAtaqueTest {
 
             fake.state.value = SessionState.Active("u-ana", "s-2", false)
             waitForIdle()
+            assertEquals(2, rooms.subscriptions)
+            assertEquals(1, rooms.active)
+        }
+
+    @Test
+    fun activeSessionDifferentFromShellSessionLeavesBoardEmptyAndOpensNoSubscription() =
+        runComposeUiTest {
+            val rooms = BroadcastRoomsSource()
+            val fake = Fake(rooms = rooms, initial = SessionState.Active("u-ana", "s-2", false))
+            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, "s-1", emptySet()) } }
+            waitForIdle()
+
+            onNodeWithText("Mapa de UHs").assertDoesNotExist()
+            assertEquals(0, rooms.subscriptions, "o mapa abriu com a sessão ativa diferente da da casca")
+        }
+
+    @Test
+    fun fixedShellSessionWithConnectionEndedEmptiesBoardAndReopensOnlyOnTheSameSession() =
+        runComposeUiTest {
+            val rooms = BroadcastRoomsSource()
+            val fake = Fake(rooms = rooms, initial = SessionState.Active("u-ana", "s-1", false))
+            // A casca real mantém o `sessionId` que tinha; só a conexão muda de estado.
+            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, "s-1", setOf(ROOMS)) } }
+            waitForIdle()
+            emit(rooms, RealtimeEvent.Ready)
+            tile(1).assertExists()
+            assertEquals(1, rooms.active)
+
+            fake.state.value = SessionState.Ended("Sua sessão foi encerrada. Entre novamente.")
+            waitForIdle()
+            onNodeWithText("Mapa de UHs").assertDoesNotExist()
+            tile(1).assertDoesNotExist()
+            assertEquals(0, rooms.active, "a assinatura sobreviveu ao fim da sessão com o sessionId da casca fixo")
+            emit(rooms, RealtimeEvent.Reset)
+            rooms.fake.message(roomId(1), 9)
+            waitForIdle()
+            assertEquals(1, rooms.statusesStarted, "evento aplicado depois do fim da sessão")
+            assertTrue(rooms.fake.statusCalls.isEmpty())
+
+            fake.state.value = SessionState.Active("u-ana", "s-2", false)
+            waitForIdle()
+            onNodeWithText("Mapa de UHs").assertDoesNotExist()
+            assertEquals(1, rooms.subscriptions, "a sessão s-2 abriu o mapa com as permissões da s-1")
+
+            fake.state.value = SessionState.Active("u-ana", "s-1", false)
+            waitForIdle()
+            onNodeWithText("Mapa de UHs").assertExists()
+            tile(1).assertDoesNotExist()
             assertEquals(2, rooms.subscriptions)
             assertEquals(1, rooms.active)
         }
@@ -610,4 +660,11 @@ class RoomMapShellAtaqueTest {
             onNodeWithText("Entrar").assertExists()
         }
     }
+}
+
+/** A `AreaContent` da Governança como a casca a chama: com o `sessionId` ativo da conexão (ADR 0013). */
+@Composable
+private fun ActiveSessionAreaContent(connection: ServerConnection) {
+    val session by connection.state.collectAsState()
+    AreaContent(Area.HOUSEKEEPING, connection, (session as? SessionState.Active)?.sessionId, emptySet())
 }

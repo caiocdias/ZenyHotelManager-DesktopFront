@@ -5,8 +5,10 @@ import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.facade.CaptureInput
+import com.zeny.desktop.core.facade.LocalValidationException
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.RefundInput
+import com.zeny.desktop.core.facade.ReportPeriod
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.realtime.RealtimeStatus
 import com.zeny.desktop.core.types.BusinessDate
@@ -14,6 +16,7 @@ import com.zeny.desktop.core.types.Money
 import kotlinx.coroutines.test.runTest
 import java.net.InetSocketAddress
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 import kotlin.test.Test
@@ -42,6 +45,40 @@ class CoreConnectionTest {
                 // O id é validado pela fachada do `core`, antes de ir à rede.
                 assertFailsWith<IllegalArgumentException> { source.room("não-é-uuid") }
                 assertFailsWith<IllegalArgumentException> { source.status("não-é-uuid") }
+            }
+        }
+
+    @Test
+    fun checklistsSourceIsWiredToTheChecklistsFacade() =
+        runTest {
+            val core = ZenyCore(checkNotNull(ServerUrl.parse("http://servidor.teste")), MemorySettings())
+            CoreConnection(core).use { connection ->
+                val source = assertNotNull(connection.checklistsSource())
+
+                // O id é validado pela fachada do `core`, antes de ir à rede.
+                assertFailsWith<IllegalArgumentException> { source.execution("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.start("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.startScheduled("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.complete("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.downloadPhoto("não-é-uuid") }
+            }
+        }
+
+    @Test
+    fun checklistsSourceIsWiredToTheChecklistReportsFacade() =
+        runTest {
+            val core = ZenyCore(checkNotNull(ServerUrl.parse("http://servidor.teste")), MemorySettings())
+            CoreConnection(core).use { connection ->
+                val source = assertNotNull(connection.checklistsSource())
+                val inverted =
+                    ReportPeriod(BusinessDate(LocalDate.of(2026, 11, 27)), BusinessDate(LocalDate.of(2026, 11, 1)))
+
+                // O período invertido e o id que não é UUID são recusados pela fachada do `core`, antes da rede.
+                assertFailsWith<LocalValidationException> { source.compliance(inverted) }
+                assertFailsWith<LocalValidationException> { source.failedItems(inverted) }
+                assertFailsWith<IllegalArgumentException> {
+                    source.locationHistory("não-é-uuid", ReportPeriod(null, null), null)
+                }
             }
         }
 

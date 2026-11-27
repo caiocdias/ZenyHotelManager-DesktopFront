@@ -36,6 +36,11 @@ class AreasTest {
             "iam.sessions.manage",
             "rates.plans.manage",
             "hotel.settings.read",
+            "checklists.executions.read",
+            "checklists.executions.execute",
+            "checklists.templates.read",
+            "staff.employees.read",
+            "staff.schedule.read",
         )
 
     private val receptionist =
@@ -58,6 +63,11 @@ class AreasTest {
             "frontdesk.traces.read",
             "rooms.status.read",
             "rooms.registry.read",
+            "checklists.executions.read",
+            "checklists.executions.execute",
+            "checklists.templates.read",
+            "staff.employees.read",
+            "staff.schedule.read",
         )
 
     private fun ids(result: List<Pair<Area, Boolean>>) = result.map { it.first }
@@ -108,7 +118,38 @@ class AreasTest {
     fun housekeeperDoesNotSeeReception() {
         val seen = ids(visibleAreas(housekeeper, Area.entries.toSet(), devMode = false))
 
-        assertEquals(listOf(Area.HOUSEKEEPING), seen)
+        assertEquals(listOf(Area.HOUSEKEEPING, Area.CHECKLISTS, Area.SCHEDULE), seen)
+    }
+
+    /** A Camareira, a Manutenção e o Garçom executam os checklists deles: a área vem só com a leitura das execuções. */
+    @Test
+    fun checklistsAreOfferedWithExecutionsRead() {
+        assertEquals(
+            listOf(Area.CHECKLISTS),
+            ids(visibleAreas(setOf("checklists.executions.read"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(
+            emptyList(),
+            ids(visibleAreas(setOf("checklists.executions.execute"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(Area.HOUSEKEEPING.ordinal + 1, Area.CHECKLISTS.ordinal, "fora da ordem do menu")
+        assertEquals("Checklists", Area.CHECKLISTS.label)
+    }
+
+    /** A escala vem com a leitura da escala (`ALL` ou `OWN`); a leitura dos colaboradores sozinha não a oferece. */
+    @Test
+    fun scheduleIsOfferedWithScheduleRead() {
+        assertEquals(
+            listOf(Area.SCHEDULE),
+            ids(visibleAreas(setOf("staff.schedule.read"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(
+            emptyList(),
+            ids(visibleAreas(setOf("staff.employees.read"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(Area.CHECKLISTS.ordinal + 1, Area.SCHEDULE.ordinal, "fora da ordem do menu")
+        assertEquals(Area.MANAGEMENT.ordinal - 1, Area.SCHEDULE.ordinal, "fora da ordem do menu")
+        assertEquals("Escala", Area.SCHEDULE.label)
     }
 
     @Test
@@ -134,7 +175,7 @@ class AreasTest {
     @Test
     fun devModeStillHidesAreasWithoutPermission() {
         assertEquals(
-            listOf(Area.HOUSEKEEPING to false),
+            listOf(Area.HOUSEKEEPING to false, Area.CHECKLISTS to false, Area.SCHEDULE to false),
             visibleAreas(housekeeper, emptySet(), devMode = true),
         )
     }
@@ -147,9 +188,17 @@ class AreasTest {
     }
 
     @Test
-    fun receptionReservationsAccountsGuestsAndHousekeepingAreImplemented() {
+    fun receptionReservationsAccountsGuestsHousekeepingChecklistsAndScheduleAreImplemented() {
         assertEquals(
-            setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING),
+            setOf(
+                Area.RECEPTION,
+                Area.RESERVATIONS,
+                Area.ACCOUNTS,
+                Area.GUESTS,
+                Area.HOUSEKEEPING,
+                Area.CHECKLISTS,
+                Area.SCHEDULE,
+            ),
             IMPLEMENTED_AREAS,
         )
     }

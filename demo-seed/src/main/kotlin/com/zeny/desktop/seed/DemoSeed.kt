@@ -5,6 +5,8 @@ import com.zeny.desktop.seed.booking.BookingGateway
 import com.zeny.desktop.seed.booking.BookingSeeder
 import com.zeny.desktop.seed.booking.DuplicatePairGateway
 import com.zeny.desktop.seed.booking.DuplicatePairSeeder
+import com.zeny.desktop.seed.checklist.ChecklistGateway
+import com.zeny.desktop.seed.checklist.ChecklistSeeder
 import com.zeny.desktop.seed.cli.SeedConfig
 import com.zeny.desktop.seed.config.ConfigGateway
 import com.zeny.desktop.seed.config.ConfigSeeder
@@ -29,13 +31,17 @@ import com.zeny.desktop.seed.people.UserGateway
 import com.zeny.desktop.seed.people.UserSeeder
 import com.zeny.desktop.seed.people.shutDown
 import com.zeny.desktop.seed.sdk.SdkBookingGateway
+import com.zeny.desktop.seed.sdk.SdkChecklistGateway
 import com.zeny.desktop.seed.sdk.SdkConfigGateway
 import com.zeny.desktop.seed.sdk.SdkFolioGateway
 import com.zeny.desktop.seed.sdk.SdkGuestCareGateway
 import com.zeny.desktop.seed.sdk.SdkPendingGateway
 import com.zeny.desktop.seed.sdk.SdkSessionFactory
+import com.zeny.desktop.seed.sdk.SdkStaffGateway
 import com.zeny.desktop.seed.sdk.SdkTraceGateway
 import com.zeny.desktop.seed.sdk.SdkUserGateway
+import com.zeny.desktop.seed.staff.StaffGateway
+import com.zeny.desktop.seed.staff.StaffSeeder
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.util.Locale
@@ -64,6 +70,12 @@ data class AdminContext(
 
     /** A porta do cuidado com o cadastro, no corpo pelo mesmo motivo; sem ela, os três itens não são semeados. */
     var guestCare: GuestCareGateway? = null
+
+    /** A porta dos modelos de checklist, no corpo pelo mesmo motivo; sem ela, o modelo da demo não é semeado. */
+    var checklists: ChecklistGateway? = null
+
+    /** A porta do pessoal e da escala, no corpo pelo mesmo motivo; sem ela, turnos, colaboradores e escala não vêm. */
+    var staff: StaffGateway? = null
 }
 
 /** O programa: abre o administrador, semeia configuração, usuários e reservas e imprime o relatório. */
@@ -100,6 +112,8 @@ object DemoSeed {
             it.folios = SdkFolioGateway(seed)
             it.duplicates = bookings
             it.guestCare = SdkGuestCareGateway(seed)
+            it.checklists = SdkChecklistGateway(seed)
+            it.staff = SdkStaffGateway(seed)
         }
     }
 
@@ -169,6 +183,9 @@ object DemoSeed {
             admin.duplicates?.let { DuplicatePairSeeder(it, report).seed(data.duplicatePair, seeded) }
             // Depois do par: o anexo recusado só avisa, e uma recusa antes dele não desfaz o que já foi semeado.
             admin.guestCare?.let { GuestCareSeeder(it, report).seed(GuestCareCatalog.build()) }
+            admin.checklists?.let { ChecklistSeeder(it, report).seed() }
+            // Depois dos usuários: os colaboradores ligados a eles são achados pelo `userId`.
+            admin.staff?.let { StaffSeeder(it, admin.users, report).seed(data.users, admin.businessDate()) }
             return report
         } finally {
             admin.session.shutDown()

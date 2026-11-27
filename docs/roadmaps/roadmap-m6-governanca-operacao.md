@@ -293,12 +293,12 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | Governança no mapa de UHs | #pendente | — | Status de governança, observações, sinalização, histórico e divergências |
-| E02 | OOO e OOS | #pendente | E01 | Lista, abertura, edição e liberação com aprovação |
-| E03 | Execução de checklists | #pendente | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
-| E04 | Relatórios de checklist | #pendente | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
-| E05 | Notificações | #pendente | — | Painel, contador ao vivo, marcar como lida e preferências |
-| E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
+| E01 | Governança no mapa de UHs | #concluida | — | Status de governança, observações, sinalização, histórico e divergências |
+| E02 | OOO e OOS | #concluida | E01 | Lista, abertura, edição e liberação com aprovação |
+| E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
+| E04 | Relatórios de checklist | #concluida | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
+| E05 | Notificações | #concluida | — | Painel, contador ao vivo, marcar como lida e preferências |
+| E06 | Escala do dia | #concluida | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
 
 **Bloco B — Fechamento do dia e tarefas de governança**
 
@@ -325,7 +325,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E01 — Governança no mapa de UHs — #pendente
+## E01 — Governança no mapa de UHs — #concluida
 
 **Objetivo:** no mapa de UHs (M1), a governanta muda o status de governança de uma UH, registra observações e marca ou desmarca a sinalização de serviço. No painel lateral ela vê o histórico de status, e numa aba própria vê as divergências entre governança e recepção. As mudanças aparecem em tempo real nos outros clientes.
 
@@ -344,9 +344,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Como Governanta do seed, mudar o status de uma UH a atualiza no mapa de outra sessão em até 2 s.
-- [ ] Como Recepcionista, as ações sem permissão não aparecem e, se forçadas, o `403` é tratado.
-- [ ] O histórico mostra a mudança com o autor e a hora no fuso do hotel.
+- [x] Como Governanta do seed, mudar o status de uma UH a atualiza no mapa de outra sessão em até 2 s.
+- [x] Como Recepcionista, as ações sem permissão não aparecem e, se forçadas, o `403` é tratado.
+- [x] O histórico mostra a mudança com o autor e a hora no fuso do hotel.
 
 **Validação obrigatória:**
 
@@ -366,16 +366,42 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-26): `#concluida`.** Pré-voo no início do lote: `igual (código 0)`, pin `c942a356df5f`.
+- **Plano:** [`docs/superpowers/plans/2026-11-26-m6-governanca-operacao-e01.md`](../superpowers/plans/2026-11-26-m6-governanca-operacao-e01.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada (I1 enums fechados do contrato tratados como extensíveis; I2 `Riscos:` sem dado pessoal; I3 ciclo de vida e versão dos estados do painel; I4 fiação da `AreaContent` e a regra do `C-M6`; I5 testes de tela sem nome; 13 Menores); rodada 1 aprovada com notas.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `2f18d14`:
+  - documentação: `2f18d14` (início), `cc79f18` (plano), `39cad6f` (correção do plano), `878edaa` (aprovação) e o commit deste handoff. Os três commits do plano ficaram com o `Soul: orquestrador` fora do parágrafo de trailers (aviso `SEM_SOUL` da integridade, julgado justificado pela revisão final: só o plano mudou neles);
+  - **Task 1**, `878edaa..73a62a5`: o `core` lê o status com `ETag`, muda a governança com `If-Match`, registra a ocupação encontrada e a sinalização, lê o histórico em páginas, as divergências e os nomes dos usuários (`UserNames`, só id → nome) (`73a62a5`). Revisão de fatia (`revisor-seguranca`, sonnet): aprovada, 0 Críticos e 0 Importantes;
+  - **Task 2**, `73a62a5..7a4b528`: o `core` recusa `ETag` em branco (`53dc5c3`), o estado das ações do painel (`5cd7de2`), o painel e a fiação da casca com sessão, permissões e `SessionUser` (`da8d3ee`), pelo desenvolvedor; o testador adaptou o ataque de sessão do mapa ao comportamento novo (`ee350ef`). Revisão de fatia (`revisor-seguranca`, opus): 2 Importantes (leitura de `ETag` sem ação a oferecer; sem "Tentar de novo" no painel) corrigidos na rodada 1 (`7a4b528`), re-revisão limpa;
+  - **Task 3**, `7a4b528..42d44b6`: a porta e o `AuthorNames` (`85259be`), o histórico no painel (`3360f17`), a aba Divergências (`dfa8984`) e a `LiveRoomGovernanceCheck` (`42d44b6`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos, 1 Importante de lacuna de teste (o filtro de duplicados do histórico), levado ao testador de etapa;
+  - **testador de etapa:** `c32bfd7` (20 testes novos) e `66f4821` (teste vermelho do D1);
+  - **correção do fim da etapa, rodada 1:** `38d3650` (desenvolvedor: D1, a chave do `remember` dos autores e o limite da releitura);
+  - **correção do fim da etapa, rodada 2:** `f6016df` (desenvolvedor: N1, o aviso da escrita mantido depois de uma releitura).
+- **Revisão final** (`revisor-seguranca`, opus):
+  - sobre `2f18d14..42d44b6`: aprovada com ressalvas, 0 Críticos, 1 Importante (esta decisão em "Decisões para o usuário"), 3 Menores. Scanner limpo; seção "Revisão de arquitetura" coerente com o ledger; `Riscos:` sem omissão;
+  - re-revisão de `42d44b6..38d3650` (com os 20 testes do testador, julgados legítimos): D1, a lacuna do filtro de duplicados e os dois Menores resolvidos, mas a correção do D1 trouxe o N1 (a limpeza da mensagem podia apagar o aviso de resultado desconhecido ou de `412`): bloqueada;
+  - re-revisão de `38d3650..f6016df`: N1 resolvido, com testes das três sequências, e a decisão do autor conferida neste handoff. **Veredito final: aprovado**, 0 Críticos e 0 Importantes em aberto.
+- **Critérios verificados:**
+  - **Mudar o status de uma UH como Governanta atualiza o mapa de outra sessão em até 2 s:** `LiveRoomGovernanceCheck` contra o `zeny-front` (Governanta pelo state holder real; mapa da Recepcionista noutra sessão): 52 a 54 ms. JUnit: 4 testes, 0 pulados, 0 falhas, no HEAD `42d44b6`, rodada pelo desenvolvedor (saída no relatório dele) e de novo pelo orquestrador (contagem lida do XML logo depois; o arquivo foi sobrescrito em seguida pelo gate, que pula as verificações ao vivo). As rodadas de correção não mexeram no que a verificação exercita além das mensagens do painel.
+  - **Recepcionista sem as ações e o `403` tratado:** `RoomActionsStateTest.actionsFollowThePermissions` e `forbiddenIsShownAndKeepsThePanel`; ao vivo, a Recepcionista só tem a sinalização, e a transição forçada recebe o `403` do servidor com a mensagem do catálogo, sem mudar a versão.
+  - **Histórico com autor e hora no fuso do hotel:** `RoomHistoryStateTest.ownChangeShowsTheUserNameAndHotelTime`; ao vivo, a mudança da Governanta aparece com o nome dela, a origem "Manual" e a hora no fuso do hotel.
+  - **Divergências:** `RoomDiscrepanciesStateTest` e `RoomDiscrepanciesScreenTest`; ao vivo, uma observação "Vaga" numa UH ocupada aparece na aba e é desfeita.
+  - **Gate do projeto** em `b087b3e` (`f6016df` mais o primeiro commit deste handoff): `./gradlew build` BUILD SUCCESSFUL (7 min 2 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados (busybox ausente, como antes).
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `42d44b6`; nenhuma dependência mudou depois): 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes), "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 2f18d14`, em `f6016df`): exit 0, nenhum apontamento; 3 avisos `SEM_SOUL` nos commits do plano, justificados.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - **Autor do histórico e das divergências.** O contrato só dá o UUID (`changedBy`, `observedBy`). Regra: nulo → "Sistema"; o usuário da sessão → o nome dele, que a casca já leu; com `iam.users.read` (só o Gerente, nos modelos) → o nome lido de `GET /api/v1/users`, uma vez por área e sessão; senão → "Outro usuário". Nunca o UUID. Alternativas descartadas: só "Sistema", o próprio usuário e "Outro usuário", sem ler `/users` (o Gerente perderia os nomes); um pedido ao servidor por um nome no histórico (ADR 0005), que não pode virar dependência. Efeito visível: para a Governanta e a Recepção, as mudanças de colegas aparecem como "Outro usuário". Custo de mudar: trocar a fonte dos nomes no `AuthorNames` (por exemplo, `GET /api/v1/employees`, que a Governanta lê, se o seed vincular colaborador a usuário).
+  - **O `ShellState` guarda o usuário da sessão** (`SessionUser`, id e nome) junto com as permissões, e a casca o entrega à área Governança por parâmetro, como o ADR 0013 manda para as permissões.
+- **Notas para a próxima etapa:**
+  - A E02 (OOO e OOS) usa o mesmo painel: o `RoomActionsState` e o ciclo `remember(source, sessionId, permissions, roomId)` + `onStatus` são o molde. Os rótulos da área ficam todos em `RoomDisplay.kt`.
+  - A verificação ao vivo nova é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveRoomGovernanceCheck' --rerun`, com `ZENY_LIVE_HOUSEKEEPER_*` e `ZENY_LIVE_VIEWER_*`. Ela grava observações no ambiente (o servidor só acrescenta) e desfaz a divergência e a situação de governança.
+  - Copie o XML do JUnit da verificação ao vivo para o workspace logo depois de rodá-la: o gate o sobrescreve com os testes pulados.
+  - Menor aberto: quando a releitura disparada por uma escrita de resultado desconhecido também falha, a mensagem de rede substitui o aviso "Não foi possível confirmar a alteração." (teste `writeWarningSurvivesTheRereadAfterAFailedRead` fixa o comportamento). A tela nunca repete a escrita sozinha; a correção sugerida é juntar as duas mensagens no `catch` de `read()`.
+  - Menores aceitos: a medida dos 2 s parte de uma sondagem de 5 ms; o `FakeRoomsSource` monta `UserNames` por reflexão; trocar de aba descarta os estados do painel; o histórico só acompanha a versão do mapa; "Outro (VALOR)" sem limite de comprimento.
+  - O caminho com `iam.users.read` (Gerente) não tem prova ao vivo; o roteiro do gate (E07) pode cobri-lo.
 
 ---
 
-## E02 — OOO e OOS — #pendente
+## E02 — OOO e OOS — #concluida
 
 **Objetivo:** o gerente e a governanta veem a lista de períodos fora de ordem e fora de serviço. Eles abrem um período numa UH, com datas e motivo, editam e liberam. Quando o servidor exige, a ação passa pela aprovação de superior. O mapa e a disponibilidade refletem a mudança.
 
@@ -394,9 +420,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Abrir um OOO numa UH livre do seed com a aprovação do Gerente: a UH muda no mapa, e a disponibilidade do período (M3) cai.
-- [ ] Abrir um OOO numa UH ocupada mostra a mensagem do `code` em pt-BR.
-- [ ] Liberar o período devolve a UH, e a lista atualiza.
+- [x] Abrir um OOO numa UH livre do seed com a aprovação do Gerente: a UH muda no mapa, e a disponibilidade do período (M3) cai.
+- [x] Abrir um OOO numa UH ocupada mostra a mensagem do `code` em pt-BR.
+- [x] Liberar o período devolve a UH, e a lista atualiza.
 
 **Validação obrigatória:**
 
@@ -413,16 +439,35 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-26-m6-governanca-operacao-e02.md`](../superpowers/plans/2026-11-26-m6-governanca-operacao-e02.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada (I1 o painel não mostraria o bloqueio, porque abrir um período não muda a versão da UH; I2 Áreas tocadas incompletas e sem fonte dos números das UHs; I3 fatias acima do teto; I4 `Riscos:` sem dado pessoal; I5 `ETag` da edição e filtro `roomId` sem consumidor; 8 Menores); rodada 1 aprovada com notas.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `4de7b9e`:
+  - documentação: `4de7b9e` (início), `49e26fe` (plano), `d3d1546` (correção do plano), `d549a70` (aprovação) e o commit deste handoff;
+  - **Task 1**, `d549a70..a8bcf09`: a `OutOfOrderFacade` no `core` (lista, período com `ETag`, abrir, editar e liberar como ações aprováveis, sem `Idempotency-Key`). Revisão de fatia (`revisor-seguranca`, sonnet): 0 Críticos e 0 Importantes;
+  - **Task 2**, `a8bcf09..fe49d48`: a porta e o `roomNumber` do mapa (`e06ba6f`), o estado da lista com a liberação (`867adf9`) e a aba "Bloqueios" (`fe49d48`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos, 1 Importante de lacuna de teste (levado ao testador de etapa);
+  - **Task 3**, `fe49d48..9751560`: a mensagem da lista no "Atualizar" (`210b62e`), o estado do formulário (`3b199a4`), o painel com o bloqueio sem mudar a versão (`78c20be`), a ligação do formulário ao painel e à lista (`736e431`) e a `LiveOutOfOrderCheck` (`9751560`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos e 0 Importantes;
+  - **correção do fim da etapa:** `a31aa25` (o gate do fim da construção ficou vermelho em `:app:detektMain`, `LongParameterList`; `@Suppress` comentado, porque as chamadas por posição dos testes do testador já usam cinco parâmetros) e `a8b6267` (o aviso do formulário some com a lista, o `onDone` relê a lista mostrada, "Tentar de novo" na leitura da edição);
+  - **testador de etapa:** `22d54bb`, `a87e644`, `bb6f1c6` e `ea1ecba` (25 testes, sem defeito de produção).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `4de7b9e..a8b6267`: aprovada com ressalvas, 0 Críticos, 1 Importante (a verificação ao vivo não provava a aprovação do critério 1, coberto pelo testador com a `LiveOutOfOrderAtaqueCheck`), 4 Menores; seção "Revisão de arquitetura" coerente com o ledger; `Riscos:` sem omissão. Re-revisão de `a8b6267..ea1ecba` (os 25 testes do testador, julgados legítimos e fortes): o Importante resolvido. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto; as ressalvas são os Menores adiados abaixo e três de força de teste (a segunda metade de `loadMoreFollowsTheShownFilterNotTheFieldsTypedWithoutRefresh` é vazia; `wrongPinShowsTheDialogMessageWithoutASecondRun` não prova que o PIN é limpo; `confirmationNamesTheRoomAndTheChosenReturnStatus` confere só o sufixo).
+- **Critérios verificados:**
+  - **Abrir um OOO numa UH livre com a aprovação do Gerente; a UH muda no mapa e a disponibilidade cai:** `LiveOutOfOrderCheck` e `LiveOutOfOrderAtaqueCheck` contra o `zeny-front`, no HEAD `ea1ecba`, pelo orquestrador: 3 e 2 testes, 0 pulados, 0 falhas (XML guardados logo depois). A Governanta, sem `rooms.outoforder.manage` (o ataque falha se ela tiver), abre pelo `OutOfOrderFormState` real com o PIN do Gerente; o mapa da Recepcionista mostra "Fora de ordem" em até 2 s; o painel aberto mostra o bloqueio; a disponibilidade do tipo da UH cai 1 em cada dia (sondada, porque o servidor recalcula depois do commit). Testes de estado: `openGoesThroughApproval`, `panelShowsTheBlockOpenedWithoutVersionChange`.
+  - **OOO numa UH ocupada mostra a mensagem em pt-BR:** `occupiedRoomShowsTheCatalogMessage` (aprovação e depois `422 OUT_OF_ORDER_ROOM_OCCUPIED`) e o teste ao vivo 2: "A UH está ocupada e não pode ser bloqueada.", nada criado.
+  - **Liberar devolve a UH e a lista atualiza:** `releaseAsksForConfirmation` e o teste ao vivo 3: o mapa deixa de mostrar a sobreposição, a UH volta à situação de retorno escolhida (o ataque abre com uma situação diferente da atual e a confere) e a lista se refaz.
+  - **Gate do projeto** em `ea1ecba`: `./gradlew build` BUILD SUCCESSFUL (4 min 12 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados (busybox ausente).
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `9751560`; nenhuma dependência mudou depois): 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes), "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 4de7b9e`, em `ea1ecba`): exit 0, nenhum apontamento, nenhum aviso.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - **Quem vê as ações de OOO.** Abrir, editar e liberar OOO aparecem com `rooms.outoforder.read`; sem `rooms.outoforder.manage`, o servidor pede a aprovação de um superior. OOS só com `rooms.outofservice.manage`, sem aprovação. Efeitos: a Recepcionista, que entra na área por `rooms.status.read`, também ganha "Bloquear UH", "Editar" e "Liberar" de OOO, só com o PIN de um superior; a Manutenção não chega à área (`Areas.kt` exige `rooms.status.read`), então o OOS fica na prática com o Gerente. Alternativas descartadas: exigir `manage` (impede a Governanta de abrir, contra o critério 1) e usar `rooms.status.manage` como substituto (não é a permissão efetiva da ação).
+  - **Textos criados fora dos rótulos fixos do plano:** `"Até" não pode ser antes de "De".`, o diálogo "Liberar bloqueio" com o botão "Liberar", "Informe o início.", "Informe o fim.", "O fim não pode ser antes do início.", "O bloqueio pode ter no máximo 365 dias." e os dois limites de tamanho do motivo e do responsável; a confirmação usa o rótulo da situação com maiúscula ("…a UH volta a Limpa.").
+  - **`@Suppress("LongParameterList")`** em `HousekeepingTabs`, `RoomMapScreen` e `RoomDetailPanel`, com comentário, como na `AreaContent`.
+- **Notas para a próxima etapa:**
+  - A verificação rápida do `CLAUDE.md` (`:detekt`) não roda o `:detektMain`, que o `build` roda: inclua `:<módulo>:detektMain :<módulo>:detektTest` no trio dos despachos.
+  - A verificação ao vivo dos bloqueios é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveOutOfOrderCheck' --tests '*LiveOutOfOrderAtaqueCheck' --rerun`; cada teste libera o que abre.
+  - Menores aceitos ou adiados: a mensagem de data ilegível aparece duas vezes (o `DateField` não tem etiqueta para o texto de apoio; correção no `design`); a confirmação da liberação usa a situação de retorno da linha lida; o `reload()` depois de uma liberação pode passar por cima de um filtro novo pedido durante a escrita; a lista pode ficar em "carregando" se "Até" ficar inválido antes da primeira leitura; uma aprovação já pendente faria a escrita mostrar "Não foi possível confirmar…" sem ter enviado nada (o diálogo modal impede); "Bloquear UH" só aparece para quem tem alguma ação de status (a Manutenção não veria, quando chegar à área); o `RoomMapShellTest.Fake.grant` não acusa mais uma aprovação inesperada.
 
 ---
 
-## E03 — Execução de checklists — #pendente
+## E03 — Execução de checklists — #concluida
 
 **Objetivo:** o usuário vê as execuções pendentes que lhe cabem, assume uma de rotina ou inicia uma avulsa a partir de um modelo publicado, responde os itens (com foto quando o item pede) e conclui. A execução concluída fica para consulta.
 
@@ -443,9 +488,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Iniciar uma execução avulsa de um modelo do seed, responder todos os itens com uma foto e concluir: a execução aparece concluída, com a foto.
-- [ ] Concluir duas vezes, simulando reenvio, gera uma só conclusão no servidor.
-- [ ] Item obrigatório sem resposta mostra o erro no campo, vindo do servidor ou de validação local.
+- [x] Iniciar uma execução avulsa de um modelo do seed, responder todos os itens com uma foto e concluir: a execução aparece concluída, com a foto.
+- [x] Concluir duas vezes, simulando reenvio, gera uma só conclusão no servidor.
+- [x] Item obrigatório sem resposta mostra o erro no campo, vindo do servidor ou de validação local.
 
 **Validação obrigatória:**
 
@@ -469,16 +514,39 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e03.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e03.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada (8 Importantes: a aba na Governança excluía os executores `OWN`; erros por item sem contrato; a foto sem contrato e o código sensível privado; o teto do download; o seeder com o Gerente; o modelo `INSPECTION` viraria o de toda inspeção; a idempotência do seeder; o tamanho das fatias); rodada 1 bloqueada (a área nova quebrava testes do testador sem programação; um `SeedItem` novo quebraria seis scripts); rodada 2 aprovada.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `6043b4c`:
+  - documentação: `6043b4c` (início), `9d59bb1` (plano), `79950e1` e `18355c7` (correções do plano), `dff27b3` (aprovação) e o commit deste handoff;
+  - **Task 1**, `dff27b3..d611944`: o download assinado extraído para `SignedDownload.kt` (`c177b5b`), a `ChecklistsFacade` com os erros por item tipados (`7cd7791`) e o seeder do modelo "Vistoria da UH" (`d611944`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos, 0 Importantes;
+  - **Task 2**, `d611944..e5a5c45`: a leitura segura e a decodificação extraídas para `app.files` (`87494c2`), a `PhotoPort` (`d2665a3`), o estado (`3c048f8`) e a tela (`e5a5c45`) do formulário de respostas. Revisão de fatia (opus): 0 Críticos, 2 Importantes (a decisão do `photoMissing`, tratada na Task 3; uma lacuna de teste, levada ao testador);
+  - **Task 3**, `e5a5c45..776d945`: os Menores da Task 2 (`c7d9d95`), a porta mínima dos nomes (`bd8a25e`), a porta e a lista (`fed7899`), o estado da execução (`3d738d3`), a tela (`c674b68`), a área na casca (`9668dc7`), o testador nos ataques de áreas (`c1f4d06`) e a rodada 1 (`4f9dedd`, `f5d79df`, `776d945`: a concluída por fora relê sem as respostas locais, o formulário bloqueado com a gravação em voo, as linhas limpas na troca de filtro). Revisão de fatia (opus): 1 Importante corrigido na rodada 1;
+  - **testador de etapa:** `b7c5dcf` (a `LiveChecklistCheck`), `a4f6780`, `9f9df94` e `d735ec7` (o teste vermelho do D1);
+  - **correção do fim da etapa:** `cafa8be` (observação sem resposta), `ed34bf6` (texto da concluída por fora) e `160d26f` (D1: a foto pela URL direta do armazenamento).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `6043b4c..776d945`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 6 Menores; os dois `ASSERCAO_REMOVIDA` da integridade (as listas de áreas com a área nova) julgados justificados; seção "Revisão de arquitetura" coerente com o ledger; `Riscos:` sem omissão. Re-revisão de `776d945..160d26f` (os testes do testador, julgados bons e não triviais, e a correção): D1, M1 e M2 resolvidos; a decisão do D1 aceita (o risco que sobra é um servidor comprometido disparar GETs cegos sem credencial). **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto; as ressalvas são Menores: o corpo de erro da URL direta é lido sem teto; a URL direta vale em http (exigir https fora de loopback numa produção); a `LiveChecklistCheck` toma a primeira `IN_PROGRESS` da lista em vez da que abriu; e três lacunas pequenas de teste (releitura de outro executor não concluída, `confirmCompletion` com a releitura falhando, `showCompleted` sem `checklistVersion`).
+- **Critérios verificados:**
+  - **Avulsa de um modelo do seed, todos os itens com foto, concluída com a foto:** `LiveChecklistCheck` contra o `zeny-front`, no HEAD `160d26f`, pelo orquestrador: 4 testes, 0 pulados, 0 falhas (XML guardado logo depois). A Governanta inicia pelos state holders reais, responde com um PNG gerado em memória e conclui; a execução relida está `COMPLETED`, e a foto baixa e aparece (`completedExecutionPhotoDownloadsAndShows`). O seed rodou antes: "Modelo de checklist: criado e publicado".
+  - **Concluir duas vezes gera uma só conclusão:** ao vivo, a segunda conclusão pela fachada recebe `AlreadyCompleted`, e a execução aparece uma vez entre as concluídas; `completingTwiceEndsInOneCompletion`.
+  - **Item obrigatório sem resposta mostra o erro no campo:** ao vivo, o item marcado localmente e `ItemsMissing(["photo"])` do servidor; `missingRequiredShowsTheItemError`.
+  - **Gate do projeto** em `160d26f`: `./gradlew build` BUILD SUCCESSFUL (4 min 56 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `776d945`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 6043b4c`, em `160d26f`): exit 1 com os 2 `ASSERCAO_REMOVIDA` das listas de áreas, justificados (substituídos por igualdade exata com a área nova).
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação do usuário de 2026-11-27; revisáveis):
+  - **Área própria "Checklists"** (aparece com `checklists.executions.read`, logo depois de "Governança"), e não uma aba da Governança: a Manutenção e o Garçom chegam aos checklists deles. Alternativa descartada: a aba (excluiria quem tem só `OWN`).
+  - **Foto do checklist pela URL direta do armazenamento.** A finalidade `checklists.photo` não é sensível, e o servidor devolve a URL S3 assinada do armazenamento. O desktop a aceita de qualquer host http/https sem userinfo, pede-a como veio, **sem** a credencial da sessão nem outros cabeçalhos, sem seguir redirecionamento, com teto de 20 MB e sem a URL em mensagem. Alternativas descartadas: só a mesma origem do servidor (quebraria a demo padrão, `127.0.0.1` × `localhost`, e qualquer armazenamento à parte) e reescrever a URL para o servidor (quebra a assinatura). Custo: um servidor comprometido faria o desktop baixar de um host qualquer, sem credenciais. Para outra máquina da rede, `ZENY_STORAGE_PUBLIC_ENDPOINT` continua precisando apontar para um endereço que ela alcance (o roteiro já diz).
+  - **Concluir por aqui uma execução aberta por tarefa** é permitido: a tarefa e a inspeção concluem e ignoram as respostas.
+  - **O modelo do seed** é de contexto `OTHER` (não `INSPECTION`, que viraria o checklist de toda inspeção de tarefa); a H1 fica parcial: não há rotina semeada, e "Assumir" só tem teste unitário.
+  - **A resposta `photoMissing` do aparelho** se perde se o usuário salvar pelo desktop (o contrato não permite reenviá-la); o item avisa antes.
+  - **Download assinado e leitura segura do disco extraídos** para auxiliares compartilhados (`SignedDownload.kt`, `app.files`), sem mudar os anexos de hóspede.
+  - Textos criados além dos rótulos fixos (por exemplo "Iniciar", "Cancelar", "Voltar", "Responda o item para guardar a observação.", "Checklist concluído em outra sessão; as respostas não gravadas aqui foram descartadas.") e a linha do seed "Modelo de checklist: …", que o roteiro do M6 deve citar igual.
+- **Notas para a próxima etapa:**
+  - A E04 (relatórios) e a E10 (tarefa e inspeção) reaproveitam a `ChecklistsFacade`, o `ChecklistCompletion`/`ChecklistAnswersRejected` (o leitor do `422` com `missingItems`) e o formulário (`ChecklistAnswersState`/`ChecklistAnswersForm` com uma `PhotoPort`).
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveChecklistCheck' --rerun`, depois do seed; ela conclui o que abre.
+  - Menores adiados: os enums de entrada mapeados por nome; o seeder aborta o seed numa recusa; a lista trata erro local de leitura como rede; os nomes dos modelos relidos a cada primeira página; o texto livre cortado em 2000 sem contador; "Enviando a foto…" com o seletor aberto; o título "Enviar arquivo" do seletor.
 
 ---
 
-## E04 — Relatórios de checklist — #pendente
+## E04 — Relatórios de checklist — #concluida
 
 **Objetivo:** o gerente vê três relatórios: conformidade por modelo, itens mais reprovados e histórico por local. Cada um tem filtros de período e um gráfico simples onde ajudar.
 
@@ -492,8 +560,8 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Os três relatórios carregam contra o seed, com os números iguais aos da API.
-- [ ] Um período sem dados mostra o estado vazio em pt-BR.
+- [x] Os três relatórios carregam contra o seed, com os números iguais aos da API.
+- [x] Um período sem dados mostra o estado vazio em pt-BR.
 
 **Validação obrigatória:**
 
@@ -510,16 +578,32 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e04.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e04.md), com 2 fatias. Revisão de arquitetura **dispensada** pelo orquestrador (três leituras no padrão das fachadas, um parâmetro opcional no fim de `ChecklistsFacade.start`, sem ADR, contrato público, persistência, fronteira de módulo nem peça de runtime); a revisão final conferiu a dispensa contra o diff e a julgou procedente.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `ad10a88`:
+  - documentação: `ad10a88` (início), `5ec05b5` (plano), `f7c32b9` (concorrência acrescentada ao `Riscos:` pela revisão final) e o commit deste handoff;
+  - **Task 1**, `5ec05b5..7d90dce`: a `ChecklistReportsFacade` e a UH como sujeito opcional da avulsa (`7d90dce`). Revisão de fatia (`revisor-seguranca`, sonnet): 0 Críticos, 0 Importantes;
+  - **Task 2**, `7d90dce..fbe5297`: as taxas validadas pelo padrão do contrato (`520e635`), a porta com os relatórios e as UHs (`6fab60e`) e a aba "Relatórios" (`fbe5297`). Revisão de fatia (opus): 0 Críticos, 1 Importante de lacuna de teste (levado ao testador);
+  - **testador de etapa:** `358d4ce` (a `LiveChecklistReportsCheck`) e `bb40726` (19 testes: concorrência, o 403 com o texto literal, `rooms()`, o `core`), sem defeito de produção.
+- **Revisão final** (`revisor-seguranca`, opus) sobre `ad10a88..fbe5297`: aprovada com ressalvas, 0 Críticos, 1 Importante de processo (o `Riscos:` sem concorrência, corrigido no plano e levado ao testador), Menores; scanner limpo; integridade sem apontamentos. Re-revisão de `fbe5297..bb40726` (os 19 testes e a verificação ao vivo do testador, julgados sólidos): o Importante resolvido, nada novo. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto; as ressalvas são os Menores adiados abaixo. Nota: cada rodada da `LiveChecklistReportsCheck` deixa duas avulsas concluídas na primeira UH ativa do ambiente, então os números da demo mudam a cada rodada (o teste compara o crescimento, não o valor absoluto).
+- **Critérios verificados:**
+  - **Os três relatórios carregam contra o seed, com os números da API:** `LiveChecklistReportsCheck` contra o `zeny-front`, no HEAD `bb40726`, pelo orquestrador: 2 testes, 0 pulados, 0 falhas (XML guardado logo depois). A Governanta conclui duas avulsas do modelo "Vistoria da UH" com a UH como sujeito (a cama reprovada numa, aprovada na outra); pelos state holders reais, a conformidade do modelo, o item `bed` entre os mais reprovados e o histórico da UH são idênticos ao que a fachada lê da API no mesmo período, e a conformidade cresce exatamente pelas duas conclusões.
+  - **Período sem dados mostra o estado vazio em pt-BR:** ao vivo, o período de um ano atrás mostra os três estados vazios; `emptyAndInvertedPeriodsAreHandled`.
+  - **Gate do projeto** em `bb40726`: `./gradlew build` BUILD SUCCESSFUL (4 min 5 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `fbe5297`; o testador só acrescentou testes): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base ad10a88`, em `bb40726`): exit 0, nenhum apontamento.
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação de 2026-11-27; revisáveis):
+  - A aba "Relatórios" fica na área "Checklists" e aparece com `checklists.reports.read`; a área só aparece com `checklists.executions.read` (Gerente e Governanta têm as duas; um papel só com os relatórios não chega à aba).
+  - O histórico por local cobre só UH (`rooms.room`); as áreas comuns ficam para depois.
+  - A avulsa com UH existe só no `core` (`ChecklistsFacade.start(templateId, roomId)`); a tela da E03 continua iniciando sem local, então uma avulsa pela tela não entra no histórico da UH.
+  - O período padrão é de 30 dias até a data operacional; "De" e "Até" em branco consultam sem limite (o servidor aceita); a taxa arredonda para uma casa (`HALF_UP`) só na tela; a barra é um `LinearProgressIndicator` já usado no projeto.
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveChecklistReportsCheck' --rerun`; ela conclui o que abre.
+  - Menores adiados: o período digitado é sobrescrito pelo padrão se a data operacional chegar depois; uma falha em "Carregar mais" esconde as páginas já lidas; o histórico fica em branco com a UH escolhida antes da data operacional; o aviso de período inválido fica depois de um "Tentar de novo" de outra seção; hotel sem UH ativa mostra a linha de UHs vazia; `ExecutionStatus.valueOf` por nome.
 
 ---
 
-## E05 — Notificações — #pendente
+## E05 — Notificações — #concluida
 
 **Objetivo:** o topo do app tem um sino com o contador de não lidas, atualizado em tempo real pelo tópico pessoal `notifications`. O painel lista as notificações, abre o detalhe, marca uma ou todas como lidas e dá acesso às preferências do usuário.
 
@@ -538,9 +622,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Fechar um turno com diferença como Recepcionista (M4) faz o contador do Gerente, em outra sessão, subir em até 2 s, sem recarregar (H2).
-- [ ] "Marcar todas como lidas" zera o contador.
-- [ ] As preferências gravadas reaparecem ao reabrir.
+- [x] Fechar um turno com diferença como Recepcionista (M4) faz o contador do Gerente, em outra sessão, subir em até 2 s, sem recarregar (H2).
+- [x] "Marcar todas como lidas" zera o contador.
+- [x] As preferências gravadas reaparecem ao reabrir.
 
 **Validação obrigatória:**
 
@@ -570,16 +654,36 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e05.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e05.md), com 3 fatias. Revisão de arquitetura **dispensada** pelo orquestrador (fachada no padrão, tempo real do M1, parâmetro com padrão no `ShellScreen`); a revisão final conferiu a dispensa contra o diff e a julgou procedente. As Interfaces da Task 1 foram corrigidas no meio da etapa (`54e54e1`): o tipo gerado da notificação virou `AppNotification` do `core`, com `toString` sem título nem corpo (LGPD).
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `0c55d97`:
+  - documentação: `0c55d97` (início), `ff3cf14` (plano), `54e54e1` (correção das Interfaces) e o commit deste handoff;
+  - **Task 1**, `ff3cf14..f7d1631`: a `NotificationsFacade` (`37b5a7c`) e o `AppNotification` com `toString` mascarado (`f7d1631`, rodada 1). Revisão de fatia (sonnet): spec ❌ na rodada 0 (o `toString` do tipo gerado), resolvida na rodada 1;
+  - **Task 2**, `f7d1631..b224e66`: o estado do sino e do painel (`e25f165`), a porta (`827a725`) e o sino no topo da casca (`b224e66`). Revisão de fatia (opus): 0 Críticos, 0 Importantes;
+  - **Task 3**, `b224e66..0fc27d0`: o contador relido ao abrir o painel e as linhas limpas na troca de filtro (`8d2368b`), o estado (`efa71bf`) e o diálogo (`7b9548c`) das preferências, a ligação e o sino só na sessão da casca (`0fc27d0`). Revisão de fatia (sonnet): 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `9dc510d`, `c62b666` (10 ataques, um vermelho: D1) e `323c22b` (o critério 1 pela diferença de caixa);
+  - **correção do fim da etapa:** `d9d8497` (D1: reabrir as preferências com a leitura em voo apagava o "carregando").
+  - **correção do fim da etapa, rodada 2:** `db839b9` (testador: o turno de caixa da verificação ao vivo exige também `ZENY_LIVE_CASHIER=1`; aviso se o turno aberto por ela ficar aberto numa falha; a senha nova do administrador primeiro).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `0c55d97..0fc27d0`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 6 Menores; scanner limpo; integridade sem apontamentos. Re-revisão de `0fc27d0..323c22b`: D1 e a H2/critério 1 resolvidos; 1 Importante nos testes (a verificação ao vivo gravava no caixa só com o opt-in de governança) e 3 Menores, corrigidos na rodada 2 (`db839b9`). Re-revisão de `323c22b..08755a6`: tudo resolvido. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto.
+- **Critérios verificados:**
+  - **Fechar um turno com diferença como Recepcionista faz o contador de outra sessão subir em até 2 s, sem recarregar:** `LiveNotificationsCheck` contra o `zeny-front`: 2 testes, 0 pulados, 0 falhas (XML do testador, copiado logo depois). A Recepcionista abre e fecha com diferença o turno `CX-2026-000003` pelo `CashierState` real; no `NotificationsState` real do **administrador** (que tem `billing.shifts.review`; o ambiente não tem credencial do Gerente além do PIN de aprovação), o contador vai de 0 a 1 até 4 ms depois da resposta do fechamento, e a notificação mais nova é a `billing.cashier-shift-difference`. A H2 é positiva.
+  - **"Marcar todas como lidas" zera o contador:** ao vivo, o contador relido vai de 1 a 0 e o servidor confirma; `readAllRereadsInsteadOfZeroing`.
+  - **As preferências gravadas reaparecem ao reabrir:** ao vivo, pelo diálogo real, e a verificação as devolve ao valor original; `savedPreferencesComeBackOnReopen`.
+  - **Gate do projeto** em `323c22b`: `./gradlew build` BUILD SUCCESSFUL (4 min 8 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `0fc27d0`; nenhuma dependência mudou depois): "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 0c55d97`, em `323c22b`): exit 0, nenhum apontamento.
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação de 2026-11-27; revisáveis):
+  - O sino aparece para todo usuário autenticado, no topo da casca, só quando a sessão ativa é a da casca; o rótulo de cada tipo vem da `description` das preferências do servidor, e tipo fora delas mostra "Aviso".
+  - A verificação ao vivo usa o administrador como observador do aviso de caixa, por falta de credencial do Gerente no ambiente.
+  - Correção registrada: o plano partiu de uma ruling errada (que o servidor não tinha aviso de diferença de caixa, por ter olhado só o módulo `notifications`); o testador a desmentiu e o critério foi provado pelo caminho original.
+  - Texto criado além dos rótulos fixos: "As notificações pararam de se atualizar."
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ZENY_LIVE_CASHIER=1 ./gradlew :app:test --tests '*LiveNotificationsCheck' --rerun` (o teste do turno exige os dois opt-ins; o das preferências só o primeiro), com `ZENY_LIVE_RECEPTIONIST_*`/`VIEWER_*` e `ZENY_LIVE_ADMIN_*`. **Cada rodada abre e fecha um turno de caixa com diferença da Recepcionista** (já há `CX-2026-000002` e `CX-2026-000003` no ambiente) e marca como lidas as notificações do administrador; se a Recepcionista tiver turno aberto, ela falha sem fechá-lo.
+  - Menores adiados: o 404 do "marcar como lida" testado de forma fraca (`NotificationsStateTest`); toda mensagem com o painel aberto volta à primeira página; dois "Fechar" com o detalhe aberto; "Não lidas" mantém a lida até a releitura; as caixas das preferências sem rótulo de leitor de tela; o painel fica aberto sob o diálogo; sem "Tentar de novo" na leitura do diálogo; `NotificationText` depende de `ReceptionText`; o `init { subscribe() }` dentro do `remember`; uma recusa local viraria "resultado desconhecido" nas preferências (inalcançável).
 
 ---
 
-## E06 — Escala do dia — #pendente
+## E06 — Escala do dia — #concluida
 
 **Objetivo:** a tela "Escala" mostra quem trabalha hoje, e em outra data escolhida, por departamento e turno, só para consulta.
 
@@ -593,8 +697,8 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 **Critérios de aceite:**
 
-- [ ] Contra o seed (com escala criada por ele ou por `curl`), a escala de hoje mostra os funcionários por turno.
-- [ ] Trocar a data recarrega a escala.
+- [x] Contra o seed (com escala criada por ele ou por `curl`), a escala de hoje mostra os funcionários por turno.
+- [x] Trocar a data recarrega a escala.
 
 **Validação obrigatória:**
 
@@ -611,12 +715,30 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e06.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e06.md), com 2 fatias. Revisão de arquitetura **dispensada** pelo orquestrador (fachada no `core` e área nova nos moldes da E03, seeder no padrão revisado; nenhum contrato, persistência, fronteira ou peça de runtime nova); a revisão final conferiu a dispensa contra o diff e a julgou procedente. A linha `Riscos:` ganhou, depois da revisão final, escrita destrutiva e concorrência (`a11881e`).
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `5399a0d`:
+  - documentação: `5399a0d` (início), `1b9202b` (plano), `a11881e` (riscos) e o commit deste handoff;
+  - **Task 1**, `1b9202b..c16ec37`: a `StaffFacade` no `core` (`3ffe1eb`), o `StaffSeeder` com turnos, colaboradores e 14 dias de escala (`d44d73b`), o `when` exaustivo do tipo (`29df74d`) e o turno achado sem diferenciar maiúsculas, com o colaborador desativado tratado (`c16ec37`). Revisão de fatia (opus): 1 Importante (a busca do turno sensível a maiúsculas, que o servidor não é), resolvido na rodada 1;
+  - **Task 2**, `c16ec37..fd84dd3`: o estado (`a35cfd3`), a tela (`3b7a434`) e a área "Escala" na casca (`cbbd714`); o testador adaptou os testes dele que enumeram as áreas (`fd84dd3`). Revisão de fatia (opus): 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `5a0a753`, `fa53748` e `50ddd0b` (27 testes, nenhum vermelho; a `LiveScheduleCheck`).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `5399a0d..fd84dd3`: aprovada com ressalvas, 0 Críticos, 1 Importante de processo (a linha `Riscos:` sem escrita destrutiva e concorrência), resolvido em `a11881e` e atacado pelo testador; scanner limpo. Re-revisão de `fd84dd3..50ddd0b`: Importante resolvido, testes novos fortes e íntegros. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto.
+- **Critérios verificados:**
+  - **A escala de hoje mostra os funcionários por turno, contra o seed:** o seed contra o `zeny-front` cria "Escala: 5 turnos, 7 colaboradores, 84 entradas" (idêntico em três execuções, idempotente). `LiveScheduleCheck` em `50ddd0b` (rodada pelo orquestrador): 2 testes, 0 pulados, 0 falhas; pelo `ScheduleState` real da Governanta, 27/11 mostra 6 entradas em 3 setores, iguais às que a fachada lê da API.
+  - **Trocar a data recarrega a escala:** ao vivo, "Próximo dia" recarrega e 28/11 mostra a folga da segunda camareira em "Ausências"; `changingTheDateReloads` e `dateIsParsedAndStaleResponsesDiscarded`.
+  - **Gate do projeto** em `50ddd0b`: `./gradlew build` BUILD SUCCESSFUL (4 min 10 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `fd84dd3`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 5399a0d`, em `50ddd0b`): exit 1 com 3 `ASSERCAO_REMOVIDA` (a lista de áreas e a ordem do menu com a área nova), julgados justificados nas duas revisões: substituídos por asserções exatas iguais ou mais fortes.
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação de 2026-11-27; revisáveis):
+  - Área própria "Escala" com `staff.schedule.read`, entre "Checklists" e "Gestão"; com escopo `OWN` (Camareira, Manutenção, Garçom) o servidor devolve só a própria escala; os nomes dos setores só com `staff.employees.read` (senão "Setor").
+  - O seed passa a criar pessoal: 5 turnos nos setores pré-carregados, 7 colaboradores (Recepcionista, Governanta e Gerente ligados aos usuários semeados; fictícios sem e-mail nem telefone) e a escala de hoje a hoje+13, **regravada como `MANUAL` a cada execução** (substitui lançamentos manuais nesse período desses colaboradores).
+  - O Gerente é colaborador da Administração sem escala (nenhum turno nesse setor).
+  - Com "Hoje" em voo, "Próximo dia" parte da data mostrada.
+  - A `note` da entrada não aparece na tela (texto livre, LGPD).
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveScheduleCheck' --rerun`, com `ZENY_LIVE_HOUSEKEEPER_*`; exige o seed do dia (escala vazia hoje falha com "rode o seed"). Só lê.
+  - A E09 (H4) pode contar com colaboradores e escala semeados (a Governança tem "Manhã" e "Tarde", com duas camareiras fictícias).
+  - Menores adiados: "Hoje" em voo seguido de texto ilegível ou incompleto sobrescreve o campo (`ScheduleState`; o `setDate` inválido não cancela o "Hoje"); o aviso de data inválida duplicado depois do blur (o `supportingText` do campo e o `error-date`); a asserção tautológica de `ScheduleStateTest.emptyScheduleSaysSo` (o texto já é conferido na tela); seeds simultâneos podem duplicar os fictícios; o nome `staffIsSeededAfterTheUsers…` promete mais que verifica; o escopo `OWN` não foi exercitado ao vivo (sem credencial de Camareira ou Manutenção).
 
 ---
 

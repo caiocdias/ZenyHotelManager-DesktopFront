@@ -2,6 +2,8 @@ package com.zeny.desktop.core.facade
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.http.ApiExecutor
+import com.zeny.desktop.core.http.CursorPager
+import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.client.HotelApi
@@ -10,6 +12,9 @@ import de.quati.kotlin.util.Option
 import java.time.DateTimeException
 import java.time.ZoneId
 
+/** Maior página que o contrato aceita: os nomes vêm inteiros, com o mínimo de idas ao servidor. */
+private const val USERS_PAGE_SIZE = 200
+
 /** O usuário corrente; `permissions` são só os códigos, e quem decide é o servidor (`403` tratado em cada ação). */
 data class Me(
     val userId: String,
@@ -17,6 +22,15 @@ data class Me(
     val name: String,
     val permissions: Set<String>,
 )
+
+/** Id → nome dos usuários, o único dado do `UserResponse` que sai do `core`. O `toString` mostra só a contagem. */
+class UserNames internal constructor(
+    private val names: Map<String, String>,
+) {
+    fun nameOf(userId: String): String? = names[userId]
+
+    override fun toString(): String = "UserNames(count=${names.size})"
+}
 
 class AccountFacade internal constructor(
     private val iam: IamApi,
@@ -30,6 +44,19 @@ class AccountFacade internal constructor(
             name = response.name,
             permissions = response.permissions.map { it.code }.toSet(),
         )
+    }
+
+    /** Os nomes de todos os usuários, página a página; exige `iam.users.read` (sem ela, o `403` sobe tipado). */
+    suspend fun userNames(): UserNames {
+        val pager =
+            CursorPager(USERS_PAGE_SIZE) { cursor, limit ->
+                val page = executor.execute { iam.listUsers(cursor, limit, it.headers) }.value
+                val next = (page.nextCursor as? Option.Some)?.value?.takeIf { it.isNotBlank() }
+                Page(page.items.map { it.id.toString() to it.name }, next)
+            }
+        val all = mutableMapOf<String, String>()
+        while (pager.hasMore) all += pager.next()
+        return UserNames(all)
     }
 }
 
