@@ -10,6 +10,7 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
+import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
@@ -32,6 +33,7 @@ import com.zeny.desktop.app.traces.RoomOption
 import com.zeny.desktop.app.traces.TracesSource
 import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.AppNotification
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ApprovalInput
 import com.zeny.desktop.core.facade.AttachmentContent
@@ -69,6 +71,7 @@ import com.zeny.desktop.core.facade.LocationHistoryEntry
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.NewGuest
 import com.zeny.desktop.core.facade.NewTrace
+import com.zeny.desktop.core.facade.NotificationPreference
 import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
 import com.zeny.desktop.core.facade.OutOfOrderInput
@@ -253,6 +256,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A busca, o cadastro e a edição de empresas; `null` quando a conexão não os oferece (a aba não existe). */
     fun companySource(): CompanySource? = null
+
+    /** O sino e o painel de notificações; `null` quando a conexão não os oferece (o sino não aparece). */
+    fun notificationsSource(): NotificationsSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -1065,6 +1071,31 @@ class CoreConnection(
 
     /** A busca, o cadastro, a edição e a situação de empresas sobre `core.companies`. */
     override fun companySource(): CompanySource = companies
+
+    private val notifications =
+        object : NotificationsSource {
+            override suspend fun page(
+                unreadOnly: Boolean,
+                cursor: String?,
+            ): Page<AppNotification> = core.notifications.page(unreadOnly, cursor)
+
+            override suspend fun unreadCount(): Int = core.notifications.unreadCount()
+
+            override suspend fun notification(id: String): AppNotification = core.notifications.notification(id)
+
+            override suspend fun read(id: String): AppNotification = core.notifications.read(id)
+
+            override suspend fun readAll(): Int = core.notifications.readAll()
+
+            override suspend fun preferences(): List<NotificationPreference> = core.notifications.preferences()
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
+        }
+
+    /** O sino e o painel sobre `core.notifications`, `core.hotel` (o fuso) e `core.realtime`. */
+    override fun notificationsSource(): NotificationsSource = notifications
 
     override fun close() = core.close()
 }
