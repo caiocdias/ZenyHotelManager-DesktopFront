@@ -33,6 +33,10 @@ private const val OPERATOR = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a04"
 private const val RECEIPT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a05"
 private const val FOLIO_NUMBER = "F-SIGILO-0042"
 private const val RESERVATION_CODE = "R-SIGILO-0099"
+private const val RUN = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a06"
+private const val RUN_OLDER = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a07"
+private const val ISSUE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a08"
+private const val ISSUE_MESSAGE = "Turno T-SIGILO-7 do operador ainda aberto"
 
 /** As pendências antes de fechar o dia contra o `MockEngine`; só dados fictícios. */
 class EndOfDayFacadeTest {
@@ -77,6 +81,151 @@ class EndOfDayFacadeTest {
         fnrh: String = fnrh(),
         receipts: String = receipt(),
     ) = """{"folios":[$folios],"cashierShifts":[$shifts],"fnrhSubmissions":[$fnrh],"receiptRequests":[$receipts]}"""
+
+    private fun step(
+        name: String,
+        position: Int,
+        status: String = "COMPLETED",
+        result: String? = "12 diárias lançadas",
+        started: Boolean = true,
+    ): String {
+        val times =
+            if (started) {
+                """"startedAt":"2026-11-27T06:00:00Z","finishedAt":"2026-11-27T06:00:05Z""""
+            } else {
+                """"startedAt":null,"finishedAt":null"""
+            }
+        val resultJson = result?.let { "\"$it\"" } ?: "null"
+        return """{"name":"$name","position":$position,"status":"$status","attempts":1,$times,"result":$resultJson}"""
+    }
+
+    private fun run(
+        id: String = RUN,
+        date: String = "2026-11-26",
+        status: String = "COMPLETED",
+        steps: String = step("Lançar diárias", 1),
+        finishedAt: String = "\"2026-11-27T06:01:00Z\"",
+    ) = """{"id":"$id","businessDate":"$date","status":"$status","trigger":"AUTOMATIC","triggeredBy":null,
+        "startedAt":"2026-11-27T06:00:00Z","finishedAt":$finishedAt,"version":7,
+        "steps":[$steps]}"""
+
+    private fun issue(
+        step: String? = "Conferir turnos",
+        resolved: Boolean = false,
+    ) = """{"id":"$ISSUE","runId":"$RUN","kind":"CASHIER_SHIFT_OPEN","message":"$ISSUE_MESSAGE",
+        "stepName":${step?.let { "\"$it\"" } ?: "null"},"reference":"shift:T-SIGILO-7","resolved":$resolved,
+        "createdAt":"2026-11-27T06:00:03Z"}"""
+
+    @Test
+    fun runsPageReadsTheCursor() =
+        runTest {
+            val page =
+                core {
+                    json("""{"items":[${run()},${run(RUN_OLDER, "2026-11-25", "FAILED")}],"nextCursor":"c2"}""")
+                }.use { it.endOfDay.runs("c1", 50) }
+
+            val request = requests.single()
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v1/end-of-day/runs", request.url.encodedPath)
+            assertEquals("c1", request.url.parameters["cursor"])
+            assertEquals("50", request.url.parameters["limit"])
+            assertEquals("c2", page.nextCursor)
+            assertEquals(listOf(RUN, RUN_OLDER), page.items.map { it.id })
+            val first = page.items.first()
+            assertEquals(BusinessDate(LocalDate.of(2026, 11, 26)), first.businessDate)
+            assertEquals("COMPLETED", first.status)
+            assertEquals("AUTOMATIC", first.trigger)
+            assertEquals(Instant.parse("2026-11-27T06:00:00Z"), first.startedAt)
+            assertEquals(Instant.parse("2026-11-27T06:01:00Z"), first.finishedAt)
+            assertEquals(7L, first.version)
+            assertEquals("FAILED", page.items.last().status)
+
+            requests.clear()
+            val last = core { json("""{"items":[]}""") }.use { it.endOfDay.runs(null, 50) }
+            assertNull(requests.single().url.parameters["cursor"])
+            assertNull(last.nextCursor)
+            assertTrue(last.items.isEmpty())
+        }
+
+    @Test
+    fun runReadsStepsInPositionOrder() =
+        runTest {
+            val steps =
+                listOf(
+                    step("Marcar não comparecimentos", 2, "PAUSED", null),
+                    step("Lançar diárias", 1),
+                    step("Avançar a data", 3, "PENDING", null, started = false),
+                ).joinToString(",")
+            val read =
+                core { json(run(status = "RUNNING", steps = steps, finishedAt = "null")) }
+                    .use { it.endOfDay.run(RUN) }
+
+            assertEquals("/api/v1/end-of-day/runs/$RUN", requests.single().url.encodedPath)
+            assertEquals("RUNNING", read.status)
+            assertNull(read.finishedAt)
+            assertEquals(listOf(1, 2, 3), read.steps.map { it.position })
+            assertEquals(
+                RunStep(
+                    "Lançar diárias",
+                    1,
+                    "COMPLETED",
+                    1,
+                    Instant.parse("2026-11-27T06:00:00Z"),
+                    Instant.parse("2026-11-27T06:00:05Z"),
+                    "12 diárias lançadas",
+                ),
+                read.steps.first(),
+            )
+            assertEquals("PAUSED", read.steps[1].status)
+            assertNull(read.steps[1].result)
+            assertNull(read.steps[2].startedAt)
+            assertNull(read.steps[2].finishedAt)
+
+            core { problem(HttpStatusCode.NotFound, "END_OF_DAY_RUN_NOT_FOUND") }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.endOfDay.run(RUN) }
+                assertEquals(404, error.status)
+                assertEquals("END_OF_DAY_RUN_NOT_FOUND", error.code)
+            }
+            core { json(run().replace("2026-11-27T06:00:00Z", "cedo")) }.use { core ->
+                assertNoValue(assertFailsWith<ApiError.IncompatibleResponse> { core.endOfDay.run(RUN) }, "cedo")
+            }
+        }
+
+    @Test
+    fun issuesPageReadsTheCursor() =
+        runTest {
+            val page =
+                core { json("""{"items":[${issue()},${issue(null, true)}],"nextCursor":"i2"}""") }
+                    .use { it.endOfDay.issues(RUN, "i1", 50) }
+
+            val request = requests.single()
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v1/end-of-day/runs/$RUN/issues", request.url.encodedPath)
+            assertEquals("i1", request.url.parameters["cursor"])
+            assertEquals("50", request.url.parameters["limit"])
+            assertEquals("i2", page.nextCursor)
+            assertEquals(
+                RunIssue(
+                    ISSUE,
+                    "CASHIER_SHIFT_OPEN",
+                    ISSUE_MESSAGE,
+                    "Conferir turnos",
+                    false,
+                    Instant.parse("2026-11-27T06:00:03Z"),
+                ),
+                page.items.first(),
+            )
+            assertNull(page.items.last().stepName)
+            assertTrue(page.items.last().resolved)
+            page.items.forEach { assertFalse(ISSUE_MESSAGE in it.toString(), it.toString()) }
+            assertFalse("SIGILO" in page.toString(), page.toString())
+
+            core { problem(HttpStatusCode.NotFound, "END_OF_DAY_RUN_NOT_FOUND") }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.endOfDay.issues(RUN, null, 50) }
+                assertEquals(404, error.status)
+                assertEquals("END_OF_DAY_RUN_NOT_FOUND", error.code)
+            }
+        }
 
     @Test
     fun pendingReadsTheFourLists() =

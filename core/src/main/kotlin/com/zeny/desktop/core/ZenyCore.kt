@@ -131,7 +131,7 @@ class ZenyCore internal constructor(
     val checklistReports: ChecklistReportsFacade = ChecklistReportsFacade(sdkApis.checklists, sdkExecutor)
     val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
     val staff: StaffFacade = StaffFacade(sdkApis.staff, sdkExecutor)
-    val endOfDay: EndOfDayFacade = EndOfDayFacade(sdkApis.reporting, sdkExecutor)
+    val endOfDay: EndOfDayFacade = EndOfDayFacade(sdkApis.reporting, sdkApis.endOfDay, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão

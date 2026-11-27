@@ -2,17 +2,23 @@ package com.zeny.desktop.core.facade
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.http.ApiExecutor
+import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.core.types.parseApiInstant
+import com.zeny.desktop.sdk.client.EndOfDayApi
 import com.zeny.desktop.sdk.client.ReportingApi
+import com.zeny.desktop.sdk.model.EndOfDayIssueResponse
+import com.zeny.desktop.sdk.model.EndOfDayRunResponse
+import com.zeny.desktop.sdk.model.EndOfDayRunStepResponse
 import com.zeny.desktop.sdk.model.PendingCashierShiftResponse
 import com.zeny.desktop.sdk.model.PendingFnrhSubmissionResponse
 import com.zeny.desktop.sdk.model.PendingFolioResponse
 import com.zeny.desktop.sdk.model.PendingReceiptRequestResponse
 import de.quati.kotlin.util.Option
 import java.time.Instant
+import kotlin.uuid.Uuid
 
 /** Uma conta com saldo (positivo: o hóspede deve). O número da conta e o código da reserva ficam fora do `toString`. */
 data class PendingFolio(
@@ -77,11 +83,57 @@ data class EndOfDayPending(
 )
 
 /**
- * O fechamento do dia: as pendências antes de fechar (`reporting.pending.read`; o servidor decide). Valores, datas e
- * instantes fora do contrato são `IncompatibleResponse`, sem o valor na mensagem; o valor é lido sem arredondar.
+ * Uma etapa de uma execução. [name], [status] (enum extensível) e [result] vêm como o servidor os manda; os instantes
+ * são nulos enquanto a etapa não começou ou não terminou.
+ */
+data class RunStep(
+    val name: String,
+    val position: Int,
+    val status: String,
+    val attempts: Int,
+    val startedAt: Instant?,
+    val finishedAt: Instant?,
+    val result: String?,
+)
+
+/**
+ * Uma execução do fechamento de uma data operacional, com as [steps] na ordem de `position`. [status] e [trigger] são
+ * enums extensíveis do contrato; [version] sobe a cada mudança da execução ou de uma etapa. O `triggeredBy` fica fora.
+ */
+data class EndOfDayRun(
+    val id: String,
+    val businessDate: BusinessDate,
+    val status: String,
+    val trigger: String,
+    val startedAt: Instant,
+    val finishedAt: Instant?,
+    val version: Long,
+    val steps: List<RunStep>,
+)
+
+/**
+ * Uma pendência registrada por uma execução; [kind], [message] e [stepName] vêm como o servidor os manda. A [message]
+ * fica fora do `toString` e a `reference` fica fora do modelo.
+ */
+data class RunIssue(
+    val id: String,
+    val kind: String,
+    val message: String,
+    val stepName: String?,
+    val resolved: Boolean,
+    val createdAt: Instant,
+) {
+    override fun toString(): String = "RunIssue(id=$id, kind=$kind, resolved=$resolved)"
+}
+
+/**
+ * O fechamento do dia: as pendências antes de fechar (`reporting.pending.read`) e as execuções com as etapas e as
+ * pendências delas (`endofday.runs.read`); o servidor decide. Valores, datas e instantes fora do contrato são
+ * `IncompatibleResponse`, sem o valor na mensagem; o valor é lido sem arredondar.
  */
 class EndOfDayFacade internal constructor(
     private val reporting: ReportingApi,
+    private val endOfDay: EndOfDayApi,
     private val executor: ApiExecutor,
 ) {
     /** As contas com saldo, os turnos abertos, os envios à FNRH pendentes e os Pix a alocar, numa leitura só. */
@@ -94,6 +146,65 @@ class EndOfDayFacade internal constructor(
             receipts = response.receiptRequests.map(::receiptOf),
         )
     }
+
+    /** Uma página das execuções, da data operacional mais nova para a mais antiga. */
+    suspend fun runs(
+        cursor: String?,
+        limit: Int,
+    ): Page<EndOfDayRun> {
+        val page = executor.execute { endOfDay.listEndOfDayRuns(cursor, limit, it.headers) }.value
+        return Page(page.items.map(::runOf), page.nextCursor.orNull()?.takeIf { it.isNotBlank() })
+    }
+
+    /** A execução [id]; inexistente: `404 END_OF_DAY_RUN_NOT_FOUND`. */
+    suspend fun run(id: String): EndOfDayRun {
+        val uuid = uuidOf(id)
+        return runOf(executor.execute { endOfDay.getEndOfDayRun(uuid, it.headers) }.value)
+    }
+
+    /** Uma página das pendências da execução [runId], da mais antiga para a mais nova. */
+    suspend fun issues(
+        runId: String,
+        cursor: String?,
+        limit: Int,
+    ): Page<RunIssue> {
+        val uuid = uuidOf(runId)
+        val page = executor.execute { endOfDay.listEndOfDayRunIssues(uuid, cursor, limit, it.headers) }.value
+        return Page(page.items.map(::issueOf), page.nextCursor.orNull()?.takeIf { it.isNotBlank() })
+    }
+
+    private fun runOf(it: EndOfDayRunResponse) =
+        EndOfDayRun(
+            id = it.id.toString(),
+            businessDate = dateOf(it.businessDate),
+            status = it.status,
+            trigger = it.trigger,
+            startedAt = instantOf(it.startedAt),
+            finishedAt = it.finishedAt.orNull()?.let(::instantOf),
+            version = it.version,
+            steps = it.steps.map(::stepOf).sortedBy(RunStep::position),
+        )
+
+    private fun stepOf(it: EndOfDayRunStepResponse) =
+        RunStep(
+            name = it.name,
+            position = it.position,
+            status = it.status,
+            attempts = it.attempts,
+            startedAt = it.startedAt.orNull()?.let(::instantOf),
+            finishedAt = it.finishedAt.orNull()?.let(::instantOf),
+            result = it.result.orNull(),
+        )
+
+    private fun issueOf(it: EndOfDayIssueResponse) =
+        RunIssue(
+            id = it.id.toString(),
+            kind = it.kind,
+            message = it.message,
+            stepName = it.stepName.orNull(),
+            resolved = it.resolved,
+            createdAt = instantOf(it.createdAt),
+        )
 
     private fun folioOf(it: PendingFolioResponse) =
         PendingFolio(
@@ -157,6 +268,8 @@ private fun instantOf(text: String): Instant =
     } catch (_: IllegalArgumentException) {
         throw unreadable("instante ilegível")
     }
+
+private fun uuidOf(id: String): Uuid = Uuid.parseOrNull(id) ?: throw IllegalArgumentException("id de execução inválido")
 
 /** Fora do contrato, sem o valor na mensagem. */
 private fun unreadable(what: String) =
