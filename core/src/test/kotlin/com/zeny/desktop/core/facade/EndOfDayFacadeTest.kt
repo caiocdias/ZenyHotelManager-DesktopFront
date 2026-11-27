@@ -228,6 +228,16 @@ class EndOfDayFacadeTest {
         }
 
     @Test
+    fun runIdOutsideUuidIsIncompatible() =
+        runTest {
+            core { error("não deveria chamar o servidor") }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> { core.endOfDay.run("execucao-1") }
+                assertFailsWith<ApiError.IncompatibleResponse> { core.endOfDay.issues("execucao-1", null, 50) }
+            }
+            assertTrue(requests.isEmpty())
+        }
+
+    @Test
     fun pendingReadsTheFourLists() =
         runTest {
             val pending = core { json(body()) }.use { it.endOfDay.pending() }

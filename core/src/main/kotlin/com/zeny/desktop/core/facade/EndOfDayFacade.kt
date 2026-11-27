@@ -269,7 +269,8 @@ private fun instantOf(text: String): Instant =
         throw unreadable("instante ilegível")
     }
 
-private fun uuidOf(id: String): Uuid = Uuid.parseOrNull(id) ?: throw IllegalArgumentException("id de execução inválido")
+/** O id da execução vem do servidor (a lista ou o tópico): fora de UUID, a resposta é incompatível. */
+private fun uuidOf(id: String): Uuid = Uuid.parseOrNull(id) ?: throw unreadable("id de execução inválido")
 
 /** Fora do contrato, sem o valor na mensagem. */
 private fun unreadable(what: String) =
