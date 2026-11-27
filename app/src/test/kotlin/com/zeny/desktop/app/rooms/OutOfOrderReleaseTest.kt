@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.rooms
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.BlockKind
 import com.zeny.desktop.sdk.model.OutOfOrderResponse.ReturnStatus
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -149,5 +150,37 @@ class OutOfOrderReleaseTest {
             runCurrent()
             assertFalse(state.writing)
             assertEquals(1, source.releaseCalls.size)
+        }
+
+    @Test
+    fun messageIsClearedOnRefreshFilterChangeAndReopening() =
+        runTest {
+            val forbidden = ApiError.Problem(403, "PERMISSION_DENIED", "Forbidden", emptyList())
+            val source = source()
+            val state = openBlocks(source)
+
+            fun failRelease() {
+                source.blockOutcomes += forbidden
+                state.release(state.lines[0].period)
+                state.confirmRelease()
+                runCurrent()
+                assertEquals(forbidden.userMessage, state.message)
+            }
+
+            failRelease()
+            state.refresh()
+            assertNull(state.message, "\"Atualizar\" manteve a mensagem")
+            runCurrent()
+
+            failRelease()
+            state.selectKind(BlockKind.OUT_OF_ORDER)
+            assertNull(state.message, "a troca de filtro manteve a mensagem")
+            runCurrent()
+
+            failRelease()
+            state.open()
+            assertNull(state.message, "abrir a aba manteve a mensagem")
+            runCurrent()
+            assertNull(state.message)
         }
 }

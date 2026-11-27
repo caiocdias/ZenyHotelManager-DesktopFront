@@ -129,9 +129,17 @@ class OutOfOrderListState(
     /** A aba foi aberta: lê com os filtros. */
     fun open() = refresh()
 
-    /** Lê a primeira página com os filtros digitados; o filtro recusado fica no campo, sem ir à rede. */
+    /**
+     * Lê a primeira página com os filtros digitados; o filtro recusado fica no campo, sem ir à rede. A mensagem da
+     * última liberação sai ("Atualizar", a troca de filtro e a aba aberta de novo).
+     */
     fun refresh() {
         if (!offered || closed) return
+        message = null
+        load()
+    }
+
+    private fun load() {
         if (!started) {
             fetch(null, null)
             return
@@ -212,7 +220,7 @@ class OutOfOrderListState(
     /** Refaz a primeira página com o filtro das linhas mostradas, qualquer que seja o texto dos campos agora. */
     private fun reload() {
         val filter = shownFilter
-        if (filter == null) refresh() else fetch(filter, null)
+        if (filter == null) load() else fetch(filter, null)
     }
 
     private fun lineOf(period: OutOfOrderResponse) = lines.firstOrNull { it.period.id == period.id }
