@@ -2,6 +2,8 @@ package com.zeny.desktop.seed
 
 import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.DamageRequest
+import com.zeny.desktop.core.facade.LostAndFoundRequest
 import com.zeny.desktop.core.facade.TaskRequest
 import com.zeny.desktop.core.http.CursorPager
 import com.zeny.desktop.core.types.BusinessDate
@@ -26,8 +28,12 @@ import com.zeny.desktop.seed.guestcare.GuestCareGateway
 import com.zeny.desktop.seed.guestcare.GuestCareSeeder
 import com.zeny.desktop.seed.housekeeping.AdHocTaskSpec
 import com.zeny.desktop.seed.housekeeping.CleaningTypeFound
+import com.zeny.desktop.seed.housekeeping.DamageSpec
+import com.zeny.desktop.seed.housekeeping.FoundItemSpec
 import com.zeny.desktop.seed.housekeeping.HousekeepingGateway
 import com.zeny.desktop.seed.housekeeping.HousekeepingSeeder
+import com.zeny.desktop.seed.housekeeping.OccurrenceGateway
+import com.zeny.desktop.seed.housekeeping.OccurrenceSeeder
 import com.zeny.desktop.seed.pending.FutureGateway
 import com.zeny.desktop.seed.pending.FutureSeeder
 import com.zeny.desktop.seed.pending.PendingGateway
@@ -91,6 +97,36 @@ data class AdminContext(
 
     /** A porta das tarefas de governança, no corpo pelo mesmo motivo; sem ela, as avulsas da demo não são semeadas. */
     var housekeeping: HousekeepingGateway? = null
+
+    /** A porta do achado e do dano, no corpo pelo mesmo motivo; sem ela, os dois não são semeados. */
+    var occurrences: OccurrenceGateway? = null
+}
+
+/** O achado e o dano do seed sobre `seed.core.lostAndFound` e `seed.core.damages`; lê todas as páginas. */
+internal class CoreOccurrenceGateway(
+    private val core: ZenyCore,
+) : OccurrenceGateway {
+    override suspend fun foundDescriptions(): Set<String> {
+        val pager = CursorPager(TASKS_PAGE) { cursor, limit -> core.lostAndFound.items(null, cursor, limit) }
+        val found = mutableSetOf<String>()
+        while (pager.hasMore) pager.next().mapTo(found) { it.description }
+        return found
+    }
+
+    override suspend fun damageDescriptions(): Set<String> {
+        val pager = CursorPager(TASKS_PAGE) { cursor, limit -> core.damages.damages(cursor, limit) }
+        val found = mutableSetOf<String>()
+        while (pager.hasMore) pager.next().mapTo(found) { it.description }
+        return found
+    }
+
+    override suspend fun registerFound(item: FoundItemSpec) {
+        core.lostAndFound.register(LostAndFoundRequest(item.roomId, null, item.description, item.storagePlace))
+    }
+
+    override suspend fun registerDamage(damage: DamageSpec) {
+        core.damages.register(DamageRequest(damage.roomId, null, damage.description, damage.estimatedCost))
+    }
 }
 
 /** As avulsas do seed sobre `seed.core.housekeeping`: a fachada do `core` lê as tarefas e os tipos e pede a avulsa. */
@@ -159,6 +195,7 @@ object DemoSeed {
             it.checklists = SdkChecklistGateway(seed)
             it.staff = SdkStaffGateway(seed)
             it.housekeeping = CoreHousekeepingGateway(seed.core)
+            it.occurrences = CoreOccurrenceGateway(seed.core)
         }
     }
 
@@ -235,6 +272,8 @@ object DemoSeed {
             admin.housekeeping?.let {
                 HousekeepingSeeder(it, admin.bookings, report).seed(data, seeded, admin.businessDate())
             }
+            // Depois das reservas e das hospedagens: o dano nasce vinculado à reserva hospedada na UH.
+            admin.occurrences?.let { OccurrenceSeeder(it, report).seed(data, seeded) }
             return report
         } finally {
             admin.session.shutDown()

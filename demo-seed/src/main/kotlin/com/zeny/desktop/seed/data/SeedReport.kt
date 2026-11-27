@@ -37,6 +37,7 @@ class SeedReport {
     private var checklistTemplateLine: String? = null
     private var staffLine: String? = null
     private var housekeepingTasksLine: String? = null
+    private var occurrencesLine: String? = null
 
     /** Consumos de exemplo lançados e já presentes nas contas. Contados à parte dos `SeedItem`: não são cadastro. */
     var consumptionsCreated = 0
@@ -117,6 +118,14 @@ class SeedReport {
         housekeepingTasksLine = "Tarefas de governança: $created avulsas criadas, $kept já existiam"
     }
 
+    /** Linha do achado e do dano da demo: os criados nesta execução e os que já existiam (pela descrição). */
+    fun occurrences(
+        created: Int,
+        kept: Int,
+    ) {
+        occurrencesLine = "Achados e danos: $created criados, $kept já existiam"
+    }
+
     /** Aviso que não falha o seed; texto fixo, sem dado de hóspede ou empresa (LGPD). */
     fun warn(message: String) {
         warnings += message
@@ -144,7 +153,7 @@ class SeedReport {
         val afterHotel = if (createdCount(SeedItem.HOTEL) + keptCount(SeedItem.HOTEL) > 0) 1 else 0
         return items.take(afterHotel) + listOfNotNull(serviceChargeLine) + items.drop(afterHotel) +
             listOfNotNull(duplicatePairLine) + CareGuestKind.entries.mapNotNull { careGuestLines[it] } +
-            listOfNotNull(attachmentLine, checklistTemplateLine, staffLine, housekeepingTasksLine) +
+            listOfNotNull(attachmentLine, checklistTemplateLine, staffLine, housekeepingTasksLine, occurrencesLine) +
             warnings.map { "aviso: $it" }
     }
 
