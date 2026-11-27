@@ -2,6 +2,7 @@ package com.zeny.desktop.app.session
 
 import com.zeny.desktop.app.cashier.CashierSource
 import com.zeny.desktop.app.checklists.ChecklistsSource
+import com.zeny.desktop.app.checklists.RoomChoice
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationSource
 import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
@@ -53,6 +54,7 @@ import com.zeny.desktop.core.facade.CompanyVersion
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.FoundOccupancy
 import com.zeny.desktop.core.facade.GuestDataExport
@@ -63,6 +65,7 @@ import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.LateCheckOutQuote
+import com.zeny.desktop.core.facade.LocationHistoryEntry
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.NewGuest
 import com.zeny.desktop.core.facade.NewTrace
@@ -76,6 +79,7 @@ import com.zeny.desktop.core.facade.PhotoUpload
 import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.RefundInput
+import com.zeny.desktop.core.facade.ReportPeriod
 import com.zeny.desktop.core.facade.ReservationChangeInput
 import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
@@ -86,6 +90,7 @@ import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
+import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.TraceChange
 import com.zeny.desktop.core.facade.TraceFilter
 import com.zeny.desktop.core.facade.TraceVersion
@@ -396,9 +401,31 @@ class CoreConnection(
             override suspend fun userNames(): UserNames = core.account.userNames()
 
             override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override suspend fun compliance(period: ReportPeriod): List<TemplateCompliance> =
+                core.checklistReports.compliance(period)
+
+            override suspend fun failedItems(period: ReportPeriod): List<FailedItem> =
+                core.checklistReports.failedItems(period)
+
+            override suspend fun locationHistory(
+                roomId: String,
+                period: ReportPeriod,
+                cursor: String?,
+            ): Page<LocationHistoryEntry> = core.checklistReports.locationHistory(roomId, period, cursor)
+
+            override suspend fun rooms(): List<RoomChoice> =
+                core.rooms
+                    .statuses()
+                    .filter { it.active }
+                    .sortedWith(compareBy(NaturalOrder) { it.number })
+                    .map { RoomChoice(it.roomId.toString(), it.number) }
         }
 
-    /** A execução de checklists sobre `core.checklists`, `core.account` (os nomes) e `core.hotel` (o fuso). */
+    /**
+     * A execução de checklists sobre `core.checklists`, `core.account` (os nomes) e `core.hotel` (o fuso); os
+     * relatórios sobre `core.checklistReports` e as UHs do histórico sobre `core.rooms`.
+     */
     override fun checklistsSource(): ChecklistsSource = checklists
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`

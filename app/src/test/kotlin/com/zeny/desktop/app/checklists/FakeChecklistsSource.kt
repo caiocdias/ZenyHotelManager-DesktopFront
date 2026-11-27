@@ -8,7 +8,11 @@ import com.zeny.desktop.core.facade.ChecklistAnswer
 import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
+import com.zeny.desktop.core.facade.FailedItem
+import com.zeny.desktop.core.facade.LocationHistoryEntry
 import com.zeny.desktop.core.facade.PhotoUpload
+import com.zeny.desktop.core.facade.ReportPeriod
+import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.UserNames
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
@@ -138,6 +142,31 @@ internal class FakeChecklistsSource : ChecklistsSource {
 
     var names: UserNames = userNamesOf()
     var businessDayCalls = 0
+    var businessDayError: Exception? = null
+
+    /** A conformidade e os itens reprovados de cada período lido; sem resposta preparada, as listas fixas. */
+    val complianceRows = mutableListOf<TemplateCompliance>()
+    var complianceOf: (ReportPeriod) -> List<TemplateCompliance> = { complianceRows.toList() }
+    var complianceError: Exception? = null
+    val complianceRequests = mutableListOf<ReportPeriod>()
+    var nextCompliance: CompletableDeferred<Unit>? = null
+
+    val failedRows = mutableListOf<FailedItem>()
+    var failedOf: (ReportPeriod) -> List<FailedItem> = { failedRows.toList() }
+    var failedError: Exception? = null
+    val failedRequests = mutableListOf<ReportPeriod>()
+    var nextFailed: CompletableDeferred<Unit>? = null
+
+    /** O histórico de cada UH (por id), paginado de [historyPageSize] em [historyPageSize]. */
+    val history = mutableMapOf<String, List<LocationHistoryEntry>>()
+    var historyPageSize = 50
+    var historyError: Exception? = null
+    val historyRequests = mutableListOf<Triple<String, ReportPeriod, String?>>()
+    var nextHistory: CompletableDeferred<Unit>? = null
+
+    val rooms = mutableListOf<RoomChoice>()
+    var roomsError: Exception? = null
+    var roomCalls = 0
 
     override suspend fun templates(cursor: String?): Page<ChecklistTemplateSummaryResponse> {
         templateCalls++
@@ -270,8 +299,52 @@ internal class FakeChecklistsSource : ChecklistsSource {
 
     override suspend fun userNames(): UserNames = names
 
+    override suspend fun compliance(period: ReportPeriod): List<TemplateCompliance> {
+        complianceRequests += period
+        nextCompliance?.let {
+            nextCompliance = null
+            it.await()
+        }
+        complianceError?.let { throw it }
+        return complianceOf(period)
+    }
+
+    override suspend fun failedItems(period: ReportPeriod): List<FailedItem> {
+        failedRequests += period
+        nextFailed?.let {
+            nextFailed = null
+            it.await()
+        }
+        failedError?.let { throw it }
+        return failedOf(period)
+    }
+
+    override suspend fun locationHistory(
+        roomId: String,
+        period: ReportPeriod,
+        cursor: String?,
+    ): Page<LocationHistoryEntry> {
+        historyRequests += Triple(roomId, period, cursor)
+        nextHistory?.let {
+            nextHistory = null
+            it.await()
+        }
+        historyError?.let { throw it }
+        val entries = history[roomId].orEmpty()
+        val from = cursor?.toInt() ?: 0
+        val to = minOf(from + historyPageSize, entries.size)
+        return Page(entries.subList(from, to).toList(), to.takeIf { it < entries.size }?.toString())
+    }
+
+    override suspend fun rooms(): List<RoomChoice> {
+        roomCalls++
+        roomsError?.let { throw it }
+        return rooms.toList()
+    }
+
     override suspend fun businessDay(): BusinessDay {
         businessDayCalls++
+        businessDayError?.let { throw it }
         return BusinessDay(BusinessDate(LocalDate.of(2026, 11, 27)), HOTEL_ZONE)
     }
 

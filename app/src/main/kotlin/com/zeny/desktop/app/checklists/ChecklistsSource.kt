@@ -6,7 +6,11 @@ import com.zeny.desktop.core.facade.ChecklistAnswer
 import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
+import com.zeny.desktop.core.facade.FailedItem
+import com.zeny.desktop.core.facade.LocationHistoryEntry
 import com.zeny.desktop.core.facade.PhotoUpload
+import com.zeny.desktop.core.facade.ReportPeriod
+import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.design.pdf.OpenFileChooser
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
@@ -16,10 +20,17 @@ import kotlin.coroutines.CoroutineContext
 /** Quantas páginas de modelos ativos a área lê no máximo (50 por página). */
 private const val MAX_TEMPLATE_PAGES = 20
 
+/** Uma UH que o histórico por UH oferece: o número na tela, o id no pedido. */
+data class RoomChoice(
+    val id: String,
+    val number: String,
+)
+
 /**
  * O que a área "Checklists" usa do servidor: os modelos ativos, as execuções, o início (avulso ou de rotina), a troca
- * das respostas com `If-Match`, a conclusão, a foto dos itens, os nomes dos executores e o fuso do hotel. Os erros
- * vêm como `ApiError`; a troca das respostas lança `ChecklistAnswersRejected` no `400` por item.
+ * das respostas com `If-Match`, a conclusão, a foto dos itens, os nomes dos executores, o fuso do hotel, os
+ * relatórios (conformidade, itens mais reprovados e histórico de uma UH) e as UHs ativas. Os erros vêm como
+ * `ApiError`; a troca das respostas lança `ChecklistAnswersRejected` no `400` por item.
  */
 @Suppress("TooManyFunctions") // uma função por operação da fachada que a área usa
 interface ChecklistsSource : UserNamesSource {
@@ -54,6 +65,22 @@ interface ChecklistsSource : UserNamesSource {
 
     /** O dia do hotel, pelo fuso em que as horas aparecem. */
     suspend fun businessDay(): BusinessDay
+
+    /** A conformidade por modelo das execuções concluídas no [period]. */
+    suspend fun compliance(period: ReportPeriod): List<TemplateCompliance>
+
+    /** Os itens com reprovação no [period], do mais reprovado ao menos. */
+    suspend fun failedItems(period: ReportPeriod): List<FailedItem>
+
+    /** Uma página do histórico da UH [roomId] no [period], da mais recente à mais antiga. */
+    suspend fun locationHistory(
+        roomId: String,
+        period: ReportPeriod,
+        cursor: String?,
+    ): Page<LocationHistoryEntry>
+
+    /** As UHs ativas, em ordem natural do número (`rooms.status.read`). */
+    suspend fun rooms(): List<RoomChoice>
 }
 
 /**
