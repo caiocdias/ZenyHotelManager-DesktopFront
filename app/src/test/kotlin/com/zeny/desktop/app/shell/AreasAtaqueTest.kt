@@ -38,6 +38,10 @@ class AreasAtaqueTest {
             // StaffPermissions.kt do servidor: o Gerente tem staff.employees.read e staff.schedule.read (ALL).
             "staff.employees.read",
             "staff.schedule.read",
+            // EndOfDayPermissions.kt e ReportingPermissions.kt do servidor: o Gerente tem as três.
+            "endofday.runs.read",
+            "endofday.runs.execute",
+            "reporting.pending.read",
         )
 
     private val receptionist =
@@ -53,6 +57,9 @@ class AreasAtaqueTest {
             "hotel.settings.read",
             "rates.plans.read",
             "rates.discounts.apply",
+            // Recepção, Financeiro e Gerente têm endofday.runs.read e reporting.pending.read no servidor.
+            "endofday.runs.read",
+            "reporting.pending.read",
         )
 
     private val housekeeper =
@@ -70,6 +77,8 @@ class AreasAtaqueTest {
             "guests.companies.read",
             "hotel.settings.read",
             "rates.plans.read",
+            "endofday.runs.read",
+            "reporting.pending.read",
         )
 
     // Manutenção: traces.read, rooms.outoforder.read, rooms.outofservice.manage, rooms.offline.read.
@@ -83,10 +92,7 @@ class AreasAtaqueTest {
 
     @Test
     fun managerSeesEveryAreaThroughRatesPlansManage() {
-        // O Gerente real não tem endofday.runs.read nem reporting.pending.read: não vê o Fechamento do dia.
-        assertEquals(Area.entries - Area.END_OF_DAY, seen(manager))
-        assertEquals(Area.entries, seen(manager + "endofday.runs.read"))
-        assertEquals(Area.entries, seen(manager + "reporting.pending.read"))
+        assertEquals(Area.entries, seen(manager))
     }
 
     @Test
@@ -103,8 +109,8 @@ class AreasAtaqueTest {
     }
 
     @Test
-    fun financeSeesReservationsAccountsGuestsOnly() {
-        assertEquals(listOf(Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS), seen(finance))
+    fun financeSeesReservationsAccountsGuestsAndEndOfDayOnly() {
+        assertEquals(listOf(Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.END_OF_DAY), seen(finance))
     }
 
     @Test
