@@ -79,6 +79,7 @@ import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.facade.TraceChange
 import com.zeny.desktop.core.facade.TraceFilter
 import com.zeny.desktop.core.facade.TraceVersion
+import com.zeny.desktop.core.facade.UserNames
 import com.zeny.desktop.core.facade.VersionedFolio
 import com.zeny.desktop.core.facade.WalkInInput
 import com.zeny.desktop.core.http.Intent
@@ -115,8 +116,10 @@ import com.zeny.desktop.sdk.model.ReservationDetailResponse
 import com.zeny.desktop.sdk.model.ReservationHistoryResponse
 import com.zeny.desktop.sdk.model.ReservationListItemResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
+import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
 import com.zeny.desktop.sdk.model.RoomMoveResponse
 import com.zeny.desktop.sdk.model.RoomResponse
+import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
@@ -294,12 +297,23 @@ class CoreConnection(
                 flag: RoomServiceFlag,
             ): RoomStatusVersion = core.rooms.setServiceFlag(id, flag)
 
+            override suspend fun historyPage(
+                id: String,
+                cursor: String?,
+            ): Page<RoomStatusChangeResponse> = core.rooms.historyPage(id, cursor)
+
+            override suspend fun discrepancies(): List<RoomDiscrepancyResponse> = core.rooms.discrepancies()
+
+            override suspend fun userNames(): UserNames = core.account.userNames()
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
             override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
 
             override val realtimeStatus: StateFlow<RealtimeStatus> get() = core.realtime.status
         }
 
-    /** O mapa sobre `core.rooms` e `core.realtime`. */
+    /** O mapa sobre `core.rooms`, `core.realtime`, `core.account` (os nomes dos autores) e `core.hotel` (o fuso). */
     override fun roomsSource(): RoomsSource = rooms
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
