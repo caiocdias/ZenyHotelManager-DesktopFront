@@ -47,6 +47,7 @@ A resposta do servidor é a captura de fechamento da etapa dele, que cita **"ate
 | PF-04 | Prévia da multa de cancelamento da reserva | aberto | `ZenyHotelManager - pedido do front PF-04 Prévia da multa de cancelamento da reserva` (2026-11-17) | M3 E04 (não depende; o diálogo de cancelamento passa a mostrar o valor e o prazo antes de confirmar quando entregue) | — |
 | PF-05 | Nomes do tipo de UH e do plano nas combinações indisponíveis da cotação | aberto | `ZenyHotelManager - pedido do front PF-05 Nomes do tipo de UH e do plano nas combinações indisponíveis da cotação` (2026-11-17) | M3 E02 (não depende; a linha de "Indisponíveis" da cotação passa a mostrar os nomes em vez do código do plano quando entregue) | — |
 | PF-06 | Prévia do novo total antes de salvar a alteração de uma reserva | aberto | `ZenyHotelManager - pedido do front PF-06 Prévia do novo total antes de salvar a alteração de uma reserva` (2026-11-17) | M3 E03 (não depende; o diálogo de alteração passa a mostrar o novo total antes de salvar quando entregue) | — |
+| PF-07 | Tipos de limpeza ativos legíveis com `housekeeping.tasks.request` | aberto | `ZenyHotelManager - pedido do front PF-07 Tipos de limpeza ativos legíveis com housekeeping.tasks.request` (2026-11-27) | M6 E09 (não depende; o seed dá `housekeeping.config.read` à Recepção pelo perfil de demo, que sai quando entregue) | — |
 
 ## Rodadas de análise do M0
 
