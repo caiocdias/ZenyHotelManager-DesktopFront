@@ -296,7 +296,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | E01 | Governança no mapa de UHs | #concluida | — | Status de governança, observações, sinalização, histórico e divergências |
 | E02 | OOO e OOS | #concluida | E01 | Lista, abertura, edição e liberação com aprovação |
 | E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
-| E04 | Relatórios de checklist | #em-andamento | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
+| E04 | Relatórios de checklist | #concluida | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
 | E05 | Notificações | #pendente | — | Painel, contador ao vivo, marcar como lida e preferências |
 | E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
 
@@ -546,7 +546,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E04 — Relatórios de checklist — #em-andamento
+## E04 — Relatórios de checklist — #concluida
 
 **Objetivo:** o gerente vê três relatórios: conformidade por modelo, itens mais reprovados e histórico por local. Cada um tem filtros de período e um gráfico simples onde ajudar.
 
@@ -560,8 +560,8 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Os três relatórios carregam contra o seed, com os números iguais aos da API.
-- [ ] Um período sem dados mostra o estado vazio em pt-BR.
+- [x] Os três relatórios carregam contra o seed, com os números iguais aos da API.
+- [x] Um período sem dados mostra o estado vazio em pt-BR.
 
 **Validação obrigatória:**
 
@@ -578,12 +578,28 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e04.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e04.md), com 2 fatias. Revisão de arquitetura **dispensada** pelo orquestrador (três leituras no padrão das fachadas, um parâmetro opcional no fim de `ChecklistsFacade.start`, sem ADR, contrato público, persistência, fronteira de módulo nem peça de runtime); a revisão final conferiu a dispensa contra o diff e a julgou procedente.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `ad10a88`:
+  - documentação: `ad10a88` (início), `5ec05b5` (plano), `f7c32b9` (concorrência acrescentada ao `Riscos:` pela revisão final) e o commit deste handoff;
+  - **Task 1**, `5ec05b5..7d90dce`: a `ChecklistReportsFacade` e a UH como sujeito opcional da avulsa (`7d90dce`). Revisão de fatia (`revisor-seguranca`, sonnet): 0 Críticos, 0 Importantes;
+  - **Task 2**, `7d90dce..fbe5297`: as taxas validadas pelo padrão do contrato (`520e635`), a porta com os relatórios e as UHs (`6fab60e`) e a aba "Relatórios" (`fbe5297`). Revisão de fatia (opus): 0 Críticos, 1 Importante de lacuna de teste (levado ao testador);
+  - **testador de etapa:** `358d4ce` (a `LiveChecklistReportsCheck`) e `bb40726` (19 testes: concorrência, o 403 com o texto literal, `rooms()`, o `core`), sem defeito de produção.
+- **Revisão final** (`revisor-seguranca`, opus) sobre `ad10a88..fbe5297`: aprovada com ressalvas, 0 Críticos, 1 Importante de processo (o `Riscos:` sem concorrência, corrigido no plano e levado ao testador), Menores; scanner limpo; integridade sem apontamentos. Re-revisão de `fbe5297..bb40726` (os 19 testes e a verificação ao vivo do testador, julgados sólidos): o Importante resolvido, nada novo. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto; as ressalvas são os Menores adiados abaixo. Nota: cada rodada da `LiveChecklistReportsCheck` deixa duas avulsas concluídas na primeira UH ativa do ambiente, então os números da demo mudam a cada rodada (o teste compara o crescimento, não o valor absoluto).
+- **Critérios verificados:**
+  - **Os três relatórios carregam contra o seed, com os números da API:** `LiveChecklistReportsCheck` contra o `zeny-front`, no HEAD `bb40726`, pelo orquestrador: 2 testes, 0 pulados, 0 falhas (XML guardado logo depois). A Governanta conclui duas avulsas do modelo "Vistoria da UH" com a UH como sujeito (a cama reprovada numa, aprovada na outra); pelos state holders reais, a conformidade do modelo, o item `bed` entre os mais reprovados e o histórico da UH são idênticos ao que a fachada lê da API no mesmo período, e a conformidade cresce exatamente pelas duas conclusões.
+  - **Período sem dados mostra o estado vazio em pt-BR:** ao vivo, o período de um ano atrás mostra os três estados vazios; `emptyAndInvertedPeriodsAreHandled`.
+  - **Gate do projeto** em `bb40726`: `./gradlew build` BUILD SUCCESSFUL (4 min 5 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `fbe5297`; o testador só acrescentou testes): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base ad10a88`, em `bb40726`): exit 0, nenhum apontamento.
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação de 2026-11-27; revisáveis):
+  - A aba "Relatórios" fica na área "Checklists" e aparece com `checklists.reports.read`; a área só aparece com `checklists.executions.read` (Gerente e Governanta têm as duas; um papel só com os relatórios não chega à aba).
+  - O histórico por local cobre só UH (`rooms.room`); as áreas comuns ficam para depois.
+  - A avulsa com UH existe só no `core` (`ChecklistsFacade.start(templateId, roomId)`); a tela da E03 continua iniciando sem local, então uma avulsa pela tela não entra no histórico da UH.
+  - O período padrão é de 30 dias até a data operacional; "De" e "Até" em branco consultam sem limite (o servidor aceita); a taxa arredonda para uma casa (`HALF_UP`) só na tela; a barra é um `LinearProgressIndicator` já usado no projeto.
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveChecklistReportsCheck' --rerun`; ela conclui o que abre.
+  - Menores adiados: o período digitado é sobrescrito pelo padrão se a data operacional chegar depois; uma falha em "Carregar mais" esconde as páginas já lidas; o histórico fica em branco com a UH escolhida antes da data operacional; o aviso de período inválido fica depois de um "Tentar de novo" de outra seção; hotel sem UH ativa mostra a linha de UHs vazia; `ExecutionStatus.valueOf` por nome.
 
 ---
 
