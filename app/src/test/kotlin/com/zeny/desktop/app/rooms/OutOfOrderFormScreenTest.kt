@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -44,14 +45,22 @@ class OutOfOrderFormScreenTest {
             val form =
                 remember {
                     OutOfOrderFormState(source, scope, permissions, map::roomNumber, BlockApprover()::approve) {
-                        list[0]?.refresh()
+                        list[0]?.reload()
                     }
                 }
             val blocks =
                 remember {
                     val approve: ApproveBlock = BlockApprover()::approve
-                    OutOfOrderListState(source, scope, permissions, authors, map::roomNumber, approve, form::edit)
-                        .also { list[0] = it }
+                    OutOfOrderListState(
+                        source,
+                        scope,
+                        permissions,
+                        authors,
+                        map::roomNumber,
+                        approve,
+                        form::edit,
+                        form::dismissNotice,
+                    ).also { list[0] = it }
                 }
             DisposableEffect(form) { onDispose { form.close() } }
             DisposableEffect(blocks) { onDispose { blocks.close() } }
@@ -239,5 +248,34 @@ class OutOfOrderFormScreenTest {
             onNodeWithTag("block-form").assertDoesNotExist()
             onNodeWithTag("block-form-message").assert(hasText("O bloqueio de manutenção já foi liberado."))
             assertEquals(reads + 1, source.blockPageCalls.size, "a lista não se refez")
+        }
+
+    @Test
+    fun failedEditReadOffersRetryAndTheNoticeLeavesOnRefresh() =
+        runComposeUiTest {
+            val source = FakeRoomsSource().withRooms()
+            source.blocks += blockPeriod(1, roomId(1))
+            area(source)
+            onNodeWithTag("housekeeping-tab-blocks").performClick()
+            waitForIdle()
+
+            source.blockPeriodError = ApiError.Problem(503, null, null, emptyList())
+            onNodeWithTag("block-edit-0").performClick()
+            waitForIdle()
+            onNodeWithTag("block-save").assertIsNotEnabled()
+            source.blockPeriodError = null
+            onNodeWithTag("block-form-retry").assert(hasText("Tentar de novo")).performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag("block-form-retry").assertDoesNotExist()
+            onNodeWithTag("block-reason").assert(hasText("Vazamento no banheiro"))
+            onNodeWithTag("block-save").assertIsEnabled()
+
+            // Fechado com o aviso, "Atualizar" o tira.
+            source.blockOutcomes += ApiError.Problem(404, "OUT_OF_ORDER_NOT_FOUND", null, emptyList())
+            save()
+            onNodeWithTag("block-form-message").assert(hasText("O bloqueio de manutenção não foi encontrado."))
+            onNodeWithTag("blocks-refresh").performClick()
+            waitForIdle()
+            onNodeWithTag("block-form-message").assertDoesNotExist()
         }
 }

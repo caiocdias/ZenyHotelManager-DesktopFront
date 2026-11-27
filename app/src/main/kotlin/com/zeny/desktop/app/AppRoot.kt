@@ -1008,8 +1008,8 @@ private suspend fun <T : Any> approveAction(
  * [user] da casca como "o próprio usuário") nascem com a mesma chave, compartilhados pelas abas. A lista de bloqueios
  * nasce com a chave da porta, do [sessionId], das [permissions] e dos autores, fecha ao sair, e libera pela aprovação
  * do coordenador da casca. O formulário do bloqueio ("Bloquear UH" no painel, "Editar" na lista) nasce com a chave
- * da porta, do [sessionId] e das [permissions], escreve pela mesma aprovação, refaz a lista ao terminar e fecha ao
- * sair. Corre no escopo da composição, numa thread só.
+ * da porta, do [sessionId] e das [permissions], escreve pela mesma aprovação, refaz a lista mostrada ao terminar
+ * (o aviso dele sai quando a lista se atualiza) e fecha ao sair. Corre no escopo da composição, numa thread só.
  */
 @Composable
 private fun HousekeepingArea(
@@ -1037,13 +1037,22 @@ private fun HousekeepingArea(
                 remember(source, sessionId, permissions) {
                     val approve: ApproveBlock = { approveAction(approval, it) }
                     OutOfOrderFormState(source, scope, permissions, map::roomNumber, approve) {
-                        shownBlocks.value?.refresh()
+                        shownBlocks.value?.reload()
                     }
                 }
             val blocks =
                 remember(source, sessionId, permissions, authors) {
                     val approve: ApproveBlock = { approveAction(approval, it) }
-                    OutOfOrderListState(source, scope, permissions, authors, map::roomNumber, approve, form::edit)
+                    OutOfOrderListState(
+                        source,
+                        scope,
+                        permissions,
+                        authors,
+                        map::roomNumber,
+                        approve,
+                        form::edit,
+                        form::dismissNotice,
+                    )
                 }
             SideEffect { shownBlocks.value = blocks }
             DisposableEffect(map) { onDispose { map.close() } }

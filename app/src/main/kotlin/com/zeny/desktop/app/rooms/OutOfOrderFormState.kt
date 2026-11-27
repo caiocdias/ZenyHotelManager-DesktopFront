@@ -119,8 +119,10 @@ class OutOfOrderFormState(
 
     private var kindValue by mutableStateOf(BlockKind.OUT_OF_ORDER)
     private var loading by mutableStateOf(false)
+    private var readFailed by mutableStateOf(false)
     private var version by mutableStateOf<OutOfOrderVersion?>(null)
     private var roomId: String? = null
+    private var periodId: String? = null
     private var generation = 0
     private var closed = false
 
@@ -143,6 +145,10 @@ class OutOfOrderFormState(
     /** Aberto, fora da leitura e da escrita e, na edição, com o período lido. */
     val canSave: Boolean
         get() = visible && !writing && !loading && (!editing || version != null)
+
+    /** A primeira leitura da edição falhou e o formulário ainda não tem o período: "Tentar de novo". */
+    val retryOffered: Boolean
+        get() = visible && editing && readFailed && version == null && !loading
 
     /** "Bloquear UH": "Início" na data operacional, "Fim" vazio e "Suja". */
     fun openFor(roomId: String) {
@@ -171,7 +177,21 @@ class OutOfOrderFormState(
         if (closed || writing || periodKind !in allowedKinds) return
         val mine = reset(period.roomId.toString(), editing = true)
         kindValue = periodKind
+        periodId = period.id.toString()
         reread(period.roomId.toString(), period.id.toString(), mine, notice = null)
+    }
+
+    /** "Tentar de novo": repete a leitura da edição que falhou. */
+    fun retry() {
+        if (closed || !retryOffered) return
+        message = null
+        // Na edição, a UH e o período vêm do [edit].
+        reread(checkNotNull(roomId), checkNotNull(periodId), generation, notice = null)
+    }
+
+    /** Tira o aviso com que o formulário fechou ("Atualizar", filtro, aba aberta, liberação); aberto, não faz nada. */
+    fun dismissNotice() {
+        if (!visible) message = null
     }
 
     fun save() {
@@ -230,7 +250,9 @@ class OutOfOrderFormState(
         fieldErrors = emptyMap()
         message = null
         version = null
+        periodId = null
         loading = false
+        readFailed = false
         visible = true
         return ++generation
     }
@@ -243,6 +265,7 @@ class OutOfOrderFormState(
         notice: String?,
     ) {
         loading = true
+        readFailed = false
         ownScope.launch {
             try {
                 val fresh = source.outOfOrderPeriod(roomId, periodId)
@@ -255,7 +278,12 @@ class OutOfOrderFormState(
                 currentCoroutineContext().ensureActive()
                 if (mine != generation) return@launch
                 val failure = e.asBlockError()
-                if (failure.code() == NOT_FOUND) closeWith(failure.userMessage) else message = failure.userMessage
+                if (failure.code() == NOT_FOUND) {
+                    closeWith(failure.userMessage)
+                } else {
+                    message = failure.userMessage
+                    readFailed = true
+                }
             } finally {
                 if (mine == generation) loading = false
             }

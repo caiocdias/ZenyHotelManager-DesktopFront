@@ -116,6 +116,11 @@ private fun FormBody(state: OutOfOrderFormState) {
         }
     }
     state.message?.let { FormMessage(it) }
+    if (state.retryOffered) {
+        OutlinedButton(onClick = state::retry, modifier = Modifier.testTag("block-form-retry")) {
+            Text("Tentar de novo")
+        }
+    }
 }
 
 @Composable

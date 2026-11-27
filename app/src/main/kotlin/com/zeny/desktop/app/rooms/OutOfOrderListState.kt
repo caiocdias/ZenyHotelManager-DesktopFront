@@ -64,6 +64,8 @@ data class BlockLine(
  * servidor pede a aprovação), de OOS só com `rooms.outofservice.manage`. A liberação pede a confirmação e vai pelo
  * [approve]; cancelada a aprovação, nada mais vai. Sem `Idempotency-Key`, o resultado desconhecido não se repete:
  * avisa e refaz a lista. Como as divergências: as mutações correm no escopo da UI, e [close] cancela o que voa.
+ * [onMessagesCleared] é chamado quando a lista tira as mensagens ("Atualizar", filtro, aba aberta e liberação
+ * concluída), para o aviso do formulário da área sair junto; [reload] refaz a lista mostrada (o fim do formulário).
  */
 @Suppress("TooManyFunctions", "LongParameterList") // as ações da aba; a assinatura é a do plano
 class OutOfOrderListState(
@@ -74,6 +76,7 @@ class OutOfOrderListState(
     private val roomNumber: (String) -> String?,
     private val approve: ApproveBlock,
     private val onEdit: (OutOfOrderResponse) -> Unit = {},
+    private val onMessagesCleared: () -> Unit = {},
 ) {
     val offered = OUT_OF_ORDER_READ in permissions
     private val canManageOutOfService = OUT_OF_SERVICE_MANAGE in permissions
@@ -136,6 +139,7 @@ class OutOfOrderListState(
     fun refresh() {
         if (!offered || closed) return
         message = null
+        onMessagesCleared()
         load()
     }
 
@@ -188,7 +192,10 @@ class OutOfOrderListState(
                 val response = approve(source.releaseOutOfOrder(period.roomId.toString(), period.id.toString()))
                 currentCoroutineContext().ensureActive()
                 // Cancelada a aprovação, nada foi feito: a linha fica como estava.
-                if (response != null) reload()
+                if (response != null) {
+                    onMessagesCleared()
+                    reload()
+                }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -217,10 +224,13 @@ class OutOfOrderListState(
         if ((failure as? ApiError.Problem)?.code == NOT_FOUND) reload()
     }
 
-    /** Refaz a primeira página com o filtro das linhas mostradas, qualquer que seja o texto dos campos agora. */
-    private fun reload() {
-        val filter = shownFilter
-        if (filter == null) load() else fetch(filter, null)
+    /**
+     * Refaz a primeira página com o filtro das linhas mostradas, qualquer que seja o texto dos campos agora (o fim do
+     * formulário); sem linhas lidas ainda (a aba nunca aberta), não lê.
+     */
+    fun reload() {
+        if (!offered || closed) return
+        shownFilter?.let { fetch(it, null) }
     }
 
     private fun lineOf(period: OutOfOrderResponse) = lines.firstOrNull { it.period.id == period.id }

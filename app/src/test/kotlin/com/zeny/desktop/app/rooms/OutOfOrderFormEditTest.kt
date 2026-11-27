@@ -13,6 +13,7 @@ import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val STALE =
@@ -198,9 +199,27 @@ class OutOfOrderFormEditTest {
                 assertTrue(state.visible)
                 assertEquals(ApiError.Network(IOException("caiu")).userMessage, state.message)
                 assertFalse(state.canSave)
+                assertTrue(state.retryOffered)
                 state.save()
                 runCurrent()
                 assertEquals(0, source.updateCalls.size)
+
+                // "Tentar de novo" repete a leitura; com ela de volta, "Salvar" volta.
+                state.retry()
+                runCurrent()
+                assertEquals(2, source.blockPeriodCalls.size)
+                assertTrue(state.retryOffered, "a leitura que falhou de novo tirou o \"Tentar de novo\"")
+                source.blockPeriodError = null
+                state.retry()
+                runCurrent()
+                assertEquals(3, source.blockPeriodCalls.size)
+                assertFalse(state.retryOffered)
+                assertNull(state.message)
+                assertEquals("Vazamento no banheiro", state.reason)
+                assertTrue(state.canSave)
+                state.retry()
+                runCurrent()
+                assertEquals(3, source.blockPeriodCalls.size, "releu sem falha a refazer")
             }
         }
 

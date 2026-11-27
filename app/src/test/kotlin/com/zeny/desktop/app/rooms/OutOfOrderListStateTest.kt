@@ -312,7 +312,8 @@ class OutOfOrderListStateTest {
 
             assertTrue(state.error is ApiError.IncompatibleResponse)
             assertEquals(emptyList(), state.lines)
-            assertFalse("12/11/2026" in state.error?.cause?.message.orEmpty())
+            val cause = state.error?.cause?.message
+            assertFalse("12/11/2026" in cause.orEmpty())
         }
 
     @Test
