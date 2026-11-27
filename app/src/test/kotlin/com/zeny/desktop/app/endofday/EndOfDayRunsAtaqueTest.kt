@@ -99,10 +99,11 @@ class EndOfDayRunsAtaqueTest {
                 assertEquals(RUN_NEW, state.openId, "$label: não abriu a execução da data")
                 assertFalse(state.writing, label)
 
-                source.runsById[RUN_NEW] = eodRun(RUN_NEW, day(27), status = "COMPLETED", trigger = "MANUAL", version = 4)
+                source.runsById[RUN_NEW] =
+                    eodRun(RUN_NEW, day(27), status = "COMPLETED", trigger = "MANUAL", version = 4)
                 source.emit(runEvent(RUN_NEW, 4))
                 runCurrent()
-                assertEquals(2, source.starts.size, "$label: o tópico depois do resultado desconhecido disparou de novo")
+                assertEquals(2, source.starts.size, "$label: o tópico depois do resultado desconhecido disparou")
                 state.close()
                 coordinator.close()
             }
@@ -227,7 +228,9 @@ class EndOfDayRunsAtaqueTest {
         runTest {
             val hold = CompletableDeferred<Unit>()
             source.heldWrites += hold
-            source.startResult = { date, _ -> eodRun(RUN_NEW, date, status = "RUNNING", trigger = "MANUAL", version = 3) }
+            source.startResult = { date, _ ->
+                eodRun(RUN_NEW, date, status = "RUNNING", trigger = "MANUAL", version = 3)
+            }
             val state = runsState()
 
             startClosing(state)
