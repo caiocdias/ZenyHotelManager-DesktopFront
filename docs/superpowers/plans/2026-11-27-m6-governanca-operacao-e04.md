@@ -10,7 +10,7 @@
 
 **Spec:** `docs/roadmaps/roadmap-m6-governanca-operacao.md`, seção "E04 — Relatórios de checklist"; design `docs/superpowers/specs/2026-11-10-front-desktop-design.md` §6.2; ADRs 0008 e 0013. Contrato: `api/openapi.yaml` (as três operações de `checklist-reports`, `startChecklistExecution`). Base: o plano e o handoff da E03.
 
-**Riscos:** autenticação ou autorização (`checklists.reports.read` — Gerente e Governanta — decide a aba; o servidor decide); dado pessoal ou segredo (o executor de cada linha do histórico, pelo `AuthorNames`); parsing de entrada externa não confiável (as datas do filtro digitadas; as taxas decimais vindas do servidor).
+**Riscos:** autenticação ou autorização (`checklists.reports.read` — Gerente e Governanta — decide a aba; o servidor decide); dado pessoal ou segredo (o executor de cada linha do histórico, pelo `AuthorNames`); concorrência (leituras assíncronas que competem: dois períodos aplicados seguidos, troca de UH com "Carregar mais" em voo, fechamento com leitura em voo, a data operacional chegando depois de o usuário digitar — acrescentado pela revisão final); parsing de entrada externa não confiável (as datas do filtro digitadas; as taxas decimais vindas do servidor).
 
 ## Fatos do contrato e do código, conferidos em 2026-11-27 (servidor fixado `c942a356df5f`)
 
