@@ -295,7 +295,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 |---|---|---|---|---|
 | E01 | Governança no mapa de UHs | #concluida | — | Status de governança, observações, sinalização, histórico e divergências |
 | E02 | OOO e OOS | #concluida | E01 | Lista, abertura, edição e liberação com aprovação |
-| E03 | Execução de checklists | #em-andamento | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
+| E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #pendente | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
 | E05 | Notificações | #pendente | — | Painel, contador ao vivo, marcar como lida e preferências |
 | E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
@@ -467,7 +467,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E03 — Execução de checklists — #em-andamento
+## E03 — Execução de checklists — #concluida
 
 **Objetivo:** o usuário vê as execuções pendentes que lhe cabem, assume uma de rotina ou inicia uma avulsa a partir de um modelo publicado, responde os itens (com foto quando o item pede) e conclui. A execução concluída fica para consulta.
 
@@ -488,9 +488,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Iniciar uma execução avulsa de um modelo do seed, responder todos os itens com uma foto e concluir: a execução aparece concluída, com a foto.
-- [ ] Concluir duas vezes, simulando reenvio, gera uma só conclusão no servidor.
-- [ ] Item obrigatório sem resposta mostra o erro no campo, vindo do servidor ou de validação local.
+- [x] Iniciar uma execução avulsa de um modelo do seed, responder todos os itens com uma foto e concluir: a execução aparece concluída, com a foto.
+- [x] Concluir duas vezes, simulando reenvio, gera uma só conclusão no servidor.
+- [x] Item obrigatório sem resposta mostra o erro no campo, vindo do servidor ou de validação local.
 
 **Validação obrigatória:**
 
@@ -514,12 +514,35 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e03.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e03.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada (8 Importantes: a aba na Governança excluía os executores `OWN`; erros por item sem contrato; a foto sem contrato e o código sensível privado; o teto do download; o seeder com o Gerente; o modelo `INSPECTION` viraria o de toda inspeção; a idempotência do seeder; o tamanho das fatias); rodada 1 bloqueada (a área nova quebrava testes do testador sem programação; um `SeedItem` novo quebraria seis scripts); rodada 2 aprovada.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `6043b4c`:
+  - documentação: `6043b4c` (início), `9d59bb1` (plano), `79950e1` e `18355c7` (correções do plano), `dff27b3` (aprovação) e o commit deste handoff;
+  - **Task 1**, `dff27b3..d611944`: o download assinado extraído para `SignedDownload.kt` (`c177b5b`), a `ChecklistsFacade` com os erros por item tipados (`7cd7791`) e o seeder do modelo "Vistoria da UH" (`d611944`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos, 0 Importantes;
+  - **Task 2**, `d611944..e5a5c45`: a leitura segura e a decodificação extraídas para `app.files` (`87494c2`), a `PhotoPort` (`d2665a3`), o estado (`3c048f8`) e a tela (`e5a5c45`) do formulário de respostas. Revisão de fatia (opus): 0 Críticos, 2 Importantes (a decisão do `photoMissing`, tratada na Task 3; uma lacuna de teste, levada ao testador);
+  - **Task 3**, `e5a5c45..776d945`: os Menores da Task 2 (`c7d9d95`), a porta mínima dos nomes (`bd8a25e`), a porta e a lista (`fed7899`), o estado da execução (`3d738d3`), a tela (`c674b68`), a área na casca (`9668dc7`), o testador nos ataques de áreas (`c1f4d06`) e a rodada 1 (`4f9dedd`, `f5d79df`, `776d945`: a concluída por fora relê sem as respostas locais, o formulário bloqueado com a gravação em voo, as linhas limpas na troca de filtro). Revisão de fatia (opus): 1 Importante corrigido na rodada 1;
+  - **testador de etapa:** `b7c5dcf` (a `LiveChecklistCheck`), `a4f6780`, `9f9df94` e `d735ec7` (o teste vermelho do D1);
+  - **correção do fim da etapa:** `cafa8be` (observação sem resposta), `ed34bf6` (texto da concluída por fora) e `160d26f` (D1: a foto pela URL direta do armazenamento).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `6043b4c..776d945`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 6 Menores; os dois `ASSERCAO_REMOVIDA` da integridade (as listas de áreas com a área nova) julgados justificados; seção "Revisão de arquitetura" coerente com o ledger; `Riscos:` sem omissão. Re-revisão de `776d945..160d26f` (os testes do testador, julgados bons e não triviais, e a correção): D1, M1 e M2 resolvidos; a decisão do D1 aceita (o risco que sobra é um servidor comprometido disparar GETs cegos sem credencial). **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto; as ressalvas são Menores: o corpo de erro da URL direta é lido sem teto; a URL direta vale em http (exigir https fora de loopback numa produção); a `LiveChecklistCheck` toma a primeira `IN_PROGRESS` da lista em vez da que abriu; e três lacunas pequenas de teste (releitura de outro executor não concluída, `confirmCompletion` com a releitura falhando, `showCompleted` sem `checklistVersion`).
+- **Critérios verificados:**
+  - **Avulsa de um modelo do seed, todos os itens com foto, concluída com a foto:** `LiveChecklistCheck` contra o `zeny-front`, no HEAD `160d26f`, pelo orquestrador: 4 testes, 0 pulados, 0 falhas (XML guardado logo depois). A Governanta inicia pelos state holders reais, responde com um PNG gerado em memória e conclui; a execução relida está `COMPLETED`, e a foto baixa e aparece (`completedExecutionPhotoDownloadsAndShows`). O seed rodou antes: "Modelo de checklist: criado e publicado".
+  - **Concluir duas vezes gera uma só conclusão:** ao vivo, a segunda conclusão pela fachada recebe `AlreadyCompleted`, e a execução aparece uma vez entre as concluídas; `completingTwiceEndsInOneCompletion`.
+  - **Item obrigatório sem resposta mostra o erro no campo:** ao vivo, o item marcado localmente e `ItemsMissing(["photo"])` do servidor; `missingRequiredShowsTheItemError`.
+  - **Gate do projeto** em `160d26f`: `./gradlew build` BUILD SUCCESSFUL (4 min 56 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `776d945`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 6043b4c`, em `160d26f`): exit 1 com os 2 `ASSERCAO_REMOVIDA` das listas de áreas, justificados (substituídos por igualdade exata com a área nova).
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação do usuário de 2026-11-27; revisáveis):
+  - **Área própria "Checklists"** (aparece com `checklists.executions.read`, logo depois de "Governança"), e não uma aba da Governança: a Manutenção e o Garçom chegam aos checklists deles. Alternativa descartada: a aba (excluiria quem tem só `OWN`).
+  - **Foto do checklist pela URL direta do armazenamento.** A finalidade `checklists.photo` não é sensível, e o servidor devolve a URL S3 assinada do armazenamento. O desktop a aceita de qualquer host http/https sem userinfo, pede-a como veio, **sem** a credencial da sessão nem outros cabeçalhos, sem seguir redirecionamento, com teto de 20 MB e sem a URL em mensagem. Alternativas descartadas: só a mesma origem do servidor (quebraria a demo padrão, `127.0.0.1` × `localhost`, e qualquer armazenamento à parte) e reescrever a URL para o servidor (quebra a assinatura). Custo: um servidor comprometido faria o desktop baixar de um host qualquer, sem credenciais. Para outra máquina da rede, `ZENY_STORAGE_PUBLIC_ENDPOINT` continua precisando apontar para um endereço que ela alcance (o roteiro já diz).
+  - **Concluir por aqui uma execução aberta por tarefa** é permitido: a tarefa e a inspeção concluem e ignoram as respostas.
+  - **O modelo do seed** é de contexto `OTHER` (não `INSPECTION`, que viraria o checklist de toda inspeção de tarefa); a H1 fica parcial: não há rotina semeada, e "Assumir" só tem teste unitário.
+  - **A resposta `photoMissing` do aparelho** se perde se o usuário salvar pelo desktop (o contrato não permite reenviá-la); o item avisa antes.
+  - **Download assinado e leitura segura do disco extraídos** para auxiliares compartilhados (`SignedDownload.kt`, `app.files`), sem mudar os anexos de hóspede.
+  - Textos criados além dos rótulos fixos (por exemplo "Iniciar", "Cancelar", "Voltar", "Responda o item para guardar a observação.", "Checklist concluído em outra sessão; as respostas não gravadas aqui foram descartadas.") e a linha do seed "Modelo de checklist: …", que o roteiro do M6 deve citar igual.
+- **Notas para a próxima etapa:**
+  - A E04 (relatórios) e a E10 (tarefa e inspeção) reaproveitam a `ChecklistsFacade`, o `ChecklistCompletion`/`ChecklistAnswersRejected` (o leitor do `422` com `missingItems`) e o formulário (`ChecklistAnswersState`/`ChecklistAnswersForm` com uma `PhotoPort`).
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveChecklistCheck' --rerun`, depois do seed; ela conclui o que abre.
+  - Menores adiados: os enums de entrada mapeados por nome; o seeder aborta o seed numa recusa; a lista trata erro local de leitura como rede; os nomes dos modelos relidos a cada primeira página; o texto livre cortado em 2000 sem contador; "Enviando a foto…" com o seletor aberto; o título "Enviar arquivo" do seletor.
 
 ---
 
