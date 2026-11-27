@@ -306,7 +306,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 |---|---|---|---|---|
 | E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #concluida | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
-| E10 | Execução e inspeção das tarefas | #em-andamento | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
+| E10 | Execução e inspeção das tarefas | #bloqueada | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
 **Bloco C — Manutenção, relatórios e hora prevista (rodada 5 do M0)**
@@ -947,7 +947,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E10 — Execução e inspeção das tarefas — #em-andamento
+## E10 — Execução e inspeção das tarefas — #bloqueada
 
 **Objetivo:** no detalhe da tarefa, a Governanta ou o Gerente registra a execução: inicia, pausa, retoma, recusa (não perturbe ou recusa do hóspede), tenta de novo e conclui, respondendo o checklist da tarefa, com foto quando o item pede. Depois, inspeciona a UH: inicia e conclui a inspeção, aprovando ou reprovando com os itens reprovados. Também há a inspeção voluntária de uma UH limpa. O mapa de UHs e a lista mostram o efeito ao vivo.
 
@@ -994,7 +994,12 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 - A resposta das ações traz a tarefa com a versão nova: a tela segue com ela, sem reler. O tópico `housekeeping` atualiza as outras sessões.
 - Partes independentes, para as ondas do plano: a execução e a inspeção usam operações distintas. A inspeção voluntária é independente das duas.
 
-**Bloqueios:** Nenhum bloqueio conhecido.
+**Bloqueios:**
+
+- **Causa:** divergência persistente na revisão de arquitetura do plano. Depois de 2 rodadas de correção, o `revisor-arquitetura` ainda bloqueia por 1 Importante (N7): a Task 3 usa o `InspectionOutcome` da Task 2 (os itens reprovados vêm de `inspection.rejectedItems`) sem declarar a dependência, e o arquivo que junta os itens à tarefa não está nas Áreas dela. Pelo protocolo do orquestrador, bloqueio depois da 2ª rodada vai ao usuário.
+- **Evidência:** rodada 0 bloqueada (1 Crítico, 4 Importantes, 8 Menores), rodada 1 bloqueada (1 Importante, 6 Menores) e rodada 2 bloqueada (1 Importante), todas pelo mesmo revisor (opus). O plano está em `b2d9f2c`, sem a seção "Revisão de arquitetura" preenchida.
+- **Impacto:** nenhum código da E10 foi escrito (só documentos: início, plano, PF-08). A E11 não depende da E10 e segue; o gate E07 depende dela.
+- **Ação de desbloqueio:** a resposta do usuário à pergunta das "Decisões para o usuário" abaixo. Com a opção recomendada, o próximo orquestrador aplica a correção do N7 no plano, retoma a revisão (rodada 3), grava a seção "Revisão de arquitetura" e executa.
 
 **Riscos e mitigação:**
 
@@ -1002,12 +1007,18 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#bloqueada`** (antes da execução; ver "Bloqueios").
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e10.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e10.md), com 3 fatias: a execução da tarefa (com o checklist de limpeza pelo formulário da E03, as respostas enviadas na conclusão), a inspeção (com a inspeção voluntária no mapa) e as releituras coalescidas da E09 mais os modelos de checklist do seed.
+- **Revisão de arquitetura** (`revisor-arquitetura`, opus):
+  - rodada 0 bloqueada: C1 — a inspeção aberta não se acha pela lista de execuções (o sujeito do checklist da inspeção é `housekeeping.inspection` mais o id da inspeção, conferido no servidor fixado); I1 — dois donos da tarefa aberta e a versão regredindo; I2 — `open` não lia por id; I3 — Task 2 acima de 12 arquivos; I4 — a linha do seed quebrava testes e o texto do roteiro;
+  - rodada 1 bloqueada: a Task 2 ainda acima de 12 arquivos;
+  - rodada 2 bloqueada: N7 (acima).
+- **Pedido ao servidor:** PF-08 "Inspeção aberta legível na leitura da tarefa de governança" (`docs/pedidos-servidor.md`; captura `00 Inbox/2026-11-27 - ZenyHotelManager - pedido do front PF-08 …`). A E10 não depende dele: na mesma sessão, o desktop guarda a inspeção que abriu; fora dela, mostra um aviso e nunca conclui sem checklist.
+- **Commits:** `e888322` (início), `e826708` (plano), `68136f6` (revisão e PF-08), `b2d9f2c` (segunda revisão) e o commit deste bloqueio, todos de documento (`Soul: orquestrador`).
+- **Decisões para o usuário:**
+  - **Pergunta (espera a resposta):** como seguir com o plano da E10 depois do bloqueio da 2ª rodada (N7)? Opções: (1, recomendada) ficar com o revisor: declarar que a Task 3 depende das Tasks 1 e 2, juntar os itens reprovados à tarefa no `HousekeepingExecutionFacade.completeInspection` (`core`) e fazer a rodada 3; (2) tirar da etapa os itens reprovados no detalhe (era Menor; o critério 3 se cumpre pela resposta da inspeção) e fazer a rodada 3; (3) aprovar o plano sem nova rodada, com a correção da opção 1 aplicada pelo orquestrador.
+  - Tomadas pela opção recomendada (revisáveis): os modelos de checklist de limpeza e de inspeção do seed, restritos ao tipo de limpeza de saída, revertem a decisão da E03 (`OTHER`) só para essas tarefas; a inspeção que fica aberta quando o app fecha não se conclui pelo desktop até o PF-08 (o roteiro diz para concluir na mesma sessão); "Inspecionar UH" (inspeção voluntária registrada no servidor) convive com a transição manual "Inspecionada" da E01; a "tarefa de saída do seed" do critério 1 é uma avulsa do seed com o tipo de limpeza de saída (o seed não faz check-out).
+- **Notas para a próxima etapa:** o plano já traz os fatos do contrato e do servidor fixado conferidos (ações, inspeção, sujeito do checklist, aplicabilidade dos modelos, permissões) e as notas obrigatórias que vieram da E09 (Task 3).
 
 ---
 
