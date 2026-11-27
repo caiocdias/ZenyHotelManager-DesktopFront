@@ -62,7 +62,9 @@
 
 ## Revisão de arquitetura
 
-(pendente)
+- **Veredito:** aprovado (rodada 2), `revisor-arquitetura`, modelo opus.
+- **Rodadas:** 2. Rodada 0: bloqueado (I-1 aba na Governança excluía os executores `OWN`; I-2 erros por item sem contrato entre o `core` e o formulário; I-3 a foto sem contrato e o código sensível privado; I-4 teto de 10 MB no download; I-5 seeder com a sessão do Gerente; I-6 modelo `INSPECTION` viraria o de toda inspeção; I-7 idempotência do seeder; I-8 fatias no teto; 12 Menores). Rodada 1: bloqueado (R-1 a área nova quebrava testes do testador sem programação; R-2 um `SeedItem` novo quebraria seis scripts; 5 Menores). Rodada 2: aprovado, sem achado aberto.
+- **Notas:** a falta de `ARCHITECTURE.md` fica como nota; as decisões do orquestrador estão no ledger e vão a "Decisões para o usuário" no fechamento.
 
 ---
 
