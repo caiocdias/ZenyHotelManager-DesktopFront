@@ -297,7 +297,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | E02 | OOO e OOS | #concluida | E01 | Lista, abertura, edição e liberação com aprovação |
 | E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #concluida | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
-| E05 | Notificações | #em-andamento | — | Painel, contador ao vivo, marcar como lida e preferências |
+| E05 | Notificações | #concluida | — | Painel, contador ao vivo, marcar como lida e preferências |
 | E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
 
 **Bloco B — Fechamento do dia e tarefas de governança**
@@ -603,7 +603,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E05 — Notificações — #em-andamento
+## E05 — Notificações — #concluida
 
 **Objetivo:** o topo do app tem um sino com o contador de não lidas, atualizado em tempo real pelo tópico pessoal `notifications`. O painel lista as notificações, abre o detalhe, marca uma ou todas como lidas e dá acesso às preferências do usuário.
 
@@ -622,9 +622,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Fechar um turno com diferença como Recepcionista (M4) faz o contador do Gerente, em outra sessão, subir em até 2 s, sem recarregar (H2).
-- [ ] "Marcar todas como lidas" zera o contador.
-- [ ] As preferências gravadas reaparecem ao reabrir.
+- [x] Fechar um turno com diferença como Recepcionista (M4) faz o contador do Gerente, em outra sessão, subir em até 2 s, sem recarregar (H2).
+- [x] "Marcar todas como lidas" zera o contador.
+- [x] As preferências gravadas reaparecem ao reabrir.
 
 **Validação obrigatória:**
 
@@ -664,7 +664,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
   - **testador de etapa:** `9dc510d`, `c62b666` (10 ataques, um vermelho: D1) e `323c22b` (o critério 1 pela diferença de caixa);
   - **correção do fim da etapa:** `d9d8497` (D1: reabrir as preferências com a leitura em voo apagava o "carregando").
   - **correção do fim da etapa, rodada 2:** `db839b9` (testador: o turno de caixa da verificação ao vivo exige também `ZENY_LIVE_CASHIER=1`; aviso se o turno aberto por ela ficar aberto numa falha; a senha nova do administrador primeiro).
-- **Revisão final** (`revisor-seguranca`, opus) sobre `0c55d97..0fc27d0`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 6 Menores; scanner limpo; integridade sem apontamentos. Re-revisão de `0fc27d0..323c22b`: ver o fim desta lista.
+- **Revisão final** (`revisor-seguranca`, opus) sobre `0c55d97..0fc27d0`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 6 Menores; scanner limpo; integridade sem apontamentos. Re-revisão de `0fc27d0..323c22b`: D1 e a H2/critério 1 resolvidos; 1 Importante nos testes (a verificação ao vivo gravava no caixa só com o opt-in de governança) e 3 Menores, corrigidos na rodada 2 (`db839b9`). Re-revisão de `323c22b..08755a6`: tudo resolvido. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto.
 - **Critérios verificados:**
   - **Fechar um turno com diferença como Recepcionista faz o contador de outra sessão subir em até 2 s, sem recarregar:** `LiveNotificationsCheck` contra o `zeny-front`: 2 testes, 0 pulados, 0 falhas (XML do testador, copiado logo depois). A Recepcionista abre e fecha com diferença o turno `CX-2026-000003` pelo `CashierState` real; no `NotificationsState` real do **administrador** (que tem `billing.shifts.review`; o ambiente não tem credencial do Gerente além do PIN de aprovação), o contador vai de 0 a 1 até 4 ms depois da resposta do fechamento, e a notificação mais nova é a `billing.cashier-shift-difference`. A H2 é positiva.
   - **"Marcar todas como lidas" zera o contador:** ao vivo, o contador relido vai de 1 a 0 e o servidor confirma; `readAllRereadsInsteadOfZeroing`.
@@ -679,7 +679,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
   - Texto criado além dos rótulos fixos: "As notificações pararam de se atualizar."
 - **Notas para a próxima etapa:**
   - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ZENY_LIVE_CASHIER=1 ./gradlew :app:test --tests '*LiveNotificationsCheck' --rerun` (o teste do turno exige os dois opt-ins; o das preferências só o primeiro), com `ZENY_LIVE_RECEPTIONIST_*`/`VIEWER_*` e `ZENY_LIVE_ADMIN_*`. **Cada rodada abre e fecha um turno de caixa com diferença da Recepcionista** (já há `CX-2026-000002` e `CX-2026-000003` no ambiente) e marca como lidas as notificações do administrador; se a Recepcionista tiver turno aberto, ela falha sem fechá-lo.
-  - Menores adiados: toda mensagem com o painel aberto volta à primeira página; dois "Fechar" com o detalhe aberto; "Não lidas" mantém a lida até a releitura; as caixas das preferências sem rótulo de leitor de tela; o painel fica aberto sob o diálogo; sem "Tentar de novo" na leitura do diálogo; `NotificationText` depende de `ReceptionText`; o `init { subscribe() }` dentro do `remember`; uma recusa local viraria "resultado desconhecido" nas preferências (inalcançável).
+  - Menores adiados: o 404 do "marcar como lida" testado de forma fraca (`NotificationsStateTest`); toda mensagem com o painel aberto volta à primeira página; dois "Fechar" com o detalhe aberto; "Não lidas" mantém a lida até a releitura; as caixas das preferências sem rótulo de leitor de tela; o painel fica aberto sob o diálogo; sem "Tentar de novo" na leitura do diálogo; `NotificationText` depende de `ReceptionText`; o `init { subscribe() }` dentro do `remember`; uma recusa local viraria "resultado desconhecido" nas preferências (inalcançável).
 
 ---
 

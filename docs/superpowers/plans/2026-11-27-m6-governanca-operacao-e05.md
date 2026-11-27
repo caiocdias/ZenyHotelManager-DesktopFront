@@ -113,6 +113,8 @@
 
 ### Verificação ao vivo (testador de etapa)
 
+> **Correção:** o critério 1 foi provado pela diferença de caixa (`billing.cashier-shift-difference`), com o administrador observando e os opt-ins `ZENY_LIVE_HOUSEKEEPING=1` e `ZENY_LIVE_CASHIER=1`; o texto abaixo, pela `room-released`, ficou superado (ver a correção no topo de "Fatos").
+
 O testador de etapa escreve a `LiveNotificationsCheck` (opt-in por `ZENY_LIVE_HOUSEKEEPING=1`, com `ZENY_LIVE_HOUSEKEEPER_*` e `ZENY_LIVE_VIEWER_*`; credenciais nunca impressas): (1) com o `NotificationsState` real da Recepcionista (VIEWER) aberto, a Governanta leva uma UH vaga de não pronta a pronta por uma operação de governança que avisa (a inspeção voluntária `POST /api/v1/room-inspections` aprovando uma UH limpa com inspeção pendente, por `curl`, como a `LiveRoomMapCheck` já faz para escritas fora do `app`; ou a que o testador achar no servidor), e o contador da Recepcionista sobe em até 2 s, sem recarregar (critério 1, pela `room-released`: o servidor não tem aviso de diferença de caixa, H2); (2) "marcar todas como lidas" zera o contador relido (critério 2); (3) as preferências gravadas reaparecem ao reabrir, e a verificação as devolve ao que eram (critério 3). Ela deixa a UH como encontrou quando possível. O orquestrador roda e guarda o XML.
 
 ## Interfaces
