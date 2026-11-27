@@ -207,4 +207,28 @@ class AreasAtaqueTest {
 
         assertEquals(flat.size, flat.toSet().size)
     }
+
+    // Os modelos reais dão as execuções de checklist à Governanta (ALL), à Manutenção e ao Garçom (OWN), e os modelos
+    // de checklist só à Governanta e ao Gerente (ChecklistsPermissions.kt do servidor). As fixtures acima são de antes
+    // da E03 e não as têm; estas os acrescentam sem mudá-las.
+    private val checklistsManager =
+        setOf("checklists.executions.read", "checklists.executions.execute", "checklists.templates.read")
+    private val checklistsExecutor = setOf("checklists.executions.read", "checklists.executions.execute")
+
+    @Test
+    fun realHousekeeperSeesHousekeepingAndChecklists() {
+        assertEquals(listOf(Area.HOUSEKEEPING, Area.CHECKLISTS), seen(housekeeper + checklistsManager))
+    }
+
+    @Test
+    fun realMaintenanceSeesOnlyChecklists() {
+        assertEquals(listOf(Area.CHECKLISTS), seen(maintenance + checklistsExecutor))
+    }
+
+    @Test
+    fun checklistsExecuteOrTemplatesReadAloneDoNotOpenChecklists() {
+        assertEquals(emptyList(), seen(setOf("checklists.executions.execute")))
+        assertEquals(emptyList(), seen(setOf("checklists.templates.read")))
+        assertEquals(emptyList(), seen(setOf("checklists.templates.manage", "checklists.routines.read")))
+    }
 }
