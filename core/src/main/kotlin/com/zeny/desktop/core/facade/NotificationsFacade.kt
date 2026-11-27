@@ -12,6 +12,19 @@ import kotlin.uuid.Uuid
 
 private const val NOTIFICATIONS_LIMIT = 30
 
+/** Uma notificação; [type] é texto livre. Título e corpo podem citar UH, reserva ou OS: o `toString` não os mostra. */
+data class AppNotification(
+    val id: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val createdAt: String,
+    val readAt: String?,
+    val version: Long,
+) {
+    override fun toString(): String = "AppNotification(id=$id, type=$type, version=$version, read=${readAt != null})"
+}
+
 /** A preferência de um tipo; [type] é texto livre (`<módulo>.<nome>`) e [description] vem pronta, em pt-BR. */
 data class NotificationPreference(
     val type: String,
@@ -45,7 +58,7 @@ class NotificationsFacade internal constructor(
         unreadOnly: Boolean,
         cursor: String?,
         limit: Int = NOTIFICATIONS_LIMIT,
-    ): Page<NotificationResponse> {
+    ): Page<AppNotification> {
         val page =
             executor
                 .execute {
@@ -56,22 +69,25 @@ class NotificationsFacade internal constructor(
                         block = it.headers,
                     )
                 }.value
-        return Page(page.items, (page.nextCursor as? Option.Some)?.value?.takeIf { it.isNotBlank() })
+        return Page(
+            page.items.map(::notificationOf),
+            (page.nextCursor as? Option.Some)?.value?.takeIf { it.isNotBlank() },
+        )
     }
 
     /** O contador de não lidas, como o servidor conta. */
     suspend fun unreadCount(): Int = executor.execute { notifications.countUnreadNotifications(it.headers) }.value.count
 
     /** Uma notificação; de outro usuário ou inexistente: `404 NOTIFICATION_NOT_FOUND`. */
-    suspend fun notification(id: String): NotificationResponse {
+    suspend fun notification(id: String): AppNotification {
         val uuid = uuidOf(id)
-        return executor.execute { notifications.getNotification(uuid, it.headers) }.value
+        return notificationOf(executor.execute { notifications.getNotification(uuid, it.headers) }.value)
     }
 
     /** Marca como lida (idempotente no servidor) e devolve a notificação. */
-    suspend fun read(id: String): NotificationResponse {
+    suspend fun read(id: String): AppNotification {
         val uuid = uuidOf(id)
-        return executor.execute { notifications.readNotification(uuid, it.headers) }.value
+        return notificationOf(executor.execute { notifications.readNotification(uuid, it.headers) }.value)
     }
 
     /** Marca todas como lidas e devolve quantas foram marcadas agora. */
@@ -107,6 +123,17 @@ class NotificationsFacade internal constructor(
             }
         if (problem != null) throw LocalValidationException(problem)
     }
+
+    private fun notificationOf(it: NotificationResponse) =
+        AppNotification(
+            id = it.id.toString(),
+            type = it.type,
+            title = it.title,
+            body = it.body,
+            createdAt = it.createdAt,
+            readAt = (it.readAt as? Option.Some)?.value,
+            version = it.version,
+        )
 
     private fun preferenceOf(it: NotificationPreferenceResponse) =
         NotificationPreference(it.type, it.description, it.inApp, it.push, it.mandatory)

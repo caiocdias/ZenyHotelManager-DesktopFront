@@ -6,7 +6,6 @@ import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.json
 import com.zeny.desktop.core.problem
-import de.quati.kotlin.util.Option
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.toByteArray
@@ -75,13 +74,7 @@ class NotificationsFacadeTest {
             }.use { core ->
                 val first = core.notifications.page(unreadOnly = false, cursor = null)
                 assertEquals("proximo", first.nextCursor)
-                assertEquals(
-                    NOTIFICATION_ID,
-                    first.items
-                        .single()
-                        .id
-                        .toString(),
-                )
+                assertEquals(NOTIFICATION_ID, first.items.single().id)
                 val last = core.notifications.page(unreadOnly = true, cursor = "proximo", limit = 5)
                 assertNull(last.nextCursor, "cursor em branco é o fim")
             }
@@ -102,7 +95,7 @@ class NotificationsFacadeTest {
         }
 
     @Test
-    fun notificationReadsTheEtag() =
+    fun notificationReadsOneAndTypesTheNotFound() =
         runTest {
             core { json(notification()) }.use { core ->
                 assertEquals(2L, core.notifications.notification(NOTIFICATION_ID).version)
@@ -122,11 +115,19 @@ class NotificationsFacadeTest {
             core { json(notification(readAt = "2026-11-27T11:00:00Z")) }.use { core ->
                 repeat(2) {
                     val read = core.notifications.read(NOTIFICATION_ID)
-                    assertEquals("2026-11-27T11:00:00Z", (read.readAt as? Option.Some)?.value)
+                    assertEquals("2026-11-27T11:00:00Z", read.readAt)
                 }
             }
-            assertTrue(requests.all { it.method == HttpMethod.Post })
-            assertEquals("/api/v1/notifications/$NOTIFICATION_ID/read", requests[0].url.encodedPath)
+            assertEquals(2, requests.size)
+            for (request in requests) {
+                assertEquals(HttpMethod.Post, request.method)
+                assertEquals("/api/v1/notifications/$NOTIFICATION_ID/read", request.url.encodedPath)
+            }
+            core { problem(HttpStatusCode.NotFound, "NOTIFICATION_NOT_FOUND") }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.notifications.read(NOTIFICATION_ID) }
+                assertEquals("NOTIFICATION_NOT_FOUND", error.code)
+                assertEquals(404, error.status)
+            }
         }
 
     @Test
@@ -205,6 +206,18 @@ class NotificationsFacadeTest {
                     assertEquals(code, error.code)
                     assertEquals(status.value, error.status)
                 }
+            }
+        }
+
+    @Test
+    fun notificationToStringShowsNoTitleOrBody() =
+        runTest {
+            core { json(notification()) }.use { core ->
+                val one = core.notifications.notification(NOTIFICATION_ID)
+                assertEquals(SECRET_TITLE, one.title)
+                assertEquals(SECRET_BODY, one.body)
+                assertFalse(SECRET_TITLE in one.toString() || SECRET_BODY in one.toString())
+                assertTrue(NOTIFICATION_ID in one.toString())
             }
         }
 
