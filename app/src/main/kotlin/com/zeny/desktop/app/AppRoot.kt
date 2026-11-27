@@ -59,6 +59,8 @@ import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
 import com.zeny.desktop.app.login.PasswordChangeState
+import com.zeny.desktop.app.notifications.NotificationsBell
+import com.zeny.desktop.app.notifications.NotificationsState
 import com.zeny.desktop.app.reception.CheckInSeed
 import com.zeny.desktop.app.reception.CheckInState
 import com.zeny.desktop.app.reception.DayPanelState
@@ -217,7 +219,11 @@ internal fun AppRoot(
                 ) {
                     // A área recebe o conjunto lido por esta casca e o `sessionId` dela (ADR 0013); a de caixa relê o
                     // turno do topo depois de abrir ou fechar um turno.
-                    ShellScreen(state, onLogout = { scope.launch { controller.logout() } }) { area, permissions ->
+                    ShellScreen(
+                        state,
+                        onLogout = { scope.launch { controller.logout() } },
+                        notifications = rememberSessionBell(connection, sessionId, scope),
+                    ) { area, permissions ->
                         ShellArea(area, connection, sessionId, permissions, state)
                     }
                     insideShell()
@@ -249,6 +255,23 @@ private fun ShellArea(
         onOpenShift = { state.select(Area.ACCOUNTS) },
         user = state.user,
     )
+}
+
+/**
+ * O sino da sessão [sessionId] para o topo da casca: o estado nasce com a chave da porta e da sessão (outra sessão tem
+ * estado e assinatura novos) e fecha ao sair da casca ou trocar de sessão, o que cancela a assinatura e as leituras em
+ * voo. Sem a porta, o sino não aparece.
+ */
+@Composable
+private fun rememberSessionBell(
+    connection: ServerConnection,
+    sessionId: String?,
+    scope: CoroutineScope,
+): @Composable () -> Unit {
+    val source = remember(connection) { connection.notificationsSource() }
+    val notifications = remember(source, sessionId) { source?.let { NotificationsState(it, scope) } }
+    DisposableEffect(notifications) { onDispose { notifications?.close() } }
+    return { notifications?.let { NotificationsBell(it) } }
 }
 
 /** A casca da sessão anterior, lida só ao criar a da seguinte (não é estado da composição). */
