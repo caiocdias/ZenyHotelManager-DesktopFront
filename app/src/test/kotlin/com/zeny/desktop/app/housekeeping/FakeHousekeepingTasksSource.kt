@@ -187,6 +187,7 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
     var taskFailure: Exception? = null
     var namesFailure: Exception? = null
     var requestFailure: Exception? = null
+    var businessDayFailure: Exception? = null
 
     var cleaningTypes = listOf(CleaningType(CHECKOUT_TYPE, "Limpeza de saída", "CHECKOUT_CLEANING", true))
     var areas = listOf(CommonArea(LOBBY, "Lobby", true))
@@ -360,6 +361,7 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
 
     override suspend fun businessDay(): BusinessDay {
         businessDayRequests++
+        businessDayFailure?.let { throw it }
         return BusinessDay(businessDate, zone)
     }
 

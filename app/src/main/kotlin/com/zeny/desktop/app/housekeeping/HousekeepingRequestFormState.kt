@@ -36,7 +36,8 @@ data class RequestOption(
 /**
  * O formulário "Nova tarefa avulsa" da aba "Tarefas". Ele existe ([offered]) com `housekeeping.tasks.request` **e**
  * `housekeeping.config.read` nas [permissions]; com a primeira sem a segunda, a aba mostra o [notice]. O botão vale da
- * data operacional (lida do servidor ao nascer) até +30 dias ([offeredOn]); [open] abre na data da aba e lê as
+ * data operacional (lida do servidor ao nascer; a falha fica em [businessDateError] e [reloadBusinessDate] tenta de
+ * novo) até +30 dias ([offeredOn]); [open] abre na data da aba e lê as
  * opções: os tipos de limpeza ativos, por nome; as UHs pelo número, só com `rooms.status.read`; as áreas ativas, por
  * nome, só com `rooms.registry.read`. UH e área se excluem.
  *
@@ -71,6 +72,11 @@ class HousekeepingRequestFormState(
     val notice: String? = HousekeepingText.REQUEST_NEEDS_TYPES.takeIf { requests && !offered }
 
     private var businessDate by mutableStateOf<BusinessDate?>(null)
+    private var readingDate = false
+
+    /** A falha da leitura da data operacional (sem ela, o botão não aparece); nula quando lida. */
+    var businessDateError by mutableStateOf<String?>(null)
+        private set
 
     var visible by mutableStateOf(false)
         private set
@@ -112,7 +118,15 @@ class HousekeepingRequestFormState(
         get() = visible && !sending && !loading && typeId != null && (roomId != null || areaId != null)
 
     init {
-        if (offered) ownScope.launch { readBusinessDate() }
+        reloadBusinessDate()
+    }
+
+    /** Relê a data operacional se ela ainda falta (a aba recarregou ou a operadora pediu de novo); lida, não relê. */
+    fun reloadBusinessDate() {
+        val missing = offered && businessDate == null
+        if (closed || !missing || readingDate) return
+        readingDate = true
+        ownScope.launch { readBusinessDate() }
     }
 
     /** O botão vale para [day]: o perfil pede e a data vai da operacional até +30 dias. */
@@ -227,11 +241,15 @@ class HousekeepingRequestFormState(
     private suspend fun readBusinessDate() {
         try {
             businessDate = source.businessDay().date
+            businessDateError = null
         } catch (
-            // Sem a data operacional o botão não aparece; a próxima abertura da aba tenta de novo.
+            // Sem a data operacional o botão não aparece; o aviso fica até a próxima leitura.
             @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
         ) {
             currentCoroutineContext().ensureActive()
+            businessDateError = HousekeepingText.REQUEST_DATE_FAILED
+        } finally {
+            readingDate = false
         }
     }
 

@@ -36,6 +36,7 @@ object HousekeepingText {
     const val NOTES_WARNING = "Não escreva dado do hóspede (nome, documento, contato)."
     const val NOTES_TOO_LONG = "As observações passam de 500 caracteres."
     const val REQUEST_INVALID = "Confira o tipo de limpeza, o local e as observações."
+    const val REQUEST_DATE_FAILED = "Não foi possível ler a data operacional para a tarefa avulsa."
     const val UNKNOWN_OUTCOME = "Não foi possível confirmar o pedido. Atualize a lista antes de pedir de novo."
     const val CANCEL = "Cancelar"
     const val SUBMIT = "Pedir"

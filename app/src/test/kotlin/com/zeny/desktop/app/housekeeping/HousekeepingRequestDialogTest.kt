@@ -15,6 +15,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.design.theme.ZenyTheme
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -113,5 +114,25 @@ class HousekeepingRequestDialogTest {
             click("hk-tasks-next")
             click("hk-tasks-next")
             onNodeWithTag("hk-request").assertExists()
+        }
+
+    @Test
+    fun businessDateFailureShowsTheErrorAndTheTabRefreshBringsTheButton() =
+        runComposeUiTest {
+            source.businessDayFailure = ApiError.Network(IOException("fora"))
+            screen()
+            onNodeWithTag("hk-request").assertDoesNotExist()
+            onNodeWithTag("hk-request-date-error")
+                .assertTextContains("Não foi possível ler a data operacional para a tarefa avulsa.")
+
+            // "Tentar de novo" do aviso relê a data.
+            click("hk-request-date-retry")
+            onNodeWithTag("hk-request").assertDoesNotExist()
+
+            // A falha passou: "Atualizar" da aba relê a data e o botão aparece.
+            source.businessDayFailure = null
+            click("hk-tasks-refresh")
+            onNodeWithTag("hk-request-date-error").assertDoesNotExist()
+            onNodeWithTag("hk-request").assertTextContains("Nova tarefa avulsa")
         }
 }

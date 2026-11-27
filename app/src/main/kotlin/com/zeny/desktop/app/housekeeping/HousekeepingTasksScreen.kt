@@ -33,7 +33,8 @@ private const val SEPARATOR = " · "
  * A aba "Tarefas": a data (o campo, "Dia anterior", "Próximo dia" e "Hoje"), "Atualizar", a falha com "Tentar de
  * novo", as tarefas da data na ordem do servidor (cada uma abre o detalhe), o vazio e "Carregar mais"; ao lado, a
  * tarefa aberta, com as observações (que só aparecem aqui). Com o formulário da avulsa ([request]), "Nova tarefa
- * avulsa" aparece na data que ele aceita, ou o aviso de quem pede sem ler os tipos de limpeza.
+ * avulsa" aparece na data que ele aceita, ou o aviso de quem pede sem ler os tipos de limpeza; a falha da data
+ * operacional dele mostra o aviso com "Tentar de novo", e "Atualizar" da aba também a relê.
  */
 @Composable
 fun HousekeepingTasksScreen(
@@ -48,7 +49,10 @@ fun HousekeepingTasksScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(HousekeepingText.TAB_TASKS, style = MaterialTheme.typography.titleLarge)
                 OutlinedButton(
-                    onClick = state::refresh,
+                    onClick = {
+                        state.refresh()
+                        request?.reloadBusinessDate()
+                    },
                     enabled = !state.loading,
                     modifier = Modifier.testTag("hk-tasks-refresh"),
                 ) { Text(HousekeepingText.REFRESH) }
@@ -60,6 +64,7 @@ fun HousekeepingTasksScreen(
                 }
             }
             request?.notice?.let { Text(it, Modifier.testTag("hk-request-unavailable")) }
+            request?.businessDateError?.let { RequestDateError(it, request) }
             HousekeepingDatePicker(state)
             state.error?.let { error ->
                 Text(
@@ -67,7 +72,13 @@ fun HousekeepingTasksScreen(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("hk-tasks-error"),
                 )
-                Button(onClick = state::retry, modifier = Modifier.testTag("hk-tasks-retry")) {
+                Button(
+                    onClick = {
+                        state.retry()
+                        request?.reloadBusinessDate()
+                    },
+                    modifier = Modifier.testTag("hk-tasks-retry"),
+                ) {
                     Text(HousekeepingText.RETRY)
                 }
             }
@@ -86,6 +97,21 @@ fun HousekeepingTasksScreen(
         }
     }
     request?.let { HousekeepingRequestDialog(it) }
+}
+
+/** A data operacional da avulsa não veio: o aviso com "Tentar de novo", que relê só ela. */
+@Composable
+private fun RequestDateError(
+    message: String,
+    request: HousekeepingRequestFormState,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("hk-request-date-error"))
+        OutlinedButton(
+            onClick = request::reloadBusinessDate,
+            modifier = Modifier.testTag("hk-request-date-retry"),
+        ) { Text(HousekeepingText.RETRY) }
+    }
 }
 
 /** A data das abas da Governança (o campo, "Dia anterior", "Próximo dia" e "Hoje"), que vive nas [state] "Tarefas". */

@@ -122,6 +122,36 @@ class HousekeepingRequestFormStateTest {
         }
 
     @Test
+    fun businessDateFailureShowsTheErrorAndARetryOffersTheButton() =
+        runTest {
+            source.businessDayFailure = ApiError.Network(IOException("fora"))
+            val form = form()
+            assertFalse(form.offeredOn(day(27)), "sem a data operacional, sem botão")
+            assertEquals("Não foi possível ler a data operacional para a tarefa avulsa.", form.businessDateError)
+
+            source.businessDayFailure = null
+            form.reloadBusinessDate()
+            runCurrent()
+            assertTrue(form.offeredOn(day(27)))
+            assertNull(form.businessDateError)
+
+            val reads = source.businessDayRequests
+            form.reloadBusinessDate()
+            runCurrent()
+            assertEquals(reads, source.businessDayRequests, "com a data já lida, não relê")
+        }
+
+    @Test
+    fun withoutTheOfferTheBusinessDateIsNeverRead() =
+        runTest {
+            val form = form(setOf(TASKS_READ, TASKS_REQUEST))
+            form.reloadBusinessDate()
+            runCurrent()
+            assertEquals(0, source.businessDayRequests)
+            assertNull(form.businessDateError)
+        }
+
+    @Test
     fun outsideTheWindowTheFormDoesNotOpen() =
         runTest {
             val form = form()
