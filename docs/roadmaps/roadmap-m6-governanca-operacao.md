@@ -307,7 +307,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #concluida | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
 | E10 | Execução e inspeção das tarefas | #bloqueada | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
-| E11 | Achados e perdidos e danos | #em-andamento | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
+| E11 | Achados e perdidos e danos | #concluida | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
 **Bloco C — Manutenção, relatórios e hora prevista (rodada 5 do M0)**
 
@@ -1022,7 +1022,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E11 — Achados e perdidos e danos — #em-andamento
+## E11 — Achados e perdidos e danos — #concluida
 
 **Objetivo:** na área Governança, a equipe registra um item achado ou um dano numa UH ou numa área. Quem gere os achados define o local de guarda, devolve o item (a quem) ou, depois do prazo de guarda, descarta ou doa. Quem gere os danos revisa (valor final, código de lançamento, reserva vinculada), cobra na conta aberta da reserva ou dispensa, com o motivo.
 
@@ -1040,7 +1040,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
   - `POST …/{id}/review`, `/charge` e `/waive`, com `If-Match`.
 - **Permissões:**
   - registrar e ver os próprios com `housekeeping.occurrences.report`;
-  - gerir com `housekeeping.lostfound.manage` e `housekeeping.damages.manage`, que, no modelo, são do Gerente e da Recepção, sem a Governanta (ADR 0015).
+  - gerir com `housekeeping.lostfound.manage` (no modelo, do Gerente, da Governanta e da Recepção) e `housekeeping.damages.manage` (do Gerente e da Recepção, sem a Governanta), conforme a tabela do ADR 0015 e o servidor fixado (corrigido na execução da E11, 2026-11-27).
 
 **Fora de escopo:**
 
@@ -1049,11 +1049,11 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Critérios de aceite:**
 
-- [ ] Registrar um item achado numa UH do seed o mostra `STORED` na lista. Descartar antes do prazo mostra em pt-BR a recusa `HOUSEKEEPING_LOST_FOUND_NOT_EXPIRED` e não muda nada.
-- [ ] Devolver o item grava a quem, e o "a quem" só aparece para quem gere os achados.
-- [ ] Registrar um dano numa UH ocupada, revisar com valor e código de lançamento e cobrar faz o lançamento aparecer na conta da hospedagem (M4), em outra sessão.
-- [ ] Cobrar um dano não revisado mostra em pt-BR a recusa `HOUSEKEEPING_DAMAGE_NOT_REVIEWED`. Dispensar grava o motivo, e o dano não aparece na conta.
-- [ ] As telas de descarte, doação e dispensa avisam que o texto livre fica gravado e não deve levar dado pessoal.
+- [x] Registrar um item achado numa UH do seed o mostra `STORED` na lista. Descartar antes do prazo mostra em pt-BR a recusa `HOUSEKEEPING_LOST_FOUND_NOT_EXPIRED` e não muda nada.
+- [x] Devolver o item grava a quem, e o "a quem" só aparece para quem gere os achados.
+- [x] Registrar um dano numa UH ocupada, revisar com valor e código de lançamento e cobrar faz o lançamento aparecer na conta da hospedagem (M4), em outra sessão.
+- [x] Cobrar um dano não revisado mostra em pt-BR a recusa `HOUSEKEEPING_DAMAGE_NOT_REVIEWED`. Dispensar grava o motivo, e o dano não aparece na conta.
+- [x] As telas de descarte, doação e dispensa avisam que o texto livre fica gravado e não deve levar dado pessoal.
 
 **Validação obrigatória:**
 
@@ -1081,12 +1081,34 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e11.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e11.md), com 3 fatias. Revisão de arquitetura **dispensada** (nenhum gatilho: sem ADR criado ou contrariado, sem contrato público, persistência, fronteira de módulo nem peça nova de runtime); a revisão final confirmou a dispensa contra o diff.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `59a270c`:
+  - documentação: `59a270c` (início), `815279b` (plano), `dc22192` (o PF-08 na tabela de controle, que fazia `test_docs_ataque.sh` falhar) e o commit deste handoff;
+  - **Task 1** (achados), `815279b..edb7cde`: `6c86929` (core, `LostAndFoundFacade`), `edb7cde` (aba "Achados"). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **Task 2** (danos), `edb7cde..f318682`: `d6c8a96` (core, `DamageReportsFacade`), `f318682` (aba "Danos"). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **Task 3** (seed), `f318682..5612660`: `5612660` (`OccurrenceSeeder`). Revisão de fatia (sonnet): aprovada;
+  - **testador de etapa:** `b3dd1a1` (ataques, `CoreOccurrenceGatewayTest`, `OccurrenceSeederAtaqueTest`, `LiveOccurrencesCheck`; 3 vermelhos reais);
+  - **correção do fim da etapa, rodada 1:** `d890b41` (os achados esperam a releitura depois de uma recusa e não reenviam o registro de resultado desconhecido) e `367b468` (a confirmação da cobrança exige o código e o valor, e mostra o titular da conta).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `59a270c..dc22192`: **aprovada com ressalvas**, 0 Críticos, 2 Importantes (o registro de achado reenviável depois de resultado desconhecido; a confirmação da cobrança sem o código e com o aviso "conta do hóspede" para conta faturada a empresa), ambos corrigidos na rodada 1. Re-revisão de `dc22192..367b468` (sonnet; a correção e os testes do testador, julgados legítimos e fortes): os achados resolvidos, 0 Críticos, 0 Importantes.
+- **Critérios verificados:**
+  - **`LiveOccurrencesCheck`**, rodada pelo orquestrador no `zeny-front` semeado, em `b3dd1a1` e de novo em `367b468`: 4 testes, 0 pulados, 0 falhas. Pelos estados reais: a Governanta registra um achado numa UH do seed e ele aparece `STORED`; descartar antes do prazo mostra `HOUSEKEEPING_LOST_FOUND_NOT_EXPIRED` em pt-BR e nada muda (critério 1); a Recepcionista devolve com "a quem", visível a quem gere — a Recepcionista e a Governanta, que no modelo gere os achados (critério 2); um dano numa UH ocupada é revisado com valor e código e cobrado, e o lançamento aparece na conta lida em outra sessão (critério 3); cobrar um dano não revisado mostra `HOUSEKEEPING_DAMAGE_NOT_REVIEWED` em pt-BR, e a dispensa grava o motivo sem lançamento (critério 4).
+  - **Testes de estado:** `registeredItemShowsStoredInTheList`, `discardBeforeExpiryShowsTheRefusal` (critério 1); `returnRecordsToWhomForManagersOnly`, `reporterSeesNoManagementOrReturnedTo` (critério 2); `reviewThenChargeLandsOnTheFolio`, `reviewKeepsTheCurrentReservation` (critério 3); `chargeBeforeReviewShowsTheRefusal`, `waiveRecordsTheReason`, `withoutReservationOnlyWaives` (critério 4); `discardAndDonateWarnTheTextIsRecorded`, `waiveWarnsTheTextIsRecorded` (critério 5).
+  - **Seed** contra o `zeny-front`: "Achados e danos: 2 criados, 0 já existiam"; a segunda execução, "0 criados, 2 já existiam".
+  - **Gate do projeto** em `367b468`: `./gradlew build` BUILD SUCCESSFUL (9 min 29 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `5612660`; nenhuma dependência mudou na etapa): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 59a270c`, em `367b468`): exit 0, nenhum apontamento.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - Abas "Achados" e "Danos" na área Governança, cada uma com a sua permissão.
+  - A revisão do dano mantém ou retira o vínculo à reserva; trocar por outra reserva hospedada ficou fora (exigiria a busca de hospedadas na tela do dano).
+  - A Camareira fica fora das ocorrências no desktop: ela tem `housekeeping.occurrences.report` `OWN`, mas não lê UHs nem áreas e não vê a área (ADR 0015, item 2); os registros dela vêm do app móvel.
+  - A Governanta gere os achados (o servidor e o ADR 0015 dão a ela `housekeeping.lostfound.manage`; o texto antigo desta seção dizia o contrário e foi corrigido).
+  - Nenhuma escrita tem `Idempotency-Key` (o contrato não a declara): o resultado desconhecido fecha o formulário ou a ação, relê e avisa, sem reenviar.
+  - "Cobrar" só aparece num dano `REVIEWED` com reserva vinculada; a confirmação exige o código e o valor, mostra a conta com o titular ("· Empresa pagadora definida" quando faturada a empresa, sem o nome) e diz "O lançamento vai à conta escolhida.".
+  - O seed é idempotente pela descrição dos registros de demonstração (o contrato não tem chave natural).
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 1200 ./gradlew :app:test --tests '*LiveOccurrencesCheck' --rerun)`. Exige o seed do dia e deixa no ambiente os registros que cria e um lançamento de cobrança a cada execução.
+  - Menores adiados: as recusas definitivas da cobrança (`FOLIO_CLOSED`, `ROUTING_TARGET_CLOSED`, `…_FOLIO_INVALID`) deixam o painel com a mesma lista de contas; uma resposta tardia da lista pode reverter uma linha escrita (o detalhe fica certo); um dano cobrado em outra sessão mostra "Conta da reserva" sem o rótulo da M4; a revisão pré-preenche o valor final com o custo estimado; o formulário de registro sem as leituras de UH e área fica vazio sem aviso; a carga de locais e os limites de texto se repetem entre achados e danos; o aviso de registro não confirmado dos achados não é limpo por um registro seguinte; o seed escolhe a UH do dano pela hospedagem do catálogo, sem conferir no servidor, e uma falha ao ler os danos depois de criar o achado perde a linha do relatório.
 
 ---
 
