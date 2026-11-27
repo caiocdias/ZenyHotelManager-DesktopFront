@@ -27,7 +27,9 @@ class UserSeederRoleTest {
 
     private suspend fun seed() = UserSeeder(iam, iam, report).seed(specs, passwords, Secret("482913"))
 
-    private fun singleRole() = iam.customRoles.values.single()
+    private fun singleRole() = iam.customRoles.values.single { it.name == "Consulta de setores (demo)" }
+
+    private fun cleaningTypesRole() = iam.customRoles.values.single { it.name == "Consulta de tipos de limpeza (demo)" }
 
     @Test
     fun createsRoleAndGivesItToReceptionist() =
@@ -37,7 +39,34 @@ class UserSeederRoleTest {
             assertEquals("Consulta de setores (demo)", role.name)
             assertEquals("Leitura de setores para os recados da recepção (pedido PF-01).", role.description)
             assertEquals(mapOf("staff.employees.read" to "ALL"), role.grants)
-            assertEquals(setOf("role-r", role.id), iam.users.getValue("recepcao").roleIds)
+            assertEquals(setOf("role-r", role.id, cleaningTypesRole().id), iam.users.getValue("recepcao").roleIds)
+        }
+
+    @Test
+    fun receptionDemoRolesGrantDepartmentsAndCleaningTypesRead() =
+        runTest {
+            seed()
+            val departments = singleRole()
+            val cleaningTypes = cleaningTypesRole()
+            assertEquals(
+                "Leitura de tipos de limpeza para a avulsa da recepção (pedido PF-07).",
+                cleaningTypes.description,
+            )
+            assertEquals(mapOf("housekeeping.config.read" to "ALL"), cleaningTypes.grants)
+            assertEquals(mapOf("staff.employees.read" to "ALL"), departments.grants)
+            assertEquals(
+                setOf("role-r", departments.id, cleaningTypes.id),
+                iam.users.getValue("recepcao").roleIds,
+            )
+            assertEquals(2, report.createdCount(SeedItem.ROLE))
+
+            seed()
+            assertEquals(2, iam.customRoles.size, "o seed segue idempotente")
+            assertEquals(2, report.keptCount(SeedItem.ROLE))
+            assertEquals(
+                setOf("role-r", departments.id, cleaningTypes.id),
+                iam.users.getValue("recepcao").roleIds,
+            )
         }
 
     @Test
@@ -46,10 +75,10 @@ class UserSeederRoleTest {
             seed()
             val role = singleRole()
             seed()
-            assertEquals(1, iam.customRoles.size)
+            assertEquals(2, iam.customRoles.size)
             assertEquals(1, role.version)
-            assertEquals(1, report.createdCount(SeedItem.ROLE))
-            assertEquals(1, report.keptCount(SeedItem.ROLE))
+            assertEquals(2, report.createdCount(SeedItem.ROLE))
+            assertEquals(2, report.keptCount(SeedItem.ROLE))
         }
 
     @Test
@@ -57,8 +86,8 @@ class UserSeederRoleTest {
         runTest {
             iam.plant("recepcao", passwords.getValue(DemoRole.RECEPTIONIST).value, roleIds = setOf("role-r", "outra"))
             seed()
-            val id = singleRole().id
-            assertEquals(setOf("role-r", "outra", id), iam.users.getValue("recepcao").roleIds)
+            val ids = setOf(singleRole().id, cleaningTypesRole().id)
+            assertEquals(setOf("role-r", "outra") + ids, iam.users.getValue("recepcao").roleIds)
         }
 
     @Test
@@ -69,15 +98,16 @@ class UserSeederRoleTest {
             assertEquals(setOf("role-m"), iam.users.getValue("gerente").roleIds)
             assertEquals(setOf("role-h"), iam.users.getValue("governanta").roleIds)
             assertFalse(id in iam.users.getValue("gerente").roleIds)
+            assertFalse(cleaningTypesRole().id in iam.users.getValue("governanta").roleIds)
         }
 
     @Test
     fun reportCountsRole() =
         runTest {
             seed()
-            assertEquals(1, report.createdCount(SeedItem.ROLE))
+            assertEquals(2, report.createdCount(SeedItem.ROLE))
             assertEquals(0, report.keptCount(SeedItem.ROLE))
-            assertEquals(1, iam.ensureRoleCalls)
+            assertEquals(2, iam.ensureRoleCalls, "uma vez por role de demo")
         }
 
     @Test

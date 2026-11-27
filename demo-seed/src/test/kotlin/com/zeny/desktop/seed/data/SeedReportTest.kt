@@ -85,4 +85,21 @@ class SeedReportTest {
         )
         assertTrue(SeedItem.entries.none { it.label.startsWith("Escala") }, "linha própria, nunca SeedItem")
     }
+
+    @Test
+    fun housekeepingTasksLineComesAfterTheStaffAndBeforeWarnings() {
+        val report = SeedReport()
+        report.warn("algo")
+        report.housekeepingTasks(created = 2, kept = 1)
+        report.staff(shifts = 5, employees = 7, entries = 84)
+        assertEquals(
+            listOf(
+                "Escala: 5 turnos, 7 colaboradores, 84 entradas",
+                "Tarefas de governança: 2 avulsas criadas, 1 já existiam",
+                "aviso: algo",
+            ),
+            report.lines(),
+        )
+        assertTrue(SeedItem.entries.none { it.label.startsWith("Tarefas") }, "linha própria, nunca SeedItem")
+    }
 }

@@ -1,6 +1,9 @@
 package com.zeny.desktop.seed
 
+import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.TaskRequest
+import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.seed.booking.BookingGateway
 import com.zeny.desktop.seed.booking.BookingSeeder
 import com.zeny.desktop.seed.booking.DuplicatePairGateway
@@ -20,6 +23,10 @@ import com.zeny.desktop.seed.frontdesk.TraceGateway
 import com.zeny.desktop.seed.frontdesk.TraceSeeder
 import com.zeny.desktop.seed.guestcare.GuestCareGateway
 import com.zeny.desktop.seed.guestcare.GuestCareSeeder
+import com.zeny.desktop.seed.housekeeping.AdHocTaskSpec
+import com.zeny.desktop.seed.housekeeping.CleaningTypeFound
+import com.zeny.desktop.seed.housekeeping.HousekeepingGateway
+import com.zeny.desktop.seed.housekeeping.HousekeepingSeeder
 import com.zeny.desktop.seed.pending.FutureGateway
 import com.zeny.desktop.seed.pending.FutureSeeder
 import com.zeny.desktop.seed.pending.PendingGateway
@@ -76,6 +83,22 @@ data class AdminContext(
 
     /** A porta do pessoal e da escala, no corpo pelo mesmo motivo; sem ela, turnos, colaboradores e escala não vêm. */
     var staff: StaffGateway? = null
+
+    /** A porta das tarefas de governança, no corpo pelo mesmo motivo; sem ela, as avulsas da demo não são semeadas. */
+    var housekeeping: HousekeepingGateway? = null
+}
+
+/** As avulsas do seed sobre `seed.core.housekeeping`: a fachada do `core` já lê os tipos e pede a avulsa. */
+private class CoreHousekeepingGateway(
+    private val core: ZenyCore,
+) : HousekeepingGateway {
+    override suspend fun cleaningTypes(): List<CleaningTypeFound> =
+        core.housekeeping.cleaningTypes().map { CleaningTypeFound(it.id, it.key, it.active) }
+
+    override suspend fun request(task: AdHocTaskSpec) {
+        val date = BusinessDate(task.date)
+        core.housekeeping.request(TaskRequest(task.cleaningTypeId, task.roomId, null, date, task.notes))
+    }
 }
 
 /** O programa: abre o administrador, semeia configuração, usuários e reservas e imprime o relatório. */
@@ -114,6 +137,7 @@ object DemoSeed {
             it.guestCare = SdkGuestCareGateway(seed)
             it.checklists = SdkChecklistGateway(seed)
             it.staff = SdkStaffGateway(seed)
+            it.housekeeping = CoreHousekeepingGateway(seed.core)
         }
     }
 
@@ -186,6 +210,10 @@ object DemoSeed {
             admin.checklists?.let { ChecklistSeeder(it, report).seed() }
             // Depois dos usuários: os colaboradores ligados a eles são achados pelo `userId`.
             admin.staff?.let { StaffSeeder(it, admin.users, report).seed(data.users, admin.businessDate()) }
+            // Depois das reservas: a chegada alocada já existe quando a avulsa nasce.
+            admin.housekeeping?.let {
+                HousekeepingSeeder(it, admin.bookings, report).seed(data, seeded, admin.businessDate())
+            }
             return report
         } finally {
             admin.session.shutDown()

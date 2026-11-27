@@ -11,6 +11,7 @@ import com.zeny.desktop.seed.config.FakeConfigGateway
 import com.zeny.desktop.seed.data.DemoCatalog
 import com.zeny.desktop.seed.data.SeedReport
 import com.zeny.desktop.seed.frontdesk.FakeTraces
+import com.zeny.desktop.seed.housekeeping.FakeHousekeepingGateway
 import com.zeny.desktop.seed.pending.FakeFutureGateway
 import com.zeny.desktop.seed.pending.FakePendingGateway
 import com.zeny.desktop.seed.pending.FutureGateway
@@ -55,6 +56,7 @@ class DemoSeedTest {
     private var withPair = false
     private var checklists: FakeChecklistGateway? = null
     private var staff: FakeStaffGateway? = null
+    private var housekeeping: FakeHousekeepingGateway? = null
     private val lines = mutableListOf<String>()
 
     /** Os ids do falso de configuração são determinísticos: um falso descartável dá o `SeededConfig` esperado. */
@@ -70,6 +72,7 @@ class DemoSeedTest {
             .also { if (withPair) it.duplicates = bookings }
             .also { it.checklists = checklists }
             .also { it.staff = staff }
+            .also { it.housekeeping = housekeeping }
     }
 
     private val ticks = longArrayOf(1_000_000_000L, 2_500_000_000L)
@@ -112,6 +115,24 @@ class DemoSeedTest {
             val linked = setOf("gerente", "recepcao", "governanta").map { iam.users.getValue(it).id }.toSet()
             assertEquals(linked, gateway.createdEmployees.mapNotNull { it.userId }.toSet())
             assertEquals("Escala: 5 turnos, 7 colaboradores, 84 entradas", lines[lines.size - 2], lines.toString())
+        }
+
+    @Test
+    fun housekeepingTasksAreSeededAfterTheReservationsWhenThePortIsWired() =
+        runTest {
+            iam.users.getValue("admin").mustChange = false
+            iam.users.getValue("admin").password = "Nova-Admin-12345"
+            val gateway = FakeHousekeepingGateway().also { housekeeping = it }
+            assertEquals(0, execute())
+            val arrival = checkNotNull(bookings.reservations["DEMO-SEED-A1"]?.roomId)
+            assertEquals(3, gateway.stored.size)
+            assertEquals(arrival, gateway.stored.last().roomId, "a chegada alocada já existia ao pedir")
+            assertEquals(setOf(date), gateway.stored.map { it.date }.toSet())
+            assertEquals(
+                "Tarefas de governança: 3 avulsas criadas, 0 já existiam",
+                lines[lines.size - 2],
+                lines.toString(),
+            )
         }
 
     @Test

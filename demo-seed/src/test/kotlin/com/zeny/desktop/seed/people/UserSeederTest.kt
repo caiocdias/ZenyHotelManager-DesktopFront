@@ -110,7 +110,8 @@ class UserSeederTest {
         runTest {
             iam.plant("recepcao", passwords.getValue(DemoRole.RECEPTIONIST).value, roleIds = setOf("outra"))
             seed()
-            assertEquals(setOf("outra", "role-r", "custom-1"), iam.users.getValue("recepcao").roleIds)
+            // custom-1 e custom-2: as roles de demo da recepção (setores, PF-01; tipos de limpeza, PF-07).
+            assertEquals(setOf("outra", "role-r", "custom-1", "custom-2"), iam.users.getValue("recepcao").roleIds)
         }
 
     @Test
