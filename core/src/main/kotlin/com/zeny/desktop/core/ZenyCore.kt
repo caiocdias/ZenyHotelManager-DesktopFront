@@ -19,6 +19,7 @@ import com.zeny.desktop.core.facade.GuestPrivacyFacade
 import com.zeny.desktop.core.facade.GuestRightsFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
+import com.zeny.desktop.core.facade.HousekeepingTasksFacade
 import com.zeny.desktop.core.facade.NotificationsFacade
 import com.zeny.desktop.core.facade.OutOfOrderFacade
 import com.zeny.desktop.core.facade.PaymentsFacade
@@ -47,6 +48,7 @@ import com.zeny.desktop.sdk.client.FilesApi
 import com.zeny.desktop.sdk.client.FrontdeskApi
 import com.zeny.desktop.sdk.client.GuestsApi
 import com.zeny.desktop.sdk.client.HotelApi
+import com.zeny.desktop.sdk.client.HousekeepingApi
 import com.zeny.desktop.sdk.client.IamApi
 import com.zeny.desktop.sdk.client.MetaApi
 import com.zeny.desktop.sdk.client.NotificationsApi
@@ -132,6 +134,8 @@ class ZenyCore internal constructor(
     val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
     val staff: StaffFacade = StaffFacade(sdkApis.staff, sdkExecutor)
     val endOfDay: EndOfDayFacade = EndOfDayFacade(sdkApis.reporting, sdkApis.endOfDay, sdkExecutor)
+    val housekeeping: HousekeepingTasksFacade =
+        HousekeepingTasksFacade(sdkApis.housekeeping, sdkApis.rooms, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
@@ -191,4 +195,5 @@ class Apis(
     val notifications: NotificationsApi by lazy { NotificationsApi(base) }
     val endOfDay: EndOfDayApi by lazy { EndOfDayApi(base) }
     val reporting: ReportingApi by lazy { ReportingApi(base) }
+    val housekeeping: HousekeepingApi by lazy { HousekeepingApi(base) }
 }
