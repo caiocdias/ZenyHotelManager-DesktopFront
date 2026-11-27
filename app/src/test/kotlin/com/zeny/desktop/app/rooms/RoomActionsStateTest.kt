@@ -250,6 +250,27 @@ class RoomActionsStateTest {
         }
 
     @Test
+    fun rereadStopsAfterOneExtraReadWhenTheServerLags() =
+        runTest {
+            val source = FakeRoomsSource().withRoom()
+            val state = actions(source)
+            assertEquals(1, source.statusVersionCalls.size)
+
+            // O servidor devolve a v1 para sempre, e o mapa mostra a v3: o cliente não relê sem parar.
+            state.onStatus(source.server.getValue(a).copy(version = 3))
+            runCurrent()
+
+            assertEquals(3, source.statusVersionCalls.size, "a leitura do onStatus e uma releitura, nada mais")
+            assertEquals(1L, state.version?.status?.version)
+            assertFalse(state.enabled, "habilitou com o ETag atrás do mapa")
+
+            // Uma versão nova do mapa dá direito a outra leitura e outra releitura.
+            state.onStatus(source.server.getValue(a).copy(version = 4))
+            runCurrent()
+            assertEquals(5, source.statusVersionCalls.size)
+        }
+
+    @Test
     fun closeCancelsTheReadOfThePreviousRoom() =
         runTest {
             val source = FakeRoomsSource().withRoom()

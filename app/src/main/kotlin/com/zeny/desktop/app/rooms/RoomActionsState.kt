@@ -201,7 +201,15 @@ class RoomActionsState(
         return (mapStatus?.version ?: 0) > stored.status.version
     }
 
-    private fun read() {
+    /**
+     * Lê o status com o `ETag`. A leitura que dá certo depois de uma leitura falha tira a mensagem dela; o aviso de
+     * uma escrita (o `412`, o resultado desconhecido) fica, porque é ele que pede esta leitura. Se o mapa avançou
+     * enquanto ela voava, relê uma vez ([followUp]); se ainda ficar atrás, fica com a versão lida, e as ações seguem
+     * desabilitadas até a próxima versão do mapa (o servidor que devolve versão atrás não faz o cliente reler sem
+     * parar).
+     */
+    private fun read(followUp: Boolean = true) {
+        val afterReadFailure = readFailed
         reading = true
         readFailed = false
         ownScope.launch {
@@ -210,6 +218,7 @@ class RoomActionsState(
                 val fresh = source.statusVersion(roomId)
                 val stored = version
                 if (stored == null || fresh.status.version >= stored.status.version) version = fresh
+                if (afterReadFailure) message = null
                 readOk = true
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -219,8 +228,7 @@ class RoomActionsState(
                 readFailed = true
             }
             reading = false
-            // O mapa avançou enquanto a leitura voava: lê de novo, para não habilitar com o `ETag` velho.
-            if (readOk && behindTheMap()) read()
+            if (readOk && followUp && behindTheMap()) read(followUp = false)
         }
     }
 

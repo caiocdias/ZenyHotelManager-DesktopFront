@@ -1022,7 +1022,7 @@ private fun HousekeepingArea(
 
         sessionId != null && sessionId == activeSessionId -> {
             val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
-            val authors = remember(source, sessionId, permissions) { AuthorNames(source, permissions, user) }
+            val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
             DisposableEffect(map) { onDispose { map.close() } }
             HousekeepingTabs(map, source, sessionId, permissions, authors)
         }
