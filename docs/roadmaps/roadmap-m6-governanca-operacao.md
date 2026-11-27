@@ -294,7 +294,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E01 | Governança no mapa de UHs | #concluida | — | Status de governança, observações, sinalização, histórico e divergências |
-| E02 | OOO e OOS | #em-andamento | E01 | Lista, abertura, edição e liberação com aprovação |
+| E02 | OOO e OOS | #concluida | E01 | Lista, abertura, edição e liberação com aprovação |
 | E03 | Execução de checklists | #pendente | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #pendente | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
 | E05 | Notificações | #pendente | — | Painel, contador ao vivo, marcar como lida e preferências |
@@ -401,7 +401,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E02 — OOO e OOS — #em-andamento
+## E02 — OOO e OOS — #concluida
 
 **Objetivo:** o gerente e a governanta veem a lista de períodos fora de ordem e fora de serviço. Eles abrem um período numa UH, com datas e motivo, editam e liberam. Quando o servidor exige, a ação passa pela aprovação de superior. O mapa e a disponibilidade refletem a mudança.
 
@@ -420,9 +420,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Abrir um OOO numa UH livre do seed com a aprovação do Gerente: a UH muda no mapa, e a disponibilidade do período (M3) cai.
-- [ ] Abrir um OOO numa UH ocupada mostra a mensagem do `code` em pt-BR.
-- [ ] Liberar o período devolve a UH, e a lista atualiza.
+- [x] Abrir um OOO numa UH livre do seed com a aprovação do Gerente: a UH muda no mapa, e a disponibilidade do período (M3) cai.
+- [x] Abrir um OOO numa UH ocupada mostra a mensagem do `code` em pt-BR.
+- [x] Liberar o período devolve a UH, e a lista atualiza.
 
 **Validação obrigatória:**
 
@@ -439,12 +439,31 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-26-m6-governanca-operacao-e02.md`](../superpowers/plans/2026-11-26-m6-governanca-operacao-e02.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada (I1 o painel não mostraria o bloqueio, porque abrir um período não muda a versão da UH; I2 Áreas tocadas incompletas e sem fonte dos números das UHs; I3 fatias acima do teto; I4 `Riscos:` sem dado pessoal; I5 `ETag` da edição e filtro `roomId` sem consumidor; 8 Menores); rodada 1 aprovada com notas.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `4de7b9e`:
+  - documentação: `4de7b9e` (início), `49e26fe` (plano), `d3d1546` (correção do plano), `d549a70` (aprovação) e o commit deste handoff;
+  - **Task 1**, `d549a70..a8bcf09`: a `OutOfOrderFacade` no `core` (lista, período com `ETag`, abrir, editar e liberar como ações aprováveis, sem `Idempotency-Key`). Revisão de fatia (`revisor-seguranca`, sonnet): 0 Críticos e 0 Importantes;
+  - **Task 2**, `a8bcf09..fe49d48`: a porta e o `roomNumber` do mapa (`e06ba6f`), o estado da lista com a liberação (`867adf9`) e a aba "Bloqueios" (`fe49d48`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos, 1 Importante de lacuna de teste (levado ao testador de etapa);
+  - **Task 3**, `fe49d48..9751560`: a mensagem da lista no "Atualizar" (`210b62e`), o estado do formulário (`3b199a4`), o painel com o bloqueio sem mudar a versão (`78c20be`), a ligação do formulário ao painel e à lista (`736e431`) e a `LiveOutOfOrderCheck` (`9751560`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos e 0 Importantes;
+  - **correção do fim da etapa:** `a31aa25` (o gate do fim da construção ficou vermelho em `:app:detektMain`, `LongParameterList`; `@Suppress` comentado, porque as chamadas por posição dos testes do testador já usam cinco parâmetros) e `a8b6267` (o aviso do formulário some com a lista, o `onDone` relê a lista mostrada, "Tentar de novo" na leitura da edição);
+  - **testador de etapa:** `22d54bb`, `a87e644`, `bb6f1c6` e `ea1ecba` (25 testes, sem defeito de produção).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `4de7b9e..a8b6267`: aprovada com ressalvas, 0 Críticos, 1 Importante (a verificação ao vivo não provava a aprovação do critério 1, coberto pelo testador com a `LiveOutOfOrderAtaqueCheck`), 4 Menores; seção "Revisão de arquitetura" coerente com o ledger; `Riscos:` sem omissão. Re-revisão de `a8b6267..ea1ecba` (os 25 testes do testador, julgados legítimos e fortes): o Importante resolvido. **Veredito final: aprovado com ressalvas**, 0 Críticos e 0 Importantes em aberto; as ressalvas são os Menores adiados abaixo e três de força de teste (a segunda metade de `loadMoreFollowsTheShownFilterNotTheFieldsTypedWithoutRefresh` é vazia; `wrongPinShowsTheDialogMessageWithoutASecondRun` não prova que o PIN é limpo; `confirmationNamesTheRoomAndTheChosenReturnStatus` confere só o sufixo).
+- **Critérios verificados:**
+  - **Abrir um OOO numa UH livre com a aprovação do Gerente; a UH muda no mapa e a disponibilidade cai:** `LiveOutOfOrderCheck` e `LiveOutOfOrderAtaqueCheck` contra o `zeny-front`, no HEAD `ea1ecba`, pelo orquestrador: 3 e 2 testes, 0 pulados, 0 falhas (XML guardados logo depois). A Governanta, sem `rooms.outoforder.manage` (o ataque falha se ela tiver), abre pelo `OutOfOrderFormState` real com o PIN do Gerente; o mapa da Recepcionista mostra "Fora de ordem" em até 2 s; o painel aberto mostra o bloqueio; a disponibilidade do tipo da UH cai 1 em cada dia (sondada, porque o servidor recalcula depois do commit). Testes de estado: `openGoesThroughApproval`, `panelShowsTheBlockOpenedWithoutVersionChange`.
+  - **OOO numa UH ocupada mostra a mensagem em pt-BR:** `occupiedRoomShowsTheCatalogMessage` (aprovação e depois `422 OUT_OF_ORDER_ROOM_OCCUPIED`) e o teste ao vivo 2: "A UH está ocupada e não pode ser bloqueada.", nada criado.
+  - **Liberar devolve a UH e a lista atualiza:** `releaseAsksForConfirmation` e o teste ao vivo 3: o mapa deixa de mostrar a sobreposição, a UH volta à situação de retorno escolhida (o ataque abre com uma situação diferente da atual e a confere) e a lista se refaz.
+  - **Gate do projeto** em `ea1ecba`: `./gradlew build` BUILD SUCCESSFUL (4 min 12 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados (busybox ausente).
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `9751560`; nenhuma dependência mudou depois): 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes), "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 4de7b9e`, em `ea1ecba`): exit 0, nenhum apontamento, nenhum aviso.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - **Quem vê as ações de OOO.** Abrir, editar e liberar OOO aparecem com `rooms.outoforder.read`; sem `rooms.outoforder.manage`, o servidor pede a aprovação de um superior. OOS só com `rooms.outofservice.manage`, sem aprovação. Efeitos: a Recepcionista, que entra na área por `rooms.status.read`, também ganha "Bloquear UH", "Editar" e "Liberar" de OOO, só com o PIN de um superior; a Manutenção não chega à área (`Areas.kt` exige `rooms.status.read`), então o OOS fica na prática com o Gerente. Alternativas descartadas: exigir `manage` (impede a Governanta de abrir, contra o critério 1) e usar `rooms.status.manage` como substituto (não é a permissão efetiva da ação).
+  - **Textos criados fora dos rótulos fixos do plano:** `"Até" não pode ser antes de "De".`, o diálogo "Liberar bloqueio" com o botão "Liberar", "Informe o início.", "Informe o fim.", "O fim não pode ser antes do início.", "O bloqueio pode ter no máximo 365 dias." e os dois limites de tamanho do motivo e do responsável; a confirmação usa o rótulo da situação com maiúscula ("…a UH volta a Limpa.").
+  - **`@Suppress("LongParameterList")`** em `HousekeepingTabs`, `RoomMapScreen` e `RoomDetailPanel`, com comentário, como na `AreaContent`.
+- **Notas para a próxima etapa:**
+  - A verificação rápida do `CLAUDE.md` (`:detekt`) não roda o `:detektMain`, que o `build` roda: inclua `:<módulo>:detektMain :<módulo>:detektTest` no trio dos despachos.
+  - A verificação ao vivo dos bloqueios é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveOutOfOrderCheck' --tests '*LiveOutOfOrderAtaqueCheck' --rerun`; cada teste libera o que abre.
+  - Menores aceitos ou adiados: a mensagem de data ilegível aparece duas vezes (o `DateField` não tem etiqueta para o texto de apoio; correção no `design`); a confirmação da liberação usa a situação de retorno da linha lida; o `reload()` depois de uma liberação pode passar por cima de um filtro novo pedido durante a escrita; a lista pode ficar em "carregando" se "Até" ficar inválido antes da primeira leitura; uma aprovação já pendente faria a escrita mostrar "Não foi possível confirmar…" sem ter enviado nada (o diálogo modal impede); "Bloquear UH" só aparece para quem tem alguma ação de status (a Manutenção não veria, quando chegar à área); o `RoomMapShellTest.Fake.grant` não acusa mais uma aprovação inesperada.
 
 ---
 
