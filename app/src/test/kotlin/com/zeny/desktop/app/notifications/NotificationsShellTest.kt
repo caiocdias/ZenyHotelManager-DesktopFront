@@ -12,12 +12,14 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.AppController
 import com.zeny.desktop.app.AppRoot
+import com.zeny.desktop.app.rememberSessionBell
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovalInput
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.Me
+import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.ProbeResult
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.session.SessionState
@@ -152,4 +154,60 @@ class NotificationsShellTest {
             onNodeWithTag("notifications-badge").assertDoesNotExist()
         }
     }
+
+    @Test
+    fun preferencesOpenFromThePanelAndSave() {
+        val source = FakeNotificationsSource()
+        source.preferences = CATALOG_PREFERENCES
+        shell(Fake(source)) {
+            onNodeWithTag("notifications-bell").performClick()
+            waitForIdle()
+            onNodeWithTag("notifications-preferences").performClick()
+            waitForIdle()
+
+            onNodeWithTag("notification-preferences-dialog").assertExists()
+            onNodeWithTag("preference-mandatory-0").assertTextEquals("Obrigatório")
+            onNodeWithTag("preference-push-2").performClick()
+            onNodeWithTag("preferences-save").performClick()
+            waitForIdle()
+
+            assertEquals(
+                listOf(listOf(PreferenceChange("notifications.task-assigned", inApp = true, push = true))),
+                source.updateCalls,
+            )
+            onNodeWithTag("notification-preferences-dialog").assertDoesNotExist()
+            onNodeWithTag("notifications-panel").assertExists()
+        }
+    }
+
+    @Test
+    fun bellOnlyWhileTheActiveSessionIsTheShells() =
+        runComposeUiTest {
+            val source = FakeNotificationsSource()
+            source.server += notification(1)
+            val fake = Fake(source)
+            fake.state.value = SessionState.Active("u-ana", "s-1", false)
+            setContent {
+                val scope = rememberCoroutineScope()
+                ZenyTheme { rememberSessionBell(fake, "s-1", scope)() }
+            }
+            waitForIdle()
+            onNodeWithTag("notifications-bell").assertExists()
+            assertEquals(1, source.activeSubscriptions)
+
+            // A conexão já está noutra sessão e a casca ainda é a da anterior: nada da sessão velha aparece.
+            fake.state.value = SessionState.Active("u-bia", "s-2", false)
+            waitForIdle()
+            onNodeWithTag("notifications-bell").assertDoesNotExist()
+            assertEquals(0, source.activeSubscriptions, "a assinatura da casca velha é cancelada")
+
+            fake.state.value = SessionState.LoggedOut
+            waitForIdle()
+            onNodeWithTag("notifications-bell").assertDoesNotExist()
+            assertEquals(1, source.subscriptions, "fora da sessão da casca, nada assina")
+
+            fake.state.value = SessionState.Active("u-ana", "s-1", false)
+            waitForIdle()
+            onNodeWithTag("notifications-bell").assertExists()
+        }
 }

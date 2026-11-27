@@ -59,7 +59,10 @@ import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
 import com.zeny.desktop.app.login.PasswordChangeState
+import com.zeny.desktop.app.notifications.NotificationPreferencesDialog
+import com.zeny.desktop.app.notifications.NotificationPreferencesState
 import com.zeny.desktop.app.notifications.NotificationsBell
+import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.notifications.NotificationsState
 import com.zeny.desktop.app.reception.CheckInSeed
 import com.zeny.desktop.app.reception.CheckInState
@@ -258,20 +261,45 @@ private fun ShellArea(
 }
 
 /**
- * O sino da sessão [sessionId] para o topo da casca: o estado nasce com a chave da porta e da sessão (outra sessão tem
- * estado e assinatura novos) e fecha ao sair da casca ou trocar de sessão, o que cancela a assinatura e as leituras em
- * voo. Sem a porta, o sino não aparece.
+ * O sino da sessão [sessionId] para o topo da casca, com o diálogo de preferências que o painel abre: os estados nascem
+ * com a chave da porta e da sessão (outra sessão tem estado e assinatura novos) e fecham ao sair da casca ou trocar de
+ * sessão, o que cancela a assinatura e as chamadas em voo. Sem a porta, o sino não aparece; como nas áreas, também não
+ * enquanto a sessão ativa da conexão não é a [sessionId] da casca.
  */
 @Composable
-private fun rememberSessionBell(
+internal fun rememberSessionBell(
     connection: ServerConnection,
     sessionId: String?,
     scope: CoroutineScope,
 ): @Composable () -> Unit {
     val source = remember(connection) { connection.notificationsSource() }
-    val notifications = remember(source, sessionId) { source?.let { NotificationsState(it, scope) } }
-    DisposableEffect(notifications) { onDispose { notifications?.close() } }
-    return { notifications?.let { NotificationsBell(it) } }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    return if (source != null && sessionId != null && sessionId == activeSessionId) {
+        val bell = remember(source, sessionId) { SessionBell(source, scope) }
+        DisposableEffect(bell) { onDispose { bell.close() } }
+        val content: @Composable () -> Unit = {
+            NotificationsBell(bell.notifications, onPreferences = bell.preferences::open)
+            NotificationPreferencesDialog(bell.preferences)
+        }
+        content
+    } else {
+        {}
+    }
+}
+
+/** O sino e as preferências de uma sessão, fechados juntos. */
+private class SessionBell(
+    source: NotificationsSource,
+    scope: CoroutineScope,
+) {
+    val notifications = NotificationsState(source, scope)
+    val preferences = NotificationPreferencesState(source, scope)
+
+    fun close() {
+        notifications.close()
+        preferences.close()
+    }
 }
 
 /** A casca da sessão anterior, lida só ao criar a da seguinte (não é estado da composição). */
