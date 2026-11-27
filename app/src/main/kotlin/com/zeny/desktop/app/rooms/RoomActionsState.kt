@@ -90,6 +90,9 @@ class RoomActionsState(
     private var reading by mutableStateOf(false)
     private var writing by mutableStateOf(false)
     private var readFailed by mutableStateOf(false)
+
+    /** A [message] é a da falha de uma leitura: só ela sai quando uma leitura dá certo, nunca o aviso de escrita. */
+    private var messageFromRead = false
     private var closed = false
     private val offersActions = canManage || canObserve || canFlag
 
@@ -183,7 +186,7 @@ class RoomActionsState(
             source.recordObservation(roomId, found, count.takeIf { found == FoundOccupancy.OCCUPIED })
             occupancy = null
             guestCount = ""
-            message = OBSERVATION_RECORDED
+            showWriteMessage(OBSERVATION_RECORDED)
         }
     }
 
@@ -202,14 +205,14 @@ class RoomActionsState(
     }
 
     /**
-     * Lê o status com o `ETag`. A leitura que dá certo depois de uma leitura falha tira a mensagem dela; o aviso de
-     * uma escrita (o `412`, o resultado desconhecido) fica, porque é ele que pede esta leitura. Se o mapa avançou
+     * Lê o status com o `ETag`. A leitura que dá certo tira a mensagem da falha de uma leitura; o aviso de uma
+     * escrita (o `412`, o resultado desconhecido, a observação registrada) fica, mesmo que ele tenha chegado enquanto
+     * esta leitura voava ou que uma leitura anterior tenha falhado. Se o mapa avançou
      * enquanto ela voava, relê uma vez ([followUp]); se ainda ficar atrás, fica com a versão lida, e as ações seguem
      * desabilitadas até a próxima versão do mapa (o servidor que devolve versão atrás não faz o cliente reler sem
      * parar).
      */
     private fun read(followUp: Boolean = true) {
-        val afterReadFailure = readFailed
         reading = true
         readFailed = false
         ownScope.launch {
@@ -218,13 +221,17 @@ class RoomActionsState(
                 val fresh = source.statusVersion(roomId)
                 val stored = version
                 if (stored == null || fresh.status.version >= stored.status.version) version = fresh
-                if (afterReadFailure) message = null
+                if (messageFromRead) {
+                    message = null
+                    messageFromRead = false
+                }
                 readOk = true
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
                 message = e.asApiError().userMessage
+                messageFromRead = true
                 readFailed = true
             }
             reading = false
@@ -234,7 +241,7 @@ class RoomActionsState(
 
     private fun write(action: suspend () -> Unit) {
         writing = true
-        message = null
+        showWriteMessage(null)
         ownScope.launch {
             try {
                 action()
@@ -249,21 +256,27 @@ class RoomActionsState(
         }
     }
 
+    /** A mensagem de uma escrita (ou nenhuma, ao começar outra): a leitura que der certo depois não a apaga. */
+    private fun showWriteMessage(text: String?) {
+        message = text
+        messageFromRead = false
+    }
+
     private fun fail(failure: ApiError) {
         when {
             failure.isStale() -> {
-                message = STALE_ROOM
+                showWriteMessage(STALE_ROOM)
                 read()
             }
 
             classifyWriteFailure(failure) != WriteFailure.DEFINITIVE -> {
-                message = UNCONFIRMED_CHANGE
+                showWriteMessage(UNCONFIRMED_CHANGE)
                 read()
             }
 
             else -> {
                 val field = (failure as? ApiError.Problem)?.fieldErrors?.firstOrNull { it.field == GUEST_COUNT_FIELD }
-                if (field != null) guestCountError = field.message else message = failure.userMessage
+                if (field != null) guestCountError = field.message else showWriteMessage(failure.userMessage)
             }
         }
     }

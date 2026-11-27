@@ -362,6 +362,78 @@ class RoomActionsStateTest {
             assertTrue(state.enabled)
         }
 
+    /**
+     * Escrita com o [failure] → releitura com erro → nova escrita com o mesmo [failure] → releitura que dá certo: o
+     * aviso da segunda escrita fica, mesmo a leitura anterior tendo falhado.
+     */
+    private fun TestScope.writeWarningSurvivesTheRereadAfterAFailedRead(
+        failure: ApiError,
+        expected: String,
+    ) {
+        val source = FakeRoomsSource().withRoom()
+        val state = actions(source)
+        val offline = ApiError.Network(RuntimeException("sem rede"))
+        source.writeError = failure
+        source.statusVersionError = offline
+
+        state.change(MARK_DIRTY)
+        runCurrent()
+        assertEquals(offline.userMessage, state.message, "a releitura falha não apareceu")
+        assertTrue(state.enabled)
+
+        source.statusVersionError = null
+        state.change(MARK_DIRTY)
+        runCurrent()
+
+        assertEquals(2, source.housekeepingCalls.size)
+        assertEquals(3, source.statusVersionCalls.size)
+        assertEquals(expected, state.message, "a releitura apagou o aviso da escrita")
+        assertFalse(state.retryOffered)
+    }
+
+    @Test
+    fun unconfirmedWarningSurvivesAFailedReadBefore() =
+        runTest { writeWarningSurvivesTheRereadAfterAFailedRead(ApiError.Network(RuntimeException("x")), UNCONFIRMED) }
+
+    @Test
+    fun staleWarningSurvivesAFailedReadBefore() =
+        runTest { writeWarningSurvivesTheRereadAfterAFailedRead(ApiError.PreconditionFailed(null), STALE) }
+
+    @Test
+    fun writeWarningSurvivesAConcurrentReadStartedAfterAFailedRead() =
+        runTest {
+            val source = FakeRoomsSource().withRoom()
+            val state = actions(source)
+            val offline = ApiError.Network(RuntimeException("sem rede"))
+            source.writeError = offline
+            source.statusVersionError = offline
+            state.change(MARK_DIRTY)
+            runCurrent()
+            assertEquals(offline.userMessage, state.message)
+
+            // A escrita voa; o tempo real traz a v2 e a leitura dele começa depois da leitura falha.
+            source.statusVersionError = null
+            source.holdWrites = true
+            source.holdStatusVersion = true
+            state.change(MARK_DIRTY)
+            runCurrent()
+            val fresh = source.server.getValue(a).copy(version = 2)
+            source.put(fresh)
+            state.onStatus(fresh)
+            runCurrent()
+
+            // A escrita falha antes de a leitura do tempo real voltar.
+            source.heldWrites.single().complete(Unit)
+            runCurrent()
+            assertEquals(UNCONFIRMED, state.message)
+            source.heldStatusVersion.toList().forEach { it.second.complete(Unit) }
+            runCurrent()
+
+            assertEquals(UNCONFIRMED, state.message, "a leitura do tempo real apagou o aviso da escrita")
+            assertEquals(2L, state.version?.status?.version)
+            assertTrue(state.enabled)
+        }
+
     @Test
     fun guestCountIsParsedOrRefusedLocally() =
         runTest {
