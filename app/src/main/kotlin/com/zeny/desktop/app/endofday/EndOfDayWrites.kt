@@ -19,6 +19,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+private const val ALREADY_CLOSED = "END_OF_DAY_ALREADY_CLOSED"
 private val REREAD_AFTER_RESUME = setOf("END_OF_DAY_RUN_IN_PROGRESS", "END_OF_DAY_RUN_NOT_RESUMABLE")
 
 /** O que a aba "Execuções" faz depois de uma escrita; a lista, o detalhe e o tópico ficam com ela. */
@@ -51,9 +52,9 @@ internal interface EndOfDayRunsHost {
  * - o estado depois da escrita vem da resposta e, se `RUNNING`, do tópico (pela aba), nunca de outro `POST`;
  * - o resultado desconhecido (`classifyWriteFailure`) avisa para conferir e relê a lista e a execução da data (no
  *   disparo) ou a execução (na retomada), sem reenviar;
- * - `END_OF_DAY_RUN_EXISTS` abre a execução do `runId` ou, sem ele, a da data; `END_OF_DAY_DATE_MISMATCH` mostra a data
- *   corrente e relê a data; `END_OF_DAY_RUN_IN_PROGRESS` e `END_OF_DAY_RUN_NOT_RESUMABLE` relêem a execução; toda
- *   recusa mostra a mensagem do catálogo.
+ * - `END_OF_DAY_RUN_EXISTS` abre a execução do `runId` ou, sem ele, a da data; `END_OF_DAY_ALREADY_CLOSED` abre a
+ *   execução da data; `END_OF_DAY_DATE_MISMATCH` mostra a data corrente e relê a data; `END_OF_DAY_RUN_IN_PROGRESS` e
+ *   `END_OF_DAY_RUN_NOT_RESUMABLE` relêem a execução; toda recusa mostra a mensagem do catálogo.
  *
  * Sem [approval] (fora da casca), a ação corre sem aprovação e o `APPROVAL_REQUIRED` é uma recusa como as outras. As
  * mutações correm no [scope] da aba, na thread da UI.
@@ -194,6 +195,8 @@ internal class EndOfDayWrites(
         val refusal = endOfDayRefusalOf(error)
         if (refusal is EndOfDayRefusal.RunExists) {
             refusal.runId?.let(host::openRun) ?: host.openRunOf(date)
+        } else if ((error as? ApiError.Problem)?.code == ALREADY_CLOSED) {
+            host.openRunOf(date)
         } else if (refusal is EndOfDayRefusal.DateMismatch) {
             message = EndOfDayText.dateMismatch(error.userMessage, refusal.currentBusinessDate)
             refreshBusinessDate()

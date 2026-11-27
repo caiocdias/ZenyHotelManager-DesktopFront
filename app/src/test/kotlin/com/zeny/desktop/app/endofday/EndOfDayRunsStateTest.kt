@@ -784,6 +784,56 @@ class EndOfDayRunsStateTest {
         }
 
     @Test
+    fun alreadyClosedOpensTheRunOfTheDate() =
+        runTest {
+            source.startResult = { _, _ -> throw refusal("END_OF_DAY_ALREADY_CLOSED") }
+            val state = runsState()
+            source.runPages[null] =
+                Page(listOf(eodRun(RUN_NEW, day(27), status = "COMPLETED", trigger = "AUTOMATIC"), eodRun()), null)
+            val lists = source.runsRequests.size
+
+            startClosing(state)
+
+            assertEquals("Esta data já foi fechada.", state.writeMessage)
+            assertEquals(lists + 1, source.runsRequests.size, "não releu a lista")
+            assertEquals(RUN_NEW, state.openId, "não abriu a execução da data")
+            assertEquals(RUN_NEW, state.shown().id)
+            assertEquals(1, source.starts.size)
+        }
+
+    /** A resposta do disparo abre o detalhe antes de a lista relida chegar com uma versão maior: o detalhe a segue. */
+    @Test
+    fun listReadAfterTheStartResponseBringsTheNewerVersionToTheDetail() =
+        runTest {
+            val write = CompletableDeferred<Unit>()
+            source.heldWrites += write
+            source.startResult =
+                { date, _ -> eodRun(RUN_NEW, date, status = "RUNNING", trigger = "MANUAL", version = 3) }
+            val state = runsState()
+            startClosing(state)
+
+            val eventPage = CompletableDeferred<Page<EndOfDayRun>>()
+            val startPage = CompletableDeferred<Page<EndOfDayRun>>()
+            source.heldRunPages += eventPage
+            source.heldRunPages += startPage
+            source.emit(runEvent(RUN_NEW, 4))
+            runCurrent()
+            write.complete(Unit)
+            runCurrent()
+            assertEquals(3, state.shown().version)
+
+            val completed = eodRun(RUN_NEW, day(27), status = "COMPLETED", trigger = "MANUAL", version = 4)
+            startPage.complete(Page(listOf(completed, eodRun()), null))
+            runCurrent()
+            eventPage.complete(Page(listOf(eodRun()), null))
+            runCurrent()
+
+            assertEquals(4, state.shown().version)
+            assertTrue(state.shown().title.contains("Concluída"), state.shown().title)
+            assertEquals(1, source.starts.size)
+        }
+
+    @Test
     fun runExistsWithoutRunIdRereadsTheRunOfTheDate() =
         runTest {
             source.startResult = { _, _ -> throw refusal("END_OF_DAY_RUN_EXISTS") }

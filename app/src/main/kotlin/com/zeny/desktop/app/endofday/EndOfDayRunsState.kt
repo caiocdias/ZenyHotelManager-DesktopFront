@@ -64,7 +64,9 @@ data class RunDetailView(
  * - um `endofday.run` de uma execução fora da lista relê a primeira página; de uma conhecida, relê a execução e só
  *   aplica a resposta (na linha e no detalhe aberto, com as pendências relidas) se a `version` for maior que a
  *   mostrada, de modo que releituras que voltam fora de ordem não trazem a versão mais velha de volta; a primeira
- *   página relida também mantém a linha de versão maior já mostrada;
+ *   página relida também mantém a linha de versão maior já mostrada e, se traz a execução aberta numa versão maior
+ *   que a do detalhe, leva o detalhe a ela (uma execução já lida, como a resposta do disparo, só vale no detalhe se
+ *   a linha não for mais nova; senão a execução é relida);
  * - o primeiro `ready` da assinatura, o `reset` e o [retry] ("Tentar de novo") releem a lista e o detalhe aberto,
  *   sem escrever nada (o primeiro `ready` cobre o evento publicado antes de o stream ficar pronto);
  * - a resposta do detalhe de uma execução que deixou de ser a aberta é descartada, e a de uma página superada também;
@@ -268,7 +270,7 @@ class EndOfDayRunsState(
                     listError = null
                     val ofDate = openDateOnReload?.let { date -> items.firstOrNull { it.businessDate == date } }
                     openDateOnReload = null
-                    ofDate?.let { open(it.id) }
+                    ofDate?.let { open(it.id) } ?: followNewerInList(items)
                 }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -282,8 +284,9 @@ class EndOfDayRunsState(
     }
 
     /**
-     * Lê a execução [runId] (ou usa a [known], já lida) e a primeira página das pendências dela e mostra no detalhe
-     * se ela ainda é a aberta e se a versão é maior que a mostrada (ou, fora do tópico, não menor).
+     * Lê a execução [runId] (ou usa a [known], já lida, se a linha da lista não trouxer uma versão maior) e a primeira
+     * página das pendências dela e mostra no detalhe se ela ainda é a aberta e se a versão é maior que a mostrada (ou,
+     * fora do tópico, não menor).
      */
     private fun readDetail(
         runId: String,
@@ -292,7 +295,8 @@ class EndOfDayRunsState(
     ) {
         detailScope.launch {
             try {
-                val run = known ?: source.run(runId)
+                val listed = runs?.firstOrNull { it.id == runId }?.version
+                val run = known?.takeUnless { listed != null && listed > it.version } ?: source.run(runId)
                 if (openId == runId) detailError = null
                 if (!showsOver(run, onlyNewer)) return@launch
                 val pager = CursorPager(PAGE_LIMIT) { cursor, limit -> source.issues(runId, cursor, limit) }
@@ -399,6 +403,13 @@ class EndOfDayRunsState(
             listError = null
             showRun(run, onlyNewer = true)
         }
+    }
+
+    /** A página relida traz a execução aberta numa versão maior que a do detalhe: o detalhe passa a ela. */
+    private fun followNewerInList(items: List<EndOfDayRun>) {
+        val shown = detail ?: return
+        val newer = items.firstOrNull { it.id == shown.id && it.version > shown.version } ?: return
+        if (openId == newer.id) readDetail(newer.id, onlyNewer = true, known = newer)
     }
 
     /** A execução [run] já lida: na linha, se a versão for maior, e no detalhe aberto, pela regra de [readDetail]. */
