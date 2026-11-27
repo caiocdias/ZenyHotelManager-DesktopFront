@@ -2,11 +2,13 @@
 
 package com.zeny.desktop.app.rooms
 
+import com.zeny.desktop.core.facade.BlockKind
 import com.zeny.desktop.core.facade.FoundOccupancy
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.design.feedback.StatusTone
 import com.zeny.desktop.sdk.model.OutOfOrderOverlayResponse
+import com.zeny.desktop.sdk.model.OutOfOrderResponse
 import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
 import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
@@ -112,6 +114,28 @@ fun outOfOrderKindLabel(kind: OutOfOrderOverlayResponse.Kind): String =
     when (kind) {
         OutOfOrderOverlayResponse.Kind.OUT_OF_ORDER -> "Fora de ordem"
         OutOfOrderOverlayResponse.Kind.OUT_OF_SERVICE -> "Fora de serviço"
+    }
+
+/** O tipo do bloqueio no filtro e no formulário, com os rótulos da sobreposição. */
+fun outOfOrderKindLabel(kind: BlockKind): String =
+    when (kind) {
+        BlockKind.OUT_OF_ORDER -> "Fora de ordem"
+        BlockKind.OUT_OF_SERVICE -> "Fora de serviço"
+    }
+
+/** O tipo do período lido na lista de bloqueios. */
+fun outOfOrderKindLabel(kind: OutOfOrderResponse.Kind): String =
+    when (kind) {
+        OutOfOrderResponse.Kind.OUT_OF_ORDER -> "Fora de ordem"
+        OutOfOrderResponse.Kind.OUT_OF_SERVICE -> "Fora de serviço"
+    }
+
+/** A situação de governança em que a UH volta quando o período lido é liberado. */
+fun returnStatusLabel(status: OutOfOrderResponse.ReturnStatus): String =
+    when (status) {
+        OutOfOrderResponse.ReturnStatus.DIRTY -> RoomDisplayStatus.DIRTY.label
+        OutOfOrderResponse.ReturnStatus.CLEAN -> RoomDisplayStatus.CLEAN.label
+        OutOfOrderResponse.ReturnStatus.INSPECTED -> RoomDisplayStatus.INSPECTED.label
     }
 
 fun historyFieldLabel(field: RoomStatusChangeResponse.Field): String =
