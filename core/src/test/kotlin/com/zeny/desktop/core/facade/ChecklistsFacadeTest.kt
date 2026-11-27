@@ -279,6 +279,50 @@ class ChecklistsFacadeTest {
         }
 
     @Test
+    fun replaceAnswersSendsNumberTextAndChoiceAsTheirOwnFieldWithoutLosingDigits() =
+        runTest {
+            core { request ->
+                if (request.method == HttpMethod.Put) versioned(execution(), "\"5\"") else versioned(execution())
+            }.use { core ->
+                val answers =
+                    listOf(
+                        ChecklistAnswer("temperature", number = BigDecimal("-9999999999.9999")),
+                        ChecklistAnswer("tiny", number = BigDecimal("0.0001")),
+                        ChecklistAnswer("comment", text = SECRET_TEXT),
+                        ChecklistAnswer("color", choice = "azul"),
+                        ChecklistAnswer("stock", quantity = BigDecimal("999999.999")),
+                    )
+                core.checklists.replaceAnswers(core.version(), answers)
+            }
+            val sent = body(1)["answers"]!!.jsonArray.map { it.jsonObject }
+            assertEquals(setOf("itemKey", "number"), sent[0].keys)
+            assertEquals("temperature", sent[0]["itemKey"]!!.jsonPrimitive.content)
+            assertEquals(
+                0,
+                BigDecimal("-9999999999.9999").compareTo(BigDecimal(sent[0]["number"]!!.jsonPrimitive.content)),
+            )
+            assertEquals(0, BigDecimal("0.0001").compareTo(BigDecimal(sent[1]["number"]!!.jsonPrimitive.content)))
+            assertEquals(setOf("itemKey", "text"), sent[2].keys)
+            assertEquals(SECRET_TEXT, sent[2]["text"]!!.jsonPrimitive.content)
+            assertEquals(setOf("itemKey", "choice"), sent[3].keys)
+            assertEquals("azul", sent[3]["choice"]!!.jsonPrimitive.content)
+            assertEquals(setOf("itemKey", "quantity"), sent[4].keys)
+            assertEquals(0, BigDecimal("999999.999").compareTo(BigDecimal(sent[4]["quantity"]!!.jsonPrimitive.content)))
+        }
+
+    @Test
+    fun photoFileIdThatIsNotAUuidFailsBeforeTheNetwork() =
+        runTest {
+            core { versioned(execution()) }.use { core ->
+                val current = core.version()
+                assertFailsWith<IllegalArgumentException> {
+                    core.checklists.replaceAnswers(current, listOf(ChecklistAnswer("photo", photoFileId = "../x")))
+                }
+            }
+            assertEquals(1, requests.size, "o PUT com a foto inválida foi à rede")
+        }
+
+    @Test
     fun answerErrorsAreTranslatedToItemKeys() =
         runTest {
             val rejection =

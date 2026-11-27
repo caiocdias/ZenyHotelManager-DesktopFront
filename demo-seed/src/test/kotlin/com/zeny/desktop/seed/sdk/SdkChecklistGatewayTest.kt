@@ -179,5 +179,22 @@ class SdkChecklistGatewayTest {
             )
         }
 
+    @Test
+    fun activeTemplateWithPublishedVersionIsFoundPublished() =
+        runTest {
+            val published =
+                gateway { json("""{"items":[${summary(TEMPLATE, "Vistoria da UH", 3)}]}""") }
+                    .activeTemplate("Vistoria da UH")
+            assertEquals(TemplateFound(TEMPLATE, published = true), published, "publishedVersion presente é publicado")
+            val explicitNull =
+                summary(
+                    TEMPLATE,
+                    "Vistoria da UH",
+                    null,
+                ).replace("\"id\"", "\"publishedVersion\":null,\"id\"")
+            val draft = gateway { json("""{"items":[$explicitNull]}""") }.activeTemplate("Vistoria da UH")
+            assertEquals(TemplateFound(TEMPLATE, published = false), draft, "publishedVersion nulo é rascunho")
+        }
+
     private fun JsonObject.text(key: String): String = getValue(key).jsonPrimitive.content
 }
