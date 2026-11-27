@@ -25,6 +25,7 @@ import com.zeny.desktop.core.facade.PendingFacade
 import com.zeny.desktop.core.facade.RatesFacade
 import com.zeny.desktop.core.facade.ReservationsFacade
 import com.zeny.desktop.core.facade.RoomsFacade
+import com.zeny.desktop.core.facade.StaffFacade
 import com.zeny.desktop.core.facade.TracesFacade
 import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.createCoreHttpClient
@@ -126,6 +127,7 @@ class ZenyCore internal constructor(
     val checklists: ChecklistsFacade = ChecklistsFacade(sdkApis.checklists, sdkApis.files, sdkExecutor, storageHttp)
     val checklistReports: ChecklistReportsFacade = ChecklistReportsFacade(sdkApis.checklists, sdkExecutor)
     val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
+    val staff: StaffFacade = StaffFacade(sdkApis.staff, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
