@@ -14,6 +14,8 @@
 
 ## Fatos do contrato e do código, conferidos em 2026-11-27 (servidor fixado `c942a356df5f`)
 
+> **Correção (2026-11-27, depois do testador de etapa):** a afirmação abaixo de que o servidor não tem aviso de diferença de caixa estava errada — ela olhou só o `NotificationTypes.kt` do módulo `notifications`. O servidor tem `billing.cashier-shift-difference` (`billing/Cashier.kt:107`, enviado em `CashierService.kt:413` a quem tem `billing.shifts.review`). O critério 1 foi provado pelo caminho original do roadmap (a Recepcionista fecha um turno com diferença; o contador do administrador sobe), com a `LiveNotificationsCheck` exigindo também `ZENY_LIVE_CASHIER=1`.
+
 - `GET /api/v1/notifications` (`unread`, cursor): da mais nova para a mais antiga; `NotificationResponse`: `id`, `type` (texto `<módulo>.<nome>`, **não** enum no contrato), `title`, `body` (texto pronto, em pt-BR, gerado pelo servidor), `createdAt`, `readAt` (anulável), `version`. Só autenticação.
 - `GET …/unread-count` → `{count}`; `GET …/{id}` (com `ETag`; de outro usuário ou inexistente: `404 NOTIFICATION_NOT_FOUND`); `POST …/{id}/read` (idempotente; devolve a notificação); `POST …/read-all` → `{read}` (quantas foram marcadas agora).
 - `GET /api/v1/notification-preferences`: **todos os tipos do catálogo**, em ordem de tipo, com `type`, `description` (pt-BR), `inApp`, `push`, `mandatory`; sem preferência gravada, painel e push ligados. `PUT` define os tipos enviados (os outros ficam) e devolve todos: `400 UNKNOWN_NOTIFICATION_TYPE`, `400 NOTIFICATION_PREFERENCE_INVALID` (tipo repetido, push sem painel), `422 NOTIFICATION_TYPE_MANDATORY` (painel desligado num tipo obrigatório). Os quatro códigos já estão no catálogo.
@@ -57,7 +59,7 @@
 **Objetivo:** o `core` lista as notificações em páginas, lê o contador, lê uma notificação, marca uma e todas como lidas, e lê e grava as preferências.
 
 **Critérios de aceite:**
-- `NotificationsFacadeTest.pageSendsTheFilter` (`unread = true` só quando pedido; `Page<NotificationResponse>`, cursor em branco como fim), `unreadCountReadsTheNumber`, `notificationReadsTheEtag` (`404 NOTIFICATION_NOT_FOUND` tipado), `readIsIdempotent` (devolve a notificação), `readAllReturnsHowMany`.
+- `NotificationsFacadeTest.pageSendsTheFilter` (`unread = true` só quando pedido; `Page<NotificationResponse>`, cursor em branco como fim), `unreadCountReadsTheNumber`, `notificationReadsOneAndTypesTheNotFound` (o nome original falava em ETag, que a fachada não expõe) (`404 NOTIFICATION_NOT_FOUND` tipado), `readIsIdempotent` (devolve a notificação), `readAllReturnsHowMany`.
 - `preferencesReadAll` (lista na ordem do servidor) e `updateSendsOnlyTheGivenTypes` (`type`, `inApp` e `push` sempre explícitos; lista vazia lança `LocalValidationException` antes da rede; tipo repetido ou push sem painel recusados antes da rede; os três erros do contrato tipados).
 - `toString` dos tipos do `core` sem título nem corpo.
 - A fachada entra no `ZenyCore` como `core.notifications`.

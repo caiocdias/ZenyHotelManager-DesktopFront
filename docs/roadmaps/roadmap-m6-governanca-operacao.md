@@ -654,12 +654,32 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e05.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e05.md), com 3 fatias. Revisão de arquitetura **dispensada** pelo orquestrador (fachada no padrão, tempo real do M1, parâmetro com padrão no `ShellScreen`); a revisão final conferiu a dispensa contra o diff e a julgou procedente. As Interfaces da Task 1 foram corrigidas no meio da etapa (`54e54e1`): o tipo gerado da notificação virou `AppNotification` do `core`, com `toString` sem título nem corpo (LGPD).
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `0c55d97`:
+  - documentação: `0c55d97` (início), `ff3cf14` (plano), `54e54e1` (correção das Interfaces) e o commit deste handoff;
+  - **Task 1**, `ff3cf14..f7d1631`: a `NotificationsFacade` (`37b5a7c`) e o `AppNotification` com `toString` mascarado (`f7d1631`, rodada 1). Revisão de fatia (sonnet): spec ❌ na rodada 0 (o `toString` do tipo gerado), resolvida na rodada 1;
+  - **Task 2**, `f7d1631..b224e66`: o estado do sino e do painel (`e25f165`), a porta (`827a725`) e o sino no topo da casca (`b224e66`). Revisão de fatia (opus): 0 Críticos, 0 Importantes;
+  - **Task 3**, `b224e66..0fc27d0`: o contador relido ao abrir o painel e as linhas limpas na troca de filtro (`8d2368b`), o estado (`efa71bf`) e o diálogo (`7b9548c`) das preferências, a ligação e o sino só na sessão da casca (`0fc27d0`). Revisão de fatia (sonnet): 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `9dc510d`, `c62b666` (10 ataques, um vermelho: D1) e `323c22b` (o critério 1 pela diferença de caixa);
+  - **correção do fim da etapa:** `d9d8497` (D1: reabrir as preferências com a leitura em voo apagava o "carregando").
+  - **correção do fim da etapa, rodada 2:** `db839b9` (testador: o turno de caixa da verificação ao vivo exige também `ZENY_LIVE_CASHIER=1`; aviso se o turno aberto por ela ficar aberto numa falha; a senha nova do administrador primeiro).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `0c55d97..0fc27d0`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 6 Menores; scanner limpo; integridade sem apontamentos. Re-revisão de `0fc27d0..323c22b`: ver o fim desta lista.
+- **Critérios verificados:**
+  - **Fechar um turno com diferença como Recepcionista faz o contador de outra sessão subir em até 2 s, sem recarregar:** `LiveNotificationsCheck` contra o `zeny-front`: 2 testes, 0 pulados, 0 falhas (XML do testador, copiado logo depois). A Recepcionista abre e fecha com diferença o turno `CX-2026-000003` pelo `CashierState` real; no `NotificationsState` real do **administrador** (que tem `billing.shifts.review`; o ambiente não tem credencial do Gerente além do PIN de aprovação), o contador vai de 0 a 1 até 4 ms depois da resposta do fechamento, e a notificação mais nova é a `billing.cashier-shift-difference`. A H2 é positiva.
+  - **"Marcar todas como lidas" zera o contador:** ao vivo, o contador relido vai de 1 a 0 e o servidor confirma; `readAllRereadsInsteadOfZeroing`.
+  - **As preferências gravadas reaparecem ao reabrir:** ao vivo, pelo diálogo real, e a verificação as devolve ao valor original; `savedPreferencesComeBackOnReopen`.
+  - **Gate do projeto** em `323c22b`: `./gradlew build` BUILD SUCCESSFUL (4 min 8 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `0fc27d0`; nenhuma dependência mudou depois): "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 0c55d97`, em `323c22b`): exit 0, nenhum apontamento.
+- **Decisões para o usuário** (tomadas pela opção recomendada, com a delegação de 2026-11-27; revisáveis):
+  - O sino aparece para todo usuário autenticado, no topo da casca, só quando a sessão ativa é a da casca; o rótulo de cada tipo vem da `description` das preferências do servidor, e tipo fora delas mostra "Aviso".
+  - A verificação ao vivo usa o administrador como observador do aviso de caixa, por falta de credencial do Gerente no ambiente.
+  - Correção registrada: o plano partiu de uma ruling errada (que o servidor não tinha aviso de diferença de caixa, por ter olhado só o módulo `notifications`); o testador a desmentiu e o critério foi provado pelo caminho original.
+  - Texto criado além dos rótulos fixos: "As notificações pararam de se atualizar."
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `ZENY_LIVE_HOUSEKEEPING=1 ZENY_LIVE_CASHIER=1 ./gradlew :app:test --tests '*LiveNotificationsCheck' --rerun` (o teste do turno exige os dois opt-ins; o das preferências só o primeiro), com `ZENY_LIVE_RECEPTIONIST_*`/`VIEWER_*` e `ZENY_LIVE_ADMIN_*`. **Cada rodada abre e fecha um turno de caixa com diferença da Recepcionista** (já há `CX-2026-000002` e `CX-2026-000003` no ambiente) e marca como lidas as notificações do administrador; se a Recepcionista tiver turno aberto, ela falha sem fechá-lo.
+  - Menores adiados: toda mensagem com o painel aberto volta à primeira página; dois "Fechar" com o detalhe aberto; "Não lidas" mantém a lida até a releitura; as caixas das preferências sem rótulo de leitor de tela; o painel fica aberto sob o diálogo; sem "Tentar de novo" na leitura do diálogo; `NotificationText` depende de `ReceptionText`; o `init { subscribe() }` dentro do `remember`; uma recusa local viraria "resultado desconhecido" nas preferências (inalcançável).
 
 ---
 
