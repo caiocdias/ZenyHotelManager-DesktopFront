@@ -74,11 +74,12 @@ suspend fun pickPhotoFrom(
         PhotoPick.Refused(ChecklistText.PHOTO_UNREADABLE)
     }
 
+/** A extensão enviada vem da assinatura do conteúdo (o nome do arquivo pode mentir). */
 private fun photoOf(chosen: ChosenFile.Read): PhotoPick =
-    if (chosen.bytes.startsWith(PNG_SIGNATURE) || chosen.bytes.startsWith(JPEG_SIGNATURE)) {
-        PhotoPick.Picked(PhotoUpload(chosen.bytes, chosen.extension))
-    } else {
-        PhotoPick.Refused(ChecklistText.PHOTO_NOT_IMAGE)
+    when {
+        chosen.bytes.startsWith(PNG_SIGNATURE) -> PhotoPick.Picked(PhotoUpload(chosen.bytes, "png"))
+        chosen.bytes.startsWith(JPEG_SIGNATURE) -> PhotoPick.Picked(PhotoUpload(chosen.bytes, "jpg"))
+        else -> PhotoPick.Refused(ChecklistText.PHOTO_NOT_IMAGE)
     }
 
 private fun ByteArray.startsWith(prefix: ByteArray): Boolean =

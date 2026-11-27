@@ -515,4 +515,48 @@ class ChecklistAnswersStateTest {
                 }
             }
         }
+
+    /** Fechar solta as imagens baixadas e as fotos à espera de "Tentar de novo". */
+    @Test
+    fun closeReleasesTheImagesAndThePendingPhotos() =
+        runTest {
+            val png = samplePng()
+            photos.stored[PHOTO_ID] = png
+            val state =
+                state(
+                    versionOf(item("shown", Type.PHOTO), item("failed", Type.PHOTO)),
+                    listOf(answer("shown", AnswerType.PHOTO, photoFileId = PHOTO_ID)),
+                )
+            runCurrent()
+            val failing = CompletableDeferred<String>()
+            photos.nextUpload = failing
+            photos.picks += PhotoPick.Picked(PhotoUpload(png, "png"))
+            state.choosePhoto("failed")
+            runCurrent()
+            failing.completeExceptionally(ApiError.Network(IOException("rede caiu")))
+            runCurrent()
+            assertNotNull(state.item("shown").image)
+            assertTrue(state.item("failed").canRetryPhoto)
+
+            state.close()
+
+            assertNull(state.item("shown").image, "a imagem ficou em memória")
+            assertFalse(state.item("failed").canRetryPhoto, "a foto à espera ficou em memória")
+        }
+
+    /** "Salvar" confere só o formato: o obrigatório sem resposta não impede, o número inválido sim. */
+    @Test
+    fun savingChecksOnlyTheTypedValues() =
+        runTest {
+            val state = state(versionOf(item("check", Type.CHECK, required = true), item("qty", Type.QUANTITY)))
+
+            assertTrue(state.validate(requireAnswers = false))
+            assertNull(state.item("check").error)
+
+            state.setInput("qty", "1e3")
+
+            assertFalse(state.validate(requireAnswers = false))
+            assertEquals(ChecklistText.QUANTITY_INVALID, state.item("qty").error)
+            assertNull(state.item("check").error)
+        }
 }

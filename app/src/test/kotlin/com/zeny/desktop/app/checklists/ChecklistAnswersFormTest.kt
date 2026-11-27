@@ -261,4 +261,23 @@ class ChecklistAnswersFormTest {
             assertEquals(listOf(PHOTO_ID), photos.downloads)
             assertEquals(0, onAllNodes(hasTestTag("checklist-form-message")).fetchSemanticsNodes().size)
         }
+
+    /** Um valor de escolha fora das opções do modelo nunca aparece cru: na leitura, é "Sem resposta". */
+    @Test
+    fun aChoiceWithoutLabelIsShownAsNoAnswer() =
+        runComposeUiTest {
+            form(
+                answers =
+                    listOf(
+                        answer("one", AnswerType.SINGLE_CHOICE, choice = "valor-cru"),
+                        answer("many", AnswerType.MULTI_CHOICE, choices = listOf("outro-cru")),
+                    ),
+                readOnly = true,
+            )
+
+            onNodeWithTag("checklist-answer-one").assertTextContains(ChecklistText.NO_ANSWER)
+            onNodeWithTag("checklist-answer-many").assertTextContains(ChecklistText.NO_ANSWER)
+            onNodeWithText("valor-cru", substring = true, useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithText("outro-cru", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        }
 }

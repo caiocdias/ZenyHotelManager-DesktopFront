@@ -358,13 +358,14 @@ class ChecklistAnswersState(
 
     /**
      * Confere os itens visíveis sem ir à rede: o obrigatório sem resposta mostra "Responda este item." e o número
-     * fora do formato ou dos limites, a recusa dele. Com uma foto subindo, devolve falso.
+     * fora do formato ou dos limites, a recusa dele. Sem [requireAnswers] ("Salvar"), só o formato. Com uma foto
+     * subindo, devolve falso.
      */
-    fun validate(): Boolean {
+    fun validate(requireAnswers: Boolean = true): Boolean {
         message = null
         var valid = !uploading
         for (item in items) {
-            item.error = if (item.visible) problemOf(item) else null
+            item.error = if (item.visible) problemOf(item, requireAnswers) else null
             if (item.error != null) valid = false
         }
         return valid
@@ -413,10 +414,18 @@ class ChecklistAnswersState(
         message = general.distinct().joinToString(" ").ifEmpty { null }
     }
 
+    /** Para o que voa e solta da memória as imagens baixadas e as fotos à espera de "Tentar de novo". */
     fun close() {
         closed = true
         uploading = false
         jobs.cancel()
+        for (item in items) {
+            item.photoGeneration++
+            item.image = null
+            item.photoLoading = false
+            item.pending = null
+            item.sending = false
+        }
     }
 
     override fun toString(): String = "ChecklistAnswersState(items=${items.size}, uploading=$uploading)"
@@ -557,8 +566,11 @@ class ChecklistAnswersState(
     }
 }
 
-private fun problemOf(item: ChecklistItemState): String? =
-    inputErrorOf(item) ?: ChecklistText.REQUIRED.takeIf { item.definition.required && !item.answered }
+private fun problemOf(
+    item: ChecklistItemState,
+    requireAnswers: Boolean,
+): String? =
+    inputErrorOf(item) ?: ChecklistText.REQUIRED.takeIf { requireAnswers && item.definition.required && !item.answered }
 
 /** A recusa do número digitado (vazio não é recusa: é sem resposta). */
 private fun inputErrorOf(item: ChecklistItemState): String? =

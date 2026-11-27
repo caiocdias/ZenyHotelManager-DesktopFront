@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.checklists
 
+import com.zeny.desktop.app.guests.sampleJpeg
 import com.zeny.desktop.app.guests.samplePdf
 import com.zeny.desktop.app.guests.samplePng
 import com.zeny.desktop.design.pdf.OpenFileChooser
@@ -68,6 +69,17 @@ class ChecklistAnswersPhotoPickTest {
             assertContentEquals(png, picked.photo.bytes)
             assertEquals("png", picked.photo.extension)
             assertEquals(listOf(setOf("jpg", "jpeg", "png")), chooser.requests)
+        }
+
+    /** A extensão enviada vem da assinatura do conteúdo, não do nome do arquivo. */
+    @Test
+    fun theExtensionComesFromTheContent() =
+        runTest {
+            val pngNamedJpeg = assertIs<PhotoPick.Picked>(pick(OneShotChooser(file("foto.jpeg", samplePng()))))
+            val jpegNamedPng = assertIs<PhotoPick.Picked>(pick(OneShotChooser(file("foto.png", sampleJpeg()))))
+
+            assertEquals("png", pngNamedJpeg.photo.extension)
+            assertEquals("jpg", jpegNamedPng.photo.extension)
         }
 
     @Test

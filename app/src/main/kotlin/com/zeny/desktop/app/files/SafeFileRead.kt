@@ -28,12 +28,14 @@ internal sealed interface ChosenFile {
  * Confere e lê o arquivo escolhido (chame no despachante de E/S): a extensão entre as [extensions], só arquivo
  * regular (nem pasta, nem link, nem FIFO ou dispositivo), sem seguir link, e o tamanho pelo sistema de arquivos antes
  * de ler (até [maxBytes], nada vazio); a leitura tem o teto, caso o arquivo cresça no meio. A extensão vem minúscula.
+ * O teto vai de 1 a `Int.MAX_VALUE - 1` (a leitura com teto pede um byte a mais num `ByteArray`).
  */
 internal fun readSafely(
     path: Path,
     maxBytes: Long,
     extensions: Set<String>,
 ): ChosenFile {
+    require(maxBytes in 1 until Int.MAX_VALUE) { "teto de leitura fora do intervalo" }
     val name = path.fileName?.toString().orEmpty()
     if (!hasAllowedExtension(name, extensions)) return ChosenFile.Refused(Refusal.EXTENSION)
     return try {

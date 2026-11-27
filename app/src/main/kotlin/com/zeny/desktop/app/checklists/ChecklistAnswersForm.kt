@@ -242,18 +242,26 @@ private fun ReadOnlyNote(item: ChecklistItemState) {
         ?.let { Text("${ChecklistText.NOTE}: $it") }
 }
 
-/** A resposta em texto de pessoa: a marcação, o número com a unidade, o texto ou os rótulos das opções. */
+/**
+ * A resposta em texto de pessoa: a marcação, o número com a unidade, o texto ou os rótulos das opções. Um valor de
+ * escolha fora das opções do modelo não aparece (nunca o valor cru).
+ */
 private fun answerText(item: ChecklistItemState): String? {
     val labels = item.definition.options.associate { it.value to it.label }
     return when (item.type) {
         ChecklistItemDto.Type.CHECK -> item.check?.let(ChecklistText::check)
         ChecklistItemDto.Type.QUANTITY, ChecklistItemDto.Type.NUMBER -> numberText(item)
         ChecklistItemDto.Type.TEXT -> item.input.trim().ifEmpty { null }
-        ChecklistItemDto.Type.SINGLE_CHOICE -> item.choice?.let { labels[it] ?: it }
-        ChecklistItemDto.Type.MULTI_CHOICE -> item.choices.ifEmpty { null }?.joinToString(", ") { labels[it] ?: it }
+        ChecklistItemDto.Type.SINGLE_CHOICE -> item.choice?.let(labels::get)
+        ChecklistItemDto.Type.MULTI_CHOICE -> labelsOf(item.choices, labels)
         ChecklistItemDto.Type.PHOTO -> null
     }
 }
+
+private fun labelsOf(
+    values: List<String>,
+    labels: Map<String, String>,
+): String? = values.mapNotNull(labels::get).takeIf { it.isNotEmpty() }?.joinToString(", ")
 
 private fun numberText(item: ChecklistItemState): String? {
     val value = item.input.trim().ifEmpty { null } ?: return null
