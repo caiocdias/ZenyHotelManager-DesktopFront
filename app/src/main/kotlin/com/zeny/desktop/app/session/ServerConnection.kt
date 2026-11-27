@@ -104,6 +104,7 @@ import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
+import com.zeny.desktop.core.facade.TaskRequest
 import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.TraceChange
 import com.zeny.desktop.core.facade.TraceFilter
@@ -1183,6 +1184,8 @@ class CoreConnection(
             override suspend fun cleaningTypes(): List<CleaningType> = core.housekeeping.cleaningTypes()
 
             override suspend fun areas(): List<CommonArea> = core.housekeeping.areas()
+
+            override suspend fun request(input: TaskRequest): HousekeepingTask = core.housekeeping.request(input)
 
             override suspend fun roomNumbers(): Map<String, String> =
                 core.rooms.statuses().associate { it.roomId.toString() to it.number }

@@ -32,10 +32,14 @@ private const val SEPARATOR = " · "
 /**
  * A aba "Tarefas": a data (o campo, "Dia anterior", "Próximo dia" e "Hoje"), "Atualizar", a falha com "Tentar de
  * novo", as tarefas da data na ordem do servidor (cada uma abre o detalhe), o vazio e "Carregar mais"; ao lado, a
- * tarefa aberta, com as observações (que só aparecem aqui).
+ * tarefa aberta, com as observações (que só aparecem aqui). Com o formulário da avulsa ([request]), "Nova tarefa
+ * avulsa" aparece na data que ele aceita, ou o aviso de quem pede sem ler os tipos de limpeza.
  */
 @Composable
-fun HousekeepingTasksScreen(state: HousekeepingTasksState) {
+fun HousekeepingTasksScreen(
+    state: HousekeepingTasksState,
+    request: HousekeepingRequestFormState? = null,
+) {
     Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -48,7 +52,14 @@ fun HousekeepingTasksScreen(state: HousekeepingTasksState) {
                     enabled = !state.loading,
                     modifier = Modifier.testTag("hk-tasks-refresh"),
                 ) { Text(HousekeepingText.REFRESH) }
+                if (request?.offeredOn(state.date) == true) {
+                    Button(
+                        onClick = { state.date?.let(request::open) },
+                        modifier = Modifier.testTag("hk-request"),
+                    ) { Text(HousekeepingText.NEW_REQUEST) }
+                }
             }
+            request?.notice?.let { Text(it, Modifier.testTag("hk-request-unavailable")) }
             DatePicker(state)
             state.error?.let { error ->
                 Text(
@@ -74,6 +85,7 @@ fun HousekeepingTasksScreen(state: HousekeepingTasksState) {
             }
         }
     }
+    request?.let { HousekeepingRequestDialog(it) }
 }
 
 @Composable

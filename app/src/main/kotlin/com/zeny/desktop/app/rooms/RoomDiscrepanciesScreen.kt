@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksScreen
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
 import com.zeny.desktop.app.housekeeping.HousekeepingText
@@ -55,7 +56,8 @@ private enum class HousekeepingTab(
  * lê a cada abertura) e fecha ao sair dela, e "Bloqueios", com os [blocks] da área (que vivem acima das abas, com os
  * filtros) quando eles são oferecidos: a lista lê a cada abertura da aba. Clicar numa divergência abre a UH no painel
  * do mapa. O [form] da área ("Bloquear UH" no painel e "Editar" na lista) aparece sobre a aba em que foi aberto. Com
- * as [tasks] (que a área cria só com `housekeeping.tasks.read`), "Tarefas", cujo estado também vive acima das abas.
+ * as [tasks] (que a área cria só com `housekeeping.tasks.read`), "Tarefas", cujo estado também vive acima das abas,
+ * com o formulário da avulsa ([request]).
  */
 @Composable
 @Suppress("LongParameterList") // o que a área entrega; os parâmetros novos ficam no fim, com padrão (C-M6)
@@ -68,6 +70,7 @@ fun HousekeepingTabs(
     blocks: OutOfOrderListState? = null,
     form: OutOfOrderFormState? = null,
     tasks: HousekeepingTasksState? = null,
+    request: HousekeepingRequestFormState? = null,
 ) {
     var chosen by remember(map, tasks) { mutableStateOf<HousekeepingTab?>(null) }
     val tabs = tabsOf(map != null && source != null && authors != null, blocks, tasks)
@@ -99,7 +102,7 @@ fun HousekeepingTabs(
                 }
 
                 HousekeepingTab.TASKS -> {
-                    tasks?.let { HousekeepingTasksScreen(it) }
+                    tasks?.let { HousekeepingTasksScreen(it, request) }
                 }
             }
         }

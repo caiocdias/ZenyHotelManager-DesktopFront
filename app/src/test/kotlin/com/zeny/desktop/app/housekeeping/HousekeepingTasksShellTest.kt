@@ -183,4 +183,22 @@ class HousekeepingTasksShellTest {
             onNodeWithText(HousekeepingText.UNAVAILABLE).assertExists()
         }
     }
+
+    @Test
+    fun receptionistSeesListAndRequest() {
+        // A Recepcionista do seed: lê e pede as tarefas e, pelo perfil de demo, lê os tipos de limpeza.
+        val tasks = FakeHousekeepingTasksSource()
+        tasks.pages[day(27) to null] = Page(listOf(hkTask(TASK_A)), null)
+        shell(Fake(setOf(TASKS_READ, TASKS_REQUEST, CONFIG_READ), tasks)) {
+            openArea()
+
+            onNodeWithTag("hk-tab-tasks").assertIsSelected()
+            onNodeWithTag("hk-task-0").assertTextContains("Pendente", substring = true)
+            onNodeWithTag("hk-request").assertTextContains("Nova tarefa avulsa")
+            onNodeWithTag("hk-request").performClick()
+            waitForIdle()
+            onNodeWithTag("hk-request-submit").assertExists()
+            onNodeWithTag("hk-request-type-0").assertExists()
+        }
+    }
 }

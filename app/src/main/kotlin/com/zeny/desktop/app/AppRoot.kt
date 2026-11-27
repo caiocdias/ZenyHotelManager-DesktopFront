@@ -56,6 +56,7 @@ import com.zeny.desktop.app.guests.GuestProfileDialog
 import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
+import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
 import com.zeny.desktop.app.housekeeping.HousekeepingText
 import com.zeny.desktop.app.login.LoginScreen
@@ -1072,7 +1073,9 @@ private const val HOUSEKEEPING_TASKS_READ = "housekeeping.tasks.read"
 
 /**
  * A Governança: as abas do mapa (com `rooms.status.read` e a porta do mapa) e a aba "Tarefas" (com
- * `housekeeping.tasks.read` e a porta das tarefas); a primeira visível é a padrão, e sem nenhuma das duas, só o aviso.
+ * `housekeeping.tasks.read` e a porta das tarefas), com o formulário da avulsa, que nasce e fecha com ela (a tarefa
+ * criada entra na lista; o resultado desconhecido a relê); a primeira visível é a padrão, e sem nenhuma das duas, só o
+ * aviso.
  * Os estados vivem enquanto a área está aberta na mesma sessão: nascem com a chave da porta, do [sessionId] da casca e
  * das [permissions] dela, e fecham ao sair da área, da casca ou da sessão (o `retry` de um mapa que sobrevivesse
  * reassinaria na sessão nova). Sem `rooms.status.read`, o mapa nem nasce (ele lê e assina ao nascer). Enquanto a
@@ -1106,7 +1109,16 @@ private fun HousekeepingArea(
                 remember(tasksPort, sessionId, permissions) {
                     tasksPort?.let { HousekeepingTasksState(it, scope, permissions) }
                 }
+            val request =
+                remember(tasks) {
+                    if (tasksPort == null || tasks == null) {
+                        null
+                    } else {
+                        HousekeepingRequestFormState(tasksPort, scope, permissions, tasks::add, tasks::refresh)
+                    }
+                }
             DisposableEffect(tasks) { onDispose { tasks?.close() } }
+            DisposableEffect(request) { onDispose { request?.close() } }
             HousekeepingTabs(
                 rooms?.map,
                 roomsSource,
@@ -1116,6 +1128,7 @@ private fun HousekeepingArea(
                 rooms?.blocks,
                 rooms?.form,
                 tasks,
+                request,
             )
         }
     }

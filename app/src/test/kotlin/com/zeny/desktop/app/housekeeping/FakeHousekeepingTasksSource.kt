@@ -4,6 +4,7 @@ import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CleaningType
 import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.HousekeepingTask
+import com.zeny.desktop.core.facade.TaskRequest
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.types.BusinessDate
@@ -20,6 +21,7 @@ internal const val CONFIG_READ = "housekeeping.config.read"
 internal const val REGISTRY_READ = "rooms.registry.read"
 internal const val STATUS_READ = "rooms.status.read"
 internal const val SCHEDULE_READ = "staff.schedule.read"
+internal const val TASKS_REQUEST = "housekeeping.tasks.request"
 internal const val HK_TOPIC = "housekeeping"
 internal const val TASK_EVENT = "housekeeping.task"
 internal const val PLAN_EVENT = "housekeeping.assignment-plan"
@@ -33,6 +35,12 @@ internal const val TASK_C = "0190f000-0000-7000-8000-00000000a003"
 internal const val ROOM_101 = "0190f000-0000-7000-8000-00000000b101"
 internal const val LOBBY = "0190f000-0000-7000-8000-00000000c001"
 internal const val CHECKOUT_TYPE = "0190f000-0000-7000-8000-00000000d001"
+internal const val TOUCH_UP_TYPE = "0190f000-0000-7000-8000-00000000d002"
+internal const val OLD_TYPE = "0190f000-0000-7000-8000-00000000d003"
+internal const val ROOM_205 = "0190f000-0000-7000-8000-00000000b205"
+internal const val POOL = "0190f000-0000-7000-8000-00000000c002"
+internal const val CLOSED_AREA = "0190f000-0000-7000-8000-00000000c003"
+internal const val REQUESTED = "0190f000-0000-7000-8000-00000000a0ff"
 internal const val HOUSEKEEPER = "0190f000-0000-7000-8000-00000000e001"
 internal const val NOTES = "Toalhas extras SIGILO"
 
@@ -89,7 +97,8 @@ internal fun taskEvent(
 
 /**
  * A porta das tarefas num teste: as páginas por data e cursor, a tarefa por id, os nomes (tipos, áreas e UHs), a data
- * operacional, o stream e as leituras pedidas. As leituras "presas" esperam o teste completar, na ordem do pedido.
+ * operacional, o stream, a avulsa e as leituras pedidas. As leituras "presas" esperam o teste completar, na ordem do
+ * pedido. A avulsa criada volta `PENDING`, `AD_HOC`, com o id [REQUESTED] e a versão 1.
  */
 @Suppress("TooManyFunctions") // uma operação por leitura da porta, mais o stream
 internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
@@ -104,10 +113,12 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
 
     val heldPages = ArrayDeque<CompletableDeferred<Page<HousekeepingTask>>>()
     val heldTasks = ArrayDeque<CompletableDeferred<HousekeepingTask>>()
+    val heldRequests = ArrayDeque<CompletableDeferred<Unit>>()
 
     var tasksFailure: Exception? = null
     var taskFailure: Exception? = null
     var namesFailure: Exception? = null
+    var requestFailure: Exception? = null
 
     var cleaningTypes = listOf(CleaningType(CHECKOUT_TYPE, "Limpeza de saída", "CHECKOUT_CLEANING", true))
     var areas = listOf(CommonArea(LOBBY, "Lobby", true))
@@ -120,6 +131,7 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
     var areasRequests = 0
     var roomsRequests = 0
     var businessDayRequests = 0
+    val requests = mutableListOf<TaskRequest>()
 
     var subscriptions = 0
     var activeSubscriptions = 0
@@ -165,6 +177,21 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
         roomsRequests++
         namesFailure?.let { throw it }
         return rooms
+    }
+
+    override suspend fun request(input: TaskRequest): HousekeepingTask {
+        requests += input
+        heldRequests.removeFirstOrNull()?.await()
+        requestFailure?.let { throw it }
+        return hkTask(
+            REQUESTED,
+            date = input.date,
+            room = input.roomId,
+            area = input.areaId,
+            source = "AD_HOC",
+            notes = input.notes,
+            version = 1,
+        )
     }
 
     override suspend fun businessDay(): BusinessDay {

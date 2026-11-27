@@ -29,6 +29,14 @@ object HousekeepingText {
     const val HOUSEKEEPER = "Camareira"
     const val NO_HOUSEKEEPER = "Sem camareira"
     const val ARRIVAL = "Chegada prevista"
+    const val NEW_REQUEST = "Nova tarefa avulsa"
+    const val REQUEST_NEEDS_TYPES = "Para pedir uma tarefa avulsa, o seu perfil precisa ler os tipos de limpeza."
+    const val NOTES_WARNING = "Não escreva dado do hóspede (nome, documento, contato)."
+    const val NOTES_TOO_LONG = "As observações passam de 500 caracteres."
+    const val REQUEST_INVALID = "Confira o tipo de limpeza, o local e as observações."
+    const val UNKNOWN_OUTCOME = "Não foi possível confirmar o pedido. Atualize a lista antes de pedir de novo."
+    const val CANCEL = "Cancelar"
+    const val SUBMIT = "Pedir"
     private const val NO_TIME = "—"
 
     private val statuses =
