@@ -40,6 +40,7 @@ import com.zeny.desktop.design.theme.ZenyTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private const val ME_ID = "0190f000-0000-7000-8000-0000000000a1"
 private const val AREA_LABEL = "Governança"
@@ -307,6 +308,29 @@ class HousekeepingTasksShellTest {
             inShell(MANAGER_SHELL, "hk-task-0").assertTextContains("Atribuída", substring = true)
             inShell(MANAGER_SHELL, "hk-task-0").assertTextContains(BIA, substring = true)
             inShell(MANAGER_SHELL, "hk-task-1").assertTextContains(CAU, substring = true)
+        }
+    }
+
+    @Test
+    fun switchingToAnotherAreaClosesTheHousekeepingSubscriptions() {
+        // Testador de etapa: trocar de área na mesma sessão fecha os estados das tarefas e do plano.
+        val tasks = FakeHousekeepingTasksSource()
+        tasks.pages[day(27) to null] = Page(listOf(hkTask(TASK_A)), null)
+        shell(Fake(PLANNER + "checklists.executions.read", tasks)) {
+            openArea()
+            onNodeWithTag("hk-tab-plan").performClick()
+            waitForIdle()
+            assertTrue(tasks.activeSubscriptions >= 1, "a Governança não assinou o tópico")
+
+            onNodeWithText("Checklists").performClick()
+            waitForIdle()
+            assertEquals(0, tasks.activeSubscriptions, "a assinatura sobreviveu à troca de área")
+
+            // Voltar abre estados novos, com uma assinatura viva de novo.
+            val before = tasks.subscriptions
+            openArea()
+            assertTrue(tasks.subscriptions > before, "a volta à área não assinou de novo")
+            assertTrue(tasks.activeSubscriptions >= 1)
         }
     }
 
