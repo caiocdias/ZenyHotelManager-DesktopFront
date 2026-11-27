@@ -68,6 +68,9 @@ class NotificationPreferencesState(
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val stateScope = CoroutineScope(scope.coroutineContext + jobs)
     private var loadJob: Job? = null
+
+    /** A leitura vigente: só ela baixa o [loading] (a cancelada por outro [open] termina depois de ele o ligar). */
+    private var loadGeneration = 0
     private var closed = false
 
     /** Abre o diálogo e lê as preferências do servidor (sempre: o que outro aparelho gravou também aparece). */
@@ -78,6 +81,7 @@ class NotificationPreferencesState(
         rows = emptyList()
         loading = true
         loadJob?.cancel()
+        val generation = ++loadGeneration
         loadJob =
             stateScope.launch {
                 try {
@@ -88,7 +92,7 @@ class NotificationPreferencesState(
                     currentCoroutineContext().ensureActive()
                     message = errorMessage(e.asApiError())
                 } finally {
-                    loading = false
+                    if (generation == loadGeneration) loading = false
                 }
             }
     }
@@ -142,6 +146,7 @@ class NotificationPreferencesState(
     fun cancel() {
         if (saving) return
         loadJob?.cancel()
+        loadGeneration++
         loading = false
         hide()
     }
