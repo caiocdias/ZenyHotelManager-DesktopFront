@@ -192,7 +192,7 @@ Desde a rodada 5 do M0 (servidor em `c942a356df5f`), o marco cobre também a ope
 | H1 | Pelo desktop, o seed consegue criar modelos de checklist publicados e uma rotina, usando a API de modelos que o front só ganha no M7 | O roteiro do M6 usa uma execução avulsa de um modelo criado por `curl` | E03 |
 | H2 | Alguma operação do contrato já dispara notificações para o painel (por exemplo, a diferença de caixa do M4) | O roteiro mostra o painel vazio e o contador zerado; a demonstração fica para depois | E05 |
 | H3 | Na rodada do M0 que vier antes deste marco, o servidor já terá a M6 E11 dele (as etapas do fechamento e o avanço da data) | A E08 continua `#bloqueada`, e essa análise do M0 decide entre esperar ou tirar a E08 das dependências do gate, registrando no histórico | E08 — **confirmada (2026-11-15)** pela análise da rodada 3 do M0: a `main` do servidor em `5e06f16d51ff` tem a M6 E11 dele `#concluida`, e a M0 E03 fixa esse commit. A E08 passou a `#pendente` |
-| H4 | O seed consegue pôr camareiras escaladas na data operacional (funcionários, turnos e escala pelas operações de `staff`), para a distribuição ter a quem atribuir. A distribuição recusa colaborador não escalado na data (`422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`) | A sugestão deixa as tarefas sem camareira, e o roteiro mostra a publicação sem atribuição | E09, E07 |
+| H4 | O seed consegue pôr camareiras escaladas na data operacional (funcionários, turnos e escala pelas operações de `staff`), para a distribuição ter a quem atribuir. A distribuição recusa colaborador não escalado na data (`422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`) | A sugestão deixa as tarefas sem camareira, e o roteiro mostra a publicação sem atribuição | E09, E07 — **confirmada (2026-11-27)** pela E09: contra o seed (escala da E06), a sugestão, a troca de camareira e a publicação deixaram as tarefas `ASSIGNED` com a camareira e a posição (`LiveHousekeepingTasksCheck`) |
 | H5 | O ogen gera as respostas `text/csv` e XLSX com acesso aos bytes do corpo, que o `core` entrega à tela sem conversão. A M0 E05 registra o tipo gerado | Sem os bytes, a exportação precisa de outra decisão de arquitetura (ADR 0007), e a E13 se bloqueia nesse trecho | E13 |
 | H6 | O seed consegue criar um usuário com o modelo Manutenção e uma OS, pelas operações de `users` e `work-orders` | O roteiro faz as ações da OS como Gerente, que tem as mesmas permissões | E12, E07 |
 
@@ -305,7 +305,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
-| E09 | Tarefas do dia e distribuição | #em-andamento | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
+| E09 | Tarefas do dia e distribuição | #concluida | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
 | E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
@@ -854,7 +854,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E09 — Tarefas do dia e distribuição — #em-andamento
+## E09 — Tarefas do dia e distribuição — #concluida
 
 **Objetivo:** a área Governança mostra as tarefas de uma data (por padrão, a data operacional), na ordem do servidor: primeiro as UHs com chegada, depois pela prioridade. Cada tarefa mostra a situação, o tipo de limpeza, a UH ou a área, a camareira e os créditos. A tela abre o detalhe e solicita uma tarefa avulsa numa UH ou numa área. A Governanta e o Gerente montam o plano do dia: pedem a sugestão do servidor, ajustam (movem, atribuem ou retiram tarefas) e publicam. A lista e o plano se atualizam ao vivo pelo tópico `housekeeping`.
 
@@ -880,11 +880,11 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Critérios de aceite:**
 
-- [ ] Como Governanta, a lista da data operacional do seed mostra as tarefas na ordem do servidor, e uma situação desconhecida aparece como "Outro (VALOR)".
-- [ ] Uma avulsa criada como Recepcionista aparece na lista dela na hora e na da Governanta ao atualizar. A publicação do plano feita pela Governanta atualiza a lista do Gerente, em outra sessão, em até 2 s, sem recarregar.
-- [ ] Sugerir, mover uma tarefa para outra camareira e publicar deixa as tarefas `ASSIGNED`, com a camareira e a posição do plano. Uma publicação com versão velha trata o `412`, relendo o plano.
-- [ ] Como Recepcionista, a área mostra a lista e a avulsa, sem as ações do plano. Um usuário só com `OWN` em `housekeeping.tasks.execute` (a Camareira do seed) não vê a área (ADR 0015).
-- [ ] As recusas da distribuição aparecem em pt-BR no campo ou na tarefa, sem `code` cru. Entre elas, `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED` e `ASSIGNMENT_TASK_NOT_ASSIGNABLE`.
+- [x] Como Governanta, a lista da data operacional do seed mostra as tarefas na ordem do servidor, e uma situação desconhecida aparece como "Outro (VALOR)".
+- [x] Uma avulsa criada como Recepcionista aparece na lista dela na hora e na da Governanta ao atualizar. A publicação do plano feita pela Governanta atualiza a lista do Gerente, em outra sessão, em até 2 s, sem recarregar.
+- [x] Sugerir, mover uma tarefa para outra camareira e publicar deixa as tarefas `ASSIGNED`, com a camareira e a posição do plano. Uma publicação com versão velha trata o `412`, relendo o plano.
+- [x] Como Recepcionista, a área mostra a lista e a avulsa, sem as ações do plano. Um usuário só com `OWN` em `housekeeping.tasks.execute` (a Camareira do seed) não vê a área (ADR 0015).
+- [x] As recusas da distribuição aparecem em pt-BR no campo ou na tarefa, sem `code` cru. Entre elas, `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED` e `ASSIGNMENT_TASK_NOT_ASSIGNABLE`.
 
 **Validação obrigatória:**
 
@@ -912,12 +912,38 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e09.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e09.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada com 6 Importantes (versão da tarefa da lista inexistente no contrato, origem dos dados das tarefas do plano, chave do setor ausente no `core` e regra de turno, Task 2 acima de 12 arquivos, renomear a role do PF-01, dependência não declarada), todos corrigidos; rodada 1 **aprovada com notas**. Depois da revisão da Task 1, a Task 3 ganhou o critério dos nomes das camareiras na aba "Tarefas" (nenhuma fatia o cobria).
+- **Retomada:** a sessão do orquestrador foi fechada no meio da Task 1 (core commitado em `e18a330`, app sem commit). Um desenvolvedor novo conferiu e completou o trabalho herdado, sem descartá-lo.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `8ee88e1`:
+  - documentação: `8ee88e1` (início), `cedd4cb`, `2478fe2` (PF-07), `6b2a915`, `25ed700` (plano e revisão), `4b96223` (critério novo da Task 3) e o commit deste handoff;
+  - **Task 1** (aba "Tarefas" ao vivo), `25ed700..495a969`: `e18a330` (core), `a7c5549` (app); o testador adaptou os ataques do mapa à regra das abas (`495a969`). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **Task 2** (avulsa e seed), `4b96223..0d86726`: `b355281` (core), `3d02919` (app), `e86e236` (seed e role de demo); o testador adaptou os ataques do `UserSeeder` à segunda role (`0d86726`). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes; as 28 asserções trocadas (uma role → duas) julgadas justificadas;
+  - **Task 3** (plano do dia e nomes), `0d86726..9de10d4`: `c2f1a7f` (core, `HousekeepingPlanFacade`, `Department.key`), `9de10d4` (aba "Plano do dia"). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `5c61a2f` (ataques; 2 vermelhos reais) e `a563153` (`LiveHousekeepingTasksCheck`);
+  - **correção do fim da etapa, rodada 1:** `9a43b4c` (resultado desconhecido da avulsa como o `core` classifica: o vermelho do testador), `a550dc9` (a data operacional da avulsa relida quando falha, com aviso), `3007f52` (UH estável da terceira avulsa do seed), `6ed47b0` (`ASSIGNMENT_TASK_NOT_ASSIGNABLE` sem linha à vista vai à mensagem do plano).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `8ee88e1..9de10d4`: **aprovada com ressalvas**, 0 Críticos, 0 Importantes, 3 Menores novos; triagem: só a data operacional lida uma vez pelo formulário antes do merge. Seção "Revisão de arquitetura" × ledger: batem. Re-revisão de `9de10d4..6ed47b0` (a correção e os testes do testador, julgados legítimos e fortes): os 4 achados resolvidos, 0 Críticos, 0 Importantes.
+- **Critérios verificados:**
+  - **`LiveHousekeepingTasksCheck`**, rodada pelo orquestrador no `zeny-front` semeado, em `a563153` e de novo em `6ed47b0`: 4 testes, 0 pulados, 0 falhas. Pelos estados reais: a Governanta vê as tarefas da data operacional na ordem do servidor, iguais às da API (critério 1); a avulsa da Recepcionista aparece na lista dela na hora e na da Governanta ao "Atualizar" (critério 2); a Governanta sugere, move uma tarefa para a outra camareira escalada e publica, e as tarefas ficam `ASSIGNED` com a camareira e a posição (critério 3); a outra sessão viu a atribuição em 104 ms e 81 ms, sem recarregar (critério 2); a publicação com a versão anterior recebe `412` e a tela relê o plano (critério 3); a Recepcionista não tem a aba "Plano do dia" (critério 4).
+  - **Testes de estado e de casca:** `unknownStatusShowsOther` (critério 1); `requestAppearsInTheListAtOnce` e `publicationUpdatesAnotherSessionList` (critério 2); `suggestMoveAndPublishAssignTheTasks` e `staleVersionPublishRereadsThePlan` (critério 3); `receptionistSeesListAndRequest`, `receptionistHasNoPlanTab`, `housekeepingAreaFollowsTasksRead` e `AreasTest.housekeepingIsOfferedWithStatusOrTasksRead` (critério 4: a Camareira, só com `housekeeping.tasks.execute`, não vê a área; o ambiente não tem credencial da Camareira para a verificação ao vivo); `distributionRefusalsLandOnTheFieldOrTheTask` e `notAssignableWithoutAVisibleTaskGoesToThePlanMessage` (critério 5).
+  - **Seed** contra o `zeny-front`: "Tarefas de governança: 3 avulsas criadas" e "perfis: 1 criados, 1 já existiam"; reexecuções (também com o código da correção) com 0 criadas e 3 já existiam, e perfis 0/2.
+  - **Gate do projeto** em `6ed47b0`: `./gradlew build` BUILD SUCCESSFUL (4 min 57 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `9de10d4`; nenhuma dependência mudou na etapa): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 8ee88e1`, em `6ed47b0`): exit 1, com 28 `ASSERCAO_REMOVIDA` nos testes do `UserSeeder` (uma role de demo → duas, com asserções iguais ou mais fortes), julgadas justificadas nas revisões.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - **Perfil de demo da Recepção (PF-07):** o seed dá à Recepcionista a role "Consulta de tipos de limpeza (demo)" (`housekeeping.config.read` `ALL`), porque a avulsa exige o tipo e o modelo padrão da Recepção não lê os tipos. Efeito colateral: a Recepcionista do seed também lê os créditos e as faxinas programadas (só leitura). Com o modelo padrão, a avulsa fica indisponível para a Recepção no desktop, com o aviso, até o servidor atender o PF-07.
+  - Tarefas e plano como abas da Governança ("Tarefas" e "Plano do dia"); a área aparece com `rooms.status.read` ou `housekeeping.tasks.read`, e "Mapa", "Divergências" e "Bloqueios" só com `rooms.status.read`.
+  - A avulsa sem `Idempotency-Key` (o contrato não a tem): resposta ilegível, sessão encerrada, 5xx (com ou sem corpo) e falha de rede contam como resultado desconhecido, com o aviso fixo e a lista relida, sem reenvio; o `409 HOUSEKEEPING_TASK_ALREADY_EXISTS` impede a duplicata.
+  - "Sugerir" sobre um plano já existente refaz o rascunho sem pedir confirmação (o plano não pedia); um clique errado desfaz os ajustes. Acrescentar a confirmação é uma mudança pequena, se o usuário quiser.
+  - Mover uma tarefa a leva ao fim da lista da camareira escolhida; não há reordenação dentro de uma camareira.
+  - "Fora do plano" mostra só as `PENDING` da data; as de datas anteriores entram pela sugestão.
+- **Para o arquiteto:** o ADR 0015 chama de "(PF-07)" a alternativa descartada da leitura `OWN`; hoje o PF-07 é outro pedido (tipos de limpeza legíveis com `housekeeping.tasks.request`).
+- **Notas para a próxima etapa (E10 e E11):**
+  - A verificação ao vivo é `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 1200 ./gradlew :app:test --tests '*LiveHousekeepingTasksCheck' --rerun)`. Exige o seed do dia e deixa no ambiente uma avulsa nova e o plano publicado a cada execução. O ambiente não tem senha do Gerente (só o PIN do aprovador): a "outra sessão" é a Recepcionista.
+  - **Obrigatório na E10:** o estado do plano relê tudo (plano, todas as páginas das tarefas, as de outra data, a escala e os setores) a cada `housekeeping.task`, mesmo com a aba fechada; a execução multiplica esses eventos. Coalesça as releituras ou releia só com a aba visível, e guarde os setores.
+  - A lista "Tarefas" volta à primeira página (50) a cada recarga automática (`housekeeping.assignment-plan`, `reset`, id desconhecido da data); uma rajada de ids desconhecidos reinicia a carga. A E10 deve preservar as páginas carregadas.
+  - Menores adiados: a resposta da lista da mesma geração pode sobrescrever uma releitura por id mais nova; os nomes de tipos e áreas são lidos uma vez por abertura da área; a escala que falha por rede deixa o seletor vazio sem aviso, e o seletor mantém a camareira depois de `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`; `ASSIGNMENT_TASK_NOT_ASSIGNABLE` com ids mistos marca só os visíveis; o diálogo da avulsa sem UH nem área (perfil sem as duas leituras) fica sem aviso; `AdHocTaskSpec` do seed com `notes` no `toString` (texto fixo de demo); a data operacional do formulário não é relida na virada do dia; alguns testes comparam constantes. `HousekeepingPlanState.kt` tem 475 linhas (a montagem pura está em `HousekeepingPlanView.kt`): o próximo a crescer deve ser dividido.
+  - Tags além do plano: `hk-plan-target-*` (o seletor de camareira) e `hk-request-date-error`. As tags `hk-plan-move-<n>` e `hk-plan-remove-<n>` usam o índice da linha.
 
 ---
 
