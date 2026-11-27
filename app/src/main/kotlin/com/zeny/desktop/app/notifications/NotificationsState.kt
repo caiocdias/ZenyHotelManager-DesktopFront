@@ -104,11 +104,12 @@ class NotificationsState(
         subscribe()
     }
 
-    /** Abre o painel e lê a primeira página do filtro (com as preferências e o fuso, se ainda não lidos). */
+    /** Abre o painel, relê o contador e lê a primeira página do filtro (com as preferências e o fuso, se faltarem). */
     fun openPanel() {
         if (closed) return
         panelOpen = true
         message = null
+        requestCount()
         restartList()
     }
 
@@ -121,9 +122,13 @@ class NotificationsState(
         listPending = false
     }
 
+    /** Outro filtro: as linhas do anterior somem na hora e a primeira página do novo é lida. */
     fun selectFilter(value: NotificationFilter) {
         if (closed || value == filter) return
         filter = value
+        items = emptyList()
+        cursor = null
+        publish()
         restartList()
     }
 

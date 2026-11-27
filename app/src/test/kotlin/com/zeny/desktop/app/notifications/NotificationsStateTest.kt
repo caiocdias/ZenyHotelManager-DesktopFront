@@ -168,6 +168,45 @@ class NotificationsStateTest {
         }
 
     @Test
+    fun openingThePanelRereadsTheCount() =
+        runTest {
+            val source = FakeNotificationsSource().withUnread(1)
+            val state = ready(source)
+            assertEquals("1", state.badge)
+            val counts = source.countCalls
+
+            // Uma chega sem que a mensagem dela tenha passado (a assinatura caiu, por exemplo).
+            source.server.add(0, notification(2))
+            state.openPanel()
+            runCurrent()
+
+            assertEquals(counts + 1, source.countCalls, "abrir o painel relê o contador")
+            assertEquals("2", state.badge)
+        }
+
+    @Test
+    fun anotherFilterClearsTheRowsAtOnce() =
+        runTest {
+            val source = FakeNotificationsSource()
+            source.server += listOf(notification(2, read = true), notification(1))
+            val state = opened(source)
+            assertEquals(listOf(notificationId(2), notificationId(1)), state.ids())
+
+            source.holdPages = true
+            state.selectFilter(NotificationFilter.UNREAD)
+
+            assertTrue(state.rows.isEmpty(), "as linhas do filtro anterior somem antes da leitura")
+            assertFalse(state.hasMore)
+            assertTrue(state.loading)
+            runCurrent()
+            assertTrue(state.rows.isEmpty(), "nem enquanto a leitura do novo filtro está na rede")
+
+            source.heldPages.removeAt(0).complete(Unit)
+            runCurrent()
+            assertEquals(listOf(notificationId(1)), state.ids())
+        }
+
+    @Test
     fun emptyListAndListFailure() =
         runTest {
             val source = FakeNotificationsSource()
