@@ -400,6 +400,42 @@ class RoomMapShellAtaqueTest {
         }
 
     @Test
+    fun fixedShellSessionWithConnectionEndedEmptiesBoardAndReopensOnlyOnTheSameSession() =
+        runComposeUiTest {
+            val rooms = BroadcastRoomsSource()
+            val fake = Fake(rooms = rooms, initial = SessionState.Active("u-ana", "s-1", false))
+            // A casca real mantém o `sessionId` que tinha; só a conexão muda de estado.
+            setContent { ZenyTheme { AreaContent(Area.HOUSEKEEPING, fake, "s-1", setOf(ROOMS)) } }
+            waitForIdle()
+            emit(rooms, RealtimeEvent.Ready)
+            tile(1).assertExists()
+            assertEquals(1, rooms.active)
+
+            fake.state.value = SessionState.Ended("Sua sessão foi encerrada. Entre novamente.")
+            waitForIdle()
+            onNodeWithText("Mapa de UHs").assertDoesNotExist()
+            tile(1).assertDoesNotExist()
+            assertEquals(0, rooms.active, "a assinatura sobreviveu ao fim da sessão com o sessionId da casca fixo")
+            emit(rooms, RealtimeEvent.Reset)
+            rooms.fake.message(roomId(1), 9)
+            waitForIdle()
+            assertEquals(1, rooms.statusesStarted, "evento aplicado depois do fim da sessão")
+            assertTrue(rooms.fake.statusCalls.isEmpty())
+
+            fake.state.value = SessionState.Active("u-ana", "s-2", false)
+            waitForIdle()
+            onNodeWithText("Mapa de UHs").assertDoesNotExist()
+            assertEquals(1, rooms.subscriptions, "a sessão s-2 abriu o mapa com as permissões da s-1")
+
+            fake.state.value = SessionState.Active("u-ana", "s-1", false)
+            waitForIdle()
+            onNodeWithText("Mapa de UHs").assertExists()
+            tile(1).assertDoesNotExist()
+            assertEquals(2, rooms.subscriptions)
+            assertEquals(1, rooms.active)
+        }
+
+    @Test
     fun logoutStopsApplyingStreamEvents() {
         val rooms = BroadcastRoomsSource()
         shell(Fake(rooms = rooms)) {
