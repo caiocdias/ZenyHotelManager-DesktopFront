@@ -85,6 +85,7 @@ class EndOfDayPendingState(
     private var zone: ZoneId? = null
     private var generation = 0
     private var closed = false
+    private var shownBefore = false
 
     var view by mutableStateOf<EndOfDayPendingView?>(null)
         private set
@@ -97,6 +98,14 @@ class EndOfDayPendingState(
 
     init {
         refresh()
+    }
+
+    /**
+     * A aba "Pendências" voltou à vista (de "Execuções", onde o dia pode ter fechado): relê as listas. Na primeira vez
+     * não relê, porque o estado já leu ao nascer.
+     */
+    fun onShown() {
+        if (shownBefore) refresh() else shownBefore = true
     }
 
     /** Relê as quatro listas; a lista à vista fica até a nova chegar. */

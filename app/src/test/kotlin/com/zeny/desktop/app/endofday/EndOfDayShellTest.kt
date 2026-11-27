@@ -192,6 +192,29 @@ class EndOfDayShellTest {
             assertEquals(1, source.cancelledReads, "a leitura em voo não foi cancelada ao sair da área")
         }
 
+    /** Depois de fechar o dia na aba "Execuções", voltar à aba "Pendências" relê as pendências (uma vez por volta). */
+    @Test
+    fun pendingRereadsWhenTheTabIsShownAgain() =
+        runComposeUiTest {
+            val source = FakeEndOfDaySource()
+            val fake = Fake(MANAGER, source, loggedIn = true)
+            setContent {
+                ZenyTheme { AreaContent(Area.END_OF_DAY, fake, "s-1", MANAGER, user = SessionUser(ME_ID, "Ana Souza")) }
+            }
+            waitForIdle()
+            assertEquals(1, source.pendingRequests, "a aba leu mais de uma vez ao abrir")
+
+            onNodeWithTag("eod-tab-runs").performClick()
+            waitForIdle()
+            assertEquals(1, source.pendingRequests, "sair da aba releu as pendências")
+            source.pending = NOTHING_PENDING
+            onNodeWithTag("eod-tab-pending").performClick()
+            waitForIdle()
+
+            assertEquals(2, source.pendingRequests, "voltar à aba não releu as pendências")
+            onNodeWithTag("eod-pending-empty-folios").assertExists()
+        }
+
     @Test
     fun goToCashierOpensTheAccountsArea() {
         val source = FakeEndOfDaySource()
