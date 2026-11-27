@@ -18,6 +18,7 @@ import com.zeny.desktop.core.facade.GuestPrivacyFacade
 import com.zeny.desktop.core.facade.GuestRightsFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
+import com.zeny.desktop.core.facade.NotificationsFacade
 import com.zeny.desktop.core.facade.OutOfOrderFacade
 import com.zeny.desktop.core.facade.PaymentsFacade
 import com.zeny.desktop.core.facade.PendingFacade
@@ -45,6 +46,7 @@ import com.zeny.desktop.sdk.client.GuestsApi
 import com.zeny.desktop.sdk.client.HotelApi
 import com.zeny.desktop.sdk.client.IamApi
 import com.zeny.desktop.sdk.client.MetaApi
+import com.zeny.desktop.sdk.client.NotificationsApi
 import com.zeny.desktop.sdk.client.RatesApi
 import com.zeny.desktop.sdk.client.ReservationsApi
 import com.zeny.desktop.sdk.client.RoomsApi
@@ -123,6 +125,7 @@ class ZenyCore internal constructor(
     val companies: CompaniesFacade = CompaniesFacade(sdkApis.guests, sdkExecutor)
     val checklists: ChecklistsFacade = ChecklistsFacade(sdkApis.checklists, sdkApis.files, sdkExecutor, storageHttp)
     val checklistReports: ChecklistReportsFacade = ChecklistReportsFacade(sdkApis.checklists, sdkExecutor)
+    val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
@@ -179,4 +182,5 @@ class Apis(
     val billing: BillingApi by lazy { BillingApi(base) }
     val files: FilesApi by lazy { FilesApi(base) }
     val checklists: ChecklistsApi by lazy { ChecklistsApi(base) }
+    val notifications: NotificationsApi by lazy { NotificationsApi(base) }
 }
