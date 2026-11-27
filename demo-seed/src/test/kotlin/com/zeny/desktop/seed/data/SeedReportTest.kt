@@ -68,4 +68,21 @@ class SeedReportTest {
         again.duplicatePair(created = false)
         assertEquals(listOf("par de duplicados: já existia"), again.lines())
     }
+
+    @Test
+    fun staffLineComesAfterTheChecklistTemplateAndBeforeWarnings() {
+        val report = SeedReport()
+        report.warn("algo")
+        report.staff(shifts = 5, employees = 7, entries = 84)
+        report.checklistTemplate(created = false, published = false)
+        assertEquals(
+            listOf(
+                "Modelo de checklist: já existia",
+                "Escala: 5 turnos, 7 colaboradores, 84 entradas",
+                "aviso: algo",
+            ),
+            report.lines(),
+        )
+        assertTrue(SeedItem.entries.none { it.label.startsWith("Escala") }, "linha própria, nunca SeedItem")
+    }
 }

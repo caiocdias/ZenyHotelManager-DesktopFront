@@ -37,8 +37,11 @@ import com.zeny.desktop.seed.sdk.SdkFolioGateway
 import com.zeny.desktop.seed.sdk.SdkGuestCareGateway
 import com.zeny.desktop.seed.sdk.SdkPendingGateway
 import com.zeny.desktop.seed.sdk.SdkSessionFactory
+import com.zeny.desktop.seed.sdk.SdkStaffGateway
 import com.zeny.desktop.seed.sdk.SdkTraceGateway
 import com.zeny.desktop.seed.sdk.SdkUserGateway
+import com.zeny.desktop.seed.staff.StaffGateway
+import com.zeny.desktop.seed.staff.StaffSeeder
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.util.Locale
@@ -70,6 +73,9 @@ data class AdminContext(
 
     /** A porta dos modelos de checklist, no corpo pelo mesmo motivo; sem ela, o modelo da demo não é semeado. */
     var checklists: ChecklistGateway? = null
+
+    /** A porta do pessoal e da escala, no corpo pelo mesmo motivo; sem ela, turnos, colaboradores e escala não vêm. */
+    var staff: StaffGateway? = null
 }
 
 /** O programa: abre o administrador, semeia configuração, usuários e reservas e imprime o relatório. */
@@ -107,6 +113,7 @@ object DemoSeed {
             it.duplicates = bookings
             it.guestCare = SdkGuestCareGateway(seed)
             it.checklists = SdkChecklistGateway(seed)
+            it.staff = SdkStaffGateway(seed)
         }
     }
 
@@ -177,6 +184,8 @@ object DemoSeed {
             // Depois do par: o anexo recusado só avisa, e uma recusa antes dele não desfaz o que já foi semeado.
             admin.guestCare?.let { GuestCareSeeder(it, report).seed(GuestCareCatalog.build()) }
             admin.checklists?.let { ChecklistSeeder(it, report).seed() }
+            // Depois dos usuários: os colaboradores ligados a eles são achados pelo `userId`.
+            admin.staff?.let { StaffSeeder(it, admin.users, report).seed(data.users, admin.businessDate()) }
             return report
         } finally {
             admin.session.shutDown()
