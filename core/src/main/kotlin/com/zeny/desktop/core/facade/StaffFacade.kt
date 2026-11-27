@@ -93,10 +93,19 @@ class StaffFacade internal constructor(
             employeeId = it.employeeId.toString(),
             employeeName = it.employeeName,
             departmentId = it.departmentId.toString(),
-            kind = ScheduleKind.valueOf(it.kind.name),
+            kind = kindOf(it.kind),
             shift = (it.shift as? Option.Some)?.value?.let(::shiftOf),
             note = (it.note as? Option.Some)?.value,
         )
+
+    private fun kindOf(kind: ScheduleEntryResponse.Kind): ScheduleKind =
+        when (kind) {
+            ScheduleEntryResponse.Kind.SHIFT -> ScheduleKind.SHIFT
+            ScheduleEntryResponse.Kind.SWAP -> ScheduleKind.SWAP
+            ScheduleEntryResponse.Kind.DAY_OFF -> ScheduleKind.DAY_OFF
+            ScheduleEntryResponse.Kind.ABSENCE -> ScheduleKind.ABSENCE
+            ScheduleEntryResponse.Kind.VACATION -> ScheduleKind.VACATION
+        }
 
     private fun shiftOf(it: EntryShiftResponse) =
         EntryShift(it.id.toString(), it.name, timeOf(it.start), timeOf(it.end), it.crossesMidnight)
