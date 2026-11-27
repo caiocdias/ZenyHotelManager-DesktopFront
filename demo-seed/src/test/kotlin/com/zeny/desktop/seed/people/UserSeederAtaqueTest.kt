@@ -142,7 +142,8 @@ class UserSeederAtaqueTest {
             iam.plant("recepcao", "Senha-Antiga-222", mustChange = true, active = false, roleIds = setOf("outra"))
             seed()
             assertAllWork()
-            assertEquals(setOf("outra", "role-r", "custom-1"), iam.users.getValue("recepcao").roleIds)
+            // custom-1 e custom-2: as duas roles de demo da recepção (setores e tipos de limpeza), na ordem do seed
+            assertEquals(setOf("outra", "role-r", "custom-1", "custom-2"), iam.users.getValue("recepcao").roleIds)
             assertTrue((iam.failuresByLogin["recepcao"] ?: 0) <= 1)
             assertNoOpenSessions()
         }
