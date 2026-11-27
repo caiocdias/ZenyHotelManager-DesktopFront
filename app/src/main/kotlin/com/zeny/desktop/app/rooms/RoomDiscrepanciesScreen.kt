@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.zeny.desktop.app.housekeeping.DamageReportsScreen
+import com.zeny.desktop.app.housekeeping.DamageReportsState
 import com.zeny.desktop.app.housekeeping.HousekeepingPlanScreen
 import com.zeny.desktop.app.housekeeping.HousekeepingPlanState
 import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
@@ -55,6 +57,7 @@ private enum class HousekeepingTab(
     TASKS(HousekeepingText.TAB_TASKS, "hk-tab-tasks"),
     PLAN(HousekeepingText.TAB_PLAN, "hk-tab-plan"),
     LOST_FOUND(OccurrenceText.TAB_LOST_FOUND, "hk-tab-lostfound"),
+    DAMAGES(OccurrenceText.TAB_DAMAGES, "hk-tab-damages"),
 }
 
 /**
@@ -67,7 +70,9 @@ private enum class HousekeepingTab(
  * com o formulário da avulsa ([request]). Com o [plan] oferecido (que a área cria só com as tarefas e
  * `housekeeping.assignments.manage`), "Plano do dia", na data da aba "Tarefas"; o estado dele também vive acima das
  * abas. Com o [lostAndFound] (que a área cria só com `housekeeping.occurrences.report` ou
- * `housekeeping.lostfound.manage` e a porta das ocorrências), "Achados", cujo estado também vive acima das abas.
+ * `housekeeping.lostfound.manage` e a porta das ocorrências), "Achados", cujo estado também vive acima das abas. Com
+ * os [damages] (que a área cria só com `housekeeping.occurrences.report` ou `housekeeping.damages.manage` e a porta
+ * das ocorrências), "Danos", cujo estado também vive acima das abas.
  */
 @Composable
 @Suppress("LongParameterList") // o que a área entrega; os parâmetros novos ficam no fim, com padrão (C-M6)
@@ -83,9 +88,11 @@ fun HousekeepingTabs(
     request: HousekeepingRequestFormState? = null,
     plan: HousekeepingPlanState? = null,
     lostAndFound: LostAndFoundState? = null,
+    damages: DamageReportsState? = null,
 ) {
     var chosen by remember(map, tasks) { mutableStateOf<HousekeepingTab?>(null) }
-    val tabs = tabsOf(map != null && source != null && authors != null, blocks, tasks, plan, lostAndFound != null)
+    val rooms = map != null && source != null && authors != null
+    val tabs = tabsOf(rooms, blocks, tasks, plan, lostAndFound != null, damages != null)
     val current = chosen?.takeIf { it in tabs } ?: tabs.firstOrNull() ?: return
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(current)) {
@@ -114,7 +121,7 @@ fun HousekeepingTabs(
                 }
 
                 HousekeepingTab.TASKS -> {
-                    tasks?.let { HousekeepingTasksScreen(it, request) }
+                    TasksTab(tasks, request)
                 }
 
                 HousekeepingTab.PLAN -> {
@@ -124,6 +131,10 @@ fun HousekeepingTabs(
                 HousekeepingTab.LOST_FOUND -> {
                     LostAndFoundTab(lostAndFound)
                 }
+
+                HousekeepingTab.DAMAGES -> {
+                    DamagesTab(damages)
+                }
             }
         }
     }
@@ -132,14 +143,16 @@ fun HousekeepingTabs(
 
 /**
  * As abas visíveis, na ordem do enum: as do mapa com os estados dele ([rooms]), "Tarefas" com as [tasks], "Plano do
- * dia" com elas e o [plan] oferecido e "Achados" com o estado dele ([lostAndFound]).
+ * dia" com elas e o [plan] oferecido, "Achados" com o estado dele ([lostAndFound]) e "Danos" com o dele ([damages]).
  */
+@Suppress("LongParameterList") // um sinal por aba que depende do que a área criou
 private fun tabsOf(
     rooms: Boolean,
     blocks: OutOfOrderListState?,
     tasks: HousekeepingTasksState?,
     plan: HousekeepingPlanState?,
     lostAndFound: Boolean,
+    damages: Boolean,
 ): List<HousekeepingTab> =
     HousekeepingTab.entries.filter {
         when (it) {
@@ -148,8 +161,24 @@ private fun tabsOf(
             HousekeepingTab.TASKS -> tasks != null
             HousekeepingTab.PLAN -> tasks != null && plan?.offered == true
             HousekeepingTab.LOST_FOUND -> lostAndFound
+            HousekeepingTab.DAMAGES -> damages
         }
     }
+
+/** "Tarefas", com o estado dela e o formulário da avulsa. */
+@Composable
+private fun TasksTab(
+    tasks: HousekeepingTasksState?,
+    request: HousekeepingRequestFormState?,
+) {
+    tasks?.let { HousekeepingTasksScreen(it, request) }
+}
+
+/** "Danos", com o estado dele. */
+@Composable
+private fun DamagesTab(state: DamageReportsState?) {
+    state?.let { DamageReportsScreen(it) }
+}
 
 /** "Achados", com o estado dele. */
 @Composable

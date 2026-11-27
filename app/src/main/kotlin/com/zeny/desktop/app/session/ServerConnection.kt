@@ -62,6 +62,9 @@ import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.CompanyEdit
 import com.zeny.desktop.core.facade.CompanyVersion
+import com.zeny.desktop.core.facade.DamageReport
+import com.zeny.desktop.core.facade.DamageRequest
+import com.zeny.desktop.core.facade.DamageReview
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
@@ -1274,6 +1277,43 @@ class CoreConnection(
                 reason: String,
             ): LostAndFoundItem = core.lostAndFound.donate(id, version, reason)
 
+            override suspend fun damages(
+                cursor: String?,
+                limit: Int,
+            ): Page<DamageReport> = core.damages.damages(cursor, limit)
+
+            override suspend fun damage(id: String): DamageReport = core.damages.damage(id)
+
+            override suspend fun registerDamage(input: DamageRequest): DamageReport = core.damages.register(input)
+
+            override suspend fun review(
+                id: String,
+                version: Long,
+                input: DamageReview,
+            ): DamageReport = core.damages.review(id, version, input)
+
+            override suspend fun charge(
+                id: String,
+                version: Long,
+                folioId: String,
+            ): DamageReport = core.damages.charge(id, version, folioId)
+
+            override suspend fun waive(
+                id: String,
+                version: Long,
+                reason: String,
+            ): DamageReport = core.damages.waive(id, version, reason)
+
+            override suspend fun transactionCodes(): List<TransactionCodeResponse> = core.folios.transactionCodes()
+
+            override suspend fun openFolios(reservationId: String): List<FolioResponse> =
+                core.folios.reservationFolios(reservationId).filter { it.status == FolioResponse.Status.OPEN }
+
+            override suspend fun reservationCode(reservationId: String): String =
+                core.reservations
+                    .reservation(reservationId)
+                    .reservation.code
+
             override suspend fun roomNumbers(): Map<String, String> =
                 core.rooms.statuses().associate { it.roomId.toString() to it.number }
 
@@ -1283,8 +1323,9 @@ class CoreConnection(
         }
 
     /**
-     * Os achados e perdidos sobre `core.lostAndFound`, os números das UHs sobre `core.rooms`, as áreas sobre
-     * `core.housekeeping` e o dia do hotel (o fuso) sobre `core.hotel`.
+     * Os achados e perdidos sobre `core.lostAndFound`, os danos sobre `core.damages`, os códigos de lançamento e as
+     * contas da reserva sobre `core.folios`, o código da reserva sobre `core.reservations`, os números das UHs sobre
+     * `core.rooms`, as áreas sobre `core.housekeeping` e o dia do hotel (o fuso) sobre `core.hotel`.
      */
     override fun occurrencesSource(): OccurrencesSource = occurrences
 

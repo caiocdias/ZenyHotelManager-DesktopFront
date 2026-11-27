@@ -86,9 +86,10 @@ private fun RequestBody(state: HousekeepingRequestFormState) {
     }
 }
 
+/** Um grupo de escolha única: o rótulo e as opções, cada uma com a marca `<tag>-<índice>` (também nos danos). */
 @Suppress("LongParameterList") // o rótulo, a marca, as opções, a escolhida, se vale e a ação de cada grupo
 @Composable
-private fun Choices(
+internal fun Choices(
     label: String,
     tag: String,
     options: List<RequestOption>,

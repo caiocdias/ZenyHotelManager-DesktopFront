@@ -56,6 +56,7 @@ import com.zeny.desktop.app.guests.GuestProfileDialog
 import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
+import com.zeny.desktop.app.housekeeping.DamageReportsState
 import com.zeny.desktop.app.housekeeping.HousekeepingPlanState
 import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
@@ -1076,15 +1077,17 @@ private const val HOUSEKEEPING_TASKS_READ = "housekeeping.tasks.read"
 private const val HOUSEKEEPING_ASSIGNMENTS_MANAGE = "housekeeping.assignments.manage"
 private const val OCCURRENCES_REPORT = "housekeeping.occurrences.report"
 private const val LOSTFOUND_MANAGE = "housekeeping.lostfound.manage"
+private const val DAMAGES_MANAGE = "housekeeping.damages.manage"
 
 /**
  * A Governança: as abas do mapa (com `rooms.status.read` e a porta do mapa) e a aba "Tarefas" (com
  * `housekeeping.tasks.read` e a porta das tarefas), com o formulário da avulsa, que nasce e fecha com ela (a tarefa
  * criada entra na lista; o resultado desconhecido a relê), e o "Plano do dia" (também com
  * `housekeeping.assignments.manage`), na data da aba "Tarefas", que nasce e fecha com ela; com
- * `housekeeping.occurrences.report` ou `housekeeping.lostfound.manage` e a porta das ocorrências, "Achados" (a área
- * continua com a regra da E09: aparece só com `rooms.status.read` ou `housekeeping.tasks.read`); a primeira visível é
- * a padrão, e sem nenhuma, só o aviso.
+ * `housekeeping.occurrences.report` ou `housekeeping.lostfound.manage` e a porta das ocorrências, "Achados", e com
+ * `housekeeping.occurrences.report` ou `housekeeping.damages.manage` e a mesma porta, "Danos" (a área continua com a
+ * regra da E09: aparece só com `rooms.status.read` ou `housekeeping.tasks.read`); a primeira visível é a padrão, e sem
+ * nenhuma, só o aviso.
  * Os estados vivem enquanto a área está aberta na mesma sessão: nascem com a chave da porta, do [sessionId] da casca e
  * das [permissions] dela, e fecham ao sair da área, da casca ou da sessão (o `retry` de um mapa que sobrevivesse
  * reassinaria na sessão nova). Sem `rooms.status.read`, o mapa nem nasce (ele lê e assina ao nascer). Enquanto a
@@ -1107,8 +1110,9 @@ private fun HousekeepingArea(
     val roomsSource = source?.takeIf { ROOMS_STATUS_READ in permissions }
     val tasksPort = tasksSource?.takeIf { HOUSEKEEPING_TASKS_READ in permissions }
     val lostAndFoundPort = remember(connection, permissions) { lostAndFoundPortOf(connection, permissions) }
+    val damagesPort = remember(connection, permissions) { damagesPortOf(connection, permissions) }
     when {
-        listOfNotNull(roomsSource, tasksPort, lostAndFoundPort).isEmpty() -> {
+        listOfNotNull(roomsSource, tasksPort, lostAndFoundPort, damagesPort).isEmpty() -> {
             val onlyTasks = HOUSEKEEPING_TASKS_READ in permissions && ROOMS_STATUS_READ !in permissions
             Unavailable(if (onlyTasks) HousekeepingText.UNAVAILABLE else "Mapa indisponível nesta conexão.")
         }
@@ -1136,6 +1140,7 @@ private fun HousekeepingArea(
                     }
                 }
             val lostAndFound = rememberLostAndFound(lostAndFoundPort, sessionId, permissions, scope)
+            val damages = rememberDamages(damagesPort, sessionId, permissions, scope)
             DisposableEffect(tasks) { onDispose { tasks?.close() } }
             DisposableEffect(request) { onDispose { request?.close() } }
             DisposableEffect(plan) { onDispose { plan?.close() } }
@@ -1151,6 +1156,7 @@ private fun HousekeepingArea(
                 request,
                 plan,
                 lostAndFound,
+                damages,
             )
         }
     }
@@ -1162,6 +1168,29 @@ private fun lostAndFoundPortOf(
     permissions: Set<String>,
 ): OccurrencesSource? =
     connection.occurrencesSource()?.takeIf { OCCURRENCES_REPORT in permissions || LOSTFOUND_MANAGE in permissions }
+
+/** A porta das ocorrências para os danos, só com `housekeeping.occurrences.report` ou `housekeeping.damages.manage`. */
+private fun damagesPortOf(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): OccurrencesSource? =
+    connection.occurrencesSource()?.takeIf { OCCURRENCES_REPORT in permissions || DAMAGES_MANAGE in permissions }
+
+/**
+ * O estado da aba "Danos" na [port] (nula: sem a aba), nascido com a chave da porta, do [sessionId] e das
+ * [permissions] e fechado ao sair da área, da casca ou da sessão.
+ */
+@Composable
+private fun rememberDamages(
+    port: OccurrencesSource?,
+    sessionId: String,
+    permissions: Set<String>,
+    scope: CoroutineScope,
+): DamageReportsState? {
+    val state = remember(port, sessionId, permissions) { port?.let { DamageReportsState(it, scope, permissions) } }
+    DisposableEffect(state) { onDispose { state?.close() } }
+    return state
+}
 
 /**
  * O estado da aba "Achados" na [port] (nula: sem a aba), nascido com a chave da porta, do [sessionId] e das
