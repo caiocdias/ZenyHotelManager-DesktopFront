@@ -10,6 +10,7 @@ import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.parseApiInstant
 import com.zeny.desktop.sdk.client.HousekeepingApi
 import com.zeny.desktop.sdk.client.RoomsApi
+import com.zeny.desktop.sdk.model.HousekeepingTaskRequest
 import com.zeny.desktop.sdk.model.HousekeepingTaskResponse
 import de.quati.kotlin.util.Option
 import java.time.Instant
@@ -17,6 +18,9 @@ import kotlin.uuid.Uuid
 
 /** Maior página que o contrato aceita: os tipos de limpeza e as áreas vêm inteiros, com o mínimo de idas. */
 private const val CATALOG_PAGE_SIZE = 200
+
+/** O limite das observações da avulsa no contrato. */
+private const val MAX_NOTES = 500
 
 /** A versão no `ETag` forte do servidor: `"7"`. */
 private val STRONG_VERSION_TAG = Regex("^\"(\\d{1,19})\"$")
@@ -50,6 +54,21 @@ data class HousekeepingTask(
 ) {
     override fun toString(): String =
         "HousekeepingTask(id=$id, date=${date.toApi()}, status=$status, source=$source, version=$version)"
+}
+
+/**
+ * O pedido de uma tarefa avulsa: o tipo de limpeza, a UH ([roomId]) ou a área ([areaId]) — exatamente um —, a [date]
+ * (sempre explícita) e as observações ([notes], fora do `toString`).
+ */
+data class TaskRequest(
+    val cleaningTypeId: String,
+    val roomId: String?,
+    val areaId: String?,
+    val date: BusinessDate,
+    val notes: String?,
+) {
+    override fun toString(): String =
+        "TaskRequest(cleaningTypeId=$cleaningTypeId, roomId=$roomId, areaId=$areaId, date=${date.toApi()})"
 }
 
 /** Um tipo de limpeza; [key] é a chave da carga inicial (nula nos criados à mão). */
@@ -104,6 +123,32 @@ class HousekeepingTasksFacade internal constructor(
     suspend fun task(id: String): HousekeepingTask {
         val uuid = uuidOf(id)
         return versioned(executor.execute { housekeeping.getHousekeepingTask(uuid, it.headers) })
+    }
+
+    /**
+     * Pede a tarefa avulsa (`housekeeping.tasks.request`), sem `Idempotency-Key` (o contrato não tem; o `409
+     * HOUSEKEEPING_TASK_ALREADY_EXISTS` impede a duplicata), e devolve a tarefa criada com a versão do `ETag`. A
+     * `date` vai sempre explícita e as observações aparadas, ausentes quando vazias. Os dois locais ou nenhum, id que
+     * não é UUID e observações acima de 500 caracteres lançam [LocalValidationException] antes da rede, sem o valor na
+     * mensagem.
+     */
+    suspend fun request(input: TaskRequest): HousekeepingTask {
+        if ((input.roomId == null) == (input.areaId == null)) {
+            throw LocalValidationException("escolha a UH ou a área, só uma")
+        }
+        val notes = input.notes?.trim()?.takeIf { it.isNotEmpty() }
+        if (notes != null && notes.length > MAX_NOTES) {
+            throw LocalValidationException("observações acima de $MAX_NOTES caracteres")
+        }
+        val body =
+            HousekeepingTaskRequest(
+                cleaningTypeId = requestIdOf(input.cleaningTypeId, "tipo de limpeza"),
+                roomId = input.roomId?.let { Option.Some(requestIdOf(it, "UH")) } ?: Option.Undefined,
+                areaId = input.areaId?.let { Option.Some(requestIdOf(it, "área")) } ?: Option.Undefined,
+                date = Option.Some(input.date.toApi()),
+                notes = notes?.let { Option.Some(it) } ?: Option.Undefined,
+            )
+        return versioned(executor.execute { housekeeping.requestHousekeepingTask(body, it.headers) })
     }
 
     /** Todos os tipos de limpeza, ativos e inativos, na ordem do servidor (de código). */
@@ -179,6 +224,12 @@ private fun instantOf(text: String): Instant =
     }
 
 private fun uuidOf(id: String): Uuid = Uuid.parseOrNull(id) ?: throw unreadable("id de tarefa inválido")
+
+/** Um id do pedido (vem da tela): fora de UUID é recusa local, sem o valor na mensagem. */
+private fun requestIdOf(
+    id: String,
+    what: String,
+): Uuid = Uuid.parseOrNull(id) ?: throw LocalValidationException("id de $what inválido")
 
 /** Fora do contrato, sem o valor na mensagem. */
 private fun unreadable(what: String) =

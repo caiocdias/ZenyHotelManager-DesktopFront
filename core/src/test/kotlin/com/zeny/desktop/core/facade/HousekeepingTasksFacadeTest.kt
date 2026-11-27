@@ -8,12 +8,17 @@ import com.zeny.desktop.core.json
 import com.zeny.desktop.core.types.BusinessDate
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.LocalDate
 import java.util.concurrent.CopyOnWriteArrayList
@@ -246,5 +251,93 @@ class HousekeepingTasksFacadeTest {
 
         assertFalse("SIGILO" in task.toString(), task.toString())
         assertTrue(TASK in task.toString())
+    }
+
+    private suspend fun bodyOf(request: HttpRequestData): JsonObject =
+        Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
+
+    @Test
+    fun requestSendsExactlyOneLocationAndExplicitDate() =
+        runTest {
+            core { json(task(status = "PENDING"), HttpStatusCode.Created, HttpHeaders.ETag to "\"1\"") }.use { core ->
+                val created = core.housekeeping.request(TaskRequest(TYPE, ROOM, null, day, "  $NOTES  "))
+                core.housekeeping.request(TaskRequest(TYPE, null, AREA, day, "   "))
+
+                assertEquals(TASK, created.id)
+                assertEquals(1L, created.version)
+                requests.forEach {
+                    assertEquals(HttpMethod.Post, it.method)
+                    assertEquals("/api/v1/housekeeping-tasks", it.url.encodedPath)
+                    assertNull(it.headers["Idempotency-Key"], "o contrato da avulsa não tem Idempotency-Key")
+                }
+                val inRoom = bodyOf(requests[0])
+                assertEquals(setOf("cleaningTypeId", "roomId", "date", "notes"), inRoom.keys)
+                assertEquals(TYPE, inRoom.getValue("cleaningTypeId").jsonPrimitive.content)
+                assertEquals(ROOM, inRoom.getValue("roomId").jsonPrimitive.content)
+                assertEquals("2026-11-27", inRoom.getValue("date").jsonPrimitive.content)
+                assertEquals(NOTES, inRoom.getValue("notes").jsonPrimitive.content, "as notas vão aparadas")
+                val inArea = bodyOf(requests[1])
+                assertEquals(setOf("cleaningTypeId", "areaId", "date"), inArea.keys, "notas vazias ficam ausentes")
+                assertEquals(AREA, inArea.getValue("areaId").jsonPrimitive.content)
+            }
+        }
+
+    @Test
+    fun requestRefusalsAreTyped() =
+        runTest {
+            val refusals =
+                mapOf(
+                    "HOUSEKEEPING_TASK_ALREADY_EXISTS" to
+                        (409 to "Já existe uma tarefa igual para este local e esta data."),
+                    "HOUSEKEEPING_TASK_DATE_INVALID" to (422 to "A data da tarefa está fora do período permitido."),
+                    "HOUSEKEEPING_TASK_LOCATION_INACTIVE" to (422 to "O local da tarefa está desativado."),
+                    "CLEANING_TYPE_INACTIVE" to (422 to "O tipo de limpeza está desativado."),
+                )
+            refusals.forEach { (code, expected) ->
+                val (status, message) = expected
+                core {
+                    json("""{"code":"$code","detail":"detalhe"}""", HttpStatusCode.fromValue(status))
+                }.use { core ->
+                    val error =
+                        assertFailsWith<ApiError.Problem> {
+                            core.housekeeping.request(TaskRequest(TYPE, ROOM, null, day, null))
+                        }
+                    assertEquals(status, error.status)
+                    assertEquals(code, error.code)
+                    assertEquals(message, error.userMessage)
+                }
+            }
+        }
+
+    @Test
+    fun requestRefusesLocallyBeforeTheNetwork() =
+        runTest {
+            core { error("não deveria chamar o servidor") }.use { core ->
+                val longNotes = "SIGILO" + "x".repeat(495)
+                listOf(
+                    TaskRequest(TYPE, ROOM, AREA, day, null),
+                    TaskRequest(TYPE, null, null, day, null),
+                    TaskRequest(TYPE, ROOM, null, day, longNotes),
+                    TaskRequest("tipo-SIGILO", ROOM, null, day, null),
+                    TaskRequest(TYPE, "uh-SIGILO", null, day, null),
+                ).forEach { input ->
+                    val error = assertFailsWith<LocalValidationException> { core.housekeeping.request(input) }
+                    assertFalse("SIGILO" in error.message.orEmpty(), error.message)
+                }
+            }
+            assertTrue(requests.isEmpty())
+            val notes500 = "  " + "x".repeat(500) + "  "
+            core { json(task(), HttpStatusCode.Created, HttpHeaders.ETag to "\"1\"") }.use { core ->
+                core.housekeeping.request(TaskRequest(TYPE, ROOM, null, day, notes500))
+            }
+            assertEquals(1, requests.size, "500 caracteres depois de aparar cabem")
+        }
+
+    @Test
+    fun taskRequestToStringHidesTheNotes() {
+        val input = TaskRequest(TYPE, ROOM, null, day, NOTES)
+
+        assertFalse("SIGILO" in input.toString(), input.toString())
+        assertTrue(TYPE in input.toString())
     }
 }
