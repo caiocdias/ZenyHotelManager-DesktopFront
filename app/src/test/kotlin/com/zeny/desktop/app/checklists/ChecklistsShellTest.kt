@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -154,6 +155,31 @@ class ChecklistsShellTest {
 
             assertEquals(1, source.uploads.size, "a foto não subiu pela porta da área")
             onNodeWithTag("checklist-photo-image-photo").performScrollTo().assertExists()
+        }
+    }
+
+    @Test
+    fun reportsTabFollowsTheReportsPermission() {
+        val source = FakeChecklistsSource()
+        source.complianceRows += compliance()
+        shell(Fake(setOf(EXECUTIONS_READ), source)) {
+            onNodeWithText("Checklists").performClick()
+            waitForIdle()
+
+            onNodeWithTag("checklists-tab-reports").assertDoesNotExist()
+        }
+
+        shell(Fake(setOf(EXECUTIONS_READ, REPORTS_READ), source)) {
+            onNodeWithText("Checklists").performClick()
+            waitForIdle()
+            onNodeWithTag("checklists-tab-executions").assertIsSelected()
+            assertEquals(0, source.complianceRequests.size, "os relatórios foram lidos antes de a aba abrir")
+
+            onNodeWithTag("checklists-tab-reports").performClick()
+            waitForIdle()
+
+            assertEquals(1, source.complianceRequests.size)
+            onNodeWithTag("compliance-row-0").assertTextContains(SECRET_MODEL, substring = true)
         }
     }
 

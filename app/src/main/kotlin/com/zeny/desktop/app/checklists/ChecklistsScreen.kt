@@ -17,9 +17,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,14 +38,69 @@ import com.zeny.desktop.design.feedback.ErrorState
 import com.zeny.desktop.design.feedback.LoadingState
 import com.zeny.desktop.design.theme.ZenyColors
 
+private enum class ChecklistsTab(
+    val label: String,
+    val tag: String,
+) {
+    EXECUTIONS(ChecklistText.TAB_EXECUTIONS, "checklists-tab-executions"),
+    REPORTS(ChecklistText.TAB_REPORTS, "checklists-tab-reports"),
+}
+
 /**
  * A área "Checklists": a lista das execuções com os filtros, "Atualizar", "Nova execução", "Assumir", "Abrir" e
  * "Carregar mais"; com uma execução aberta, o formulário dela com "Salvar" e "Concluir" (só para o executor; o
  * formulário fica só para leitura enquanto uma ação voa) e "Voltar". O resultado da última ação aparece em cima,
- * nas duas.
+ * nas duas. Com os [reports] oferecidos (`checklists.reports.read`), a área ganha as abas "Execuções" (a primeira,
+ * com o que está acima) e "Relatórios", que lê ao ser aberta; os estados vivem acima das abas.
  */
 @Composable
 fun ChecklistsScreen(
+    list: ChecklistListState,
+    execution: ChecklistExecutionState,
+    reports: ChecklistReportsState? = null,
+) {
+    if (reports?.offered == true) {
+        ChecklistsTabs(list, execution, reports)
+    } else {
+        Executions(list, execution)
+    }
+}
+
+@Composable
+private fun ChecklistsTabs(
+    list: ChecklistListState,
+    execution: ChecklistExecutionState,
+    reports: ChecklistReportsState,
+) {
+    var tab by remember(reports) { mutableStateOf(ChecklistsTab.EXECUTIONS) }
+    Column(Modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+            ChecklistsTab.entries.forEach {
+                Tab(
+                    selected = tab == it,
+                    onClick = { tab = it },
+                    text = { Text(it.label) },
+                    modifier = Modifier.testTag(it.tag),
+                )
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                ChecklistsTab.EXECUTIONS -> {
+                    Executions(list, execution)
+                }
+
+                ChecklistsTab.REPORTS -> {
+                    LaunchedEffect(reports) { reports.open() }
+                    ChecklistReportsScreen(reports)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Executions(
     list: ChecklistListState,
     execution: ChecklistExecutionState,
 ) {

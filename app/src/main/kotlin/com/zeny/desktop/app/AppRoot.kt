@@ -35,6 +35,7 @@ import com.zeny.desktop.app.cashier.CashierScreen
 import com.zeny.desktop.app.cashier.CashierState
 import com.zeny.desktop.app.checklists.ChecklistExecutionState
 import com.zeny.desktop.app.checklists.ChecklistListState
+import com.zeny.desktop.app.checklists.ChecklistReportsState
 import com.zeny.desktop.app.checklists.ChecklistText
 import com.zeny.desktop.app.checklists.ChecklistsScreen
 import com.zeny.desktop.app.checklists.photoPortOf
@@ -1076,8 +1077,9 @@ private fun HousekeepingArea(
  * responde e conclui) e fecham ao sair da área, da casca ou da sessão. Os executores ([AuthorNames]) nascem com a
  * chave da porta, do [sessionId], das [permissions] e do [user]. A foto dos itens é escolhida pelo seletor das peças de
  * arquivo da casca (as mesmas dos anexos do hóspede), lida no despachante de E/S e enviada e baixada pela porta. A
- * lista lê ao abrir a área. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem
- * a porta, só o aviso.
+ * lista lê ao abrir a área. Os relatórios (a aba "Relatórios", com `checklists.reports.read`) nascem com a chave da
+ * porta, do [sessionId], das [permissions] e dos executores da área, fecham como a lista e leem ao abrir a aba.
+ * Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso.
  */
 @Composable
 private fun ChecklistsArea(
@@ -1109,10 +1111,15 @@ private fun ChecklistsArea(
                 remember(source, sessionId, permissions, user, authors, photos) {
                     ChecklistExecutionState(source, scope, permissions, user, authors, photos, list::refresh)
                 }
+            val reports =
+                remember(source, sessionId, permissions, authors) {
+                    ChecklistReportsState(source, scope, permissions, authors)
+                }
             LaunchedEffect(list) { list.open() }
             DisposableEffect(list) { onDispose { list.close() } }
             DisposableEffect(execution) { onDispose { execution.close() } }
-            ChecklistsScreen(list, execution)
+            DisposableEffect(reports) { onDispose { reports.close() } }
+            ChecklistsScreen(list, execution, reports)
         }
     }
 }

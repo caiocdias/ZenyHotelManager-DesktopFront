@@ -3,6 +3,11 @@ package com.zeny.desktop.app.checklists
 import com.zeny.desktop.core.facade.ChecklistCheck
 import com.zeny.desktop.core.facade.ExecutionStatus
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+/** A taxa cheia, em pontos: a barra vai de 0 a 100. */
+private val FULL_RATE = BigDecimal(100)
 
 /** Os textos de pessoa dos checklists. */
 object ChecklistText {
@@ -66,6 +71,48 @@ object ChecklistText {
     const val COMPLETED_ELSEWHERE =
         "Checklist concluído em outra sessão; as respostas não gravadas aqui foram descartadas."
 
+    const val TAB_EXECUTIONS = "Execuções"
+    const val TAB_REPORTS = "Relatórios"
+    const val FROM = "De"
+    const val TO = "Até"
+    const val APPLY = "Aplicar"
+    const val COMPLIANCE = "Conformidade por modelo"
+    const val FAILED_ITEMS = "Itens mais reprovados"
+    const val ROOM_HISTORY = "Histórico por UH"
+    const val COLUMN_TEMPLATE = "Modelo"
+    const val COLUMN_EXECUTIONS = "Execuções"
+    const val COLUMN_OK = "OK"
+    const val COLUMN_NOT_OK = "Não OK"
+    const val COLUMN_NOT_APPLICABLE = "Não se aplica"
+    const val COLUMN_COMPLIANCE = "Conformidade"
+    const val COLUMN_ITEM = "Item"
+    const val COLUMN_FAILURES = "Reprovações"
+    const val COLUMN_FAILURE_RATE = "Taxa de reprovação"
+    const val COLUMN_DATE = "Data"
+    const val COLUMN_SITUATION = "Situação"
+    const val COLUMN_EXECUTOR = "Executor"
+    const val ROOM = "UH"
+    const val NO_COMPLETED = "Nenhuma execução concluída no período."
+    const val NO_FAILED = "Nenhum item reprovado no período."
+    const val NO_ROOM_HISTORY = "Nenhuma execução nesta UH no período."
+    const val CHOOSE_ROOM = "Escolha uma UH."
+    const val NO_ROOMS_ACCESS = "Sem acesso à lista de UHs."
+    const val NO_RATE = "—"
+
+    /** A taxa do servidor (em pontos) com vírgula e no máximo uma casa: "12,5%", "100%", "0%"; nula, "—". */
+    fun rate(value: BigDecimal?): String {
+        if (value == null) return NO_RATE
+        val shown = value.setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        return shown.replace('.', ',') + "%"
+    }
+
+    /** A fração da barra da taxa, de 0 a 1; a nula é a barra vazia. */
+    fun bar(value: BigDecimal?): Float =
+        value
+            ?.coerceIn(BigDecimal.ZERO, FULL_RATE)
+            ?.divide(FULL_RATE)
+            ?.toFloat() ?: 0f
+
     /** "Executor: <nome>", ou "Sem executor" na pendente de rotina. */
     fun executor(name: String?): String = name?.let { "Executor: $it" } ?: NO_EXECUTOR
 
@@ -81,6 +128,13 @@ object ChecklistText {
             ChecklistExecutionSummaryResponse.Status.PENDING -> "Pendente"
             ChecklistExecutionSummaryResponse.Status.IN_PROGRESS -> "Em andamento"
             ChecklistExecutionSummaryResponse.Status.COMPLETED -> "Concluída"
+        }
+
+    fun situation(status: ExecutionStatus): String =
+        when (status) {
+            ExecutionStatus.PENDING -> "Pendente"
+            ExecutionStatus.IN_PROGRESS -> "Em andamento"
+            ExecutionStatus.COMPLETED -> "Concluída"
         }
 
     fun check(value: ChecklistCheck): String =
