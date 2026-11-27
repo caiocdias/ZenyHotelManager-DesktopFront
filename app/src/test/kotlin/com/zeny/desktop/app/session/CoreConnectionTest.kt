@@ -46,6 +46,22 @@ class CoreConnectionTest {
         }
 
     @Test
+    fun checklistsSourceIsWiredToTheChecklistsFacade() =
+        runTest {
+            val core = ZenyCore(checkNotNull(ServerUrl.parse("http://servidor.teste")), MemorySettings())
+            CoreConnection(core).use { connection ->
+                val source = assertNotNull(connection.checklistsSource())
+
+                // O id é validado pela fachada do `core`, antes de ir à rede.
+                assertFailsWith<IllegalArgumentException> { source.execution("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.start("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.startScheduled("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.complete("não-é-uuid") }
+                assertFailsWith<IllegalArgumentException> { source.downloadPhoto("não-é-uuid") }
+            }
+        }
+
+    @Test
     fun paymentSourceIsWiredToThePaymentsFacade() =
         runTest {
             val core = ZenyCore(checkNotNull(ServerUrl.parse("http://servidor.teste")), MemorySettings())

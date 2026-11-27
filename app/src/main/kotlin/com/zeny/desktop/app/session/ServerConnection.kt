@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.session
 
 import com.zeny.desktop.app.cashier.CashierSource
+import com.zeny.desktop.app.checklists.ChecklistsSource
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationSource
 import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
@@ -42,6 +43,10 @@ import com.zeny.desktop.core.facade.CashCount
 import com.zeny.desktop.core.facade.CashMovementType
 import com.zeny.desktop.core.facade.CheckInInput
 import com.zeny.desktop.core.facade.CheckOutResult
+import com.zeny.desktop.core.facade.ChecklistAnswer
+import com.zeny.desktop.core.facade.ChecklistCompletion
+import com.zeny.desktop.core.facade.ChecklistExecutionFilter
+import com.zeny.desktop.core.facade.ChecklistExecutionVersion
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.CompanyEdit
 import com.zeny.desktop.core.facade.CompanyVersion
@@ -67,6 +72,7 @@ import com.zeny.desktop.core.facade.OutOfOrderInput
 import com.zeny.desktop.core.facade.OutOfOrderVersion
 import com.zeny.desktop.core.facade.PaymentInput
 import com.zeny.desktop.core.facade.PdfDocument
+import com.zeny.desktop.core.facade.PhotoUpload
 import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.RefundInput
@@ -100,6 +106,8 @@ import com.zeny.desktop.sdk.model.CashPointResponse
 import com.zeny.desktop.sdk.model.CashierShiftReportResponse
 import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
+import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
 import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
@@ -171,6 +179,9 @@ interface ServerConnection : AutoCloseable {
 
     /** As leituras e o stream do mapa de UHs; `null` quando a conexão não os oferece. */
     fun roomsSource(): RoomsSource? = null
+
+    /** A execução de checklists; `null` quando a conexão não a oferece. */
+    fun checklistsSource(): ChecklistsSource? = null
 
     /** As leituras da recepção do dia; `null` quando a conexão não as oferece. */
     fun receptionSource(): ReceptionSource? = null
@@ -348,6 +359,47 @@ class CoreConnection(
      * autores) e `core.hotel` (o fuso).
      */
     override fun roomsSource(): RoomsSource = rooms
+
+    @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
+    private val checklists =
+        object : ChecklistsSource {
+            override suspend fun templates(cursor: String?): Page<ChecklistTemplateSummaryResponse> =
+                core.checklists.templates(cursor)
+
+            override suspend fun executions(
+                filter: ChecklistExecutionFilter,
+                cursor: String?,
+            ): Page<ChecklistExecutionSummaryResponse> = core.checklists.executions(filter, cursor)
+
+            override suspend fun execution(id: String): ChecklistExecutionVersion = core.checklists.execution(id)
+
+            override suspend fun start(templateId: String): ChecklistExecutionVersion =
+                core.checklists.start(templateId)
+
+            override suspend fun startScheduled(id: String): ChecklistExecutionVersion =
+                core.checklists.startScheduled(id)
+
+            override suspend fun replaceAnswers(
+                current: ChecklistExecutionVersion,
+                answers: List<ChecklistAnswer>,
+            ): ChecklistExecutionVersion = core.checklists.replaceAnswers(current, answers)
+
+            override suspend fun complete(id: String): ChecklistCompletion = core.checklists.complete(id)
+
+            override suspend fun uploadPhoto(
+                photo: PhotoUpload,
+                clientFileId: String,
+            ): String = core.checklists.uploadPhoto(photo, clientFileId)
+
+            override suspend fun downloadPhoto(fileId: String): ByteArray = core.checklists.downloadPhoto(fileId)
+
+            override suspend fun userNames(): UserNames = core.account.userNames()
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+        }
+
+    /** A execução de checklists sobre `core.checklists`, `core.account` (os nomes) e `core.hotel` (o fuso). */
+    override fun checklistsSource(): ChecklistsSource = checklists
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
     private val reception =

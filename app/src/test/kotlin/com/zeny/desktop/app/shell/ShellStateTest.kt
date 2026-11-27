@@ -295,6 +295,7 @@ class ShellStateTest {
                     Area.ACCOUNTS to true,
                     Area.GUESTS to true,
                     Area.HOUSEKEEPING to true,
+                    Area.CHECKLISTS to true,
                 ),
                 release.areas,
             )

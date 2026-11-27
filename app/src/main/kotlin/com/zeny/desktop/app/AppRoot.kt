@@ -33,6 +33,11 @@ import com.zeny.desktop.app.approval.LocalApprovalCoordinator
 import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
 import com.zeny.desktop.app.cashier.CashierScreen
 import com.zeny.desktop.app.cashier.CashierState
+import com.zeny.desktop.app.checklists.ChecklistExecutionState
+import com.zeny.desktop.app.checklists.ChecklistListState
+import com.zeny.desktop.app.checklists.ChecklistText
+import com.zeny.desktop.app.checklists.ChecklistsScreen
+import com.zeny.desktop.app.checklists.photoPortOf
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsScreen
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsState
 import com.zeny.desktop.app.folio.FolioAccounts
@@ -259,12 +264,13 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
 /**
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
  * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
- * Governança, o mapa de UHs; as demais ainda mostram só o nome. [sessionId] e [permissions] são os da casca
- * (ADR 0013): a Recepção, as Reservas, o caixa, os Hóspedes e a Governança só desenham quando a sessão ativa
- * da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o
- * topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e
- * caixa"); dentro de "Contas e caixa", o atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo
- * num teste ou numa casca sem leitura), que a Governança recebe.
+ * Governança, o mapa de UHs; os Checklists, as execuções do usuário; as demais ainda mostram só o nome.
+ * [sessionId] e [permissions] são os da casca (ADR 0013): a Recepção, as Reservas, o caixa, os Hóspedes, a
+ * Governança e os Checklists só desenham quando a sessão ativa da conexão é a mesma [sessionId]. [onShiftChanged]
+ * é o que o caixa chama quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta
+ * na Recepção e nas Reservas (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o atalho troca para a aba
+ * "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem leitura), que a Governança e os
+ * Checklists recebem.
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -283,6 +289,7 @@ internal fun AreaContent(
         Area.ACCOUNTS -> CashierArea(connection, sessionId, permissions, onShiftChanged)
         Area.GUESTS -> GuestsArea(connection, sessionId, permissions)
         Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
+        Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         else -> EmptyState(area.label)
     }
 }
@@ -1059,6 +1066,53 @@ private fun HousekeepingArea(
             DisposableEffect(blocks) { onDispose { blocks.close() } }
             DisposableEffect(form) { onDispose { form.close() } }
             HousekeepingTabs(map, source, sessionId, permissions, authors, blocks, form)
+        }
+    }
+}
+
+/**
+ * A lista das execuções e a execução aberta vivem enquanto "Checklists" está aberta na mesma sessão: nascem com a
+ * chave da porta, do [sessionId] da casca e das [permissions] dela (a execução também com o [user], o executor que
+ * responde e conclui) e fecham ao sair da área, da casca ou da sessão. Os executores ([AuthorNames]) nascem com a
+ * chave da porta, do [sessionId], das [permissions] e do [user]. A foto dos itens é escolhida pelo seletor das peças de
+ * arquivo da casca (as mesmas dos anexos do hóspede), lida no despachante de E/S e enviada e baixada pela porta. A
+ * lista lê ao abrir a área. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem
+ * a porta, só o aviso.
+ */
+@Composable
+private fun ChecklistsArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    user: SessionUser?,
+) {
+    val source = remember(connection) { connection.checklistsSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    val scope = rememberCoroutineScope()
+    val window = LocalWindowFrame.current
+    val fileTools = LocalGuestFileToolsFactory.current
+    val files = remember(window, fileTools) { fileTools(window) }
+    when {
+        source == null -> {
+            Unavailable(ChecklistText.UNAVAILABLE)
+        }
+
+        sessionId != null && sessionId == activeSessionId -> {
+            val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
+            val photos = remember(source, files) { photoPortOf(source, files.open, files.ui, files.io) }
+            val list =
+                remember(source, sessionId, permissions, authors) {
+                    ChecklistListState(source, scope, permissions, authors)
+                }
+            val execution =
+                remember(source, sessionId, permissions, user, authors, photos) {
+                    ChecklistExecutionState(source, scope, permissions, user, authors, photos, list::refresh)
+                }
+            LaunchedEffect(list) { list.open() }
+            DisposableEffect(list) { onDispose { list.close() } }
+            DisposableEffect(execution) { onDispose { execution.close() } }
+            ChecklistsScreen(list, execution)
         }
     }
 }
