@@ -76,7 +76,7 @@ class StaffFacade internal constructor(
     suspend fun departments(): List<Department> =
         allPages { cursor, limit ->
             val page = executor.execute { staff.listDepartments(cursor, limit, it.headers) }.value
-            Page(page.items.map { Department(it.id.toString(), it.name) }, page.nextCursor.valueOrNull())
+            Page(page.items.map(::departmentOf), page.nextCursor.valueOrNull())
         }
 
     /** Os turnos de todos os setores, na ordem do servidor. */

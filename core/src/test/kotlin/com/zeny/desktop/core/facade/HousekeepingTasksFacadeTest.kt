@@ -5,6 +5,7 @@ import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.json
+import com.zeny.desktop.core.problem
 import com.zeny.desktop.core.types.BusinessDate
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -16,7 +17,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
@@ -26,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -37,9 +42,13 @@ private const val AREA = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b12"
 private const val TYPE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b21"
 private const val TYPE_2 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b22"
 private const val EMPLOYEE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b31"
+private const val EMPLOYEE_2 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b32"
+private const val PLAN = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b41"
+private const val PLAN_PATH = "/api/v1/assignment-plans/2026-11-27"
 private const val NOTES = "Notas SIGILO do pedido"
 
-/** As tarefas de governança, os tipos de limpeza e as áreas contra o `MockEngine`; só dados fictícios. */
+/** As tarefas de governança, os tipos de limpeza, as áreas e o plano do dia contra o `MockEngine`; dados fictícios. */
+@Suppress("LargeClass") // uma regra por operação das tarefas e do plano
 class HousekeepingTasksFacadeTest {
     private val requests = CopyOnWriteArrayList<HttpRequestData>()
 
@@ -340,4 +349,174 @@ class HousekeepingTasksFacadeTest {
         assertFalse("SIGILO" in input.toString(), input.toString())
         assertTrue(TYPE in input.toString())
     }
+
+    private fun planJson(status: String = "DRAFT") =
+        """{"id":"$PLAN","date":"2026-11-27","status":"$status","items":[
+        {"taskId":"$TASK","employeeId":"$EMPLOYEE","position":1},{"taskId":"$TASK_2","employeeId":"$EMPLOYEE","position":2}],
+        "unassigned":["$TASK_3"]}"""
+
+    @Test
+    fun planReadsWithItsEtagAndMissingIsTyped() =
+        runTest {
+            core { json(planJson(), HttpStatusCode.OK, HttpHeaders.ETag to "\"4\"") }.use { core ->
+                val plan = assertNotNull(core.housekeepingPlan.plan(day))
+
+                assertEquals(PLAN, plan.id)
+                assertEquals(day, plan.date)
+                assertEquals("DRAFT", plan.status)
+                assertEquals(listOf(PlanItem(TASK, EMPLOYEE, 1), PlanItem(TASK_2, EMPLOYEE, 2)), plan.items)
+                assertEquals(listOf(TASK_3), plan.unassigned)
+                assertEquals(4L, plan.version)
+                assertEquals(HttpMethod.Get, requests.single().method)
+                assertEquals(PLAN_PATH, requests.single().url.encodedPath)
+            }
+            core { problem(HttpStatusCode.NotFound, "ASSIGNMENT_PLAN_NOT_FOUND") }.use { core ->
+                assertNull(core.housekeepingPlan.plan(day), "sem plano não é erro")
+            }
+            core { problem(HttpStatusCode.UnprocessableEntity, "ASSIGNMENT_PLAN_DATE_INVALID") }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.housekeepingPlan.plan(day) }
+                assertEquals("ASSIGNMENT_PLAN_DATE_INVALID", error.code)
+            }
+            core { json(planJson()) }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse>("sem a versão") { core.housekeepingPlan.plan(day) }
+            }
+        }
+
+    @Test
+    fun suggestSendsIfMatchOnlyWithAnExistingPlan() =
+        runTest {
+            core { json(planJson(), HttpStatusCode.OK, HttpHeaders.ETag to "\"5\"") }.use { core ->
+                val created = core.housekeepingPlan.suggest(day, null)
+                core.housekeepingPlan.suggest(day, 4)
+
+                assertEquals(5L, created.version)
+                requests.forEach {
+                    assertEquals(HttpMethod.Post, it.method)
+                    assertEquals("$PLAN_PATH/suggest", it.url.encodedPath)
+                    assertEquals(emptySet(), bodyOf(it).keys, "sem employeeIds: todas as escaladas")
+                }
+                assertNull(requests[0].headers[HttpHeaders.IfMatch], "sem plano, sem If-Match")
+                assertEquals("\"4\"", requests[1].headers[HttpHeaders.IfMatch])
+            }
+        }
+
+    @Test
+    fun adjustSendsOnlyTheChange() =
+        runTest {
+            core { json(planJson(), HttpStatusCode.OK, HttpHeaders.ETag to "\"6\"") }.use { core ->
+                val adjusted = core.housekeepingPlan.adjust(day, 5, PlanChange.Move(TASK, EMPLOYEE_2, 2))
+                core.housekeepingPlan.adjust(day, 6, PlanChange.Move(TASK_2, null, 3))
+                core.housekeepingPlan.adjust(day, 7, PlanChange.Remove(TASK_3))
+
+                assertEquals(6L, adjusted.version)
+                requests.forEach {
+                    assertEquals(HttpMethod.Patch, it.method)
+                    assertEquals(PLAN_PATH, it.url.encodedPath)
+                }
+                assertEquals(listOf("\"5\"", "\"6\"", "\"7\""), requests.map { it.headers[HttpHeaders.IfMatch] })
+                val move = bodyOf(requests[0])
+                assertEquals(setOf("items"), move.keys)
+                val moved =
+                    move
+                        .getValue("items")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                assertEquals(setOf("taskId", "employeeId", "position"), moved.keys)
+                assertEquals(TASK, moved.getValue("taskId").jsonPrimitive.content)
+                assertEquals(EMPLOYEE_2, moved.getValue("employeeId").jsonPrimitive.content)
+                assertEquals(2, moved.getValue("position").jsonPrimitive.int)
+                val unassigned =
+                    bodyOf(requests[1])
+                        .getValue("items")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                assertEquals(setOf("taskId", "employeeId", "position"), unassigned.keys, "o nulo vai explícito")
+                assertEquals(JsonNull, unassigned.getValue("employeeId"))
+                assertEquals(3, unassigned.getValue("position").jsonPrimitive.int)
+                val remove = bodyOf(requests[2])
+                assertEquals(setOf("remove"), remove.keys)
+                assertEquals(
+                    TASK_3,
+                    remove
+                        .getValue("remove")
+                        .jsonArray
+                        .single()
+                        .jsonPrimitive.content,
+                )
+            }
+            requests.clear()
+            core { error("não deveria chamar o servidor") }.use { core ->
+                listOf(
+                    PlanChange.Move(TASK, EMPLOYEE, 0),
+                    PlanChange.Move(TASK, EMPLOYEE, 1001),
+                    PlanChange.Move("tarefa-SIGILO", EMPLOYEE, 1),
+                    PlanChange.Move(TASK, "camareira-SIGILO", 1),
+                    PlanChange.Remove("tarefa-SIGILO"),
+                ).forEach { change ->
+                    val error =
+                        assertFailsWith<LocalValidationException> { core.housekeepingPlan.adjust(day, 1, change) }
+                    assertFalse("SIGILO" in error.message.orEmpty(), error.message)
+                }
+            }
+            assertTrue(requests.isEmpty())
+        }
+
+    @Test
+    fun publishSendsIfMatchAndReadsThePublication() =
+        runTest {
+            val publication =
+                """{"id":"$PLAN","date":"2026-11-27","status":"PUBLISHED","version":9,"notified":1,
+                "notNotified":[{"employeeId":"$EMPLOYEE_2","reason":"NO_USER"}]}"""
+            core { json(publication, HttpStatusCode.OK, HttpHeaders.ETag to "\"9\"") }.use { core ->
+                val published = core.housekeepingPlan.publish(day, 8)
+
+                assertEquals(
+                    PlanPublication(PLAN, day, "PUBLISHED", 9, 1, listOf(NotNotified(EMPLOYEE_2, "NO_USER"))),
+                    published,
+                )
+                val request = requests.single()
+                assertEquals(HttpMethod.Post, request.method)
+                assertEquals("$PLAN_PATH/publish", request.url.encodedPath)
+                assertEquals("\"8\"", request.headers[HttpHeaders.IfMatch])
+            }
+        }
+
+    @Test
+    fun staleVersionIsTyped() =
+        runTest {
+            core { problem(HttpStatusCode.PreconditionFailed, "PRECONDITION_FAILED") }.use { core ->
+                assertFailsWith<ApiError.PreconditionFailed> { core.housekeepingPlan.suggest(day, 1) }
+                assertFailsWith<ApiError.PreconditionFailed> {
+                    core.housekeepingPlan.adjust(day, 1, PlanChange.Remove(TASK))
+                }
+                assertFailsWith<ApiError.PreconditionFailed> { core.housekeepingPlan.publish(day, 1) }
+            }
+            core { problem(HttpStatusCode.PreconditionRequired, "PRECONDITION_REQUIRED") }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.housekeepingPlan.suggest(day, null) }
+                assertEquals(428, error.status)
+            }
+        }
+
+    @Test
+    fun notAssignableExposesTheTaskIds() =
+        runTest {
+            val body =
+                """{"code":"ASSIGNMENT_TASK_NOT_ASSIGNABLE","detail":"detalhe","errors":[
+                {"field":"$TASK","code":"ASSIGNMENT_TASK_NOT_ASSIGNABLE","message":"já andou"},
+                {"field":"$TASK_2","code":"ASSIGNMENT_TASK_NOT_ASSIGNABLE","message":"já andou"},
+                {"field":"items[0]","code":"ASSIGNMENT_TASK_NOT_ASSIGNABLE","message":"fora de UUID"}]}"""
+            core { json(body, HttpStatusCode.UnprocessableEntity) }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.housekeepingPlan.publish(day, 3) }
+
+                assertEquals("Esta tarefa não pode ser atribuída no estado em que está.", error.userMessage)
+                assertEquals(listOf(TASK, TASK_2), notAssignableTaskIds(error))
+            }
+            core { problem(HttpStatusCode.UnprocessableEntity, "ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED") }.use { core ->
+                val error = assertFailsWith<ApiError.Problem> { core.housekeepingPlan.publish(day, 3) }
+                assertEquals(emptyList(), notAssignableTaskIds(error))
+            }
+            assertEquals(emptyList(), notAssignableTaskIds(ApiError.Network(IllegalStateException("rede"))))
+        }
 }

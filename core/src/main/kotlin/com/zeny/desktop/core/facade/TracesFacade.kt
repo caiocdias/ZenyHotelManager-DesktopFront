@@ -9,6 +9,7 @@ import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.client.FrontdeskApi
 import com.zeny.desktop.sdk.client.StaffApi
+import com.zeny.desktop.sdk.model.DepartmentResponse
 import com.zeny.desktop.sdk.model.ListTracesParamStatus
 import com.zeny.desktop.sdk.model.TraceChangeRequest
 import com.zeny.desktop.sdk.model.TraceRequest
@@ -39,11 +40,19 @@ data class TraceVersion(
     override fun toString(): String = "TraceVersion(id=${trace.id}, status=${trace.status}, etag=$etag)"
 }
 
-/** Um setor que recebe recados. */
+/**
+ * Um setor (recebe recados e agrupa a escala); [key] é a chave fixa da carga inicial (`HOUSEKEEPING`…), nula nos
+ * criados à mão.
+ */
 data class Department(
     val id: String,
     val name: String,
+    val key: String? = null,
 )
+
+/** O setor da resposta, com a chave quando ela vem. */
+internal fun departmentOf(it: DepartmentResponse): Department =
+    Department(it.id.toString(), it.name, (it.key as? Option.Some)?.value?.value)
 
 /**
  * O recado novo, vinculado a uma reserva **ou** a uma UH: exatamente um de `reservationId` e `roomId`, senão
@@ -152,7 +161,7 @@ class TracesFacade internal constructor(
         val pager =
             CursorPager(DEPARTMENTS_PAGE_SIZE) { cursor, limit ->
                 val page = executor.execute { staff.listDepartments(cursor, limit, it.headers) }.value
-                Page(page.items.map { Department(it.id.toString(), it.name) }, page.nextCursor.valueOrNull())
+                Page(page.items.map(::departmentOf), page.nextCursor.valueOrNull())
             }
         val all = mutableListOf<Department>()
         while (pager.hasMore) all += pager.next()
