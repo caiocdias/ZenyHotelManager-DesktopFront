@@ -297,7 +297,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | E02 | OOO e OOS | #concluida | E01 | Lista, abertura, edição e liberação com aprovação |
 | E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #concluida | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
-| E05 | Notificações | #pendente | — | Painel, contador ao vivo, marcar como lida e preferências |
+| E05 | Notificações | #em-andamento | — | Painel, contador ao vivo, marcar como lida e preferências |
 | E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
 
 **Bloco B — Fechamento do dia e tarefas de governança**
@@ -603,7 +603,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E05 — Notificações — #pendente
+## E05 — Notificações — #em-andamento
 
 **Objetivo:** o topo do app tem um sino com o contador de não lidas, atualizado em tempo real pelo tópico pessoal `notifications`. O painel lista as notificações, abre o detalhe, marca uma ou todas como lidas e dá acesso às preferências do usuário.
 
