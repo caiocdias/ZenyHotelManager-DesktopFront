@@ -304,7 +304,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E08 | Fechamento do dia | #em-andamento | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
+| E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #pendente | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
 | E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
@@ -742,7 +742,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 ---
 
-## E08 — Fechamento do dia — #em-andamento
+## E08 — Fechamento do dia — #concluida
 
 **Objetivo:** o gerente acompanha e opera o fechamento do dia pelo app:
 
@@ -777,14 +777,14 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Critérios de aceite:**
 
-- [ ] As pendências antes de fechar mostram as quatro listas do servidor, em pt-BR, sem `code` cru. Uma lista vazia mostra o estado vazio. No `zeny-front`, com o Pix desligado, "Pix a alocar" fica vazia. Um teste do *state holder* com repositório falso mostra um Pix a alocar com o número da conta, o valor e a confirmação no fuso do hotel, e uma forma desconhecida como "Outro (VALOR)".
-- [ ] Com um turno de caixa deixado aberto, ele aparece nas pendências antes de fechar e, depois do fechamento, como pendência `CASHIER_SHIFT_OPEN` da etapa `end-of-day-pending`, com o texto do servidor.
-- [ ] Contra o seed, o fechamento manual como Gerente termina em `COMPLETED`, mostra as 11 etapas na ordem do servidor, cada uma com o resultado, e a data operacional do topo avança sem recarregar.
-- [ ] Como Recepcionista, sem `endofday.runs.execute`, o disparo abre o diálogo de aprovação. Aprovado pelo Gerente, executa uma vez só (mesma `Idempotency-Key`).
-- [ ] Um disparo que responde `RUNNING` continua atualizando pela tela, via `end-of-day`, até o estado final, sem reenviar o `POST`.
-- [ ] A saída pendente do seed aparece como pendência da execução, com o texto do servidor e sem dado pessoal além do que ele manda.
-- [ ] Depois do fechamento, uma chegada confirmada do seed que não fez check-in aparece no detalhe da reserva como "Não compareceu", com a linha de no-show no histórico, ou, se o servidor recusou a multa, como pendência da execução.
-- [ ] Teste do *state holder*: `409 END_OF_DAY_RUN_EXISTS` sem `runId` relê a execução da data, e um `status` desconhecido aparece como "Outro (VALOR)".
+- [x] As pendências antes de fechar mostram as quatro listas do servidor, em pt-BR, sem `code` cru. Uma lista vazia mostra o estado vazio. No `zeny-front`, com o Pix desligado, "Pix a alocar" fica vazia. Um teste do *state holder* com repositório falso mostra um Pix a alocar com o número da conta, o valor e a confirmação no fuso do hotel, e uma forma desconhecida como "Outro (VALOR)".
+- [x] Com um turno de caixa deixado aberto, ele aparece nas pendências antes de fechar e, depois do fechamento, como pendência `CASHIER_SHIFT_OPEN` da etapa `end-of-day-pending`, com o texto do servidor.
+- [x] Contra o seed, o fechamento manual como Gerente termina em `COMPLETED`, mostra as 11 etapas na ordem do servidor, cada uma com o resultado, e a data operacional do topo avança sem recarregar.
+- [x] Como Recepcionista, sem `endofday.runs.execute`, o disparo abre o diálogo de aprovação. Aprovado pelo Gerente, executa uma vez só (mesma `Idempotency-Key`).
+- [x] Um disparo que responde `RUNNING` continua atualizando pela tela, via `end-of-day`, até o estado final, sem reenviar o `POST`.
+- [x] A saída pendente do seed aparece como pendência da execução, com o texto do servidor e sem dado pessoal além do que ele manda.
+- [x] Depois do fechamento, uma chegada confirmada do seed que não fez check-in aparece no detalhe da reserva como "Não compareceu", com a linha de no-show no histórico, ou, se o servidor recusou a multa, como pendência da execução.
+- [x] Teste do *state holder*: `409 END_OF_DAY_RUN_EXISTS` sem `runId` relê a execução da data, e um `status` desconhecido aparece como "Outro (VALOR)".
 
 **Validação obrigatória:**
 
@@ -821,12 +821,36 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e08.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e08.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada com 8 Importantes (resultado desconhecido com prazo igual à espera do servidor, data enviada diferente da confirmada, execução nova e versão no tópico, data do topo só com a área aberta, "Ir para o caixa" em turno alheio, fatias não verticais, critérios sem teste, critério 4 × D2), todos corrigidos; rodada 1 **aprovada com notas**.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `9bdf560`:
+  - documentação: `9bdf560` (início), `451d863`, `136172b` e `f8e4e30` (plano e revisão) e o commit deste handoff. Nos quatro primeiros o `Soul: orquestrador` ficou num parágrafo separado do `Co-Authored-By` e o git não o lê como trailer (aviso `SEM_SOUL`, julgado justificado: só documentos);
+  - **Task 1** (pendências antes de fechar e a área), `f8e4e30..cebf137`: `651d5c8` (core), `7206ec3` (área e aba "Pendências"); o testador adaptou os ataques das áreas (`e6a68c4`) e corrigiu as fixtures de papéis na rodada 1 (`cebf137`). Revisão de fatia (opus): 1 Importante (fixtures do Gerente, Recepcionista e Financeiro sem as permissões do fechamento), resolvido;
+  - **Task 2** (execuções ao vivo e data do topo), `cebf137..7e1d305`: `fffe76d`, `dd8ea7e`, `fa288e7`; rodada 1 `52f7db1`, `7e1d305`. Revisão de fatia (opus): 1 Importante (o primeiro `Ready` era ignorado na aba e na casca), resolvido com 4 Menores;
+  - **Task 3** (disparo e retomada), `7e1d305..f6f3681`: `297b409` (core, prazo de 60 s), `f6f3681` (aba, com `EndOfDayWrites.kt`). Revisão de fatia (opus): 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `fe956e3`, `0d73aa9` (`LiveEndOfDayCheck`), `54a5e9c` e `aabc233` (12 testes novos; 1 vermelho real);
+  - **correção do fim da etapa, rodada 1:** `9b6325f` (o detalhe vai à versão maior depois do disparo, o vermelho do testador; `END_OF_DAY_ALREADY_CLOSED` abre a execução da data) e `4560f9f` ("Pendências" relê ao voltar à aba).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `9bdf560..f6f3681`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 3 Menores novos (F1 a F3, corrigidos ou cobertos na rodada 1); triagem dos Menores adiados: só o teste da repetição aprovada com resultado desconhecido antes do merge (feito pelo testador). Re-revisão de `f6f3681..aabc233` (a correção e os testes do testador, julgados legítimos e fortes): **aprovada com ressalvas**, 0 Críticos e 0 Importantes; a ressalva era a verificação ao vivo, que rodou verde depois.
+- **Critérios verificados:**
+  - **`LiveEndOfDayCheck`** em `aabc233`, rodada pelo orquestrador uma vez no `zeny-front` recriado e semeado (seed 8,0 s): 1 teste, 0 pulados, 0 falhas. Pelos estados reais: a Recepcionista abre o turno `CX-2026-000001` e o deixa aberto; as pendências antes de fechar mostram 0 contas, 1 turno, 25 envios à FNRH e **0 Pix a alocar** (critério 1); o disparo da Recepcionista pede aprovação, o Gerente aprova pelo PIN, **2 POSTs (sem e com token) e 1 execução da data** (critério 4, pela D2); `COMPLETED` com as 11 etapas na ordem do servidor (`no-show` … `advance-business-date`), cada uma com o resultado, e o **topo 27/11/2026 → 28/11/2026 sem `reload`** (critério 3); pendências da execução `CASHIER_SHIFT_OPEN`=1, `PENDING_DEPARTURE`=2 e `FNRH_SUBMISSION_PENDING`=29, com o texto do servidor (critérios 2 e 6); uma chegada confirmada sem check-in aparece como "Não compareceu", com o histórico (critério 7); o turno é fechado no fim. O ambiente foi recriado e semeado de novo depois (regra 5).
+  - **Testes de estado:** `pixToAllocateShowsFolioAmountAndConfirmation` e `pendingShowsUnknownMethodAndNegativeBalance` (critério 1); `runningResponseFollowsTheTopicWithoutAnotherPost`, `runningRunFollowsTheTopic` e `newerTopicVersionBeforeTheStartResponseIsNotLost` (critério 5); `runExistsWithoutRunIdRereadsTheRunOfTheDate` e `unknownStatusShowsOther` (critério 8); `startGoesThroughApprovalOnce`, `resumeGoesThroughApprovalOnce` e `approvedStartWithUnknownOutcomeNeverPostsAgain` (critério 4).
+  - **Gate do projeto** em `aabc233`: `./gradlew build` BUILD SUCCESSFUL (4 min 49 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `f6f3681`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 9bdf560`, em `aabc233`): exit 1, com 3 `SEM_SOUL` (os commits de documento do orquestrador) e 2 `ASSERCAO_REMOVIDA` (a ordem das áreas e o Financeiro, substituídas por asserções exatas mais fortes), julgados justificados nas revisões.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - Área própria "Fechamento do dia", com `endofday.runs.read` ou `reporting.pending.read`, entre "Escala" e "Gestão", com as abas "Pendências" e "Execuções", cada uma com a sua permissão.
+  - **A casca assina o tópico `end-of-day`** (com `endofday.runs.read`) e relê a data do topo a cada execução, em qualquer área; quem não tem a permissão vê a data nova só no próximo `reload`.
+  - "Ir para o caixa" só no turno do próprio usuário: o app não tem tela do turno de outro operador. Navegar até ele seria escopo novo.
+  - "Fechar o dia" pede confirmação com a data e o aviso de irreversível; a data enviada é a confirmada, relida antes do `POST`; se ela muda com o diálogo aberto, o diálogo fecha sem enviar.
+  - Disparo e retomada com prazo de 60 s no `core` (maior que a espera de 30 s do servidor); o resultado desconhecido mostra "Não foi possível confirmar o resultado do fechamento…", relê e abre a execução, sem reenviar; um novo disparo depois disso é outra confirmação, com `Intent` nova.
+  - `END_OF_DAY_RUN_EXISTS` e `END_OF_DAY_ALREADY_CLOSED` mostram a mensagem do catálogo e abrem a execução da data.
+  - "Pendências" relê ao voltar à aba; um fechamento automático com o usuário parado nela só aparece pelo "Atualizar".
+  - "Retomar" só na execução `FAILED`; a `RUNNING` presa por queda (que o contrato também aceita) fica fora da tela.
+- **Para o arquiteto:** o texto do critério 4 ("mesma `Idempotency-Key`") e o design §6.2 diante da D2 (ADR 0007): a repetição aprovada leva chave nova uma vez; o critério foi verificado pela D2, como na M2 E04.
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `(set -a; . <arquivo 600>; set +a; ZENY_LIVE_END_OF_DAY=1 ./gradlew :app:test --tests '*LiveEndOfDayCheck*' --rerun --max-workers=2)`, com `ZENY_LIVE_VIEWER_*`/`RECEPTIONIST_*` e `ZENY_LIVE_APPROVER_*`. **Ela fecha a data do ambiente**: rode-a uma vez por `zeny-front` recriado e semeado, e recrie depois. O `--rerun` é obrigatório (o `app/build.gradle.kts` não declara `ZENY_LIVE_END_OF_DAY` como entrada).
+  - Tags além do plano: `eod-open-folio-pix-<i>`, `eod-open-reservation-fnrh-<i>`, `eod-pending-error`, `eod-runs`, `eod-folio-dialog`, `eod-folio-dialog-close`, `eod-run-detail-close`.
+  - Menores adiados: `askStart` sem guarda contra leitura velha da data (o `confirmStart` relê); a asserção de `staleAskStartReadNeverSendsTheOldDate` passa com a lista vazia; uma falha da `LiveEndOfDayCheck` pode mostrar o texto de uma pendência (número de turno ou UH) no relatório local; a `LiveEndOfDayCheck` não confere se o servidor é local (o opt-in é a única barreira); `listError` compartilhado entre "Carregar mais" e a releitura do tópico; duas leituras de `/runs` ao abrir a aba (a inicial e a do primeiro `Ready`); `EndOfDayRunsState.kt` com ~500 linhas e `EndOfDayScreen.kt` com 341 (o próximo a crescer deve ser dividido); `rememberFolioWiring` passou a `internal` e é usado por `app.endofday` (mover para `folio/` se outro o reutilizar).
 
 ---
 
