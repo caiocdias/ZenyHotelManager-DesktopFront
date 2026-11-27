@@ -129,7 +129,7 @@ class ChecklistReportsFacade internal constructor(
                 notOk = it.notOkCount,
                 notApplicable = it.notApplicableCount,
                 evaluated = it.evaluatedCount,
-                failureRate = requireNotNull(rateOf(it.failureRate)),
+                failureRate = rateOf(it.failureRate) ?: throw unreadableRate(),
             )
         }
     }
@@ -183,10 +183,17 @@ class ChecklistReportsFacade internal constructor(
     }
 }
 
+/** O texto decimal das taxas no contrato: até 3 dígitos inteiros e até 4 casas, sem expoente nem sinal de mais. */
+private val RATE_TEXT = Regex("""^-?\d{1,3}(\.\d{1,4})?$""")
+
 private fun rateOf(text: String?): BigDecimal? {
     if (text == null) return null
-    return text.toBigDecimalOrNull()
-        ?: throw ApiError.IncompatibleResponse(ResponseFormatException(IllegalStateException("taxa ilegível")))
+    if (!RATE_TEXT.matches(text)) throw unreadableRate()
+    return text.toBigDecimal()
 }
+
+/** A taxa fora do contrato, sem o valor na mensagem. */
+private fun unreadableRate() =
+    ApiError.IncompatibleResponse(ResponseFormatException(IllegalStateException("taxa ilegível")))
 
 private fun rateOf(option: Option<String?>): BigDecimal? = rateOf((option as? Option.Some)?.value)

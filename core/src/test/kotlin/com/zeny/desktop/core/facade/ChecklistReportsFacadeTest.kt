@@ -224,6 +224,40 @@ class ChecklistReportsFacadeTest {
         }
 
     @Test
+    fun ratesOutsideTheContractPatternAreIncompatible() =
+        runTest {
+            for (text in listOf("1e5", "+3", ".5", "12345", "12.34567", "1.", " 1", "NaN")) {
+                core { json(compliance(text)) }.use { core ->
+                    val error =
+                        assertFailsWith<ApiError.IncompatibleResponse>(text) {
+                            core.checklistReports.compliance(period)
+                        }
+                    val messages = generateSequence<Throwable>(error) { it.cause }.joinToString { it.message.orEmpty() }
+                    assertFalse(text.trim() in messages, "sem o valor na mensagem: $text")
+                }
+            }
+            for (text in listOf("-12.5", "999.9999", "0.0")) {
+                core { json(compliance(text)) }.use { core ->
+                    val row = core.checklistReports.compliance(period).single()
+                    assertEquals(BigDecimal(text), row.rate)
+                }
+            }
+        }
+
+    @Test
+    fun failureRateNullOrMissingIsIncompatible() =
+        runTest {
+            val item =
+                """"evaluatedCount":4,"itemKey":"bed","itemLabel":"Cama arrumada","notApplicableCount":0,
+                "notOkCount":3,"okCount":1,"templateId":"$TEMPLATE_ID","templateName":"$MODEL_NAME""""
+            for (rate in listOf(""""failureRate":null,""", "", """"failureRate":"1e2",""")) {
+                core { json("""{"items":[{$rate$item}]}""") }.use { core ->
+                    assertFailsWith<ApiError.IncompatibleResponse>(rate) { core.checklistReports.failedItems(period) }
+                }
+            }
+        }
+
+    @Test
     fun newTypesHideModelNamesAndExecutors() =
         runTest {
             core { request ->
