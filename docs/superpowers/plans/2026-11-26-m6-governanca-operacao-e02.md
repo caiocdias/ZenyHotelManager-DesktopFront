@@ -60,7 +60,9 @@
 
 ## Revisão de arquitetura
 
-(pendente)
+- **Veredito:** aprovado com notas (rodada 1), `revisor-arquitetura`, modelo opus.
+- **Rodadas:** 1. Rodada 0: bloqueado (I1 o painel não mostraria o bloqueio, porque abrir não muda a versão da UH; I2 Áreas tocadas incompletas e sem fonte dos números das UHs; I3 Task 2 acima do teto e Task 3 só de teste; I4 `Riscos:` sem dado pessoal; I5 `update` com `ETag` sem consumidor e filtro `roomId` sem uso; 8 Menores). Rodada 1: aprovado com notas.
+- **Notas Menores:** N1 os três testes ao vivo são independentes, cada um abre e libera o seu (aplicada no texto); N2 a lista depois da liberação no mesmo dia do início não traz a linha (aplicada); N3 o corte da Task 3 se estourar (aplicada); a falta de `ARCHITECTURE.md` fica como nota.
 
 ---
 
@@ -134,13 +136,13 @@
 - `LiveOutOfOrderCheck` (opt-in por `ZENY_LIVE_HOUSEKEEPING=1`, no molde da `LiveRoomGovernanceCheck`; com `ZENY_LIVE_URL`, `ZENY_LIVE_HOUSEKEEPER_*`, `ZENY_LIVE_APPROVER_LOGIN`/`PIN` e `ZENY_LIVE_VIEWER_*`; credenciais e PIN nunca impressos; só ids, números de UH e contagens na saída; com o opt-in, a falta de credencial, de UH vaga ou de UH ocupada **falha**, nunca pula). Todas as escritas pela Governanta, pelos state holders reais, com um `ApprovalCoordinator` que responde com o login e o PIN do aprovador:
   1. abre um OOO de hoje a amanhã numa UH vaga e sem alocação nesse período: o mapa da Recepcionista, noutra sessão, mostra a UH "Fora de ordem" em até 2 s; o painel da Governanta, aberto nessa UH, mostra o bloqueio; e a disponibilidade de `core.reservations.availability(hoje, amanhã)`, sondada com prazo de 30 s no item do tipo da UH, cai 1 em cada dia (critério 1);
   2. a abertura de um OOO de hoje numa UH ocupada, depois da aprovação, mostra a mensagem do `422 OUT_OF_ORDER_ROOM_OCCUPIED` e não cria nada (critério 2);
-  3. a liberação pela lista (com a aprovação) devolve a UH (o mapa da Recepcionista deixa de mostrar a sobreposição; a situação de governança é a de retorno), a lista se refaz com a linha "Liberado em <hoje>" ou sem ela, e a disponibilidade volta, sondada com prazo (critério 3).
-  O teste libera o que abriu mesmo quando falha no meio (`finally`). O orquestrador roda: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 540 ./gradlew :app:test --tests '*LiveOutOfOrderCheck' --rerun)`, com a contagem conferida no XML do JUnit (3 testes, 0 pulados), copiado para o workspace logo depois.
+  3. abre o próprio OOO de hoje a amanhã numa UH vaga e o libera pela lista (com a aprovação): a UH volta (o mapa da Recepcionista deixa de mostrar a sobreposição; a situação de governança é a de retorno), a lista se refaz **sem a linha** (liberado no dia em que começa, o período não bloqueia nenhum dia e sai da lista com "De" = hoje), e a disponibilidade volta, sondada com prazo (critério 3).
+  Os três testes são independentes (sem ordem entre eles, como no molde): cada um abre o que usa e libera o que abriu mesmo quando falha no meio (`finally`). O orquestrador roda: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 540 ./gradlew :app:test --tests '*LiveOutOfOrderCheck' --rerun)`, com a contagem conferida no XML do JUnit (3 testes, 0 pulados), copiado para o workspace logo depois.
 - Verificação: trio do `app` (`--tests '*OutOfOrder*' --tests '*Room*' --tests '*Shell*' --tests '*AppRoot*'`), verde; a verificação ao vivo roda pelo orquestrador.
 
 **Áreas tocadas:** `app/src/main/kotlin/com/zeny/desktop/app/rooms/` (`OutOfOrderFormState.kt` novo, `OutOfOrderForm.kt` novo, `RoomActionsPanel.kt` para "Bloquear UH", `RoomMapScreen.kt` para a sobreposição do painel e a passagem do formulário, `OutOfOrderScreen.kt` para ligar "Editar", `RoomDiscrepanciesScreen.kt` para passar o formulário às abas); `app/src/main/kotlin/com/zeny/desktop/app/AppRoot.kt` (o estado do formulário na área); testes em `app/src/test/.../rooms/` (com a verificação ao vivo).
 
-**Tamanho:** ~60 min; 7 arquivos de produção.
+**Tamanho:** ~60 min; 7 arquivos de produção. Está no teto: se estourar, o desenvolvedor entrega o formulário, o painel e os testes de estado e de tela, e reporta DONE_WITH_CONCERNS; a `LiveOutOfOrderCheck` passa ao testador de etapa.
 
 **Depende de:** Task 1 (a fachada e os tipos) e Task 2 (a porta, o `roomNumber`, a aba "Bloqueios", o `onEdit` e a aprovação na área).
 
