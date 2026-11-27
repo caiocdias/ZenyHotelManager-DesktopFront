@@ -227,6 +227,11 @@ class EndOfDayRunsStateTest {
 
             source.runPages[null] =
                 Page(listOf(eodRun(RUN_NEW, day(26), status = "RUNNING"), eodRun(RUN_OLD, day(25))), null)
+            source.emit(RealtimeEvent.Message(EOD_TOPIC, "endofday.other", RUN_NEW, 1))
+            source.emit(RealtimeEvent.Message("rooms", "endofday.run", RUN_NEW, 1))
+            runCurrent()
+            assertEquals(listOf<String?>(null), source.runsRequests, "outro tipo ou tópico releu a lista")
+
             source.emit(runEvent(RUN_NEW, 1))
             runCurrent()
 
@@ -360,5 +365,97 @@ class EndOfDayRunsStateTest {
             assertEquals(RUN_ID, state.shown().id)
             assertEquals(listOf<String?>(null, null, null), source.runsRequests)
             assertEquals(setOf(50), source.limits)
+        }
+
+    @Test
+    fun firstReadyRereadsListAndDetail() =
+        runTest {
+            val state = runsState()
+            state.open(RUN_ID)
+            runCurrent()
+            assertEquals(1, source.runsRequests.size)
+
+            source.runPages[null] = Page(listOf(eodRun(RUN_NEW, day(27), status = "RUNNING"), eodRun()), null)
+            source.runsById[RUN_ID] = eodRun(status = "FAILED", version = 1)
+            source.emit(RealtimeEvent.Ready)
+            runCurrent()
+
+            assertEquals(2, source.runsRequests.size, "o primeiro ready não releu a lista")
+            assertEquals(listOf(RUN_ID, RUN_ID), source.runRequests, "o primeiro ready não releu o detalhe")
+            assertEquals(listOf(RUN_NEW, RUN_ID), state.lines().map { it.id })
+            assertTrue(state.shown().title.contains("Com falha"), state.shown().title)
+
+            source.emit(RealtimeEvent.Ready)
+            runCurrent()
+            assertEquals(2, source.runsRequests.size, "um ready seguinte releu a lista")
+        }
+
+    @Test
+    fun listReloadKeepsTheNewerLineVersion() =
+        runTest {
+            source.runPages[null] = Page(listOf(eodRun(status = "RUNNING", version = 4)), null)
+            val state = runsState()
+
+            val slow = CompletableDeferred<Page<EndOfDayRun>>()
+            source.heldRunPages += slow
+            source.emit(RealtimeEvent.Reset)
+            runCurrent()
+            source.runsById[RUN_ID] = eodRun(status = "COMPLETED", version = 6)
+            source.emit(runEvent(version = 6))
+            runCurrent()
+            assertEquals(6, state.lines().single().version)
+
+            slow.complete(Page(listOf(eodRun(status = "RUNNING", version = 5), eodRun(RUN_OLD, day(25))), null))
+            runCurrent()
+
+            assertEquals(listOf(RUN_ID, RUN_OLD), state.lines().map { it.id })
+            assertEquals(6, state.lines().first().version)
+            val newest = state.lines().first().text
+            assertTrue(newest.contains("Concluída"), newest)
+        }
+
+    @Test
+    fun successfulRereadClearsTheTopicError() =
+        runTest {
+            val state = runsState()
+            state.open(RUN_ID)
+            runCurrent()
+
+            source.runFailure = ApiError.Network(IOException("caiu"))
+            source.emit(runEvent(version = 2))
+            runCurrent()
+            assertIs<ApiError.Network>(state.error)
+
+            source.runFailure = null
+            source.runsById[RUN_ID] = eodRun(version = 3)
+            source.emit(runEvent(version = 3))
+            runCurrent()
+            assertNull(state.error, "a releitura que deu certo deixou o erro")
+            assertEquals(3, state.shown().version)
+
+            source.runsFailure = ApiError.Network(IOException("caiu"))
+            source.emit(runEvent(RUN_NEW, 1))
+            runCurrent()
+            assertIs<ApiError.Network>(state.error)
+            source.runsFailure = null
+            source.emit(runEvent(RUN_NEW, 1))
+            runCurrent()
+            assertNull(state.error, "a lista relida deixou o erro")
+        }
+
+    @Test
+    fun failedDetailKeepsItsErrorWhenTheListRereads() =
+        runTest {
+            val state = runsState()
+            source.runFailure = ApiError.Problem(404, "END_OF_DAY_RUN_NOT_FOUND", null, emptyList())
+            state.open(RUN_ID)
+            runCurrent()
+            assertIs<ApiError.Problem>(state.error)
+
+            source.emit(runEvent(RUN_NEW, 1))
+            runCurrent()
+
+            assertIs<ApiError.Problem>(state.error, "a lista relida apagou o erro do detalhe que não abriu")
+            assertNull(state.detail)
         }
 }

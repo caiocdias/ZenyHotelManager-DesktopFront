@@ -714,6 +714,12 @@ class ShellStateTest {
             assertEquals(1, connection.businessDateCalls)
 
             connection.businessDate = { date(8) }
+            source.emit(RealtimeEvent.Message(EOD_TOPIC, "endofday.other", "run-1", 3))
+            source.emit(RealtimeEvent.Message("rooms", "endofday.run", "run-1", 3))
+            advanceUntilIdle()
+            assertEquals("07/03/2026", state.businessDate, "outro tipo ou tópico releu a data")
+            assertEquals(1, connection.businessDateCalls)
+
             source.emit(runEvent(version = 3))
             advanceUntilIdle()
 
@@ -814,5 +820,33 @@ class ShellStateTest {
             beforeClose.complete(Unit)
             advanceUntilIdle()
             assertEquals("10/03/2026", state.businessDate, "a resposta depois do close sobrescreveu a data")
+        }
+
+    @Test
+    fun firstReadyRefreshesTheTopDate() =
+        runTest {
+            val source = FakeEndOfDaySource()
+            val connection = withEndOfDay(source)
+            val state = loaded(connection)
+            assertEquals(1, connection.businessDateCalls)
+
+            connection.businessDate = { date(8) }
+            source.emit(RealtimeEvent.Ready)
+            advanceUntilIdle()
+            assertEquals("08/03/2026", state.businessDate)
+            assertEquals(2, connection.businessDateCalls)
+
+            source.emit(RealtimeEvent.Ready)
+            advanceUntilIdle()
+            assertEquals(2, connection.businessDateCalls, "um ready seguinte releu a data")
+
+            state.reload()
+            advanceUntilIdle()
+            val afterReload = connection.businessDateCalls
+            source.emit(RealtimeEvent.Ready)
+            advanceUntilIdle()
+            assertEquals(afterReload + 1, connection.businessDateCalls, "a assinatura nova não releu no primeiro ready")
+
+            state.close()
         }
 }

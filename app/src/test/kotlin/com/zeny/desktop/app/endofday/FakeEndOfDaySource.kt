@@ -179,6 +179,9 @@ internal class FakeEndOfDaySource : EndOfDaySource {
     /** Cada leitura da execução espera pelo próximo, quando há: o teste devolve as respostas na ordem que quiser. */
     val heldRuns = ArrayDeque<CompletableDeferred<EndOfDayRun>>()
 
+    /** Cada leitura de uma página das execuções espera pelo próximo, quando há. */
+    val heldRunPages = ArrayDeque<CompletableDeferred<Page<EndOfDayRun>>>()
+
     var businessDate: BusinessDate = day(27)
 
     val runsRequests = mutableListOf<String?>()
@@ -202,6 +205,7 @@ internal class FakeEndOfDaySource : EndOfDaySource {
     ): Page<EndOfDayRun> {
         runsRequests += cursor
         limits += limit
+        heldRunPages.removeFirstOrNull()?.let { return it.await() }
         runsFailure?.let { throw it }
         return runPages[cursor] ?: Page(emptyList(), null)
     }

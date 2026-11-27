@@ -18,6 +18,7 @@ import java.time.ZoneId
 
 private const val RUNS_READ = "endofday.runs.read"
 private const val END_OF_DAY_TOPIC = "end-of-day"
+private const val RUN_EVENT = "endofday.run"
 private const val PAGE_LIMIT = 50
 
 /** Uma execução na lista, com a [version] que a releitura pelo tópico compara. */
@@ -55,9 +56,13 @@ data class RunDetailView(
  *
  * - um `endofday.run` de uma execução fora da lista relê a primeira página; de uma conhecida, relê a execução e só
  *   aplica a resposta (na linha e no detalhe aberto, com as pendências relidas) se a `version` for maior que a
- *   mostrada, de modo que releituras que voltam fora de ordem não trazem a versão mais velha de volta;
- * - o `reset` e o [retry] ("Tentar de novo") releem a lista e o detalhe aberto, sem escrever nada;
- * - a resposta do detalhe de uma execução que deixou de ser a aberta é descartada, e a de uma página superada também.
+ *   mostrada, de modo que releituras que voltam fora de ordem não trazem a versão mais velha de volta; a primeira
+ *   página relida também mantém a linha de versão maior já mostrada;
+ * - o primeiro `ready` da assinatura, o `reset` e o [retry] ("Tentar de novo") releem a lista e o detalhe aberto,
+ *   sem escrever nada (o primeiro `ready` cobre o evento publicado antes de o stream ficar pronto);
+ * - a resposta do detalhe de uma execução que deixou de ser a aberta é descartada, e a de uma página superada também;
+ * - o [error] é o da lista ou, sem ele, o do detalhe; a releitura da lista que dá certo limpa o da lista, e a do
+ *   detalhe aberto, o do detalhe.
  *
  * Os instantes vão no fuso do hotel, lido uma vez com sucesso (sem ele, "—"). As mutações correm no escopo da UI.
  * [close] cancela a assinatura e o que voa.
@@ -95,8 +100,11 @@ class EndOfDayRunsState(
     var detail by mutableStateOf<RunDetailView?>(null)
         private set
 
-    var error by mutableStateOf<ApiError?>(null)
-        private set
+    private var listError by mutableStateOf<ApiError?>(null)
+    private var detailError by mutableStateOf<ApiError?>(null)
+
+    /** A falha da última leitura da lista ou, sem ela, a do detalhe aberto. */
+    val error: ApiError? get() = listError ?: detailError
 
     init {
         if (reads) {
@@ -136,7 +144,7 @@ class EndOfDayRunsState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                if (pager === listPager) error = apiErrorOf(e)
+                if (pager === listPager) listError = apiErrorOf(e)
             } finally {
                 if (pager === listPager) loading = false
             }
@@ -161,7 +169,7 @@ class EndOfDayRunsState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                if (pager === issuesPager) error = apiErrorOf(e)
+                if (pager === issuesPager) detailError = apiErrorOf(e)
             } finally {
                 if (pager === issuesPager) issuesLoading = false
             }
@@ -171,7 +179,8 @@ class EndOfDayRunsState(
     /** "Tentar de novo": relê a lista e o detalhe aberto. */
     fun retry() {
         if (closed || !reads) return
-        error = null
+        listError = null
+        detailError = null
         reloadAll()
     }
 
@@ -199,14 +208,15 @@ class EndOfDayRunsState(
                 val shown = items.map { lineOf(it, hotelZone()) }
                 currentCoroutineContext().ensureActive()
                 if (pager === listPager) {
-                    runs = shown
+                    runs = newerOf(shown, runs.orEmpty())
                     hasMore = pager.hasMore
+                    listError = null
                 }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                if (pager === listPager) error = apiErrorOf(e)
+                if (pager === listPager) listError = apiErrorOf(e)
             } finally {
                 if (pager === listPager) loading = false
             }
@@ -225,6 +235,7 @@ class EndOfDayRunsState(
         detailScope.launch {
             try {
                 val run = known ?: source.run(runId)
+                if (openId == runId) detailError = null
                 if (!showsOver(run, onlyNewer)) return@launch
                 val pager = CursorPager(PAGE_LIMIT) { cursor, limit -> source.issues(runId, cursor, limit) }
                 val issues = pager.next()
@@ -246,7 +257,7 @@ class EndOfDayRunsState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                if (openId == runId) error = apiErrorOf(e)
+                if (openId == runId) detailError = apiErrorOf(e)
             }
         }
     }
@@ -266,8 +277,13 @@ class EndOfDayRunsState(
     }
 
     private suspend fun listen() {
+        var readySeen = false
         try {
-            source.events(setOf(END_OF_DAY_TOPIC)).collect(::onEvent)
+            source.events(setOf(END_OF_DAY_TOPIC)).collect { event ->
+                val firstReady = event == RealtimeEvent.Ready && !readySeen
+                if (event == RealtimeEvent.Ready) readySeen = true
+                onEvent(event, firstReady)
+            }
         } catch (
             @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
         ) {
@@ -276,12 +292,23 @@ class EndOfDayRunsState(
         }
     }
 
-    private fun onEvent(event: RealtimeEvent) {
+    private fun onEvent(
+        event: RealtimeEvent,
+        firstReady: Boolean,
+    ) {
         if (closed) return
         when (event) {
-            RealtimeEvent.Ready -> Unit
-            RealtimeEvent.Reset -> reloadAll()
-            is RealtimeEvent.Message -> if (event.topic == END_OF_DAY_TOPIC) onRunChanged(event.id)
+            RealtimeEvent.Ready -> {
+                if (firstReady) reloadAll()
+            }
+
+            RealtimeEvent.Reset -> {
+                reloadAll()
+            }
+
+            is RealtimeEvent.Message -> {
+                if (event.topic == END_OF_DAY_TOPIC && event.type == RUN_EVENT) onRunChanged(event.id)
+            }
         }
     }
 
@@ -300,12 +327,13 @@ class EndOfDayRunsState(
                     @Suppress("TooGenericExceptionCaught") e: Exception,
                 ) {
                     currentCoroutineContext().ensureActive()
-                    error = apiErrorOf(e)
+                    listError = apiErrorOf(e)
                     return@launch
                 }
             val line = lineOf(run, hotelZone())
             currentCoroutineContext().ensureActive()
             runs = runs?.map { if (it.id == run.id && run.version > it.version) line else it }
+            listError = null
             if (openId == runId) readDetail(runId, onlyNewer = true, known = run)
         }
     }
@@ -314,6 +342,7 @@ class EndOfDayRunsState(
         detailScope.coroutineContext[Job]?.cancel()
         detailScope = newDetailScope()
         detail = null
+        detailError = null
         issuesPager = null
         issuesLoading = false
     }
@@ -340,3 +369,12 @@ class EndOfDayRunsState(
 }
 
 private fun apiErrorOf(e: Exception): ApiError = e as? ApiError ?: ApiError.Network(e)
+
+/** A primeira página relida, com a linha já mostrada no lugar da relida quando a mostrada tem versão maior. */
+private fun newerOf(
+    read: List<RunLine>,
+    shown: List<RunLine>,
+): List<RunLine> {
+    val byId = shown.associateBy { it.id }
+    return read.map { line -> byId[line.id]?.takeIf { it.version > line.version } ?: line }
+}

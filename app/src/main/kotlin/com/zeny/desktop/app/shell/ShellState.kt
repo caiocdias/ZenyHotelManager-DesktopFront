@@ -19,6 +19,7 @@ private const val UNKNOWN_HOTEL = "Hotel"
 private const val CASHIER_OPERATE = "billing.cashier.operate"
 private const val RUNS_READ = "endofday.runs.read"
 private const val END_OF_DAY_TOPIC = "end-of-day"
+private const val RUN_EVENT = "endofday.run"
 
 /** O usuário do `me` desta sessão, para quem a casca entrega as áreas (o autor "o próprio usuário"). */
 data class SessionUser(
@@ -52,8 +53,8 @@ sealed interface ShiftIndicator {
  * que o `me` desta sessão a confirma no menu. O indicador de turno ([shift]) é lido depois do `me` e da data, num job
  * à parte como o nome do hotel, e só com `billing.cashier.operate` no conjunto: a falha dele não vira `error`.
  * Com `endofday.runs.read` no conjunto e a porta do fechamento na conexão, a casca assina o tópico `end-of-day` (a
- * assinatura nasce com o conjunto e termina no `reload` e no `close`) e, a cada `endofday.run` e a cada `reset`, relê
- * só a data operacional do topo, em qualquer área ([refreshBusinessDate]).
+ * assinatura nasce com o conjunto e termina no `reload` e no `close`) e, no primeiro `ready` da assinatura, a cada
+ * `endofday.run` e a cada `reset`, relê só a data operacional do topo, em qualquer área ([refreshBusinessDate]).
  */
 class ShellState(
     private val connection: ServerConnection,
@@ -230,10 +231,13 @@ class ShellState(
         if (RUNS_READ !in read || endOfDay == null) return
         endOfDayEvents =
             scope.launch {
+                // O primeiro `ready` cobre a execução publicada entre a leitura da data e o stream ficar pronto.
+                var readySeen = false
                 try {
                     endOfDay.events(setOf(END_OF_DAY_TOPIC)).collect { event ->
-                        val changed = event is RealtimeEvent.Message && event.topic == END_OF_DAY_TOPIC
-                        if (changed || event == RealtimeEvent.Reset) refreshBusinessDate()
+                        val firstReady = event == RealtimeEvent.Ready && !readySeen
+                        if (event == RealtimeEvent.Ready) readySeen = true
+                        if (firstReady || event == RealtimeEvent.Reset || event.isRunChange()) refreshBusinessDate()
                     }
                 } catch (
                     @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
@@ -243,6 +247,9 @@ class ShellState(
                 }
             }
     }
+
+    private fun RealtimeEvent.isRunChange() =
+        this is RealtimeEvent.Message && topic == END_OF_DAY_TOPIC && type == RUN_EVENT
 
     private suspend fun readHotelName(): String =
         try {
