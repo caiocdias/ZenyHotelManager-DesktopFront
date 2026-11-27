@@ -13,6 +13,7 @@ import com.zeny.desktop.sdk.client.FilesApi
 import com.zeny.desktop.sdk.model.ChecklistAnswerDto
 import com.zeny.desktop.sdk.model.ChecklistExecutionResponse
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistSubjectDto
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
 import com.zeny.desktop.sdk.model.ListChecklistExecutionsParamStatus
 import com.zeny.desktop.sdk.model.ReplaceChecklistAnswersRequest
@@ -166,9 +167,18 @@ class ChecklistsFacade internal constructor(
         return versionOf(executor.execute { checklists.getChecklistExecution(executionId, it.headers) })
     }
 
-    /** Inicia uma execução avulsa do modelo, com a última versão publicada; o executor é o usuário. */
-    suspend fun start(templateId: String): ChecklistExecutionVersion {
-        val request = StartChecklistExecutionRequest(templateId = Option.Some(uuidOf(templateId)))
+    /**
+     * Inicia uma execução avulsa do modelo, com a última versão publicada; o executor é o usuário. Com [roomId], a UH
+     * é o sujeito da execução (aparece no histórico da UH); sem ele, vai sem sujeito.
+     */
+    suspend fun start(
+        templateId: String,
+        roomId: String? = null,
+    ): ChecklistExecutionVersion {
+        val template = uuidOf(templateId)
+        val subject = roomId?.let { ChecklistSubjectDto(id = uuidOf(it), type = ROOM_SUBJECT_TYPE) }
+        val request =
+            StartChecklistExecutionRequest(templateId = Option.Some(template), subject = optionOf(subject))
         return versionOf(executor.execute { checklists.startChecklistExecution(request, it.headers) })
     }
 
