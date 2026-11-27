@@ -240,6 +240,28 @@ class HousekeepingRequestFormStateTest {
         }
 
     @Test
+    fun serverErrorAndEndedSessionAreUnknownOutcomes() =
+        runTest {
+            // Sem Idempotency-Key, um 5xx com corpo ou a sessão que caiu no meio não dizem se a tarefa foi criada.
+            listOf(
+                ApiError.Problem(500, "INTERNAL_ERROR", "detalhe do servidor", emptyList()),
+                ApiError.SessionEnded("SESSION_EXPIRED"),
+            ).forEach { failure ->
+                source.requestFailure = failure
+                val before = unknownOutcomes
+                val form = opened()
+                form.chooseType(CHECKOUT_TYPE)
+                form.chooseRoom(ROOM_101)
+                form.submit()
+                runCurrent()
+
+                assertEquals(HousekeepingText.UNKNOWN_OUTCOME, form.error, failure::class.simpleName)
+                assertEquals(before + 1, unknownOutcomes)
+            }
+            assertEquals(2, source.requests.size, "nenhum reenvio")
+        }
+
+    @Test
     fun doubleClickRequestsOnce() =
         runTest {
             val held = CompletableDeferred<Unit>()

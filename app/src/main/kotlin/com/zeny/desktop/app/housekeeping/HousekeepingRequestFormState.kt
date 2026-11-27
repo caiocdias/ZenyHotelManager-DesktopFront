@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.WriteFailure
+import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.facade.LocalValidationException
 import com.zeny.desktop.core.facade.TaskRequest
@@ -40,8 +42,9 @@ data class RequestOption(
  *
  * [submit] manda um pedido por clique (desabilitado em voo; o contrato não tem `Idempotency-Key` e o `409
  * HOUSEKEEPING_TASK_ALREADY_EXISTS` impede a duplicata), com as observações aparadas (até 500). A tarefa criada vai a
- * [onCreated] (a lista a mostra na hora) e o formulário fecha; a recusa do servidor mostra a mensagem do catálogo; a
- * falha de rede (resultado desconhecido) mostra o aviso fixo e chama [onUnknownOutcome] (a lista relê), sem repetir.
+ * [onCreated] (a lista a mostra na hora) e o formulário fecha; a recusa definitiva mostra a mensagem do catálogo; o
+ * resultado desconhecido (o que `classifyWriteFailure` não dá por definitivo: rede, resposta ilegível, sessão que
+ * caiu, `5xx`) mostra o aviso fixo e chama [onUnknownOutcome] (a lista relê), sem repetir.
  * As observações ficam fora do `toString`. As mutações correm no escopo da UI; [close] cancela o que voa.
  */
 @Suppress("TooManyFunctions") // uma ação por controle do formulário, mais as leituras e o envio
@@ -210,7 +213,7 @@ class HousekeepingRequestFormState(
                 error = HousekeepingText.REQUEST_INVALID
             }
 
-            api == null || api is ApiError.Network -> {
+            api == null || classifyWriteFailure(api) != WriteFailure.DEFINITIVE -> {
                 error = HousekeepingText.UNKNOWN_OUTCOME
                 onUnknownOutcome()
             }
