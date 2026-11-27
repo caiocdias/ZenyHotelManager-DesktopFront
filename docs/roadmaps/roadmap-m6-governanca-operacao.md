@@ -298,7 +298,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | E03 | Execução de checklists | #concluida | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #concluida | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
 | E05 | Notificações | #concluida | — | Painel, contador ao vivo, marcar como lida e preferências |
-| E06 | Escala do dia | #pendente | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
+| E06 | Escala do dia | #em-andamento | — | Consulta da escala, dos turnos e de quem está trabalhando hoje |
 
 **Bloco B — Fechamento do dia e tarefas de governança**
 
@@ -683,7 +683,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 ---
 
-## E06 — Escala do dia — #pendente
+## E06 — Escala do dia — #em-andamento
 
 **Objetivo:** a tela "Escala" mostra quem trabalha hoje, e em outra data escolhida, por departamento e turno, só para consulta.
 
