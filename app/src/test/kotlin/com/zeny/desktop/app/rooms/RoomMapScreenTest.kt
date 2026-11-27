@@ -626,4 +626,39 @@ class RoomMapScreenTest {
             onNodeWithTag("room-history-retry").assertDoesNotExist()
             onNodeWithTag("room-history-row-0").assert(hasText("Situação da governança: Limpa → Suja"))
         }
+
+    @Test
+    fun panelShowsTheBlockOpenedWithoutVersionChange() =
+        runComposeUiTest {
+            val source = FakeRoomsSource()
+            source.put(roomStatus(a, "101", housekeeping = HousekeepingStatus.DIRTY))
+            mapWithActions(source, governess)
+            tile(a).performClick()
+            waitForIdle()
+            val panel = hasAnyAncestor(hasTestTag("room-detail"))
+            onNode(hasText("Governança: Suja") and panel, useUnmergedTree = true).assertExists()
+            onAllNodesWithText("Fora de ordem: de", substring = true).assertCountEquals(0)
+
+            // Abrir um bloqueio não muda a versão da UH: o mapa relê e fica com a sobreposição nova.
+            source.put(
+                roomStatus(
+                    a,
+                    "101",
+                    housekeeping = HousekeepingStatus.DIRTY,
+                    outOfOrder = OutOfOrderOverlayResponse.Kind.OUT_OF_ORDER,
+                ),
+            )
+            source.message(periodId(1), version = 1, type = "rooms.out-of-order")
+            waitForIdle()
+            onNode(hasText("Fora de ordem: de 10/11/2026 a 12/11/2026") and panel, useUnmergedTree = true)
+                .assertExists()
+            onNode(hasText("Governança: Suja") and panel, useUnmergedTree = true).assertExists()
+
+            // A liberação que não muda a versão tira a linha.
+            source.put(roomStatus(a, "101", housekeeping = HousekeepingStatus.DIRTY))
+            source.message(periodId(1), version = 2, type = "rooms.out-of-order")
+            waitForIdle()
+            onAllNodesWithText("Fora de ordem: de", substring = true).assertCountEquals(0)
+            assertEquals(1L, source.server.getValue(a).version)
+        }
 }

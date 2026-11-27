@@ -211,7 +211,11 @@ private fun Tile(
     }
 }
 
-/** Só os campos da UH; da ocupação, o número de hóspedes (LGPD). */
+/**
+ * Só os campos da UH; da ocupação, o número de hóspedes (LGPD). O bloqueio vem do status do mapa: abrir ou editar um
+ * período não muda a versão da UH, e a guardada pelas ações só avança com versão maior; os demais campos são os da
+ * maior versão entre a do mapa e a das ações.
+ */
 @Composable
 private fun RoomDetailPanel(
     detail: RoomDetail,
@@ -238,7 +242,7 @@ private fun RoomDetailPanel(
         Text("Ocupação: ${occupancyLabel(status.occupancy)}")
         val guests = (status.guestCount as? Option.Some)?.value
         if (status.occupancy == Occupancy.OCCUPIED && guests != null) Text("Hóspedes: $guests")
-        outOfOrderPeriod(status)?.let { Text(it) }
+        outOfOrderPeriod(detail.status)?.let { Text(it) }
         if (actions == null) {
             HousekeepingLine(status)
             ServiceFlagLine(status)
