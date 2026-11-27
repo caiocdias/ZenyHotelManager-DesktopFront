@@ -26,6 +26,7 @@ import com.zeny.desktop.core.facade.RoomsFacade
 import com.zeny.desktop.core.facade.TracesFacade
 import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.createCoreHttpClient
+import com.zeny.desktop.core.http.createStorageHttpClient
 import com.zeny.desktop.core.http.ogenBase
 import com.zeny.desktop.core.realtime.RealtimeClient
 import com.zeny.desktop.core.session.AuthPlugin
@@ -85,6 +86,9 @@ class ZenyCore internal constructor(
 
     /** O `AuthPlugin` pede o `Authenticator` a cada requisição, então o cliente nasce antes dele. */
     private val http: HttpClient = createCoreHttpClient(engine) { install(AuthPlugin) { authenticator = { auth } } }
+
+    /** O cliente das URLs diretas ao armazenamento: sem a sessão nem outro cabeçalho do `core`. */
+    private val storageHttp: HttpClient = createStorageHttpClient(engine)
     internal val sdkApis = Apis(ogenBase(http, serverUrl.value))
     internal val sdkExecutor = ApiExecutor()
     private val auth: Authenticator =
@@ -116,7 +120,7 @@ class ZenyCore internal constructor(
     val payments: PaymentsFacade = PaymentsFacade(sdkApis.billing, sdkExecutor)
     val checkOut: CheckOutFacade = CheckOutFacade(sdkApis.frontdesk, sdkExecutor)
     val companies: CompaniesFacade = CompaniesFacade(sdkApis.guests, sdkExecutor)
-    val checklists: ChecklistsFacade = ChecklistsFacade(sdkApis.checklists, sdkApis.files, sdkExecutor)
+    val checklists: ChecklistsFacade = ChecklistsFacade(sdkApis.checklists, sdkApis.files, sdkExecutor, storageHttp)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
@@ -150,6 +154,7 @@ class ZenyCore internal constructor(
     override fun close() {
         scope.cancel()
         http.close()
+        storageHttp.close()
         engine.close()
     }
 }

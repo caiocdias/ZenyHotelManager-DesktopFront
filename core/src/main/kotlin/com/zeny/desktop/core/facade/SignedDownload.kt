@@ -5,12 +5,15 @@ import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.BinaryResponse
 import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.sdk.client.FilesApi
+import io.ktor.client.HttpClient
+import io.ktor.client.request.prepareGet
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
 import kotlin.uuid.Uuid
 
 private const val TOKEN_PARAMETER = "token="
+private val DIRECT_SCHEMES = setOf("http", "https")
 
 /**
  * Baixa o conteúdo do arquivo [id] pela URL assinada sem segui-la: tira dela o `token` (decodificado uma vez) e pede o
@@ -26,9 +29,52 @@ internal suspend fun downloadSigned(
 ): BinaryResponse {
     val signed = executor.execute { files.getFileDownloadUrl(id, it.headers) }.value
     val token = tokenFor(signed.url, id) ?: throw incompatibleUrl()
-    return withoutUrlInFailure {
+    return content(files, executor, id, token, maxBytes)
+}
+
+/**
+ * Como [downloadSigned], e também pela URL direta ao armazenamento que o servidor emite para a finalidade não
+ * sensível (a foto do checklist): http ou https, de qualquer host, sem userinfo. Ela é pedida exatamente como veio (a
+ * assinatura cobre o host e a query) pelo [storage], sem o `Authorization` da sessão nem outro cabeçalho do `core` e
+ * sem seguir redirecionamento, com o mesmo teto e os mesmos erros. Esquema fora de http/https, userinfo ou URL
+ * malformada são `IncompatibleResponse`, sem a URL na mensagem ou na causa.
+ */
+internal suspend fun downloadSignedOrDirect(
+    files: FilesApi,
+    executor: ApiExecutor,
+    storage: HttpClient,
+    id: Uuid,
+    maxBytes: Long,
+): BinaryResponse {
+    val url = executor.execute { files.getFileDownloadUrl(id, it.headers) }.value.url
+    val token = tokenFor(url, id)
+    return when {
+        token != null -> content(files, executor, id, token, maxBytes)
+        isDirect(url) -> withoutUrlInFailure { executor.executeBytes(maxBytes) { storage.prepareGet(url) } }
+        else -> throw incompatibleUrl()
+    }
+}
+
+private suspend fun content(
+    files: FilesApi,
+    executor: ApiExecutor,
+    id: Uuid,
+    token: String,
+    maxBytes: Long,
+): BinaryResponse =
+    withoutUrlInFailure {
         executor.executeBytes(maxBytes) { files.prepareDownloadFileContent(id, token, null, it.headers) }
     }
+
+/** A URL direta aceitável: absoluta, http ou https, com host e sem userinfo (`usuário:senha@`). */
+private fun isDirect(url: String): Boolean {
+    val uri =
+        try {
+            URI(url)
+        } catch (_: URISyntaxException) {
+            return false
+        }
+    return uri.scheme?.lowercase() in DIRECT_SCHEMES && uri.rawUserInfo == null && !uri.host.isNullOrEmpty()
 }
 
 /** Troca a causa de `Network` por uma que guarda só o nome da classe original, sem a URL assinada. */

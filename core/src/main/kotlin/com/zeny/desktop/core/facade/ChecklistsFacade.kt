@@ -19,6 +19,7 @@ import com.zeny.desktop.sdk.model.ReplaceChecklistAnswersRequest
 import com.zeny.desktop.sdk.model.StartChecklistExecutionRequest
 import de.quati.kotlin.util.Option
 import de.quati.ogen.client.ktor.FileUpload
+import io.ktor.client.HttpClient
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigDecimal
@@ -124,6 +125,7 @@ class ChecklistsFacade internal constructor(
     private val checklists: ChecklistsApi,
     private val files: FilesApi,
     private val executor: ApiExecutor,
+    private val storage: HttpClient,
 ) {
     /** Uma página dos modelos ativos, em ordem de nome; `nextCursor` em branco é o fim. */
     suspend fun templates(
@@ -238,9 +240,13 @@ class ChecklistsFacade internal constructor(
             .toString()
     }
 
-    /** Baixa a foto em memória pela URL assinada (teto de 20 MB), sem a URL nem o `token` em mensagem ou causa. */
+    /**
+     * Baixa a foto em memória (teto de 20 MB) pela URL que o servidor emite: a direta ao armazenamento (a finalidade
+     * não é sensível), pedida sem a sessão, ou a `…/content?token=`. A URL, a assinatura e o `token` nunca vão a
+     * mensagem nem causa.
+     */
     suspend fun downloadPhoto(fileId: String): ByteArray =
-        downloadSigned(files, executor, uuidOf(fileId), MAX_PHOTO_CONTENT_BYTES).bytes
+        downloadSignedOrDirect(files, executor, storage, uuidOf(fileId), MAX_PHOTO_CONTENT_BYTES).bytes
 
     private fun versionOf(response: ApiResponse<ChecklistExecutionResponse>): ChecklistExecutionVersion {
         val etag =

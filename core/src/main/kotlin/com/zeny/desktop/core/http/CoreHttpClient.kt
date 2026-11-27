@@ -37,6 +37,22 @@ fun createCoreHttpClient(
         configure()
     }
 
+/**
+ * Cliente das URLs diretas ao armazenamento (a URL S3 assinada): sem o `AuthPlugin`, sem `ContentNegotiation` nem
+ * outro cabeçalho do `core`, sem seguir redirecionamento e com os mesmos prazos. Sem `Logging`: a URL leva a
+ * assinatura.
+ */
+internal fun createStorageHttpClient(engine: HttpClientEngine): HttpClient =
+    HttpClient(engine) {
+        expectSuccess = false
+        followRedirects = false
+        install(HttpTimeout) {
+            connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
+            requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
+            socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
+        }
+    }
+
 /** Base das `<Tag>Api` geradas, com o mesmo `Json` do cliente. */
 fun ogenBase(
     http: HttpClient,
