@@ -33,8 +33,9 @@ import com.zeny.desktop.design.theme.ZenyColors
 
 /**
  * A área "Checklists": a lista das execuções com os filtros, "Atualizar", "Nova execução", "Assumir", "Abrir" e
- * "Carregar mais"; com uma execução aberta, o formulário dela com "Salvar" e "Concluir" (só para o executor) e
- * "Voltar". O resultado da última ação aparece em cima, nas duas.
+ * "Carregar mais"; com uma execução aberta, o formulário dela com "Salvar" e "Concluir" (só para o executor; o
+ * formulário fica só para leitura enquanto uma ação voa) e "Voltar". O resultado da última ação aparece em cima,
+ * nas duas.
  */
 @Composable
 fun ChecklistsScreen(
@@ -163,7 +164,8 @@ private fun ExecutionView(
         Text(execution.executor)
         Message(execution)
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            ChecklistAnswersForm(form, readOnly = !execution.editable)
+            // Com a gravação em voo, só leitura: o que se digitasse no intervalo sumiria na releitura.
+            ChecklistAnswersForm(form, readOnly = !execution.editable || execution.busy)
         }
         if (execution.editable) Actions(execution)
     }

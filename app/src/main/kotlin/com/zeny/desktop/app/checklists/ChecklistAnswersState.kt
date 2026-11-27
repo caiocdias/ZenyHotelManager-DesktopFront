@@ -436,6 +436,8 @@ class ChecklistAnswersState(
         kept: Map<String, ChecklistItemState>,
     ) {
         val read = answers.associateBy { it.itemKey }
+        // A foto já mostrada (o mesmo `fileId` depois de salvar) não é baixada de novo.
+        val shown = items.filter { it.image != null }.associate { it.key to (it.photoFileId to it.image) }
         val built =
             version.sections.flatMap { section ->
                 section.items.map { definition ->
@@ -447,7 +449,10 @@ class ChecklistAnswersState(
         baseline = built.associate { it.key to it.draft() }
         for (item in built) kept[item.key]?.let(item::copyFrom)
         applyVisibility()
-        built.filter { it.photoFileId != null }.forEach(::showPhoto)
+        for (item in built.filter { it.photoFileId != null }) {
+            val same = shown[item.key]?.takeIf { it.first == item.photoFileId }
+            if (same == null) showPhoto(item) else item.image = same.second
+        }
     }
 
     private fun edit(

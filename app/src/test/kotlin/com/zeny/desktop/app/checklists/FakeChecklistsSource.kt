@@ -120,6 +120,7 @@ internal class FakeChecklistsSource : ChecklistsSource {
     /** Cada troca: o `ETag` enviado e as respostas. */
     val replaces = mutableListOf<Pair<String, List<ChecklistAnswer>>>()
     val replaceErrors = ArrayDeque<Exception>()
+    var nextReplace: CompletableDeferred<Unit>? = null
 
     val completes = mutableListOf<String>()
 
@@ -203,6 +204,10 @@ internal class FakeChecklistsSource : ChecklistsSource {
         answers: List<ChecklistAnswer>,
     ): ChecklistExecutionVersion {
         replaces += current.etag to answers
+        nextReplace?.let {
+            nextReplace = null
+            it.await()
+        }
         replaceErrors.removeFirstOrNull()?.let { throw it }
         val id =
             current.detail.execution.id

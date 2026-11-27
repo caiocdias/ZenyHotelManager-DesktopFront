@@ -559,4 +559,28 @@ class ChecklistAnswersStateTest {
             assertEquals(ChecklistText.QUANTITY_INVALID, state.item("qty").error)
             assertNull(state.item("check").error)
         }
+
+    /** Reler com a mesma foto (depois de salvar) não a baixa de novo: a imagem mostrada continua. */
+    @Test
+    fun reloadKeepsTheShownPhotoWithoutDownloadingAgain() =
+        runTest {
+            photos.stored[PHOTO_ID] = samplePng()
+            val version = versionOf(item("photo", Type.PHOTO), item("ok", Type.CHECK))
+            val read = listOf(answer("photo", AnswerType.PHOTO, photoFileId = PHOTO_ID))
+            val state = state(version, read)
+            runCurrent()
+            val image = state.item("photo").image
+            assertNotNull(image)
+
+            state.reload(version, read + answer("ok", AnswerType.CHECK, check = AnswerCheck.OK))
+            runCurrent()
+
+            assertEquals(listOf(PHOTO_ID), photos.downloads, "a mesma foto foi baixada de novo")
+            assertTrue(image === state.item("photo").image, "a imagem mostrada se perdeu")
+
+            photos.stored[OTHER_PHOTO_ID] = samplePng()
+            state.reload(version, listOf(answer("photo", AnswerType.PHOTO, photoFileId = OTHER_PHOTO_ID)))
+            runCurrent()
+            assertEquals(listOf(PHOTO_ID, OTHER_PHOTO_ID), photos.downloads, "a foto nova não foi baixada")
+        }
 }

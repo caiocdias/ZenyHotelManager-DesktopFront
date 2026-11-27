@@ -22,6 +22,7 @@ import com.zeny.desktop.core.facade.PhotoUpload
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse.Status
 import com.zeny.desktop.sdk.model.ChecklistItemDto.Type
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -189,5 +190,27 @@ class ChecklistsScreenTest {
             assertEquals(0, count("checklist-save"))
             click("checklist-back")
             onNodeWithTag("checklist-row-0").assertExists()
+        }
+
+    /** Com a gravação em voo, o formulário fica só para leitura: nada digitado no intervalo se perde. */
+    @Test
+    fun theFormIsReadOnlyWhileSaving() =
+        runComposeUiTest {
+            source.put(detail(execution(1, Status.IN_PROGRESS), SCREEN_VERSION))
+            screen()
+            click("checklists-filter-IN_PROGRESS")
+            click("checklist-open-0")
+            clickInForm("checklist-check-ok-OK")
+            source.nextReplace = CompletableDeferred()
+            val saving = source.nextReplace
+
+            click("checklist-save")
+
+            assertEquals(0, count("checklist-note-ok"), "o formulário seguiu editável com a gravação em voo")
+            assertEquals(0, count("checklist-check-ok-OK"))
+            saving?.complete(Unit)
+            waitForIdle()
+            onNodeWithTag("checklist-note-ok").performScrollTo().assertExists()
+            onNodeWithTag("checklist-execution-message").assertTextContains(ChecklistText.SAVED)
         }
 }
