@@ -304,7 +304,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E08 | Fechamento do dia | #pendente | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
+| E08 | Fechamento do dia | #em-andamento | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #pendente | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
 | E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
@@ -742,7 +742,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 ---
 
-## E08 — Fechamento do dia — #pendente
+## E08 — Fechamento do dia — #em-andamento
 
 **Objetivo:** o gerente acompanha e opera o fechamento do dia pelo app:
 
