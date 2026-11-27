@@ -35,6 +35,9 @@ class AreasAtaqueTest {
             "checklists.executions.read",
             "checklists.executions.execute",
             "checklists.templates.read",
+            // StaffPermissions.kt do servidor: o Gerente tem staff.employees.read e staff.schedule.read (ALL).
+            "staff.employees.read",
+            "staff.schedule.read",
         )
 
     private val receptionist =
@@ -190,7 +193,10 @@ class AreasAtaqueTest {
         val ids = first.map { it.first.id }
 
         assertEquals(first, reversed)
-        assertEquals(listOf("recepcao", "reservas", "contas", "hospedes", "governanca", "checklists", "gestao"), ids)
+        assertEquals(
+            listOf("recepcao", "reservas", "contas", "hospedes", "governanca", "checklists", "escala", "gestao"),
+            ids,
+        )
     }
 
     @Test
@@ -230,5 +236,43 @@ class AreasAtaqueTest {
         assertEquals(emptyList(), seen(setOf("checklists.executions.execute")))
         assertEquals(emptyList(), seen(setOf("checklists.templates.read")))
         assertEquals(emptyList(), seen(setOf("checklists.templates.manage", "checklists.routines.read")))
+    }
+
+    // StaffPermissions.kt do servidor: Gerente e Governanta têm staff.employees.read e staff.schedule.read (ALL);
+    // Camareira, Manutenção e Garçom têm staff.schedule.read (OWN, mesmo código); a Recepção não tem nenhuma.
+    private val staffReaders = setOf("staff.employees.read", "staff.schedule.read")
+
+    @Test
+    fun staffScheduleReadAloneShowsOnlySchedule() {
+        assertEquals(listOf(Area.SCHEDULE), seen(setOf("staff.schedule.read")))
+        assertEquals(listOf(Area.SCHEDULE), seen(setOf("staff.schedule.read"), devMode = true))
+    }
+
+    @Test
+    fun staffEmployeesReadOrScheduleManageAloneDoNotOpenSchedule() {
+        assertEquals(emptyList(), seen(setOf("staff.employees.read")))
+        assertEquals(emptyList(), seen(setOf("staff.employees.manage", "staff.schedule.manage")))
+    }
+
+    @Test
+    fun receptionistDoesNotSeeSchedule() {
+        assertFalse(Area.SCHEDULE in seen(receptionist, devMode = true))
+        assertFalse(Area.SCHEDULE in seen(receptionist + checklistsExecutor, devMode = true))
+    }
+
+    @Test
+    fun realHousekeeperSeesHousekeepingChecklistsAndSchedule() {
+        assertEquals(
+            listOf(Area.HOUSEKEEPING, Area.CHECKLISTS, Area.SCHEDULE),
+            seen(housekeeper + checklistsManager + staffReaders),
+        )
+    }
+
+    @Test
+    fun realMaintenanceWithOwnScheduleSeesChecklistsAndSchedule() {
+        assertEquals(
+            listOf(Area.CHECKLISTS, Area.SCHEDULE),
+            seen(maintenance + checklistsExecutor + "staff.schedule.read"),
+        )
     }
 }
