@@ -10,6 +10,7 @@ import com.zeny.desktop.core.facade.CheckOutFacade
 import com.zeny.desktop.core.facade.ChecklistReportsFacade
 import com.zeny.desktop.core.facade.ChecklistsFacade
 import com.zeny.desktop.core.facade.CompaniesFacade
+import com.zeny.desktop.core.facade.DamageReportsFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.EndOfDayFacade
 import com.zeny.desktop.core.facade.FoliosFacade
@@ -140,6 +141,7 @@ class ZenyCore internal constructor(
         HousekeepingTasksFacade(sdkApis.housekeeping, sdkApis.rooms, sdkExecutor)
     val housekeepingPlan: HousekeepingPlanFacade = HousekeepingPlanFacade(sdkApis.housekeeping, sdkExecutor)
     val lostAndFound: LostAndFoundFacade = LostAndFoundFacade(sdkApis.housekeeping, sdkExecutor)
+    val damages: DamageReportsFacade = DamageReportsFacade(sdkApis.housekeeping, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
