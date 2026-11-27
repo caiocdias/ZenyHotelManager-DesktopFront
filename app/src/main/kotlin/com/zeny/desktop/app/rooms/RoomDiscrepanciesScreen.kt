@@ -53,6 +53,7 @@ private enum class HousekeepingTab(
  * "Editar" na lista) aparece sobre a aba em que foi aberto.
  */
 @Composable
+@Suppress("LongParameterList") // o que a área entrega; os parâmetros novos ficam no fim, com padrão (C-M6)
 fun HousekeepingTabs(
     map: RoomMapState,
     source: RoomsSource,

@@ -64,6 +64,7 @@ private val DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy")
  * UH" a quem pode abrir algum tipo.
  */
 @Composable
+@Suppress("LongParameterList") // o que a área entrega; os parâmetros novos ficam no fim, com padrão (C-M6)
 fun RoomMapScreen(
     state: RoomMapState,
     source: RoomsSource? = null,
@@ -219,6 +220,7 @@ private fun Tile(
  * maior versão entre a do mapa e a das ações.
  */
 @Composable
+@Suppress("LongParameterList") // o detalhe, os estados do painel e o formulário da área
 private fun RoomDetailPanel(
     detail: RoomDetail,
     actions: RoomActionsState?,
