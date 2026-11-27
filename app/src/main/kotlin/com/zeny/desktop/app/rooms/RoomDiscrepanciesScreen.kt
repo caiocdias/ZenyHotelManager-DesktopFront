@@ -35,6 +35,9 @@ import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksScreen
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
 import com.zeny.desktop.app.housekeeping.HousekeepingText
+import com.zeny.desktop.app.housekeeping.LostAndFoundScreen
+import com.zeny.desktop.app.housekeeping.LostAndFoundState
+import com.zeny.desktop.app.housekeeping.OccurrenceText
 import com.zeny.desktop.design.feedback.EmptyState
 import com.zeny.desktop.design.feedback.ErrorState
 import com.zeny.desktop.design.feedback.LoadingState
@@ -51,6 +54,7 @@ private enum class HousekeepingTab(
     BLOCKS("Bloqueios", "housekeeping-tab-blocks"),
     TASKS(HousekeepingText.TAB_TASKS, "hk-tab-tasks"),
     PLAN(HousekeepingText.TAB_PLAN, "hk-tab-plan"),
+    LOST_FOUND(OccurrenceText.TAB_LOST_FOUND, "hk-tab-lostfound"),
 }
 
 /**
@@ -62,7 +66,8 @@ private enum class HousekeepingTab(
  * as [tasks] (que a área cria só com `housekeeping.tasks.read`), "Tarefas", cujo estado também vive acima das abas,
  * com o formulário da avulsa ([request]). Com o [plan] oferecido (que a área cria só com as tarefas e
  * `housekeeping.assignments.manage`), "Plano do dia", na data da aba "Tarefas"; o estado dele também vive acima das
- * abas.
+ * abas. Com o [lostAndFound] (que a área cria só com `housekeeping.occurrences.report` ou
+ * `housekeeping.lostfound.manage` e a porta das ocorrências), "Achados", cujo estado também vive acima das abas.
  */
 @Composable
 @Suppress("LongParameterList") // o que a área entrega; os parâmetros novos ficam no fim, com padrão (C-M6)
@@ -77,9 +82,10 @@ fun HousekeepingTabs(
     tasks: HousekeepingTasksState? = null,
     request: HousekeepingRequestFormState? = null,
     plan: HousekeepingPlanState? = null,
+    lostAndFound: LostAndFoundState? = null,
 ) {
     var chosen by remember(map, tasks) { mutableStateOf<HousekeepingTab?>(null) }
-    val tabs = tabsOf(map != null && source != null && authors != null, blocks, tasks, plan)
+    val tabs = tabsOf(map != null && source != null && authors != null, blocks, tasks, plan, lostAndFound != null)
     val current = chosen?.takeIf { it in tabs } ?: tabs.firstOrNull() ?: return
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(current)) {
@@ -114,6 +120,10 @@ fun HousekeepingTabs(
                 HousekeepingTab.PLAN -> {
                     PlanTab(plan, tasks)
                 }
+
+                HousekeepingTab.LOST_FOUND -> {
+                    LostAndFoundTab(lostAndFound)
+                }
             }
         }
     }
@@ -121,14 +131,15 @@ fun HousekeepingTabs(
 }
 
 /**
- * As abas visíveis, na ordem do enum: as do mapa com os estados dele ([rooms]), "Tarefas" com as [tasks] e "Plano do
- * dia" com elas e o [plan] oferecido.
+ * As abas visíveis, na ordem do enum: as do mapa com os estados dele ([rooms]), "Tarefas" com as [tasks], "Plano do
+ * dia" com elas e o [plan] oferecido e "Achados" com o estado dele ([lostAndFound]).
  */
 private fun tabsOf(
     rooms: Boolean,
     blocks: OutOfOrderListState?,
     tasks: HousekeepingTasksState?,
     plan: HousekeepingPlanState?,
+    lostAndFound: Boolean,
 ): List<HousekeepingTab> =
     HousekeepingTab.entries.filter {
         when (it) {
@@ -136,8 +147,15 @@ private fun tabsOf(
             HousekeepingTab.BLOCKS -> rooms && blocks?.offered == true
             HousekeepingTab.TASKS -> tasks != null
             HousekeepingTab.PLAN -> tasks != null && plan?.offered == true
+            HousekeepingTab.LOST_FOUND -> lostAndFound
         }
     }
+
+/** "Achados", com o estado dele. */
+@Composable
+private fun LostAndFoundTab(state: LostAndFoundState?) {
+    state?.let { LostAndFoundScreen(it) }
+}
 
 /** "Plano do dia", com o estado dele e o das tarefas (a data). */
 @Composable

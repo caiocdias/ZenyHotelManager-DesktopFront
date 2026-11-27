@@ -13,6 +13,7 @@ import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.housekeeping.Housekeeper
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
+import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
@@ -79,6 +80,8 @@ import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.LocationHistoryEntry
+import com.zeny.desktop.core.facade.LostAndFoundItem
+import com.zeny.desktop.core.facade.LostAndFoundRequest
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.NewGuest
 import com.zeny.desktop.core.facade.NewTrace
@@ -286,6 +289,9 @@ interface ServerConnection : AutoCloseable {
 
     /** As tarefas de governança; `null` quando a conexão não as oferece (a aba "Tarefas" não existe). */
     fun housekeepingTasksSource(): HousekeepingTasksSource? = null
+
+    /** Os achados e perdidos da Governança; `null` quando a conexão não os oferece (a aba "Achados" não existe). */
+    fun occurrencesSource(): OccurrencesSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -1230,6 +1236,57 @@ class CoreConnection(
      * `core.realtime`.
      */
     override fun housekeepingTasksSource(): HousekeepingTasksSource = housekeepingTasks
+
+    private val occurrences =
+        object : OccurrencesSource {
+            override suspend fun items(
+                expired: Boolean?,
+                cursor: String?,
+                limit: Int,
+            ): Page<LostAndFoundItem> = core.lostAndFound.items(expired, cursor, limit)
+
+            override suspend fun item(id: String): LostAndFoundItem = core.lostAndFound.item(id)
+
+            override suspend fun register(input: LostAndFoundRequest): LostAndFoundItem =
+                core.lostAndFound.register(input)
+
+            override suspend fun changeStoragePlace(
+                id: String,
+                version: Long,
+                storagePlace: String,
+            ): LostAndFoundItem = core.lostAndFound.changeStoragePlace(id, version, storagePlace)
+
+            override suspend fun returnItem(
+                id: String,
+                version: Long,
+                returnedTo: String,
+            ): LostAndFoundItem = core.lostAndFound.returnItem(id, version, returnedTo)
+
+            override suspend fun discard(
+                id: String,
+                version: Long,
+                reason: String,
+            ): LostAndFoundItem = core.lostAndFound.discard(id, version, reason)
+
+            override suspend fun donate(
+                id: String,
+                version: Long,
+                reason: String,
+            ): LostAndFoundItem = core.lostAndFound.donate(id, version, reason)
+
+            override suspend fun roomNumbers(): Map<String, String> =
+                core.rooms.statuses().associate { it.roomId.toString() to it.number }
+
+            override suspend fun areas(): List<CommonArea> = core.housekeeping.areas()
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+        }
+
+    /**
+     * Os achados e perdidos sobre `core.lostAndFound`, os números das UHs sobre `core.rooms`, as áreas sobre
+     * `core.housekeeping` e o dia do hotel (o fuso) sobre `core.hotel`.
+     */
+    override fun occurrencesSource(): OccurrencesSource = occurrences
 
     override fun close() = core.close()
 }
