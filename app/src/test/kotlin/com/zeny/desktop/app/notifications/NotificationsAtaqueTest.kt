@@ -21,7 +21,7 @@ private const val ROOM_RELEASED_ROW = 1
  * Ataque do testador de etapa (M6 E05) ao sino, ao painel e ao diálogo de preferências: as lacunas do ledger
  * (releitura no "Tentar de novo", rajada com o painel aberto, filtro trocado com página em voo, "Carregar mais"
  * interrompido, recusa do "marcar todas", diálogo fechado ou reaberto com chamada em voo, recusa definitiva da
- * gravação) e a LGPD das linhas de preferência.
+ * gravação e resultado desconhecido dela).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NotificationsAtaqueTest {

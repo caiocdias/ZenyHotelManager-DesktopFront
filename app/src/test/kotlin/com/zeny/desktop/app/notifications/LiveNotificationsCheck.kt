@@ -46,7 +46,7 @@ private const val OPENING_FLOAT = "100,00"
  *
  * 1. a Recepcionista (`ZENY_LIVE_VIEWER_*`) abre um turno de caixa pelo `CashierState` real e o fecha com o dinheiro
  *    declarado zero (diferença do fundo); o `NotificationsState` real do administrador (`ZENY_LIVE_ADMIN_LOGIN` com
- *    `ZENY_LIVE_ADMIN_PASSWORD` ou `ZENY_LIVE_ADMIN_NEW_PASSWORD`; tem `billing.shifts.review`) mostra o contador
+ *    `ZENY_LIVE_ADMIN_NEW_PASSWORD` ou `ZENY_LIVE_ADMIN_PASSWORD`; tem `billing.shifts.review`) mostra o contador
  *    subir em até 2 s depois da resposta do fechamento, sem recarregar (critério 1, pela
  *    `billing.cashier-shift-difference`); em seguida, "Marcar todas como lidas" zera o contador relido (critério 2);
  * 2. as preferências gravadas pelo diálogo reaparecem ao reabrir, e a verificação as devolve ao que eram (critério 3).
@@ -54,9 +54,12 @@ private const val OPENING_FLOAT = "100,00"
  * Se a Recepcionista já tiver turno aberto, a verificação **falha** sem fechá-lo (o turno é dela, não da verificação).
  * Escreve na demo: abre e fecha um turno novo da Recepcionista e marca como lidas as notificações do administrador.
  *
- * Pulada sem o opt-in `ZENY_LIVE_HOUSEKEEPING=1`; com ele, a falta de credencial **falha**. Credenciais só do
- * ambiente, nunca impressas; na saída, só números de turno, tipos e contadores (título e corpo nunca). Comando, só
- * num subshell: `(set -a; . <arquivo>; set +a; ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests
+ * Pulada sem o opt-in `ZENY_LIVE_HOUSEKEEPING=1`; o turno de caixa (critérios 1 e 2) pede também o opt-in das
+ * escritas no caixa, `ZENY_LIVE_CASHIER=1`. Com eles, a falta de credencial **falha**. A senha do administrador é
+ * tentada primeiro a nova (`ZENY_LIVE_ADMIN_NEW_PASSWORD`). Se a verificação falhar antes do fechamento, a saída avisa
+ * qual turno pode ter ficado aberto (ela não o fecha à força). Credenciais só do ambiente, nunca impressas; na saída,
+ * só números de turno, tipos e contadores (título e corpo nunca). Comando, só num subshell:
+ * `(set -a; . <arquivo>; set +a; ZENY_LIVE_HOUSEKEEPING=1 ZENY_LIVE_CASHIER=1 ./gradlew :app:test --tests
  * '*LiveNotificationsCheck' --rerun)`
  */
 class LiveNotificationsCheck {
@@ -89,6 +92,8 @@ class LiveNotificationsCheck {
 
     @Test
     fun shiftClosedWithDifferenceRaisesTheReviewerCountWithinTwoSecondsAndReadAllZeroesIt() {
+        // Abre e fecha um turno de caixa com diferença (não se desfaz): só com o opt-in das escritas no caixa.
+        assumeTrue(System.getenv("ZENY_LIVE_CASHIER") == "1", "sem ZENY_LIVE_CASHIER=1: turno de caixa pulado")
         withSession("o administrador", "ZENY_LIVE_ADMIN_LOGIN", ADMIN_PASSWORDS) { admin ->
             val adminPermissions = runBlocking { admin.me().permissions }
             assertTrue(SHIFTS_REVIEW in adminPermissions, "o administrador não tem $SHIFTS_REVIEW")
@@ -135,13 +140,75 @@ class LiveNotificationsCheck {
             )
         }
         val point = runBlocking(ui) { shift.cashPoints.firstOrNull() } ?: fail("sem ponto de caixa ativo")
+        val (number, before, closedAt) =
+            warningIfLeftOpen(ui, shift, cashier) { opened ->
+                openAndClose(ui, state, shift, cashier, point.id, opened)
+            }
+        awaitOn(ui, LOAD_TIMEOUT_MILLIS) { (state.count ?: -1) > before }
+        val elapsed = closedAt.elapsedNow().inWholeMilliseconds
+        val after = runBlocking(ui) { state.count }
+        awaitOn(ui, LOAD_TIMEOUT_MILLIS) { shift.report != null }
+        assertEquals(true, runBlocking(ui) { shift.report?.hasDifference }, "o fechamento não teve diferença")
+        println("LiveNotificationsCheck: turno $number fechado com diferença; contador do admin $before -> $after")
+        println("LiveNotificationsCheck: o contador subiu em até $elapsed ms depois da resposta do fechamento")
+        assertTrue(elapsed <= LIMIT_MILLIS, "o contador levou $elapsed ms (limite $LIMIT_MILLIS ms)")
+    }
+
+    /** O turno aberto e fechado pela verificação: o número, o contador assentado antes e a resposta do fechamento. */
+    private data class Closed(
+        val number: String,
+        val countBefore: Int,
+        val closedAt: TimeSource.Monotonic.ValueTimeMark,
+    )
+
+    /**
+     * Roda [block] (abrir e fechar); se ele falhar antes da resposta do fechamento, avisa na saída que o turno da
+     * Recepcionista pode ter ficado aberto (a rodada seguinte falharia por isso). Não fecha à força: geraria outra
+     * diferença.
+     */
+    private fun warningIfLeftOpen(
+        ui: CoroutineDispatcher,
+        shift: CashierState,
+        cashier: TimedCashier,
+        block: (MutableList<String>) -> Closed,
+    ): Closed {
+        val opened = mutableListOf<String>()
+        try {
+            return block(opened)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,
+        ) {
+            if (cashier.closedAt == null) {
+                val number =
+                    opened.firstOrNull() ?: runCatching { runBlocking(ui) { shift.shift?.number } }.getOrNull()
+                println(
+                    "LiveNotificationsCheck: ATENÇÃO: a verificação falhou antes do fechamento; o turno " +
+                        "${number ?: "(número desconhecido)"} da Recepcionista pode ter ficado aberto. Confira e " +
+                        "feche-o pela tela antes de repetir (a verificação não o fecha à força).",
+                )
+            }
+            throw failure
+        }
+    }
+
+    /** Abre o turno no ponto [pointId] (anota o número em [opened]) e o fecha com o dinheiro declarado zero. */
+    @Suppress("LongParameterList") // os dois estados, a porta, o ponto e o registro do turno aberto
+    private fun openAndClose(
+        ui: CoroutineDispatcher,
+        state: NotificationsState,
+        shift: CashierState,
+        cashier: TimedCashier,
+        pointId: String,
+        opened: MutableList<String>,
+    ): Closed {
         runBlocking(ui) {
-            shift.cashPointId = point.id
+            shift.cashPointId = pointId
             shift.openingFloat = OPENING_FLOAT
             shift.open()
         }
         awaitOn(ui, LOAD_TIMEOUT_MILLIS) { !shift.busy && (shift.shift != null || shift.message != null) }
         val number = assertNotNull(runBlocking(ui) { shift.shift }, "abrir o turno falhou: ${shift.message}").number
+        opened += number
         println("LiveNotificationsCheck: turno $number aberto pela Recepcionista")
 
         val before = settledCount(ui, state)
@@ -159,14 +226,7 @@ class LiveNotificationsCheck {
         }
         awaitOn(ui, LOAD_TIMEOUT_MILLIS) { cashier.closedAt != null || (!form.busy && form.message != null) }
         val closedAt = assertNotNull(cashier.closedAt, "o fechamento falhou: ${form.message}")
-        awaitOn(ui, LOAD_TIMEOUT_MILLIS) { (state.count ?: -1) > before }
-        val elapsed = closedAt.elapsedNow().inWholeMilliseconds
-        val after = runBlocking(ui) { state.count }
-        awaitOn(ui, LOAD_TIMEOUT_MILLIS) { shift.report != null }
-        assertEquals(true, runBlocking(ui) { shift.report?.hasDifference }, "o fechamento não teve diferença")
-        println("LiveNotificationsCheck: turno $number fechado com diferença; contador do admin $before -> $after")
-        println("LiveNotificationsCheck: o contador subiu em até $elapsed ms depois da resposta do fechamento")
-        assertTrue(elapsed <= LIMIT_MILLIS, "o contador levou $elapsed ms (limite $LIMIT_MILLIS ms)")
+        return Closed(number, before, closedAt)
     }
 
     /** "Marcar todas como lidas" pelo estado: com não lidas antes, o contador relido é zero, e o servidor confirma. */
@@ -330,6 +390,6 @@ class LiveNotificationsCheck {
         const val CASHIER_DIFFERENCE = "billing.cashier-shift-difference"
         const val SHIFTS_REVIEW = "billing.shifts.review"
         const val SETTLE_MILLIS = 300L
-        val ADMIN_PASSWORDS = listOf("ZENY_LIVE_ADMIN_PASSWORD", "ZENY_LIVE_ADMIN_NEW_PASSWORD")
+        val ADMIN_PASSWORDS = listOf("ZENY_LIVE_ADMIN_NEW_PASSWORD", "ZENY_LIVE_ADMIN_PASSWORD")
     }
 }
