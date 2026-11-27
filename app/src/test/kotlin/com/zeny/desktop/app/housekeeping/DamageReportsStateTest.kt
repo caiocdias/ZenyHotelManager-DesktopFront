@@ -1,11 +1,13 @@
 package com.zeny.desktop.app.housekeeping
 
 import com.zeny.desktop.app.folio.codeOf
+import com.zeny.desktop.app.folio.folioOf
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.DamageReport
 import com.zeny.desktop.core.facade.DamageReview
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -18,6 +20,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
 
 private const val ONLY_WAIVE = "Sem reserva vinculada, o dano só pode ser dispensado."
 
@@ -110,7 +113,8 @@ class DamageReportsStateTest {
 
             state.startAction(DamageAction.CHARGE)
             runCurrent()
-            assertEquals(listOf("Conta F-0001"), state.charge.folios.map { it.label }, "só as abertas da reserva")
+            val folios = state.charge.folios.map { it.label }
+            assertEquals(listOf("Conta F-0001 · Reserva"), folios, "só as abertas da reserva")
             assertEquals(listOf(RESERVATION_ID), source.folioRequests)
             assertFalse(state.canConfirm, "sem a conta escolhida")
             state.charge.chooseFolio(DAMAGE_FOLIO.toString())
@@ -118,8 +122,8 @@ class DamageReportsStateTest {
                 listOf(
                     "Valor final: R$ 150,00",
                     "Código de lançamento: DANO — Dano ao patrimônio",
-                    "Conta: Conta F-0001",
-                    "O lançamento vai à conta do hóspede.",
+                    "Conta: Conta F-0001 · Reserva",
+                    "O lançamento vai à conta escolhida.",
                 ),
                 state.charge.summary,
             )
@@ -135,7 +139,7 @@ class DamageReportsStateTest {
             assertEquals(DAMAGE_FOLIO.toString(), charged.folioId)
             assertEquals(POSTING_ID, charged.postingId)
             assertEquals("Cobrado", state.items?.single()?.status)
-            assertTrue("Conta: Conta F-0001" in state.lines())
+            assertTrue("Conta: Conta F-0001 · Reserva" in state.lines())
             assertTrue("Lançamento feito na conta." in state.lines())
             assertTrue(state.actions.isEmpty())
             assertNull(state.action)
@@ -282,6 +286,79 @@ class DamageReportsStateTest {
             runCurrent()
             assertEquals("Esta ação não é permitida para a situação atual do dano.", state.notice)
             assertEquals(2, source.damageWrites.size)
+        }
+
+    @Test
+    fun chargeWaitsForTheCodeAndTheFinalAmount() =
+        runTest {
+            // A leitura dos códigos falhou: sem o rótulo do código, nada de cobrar.
+            listed(dmReport(status = "REVIEWED", final = money("150.00"), code = DAMAGE_CODE.toString(), version = 2))
+            source.codesFailure = IOException("caiu")
+            val state = opened()
+            state.startAction(DamageAction.CHARGE)
+            runCurrent()
+            state.charge.chooseFolio(DAMAGE_FOLIO.toString())
+            assertFalse(state.canConfirm)
+            assertEquals("Atualize antes de cobrar.", state.charge.hint)
+            assertTrue("Código de lançamento: —" in state.charge.summary)
+            state.confirm()
+            runCurrent()
+            assertTrue(source.damageWrites.isEmpty())
+
+            // O código foi desativado depois da revisão: a leitura não o traz, e a cobrança espera.
+            source.codesFailure = null
+            source.codes = listOf(codeOf(PENALTY_CODE, "MULTA", "Multa", TransactionCodeResponse.Kind.PENALTY))
+            state.closeDetail()
+            state.open(DAMAGE_A)
+            runCurrent()
+            state.startAction(DamageAction.CHARGE)
+            runCurrent()
+            state.charge.chooseFolio(DAMAGE_FOLIO.toString())
+            assertFalse(state.canConfirm)
+            assertEquals("Atualize antes de cobrar.", state.charge.hint)
+
+            // Com o código e o valor final, a confirmação fica completa e liga.
+            source.damagesById[DAMAGE_A] =
+                source.damagesById.getValue(DAMAGE_A).copy(transactionCodeId = PENALTY_CODE.toString())
+            state.closeDetail()
+            state.open(DAMAGE_A)
+            runCurrent()
+            state.startAction(DamageAction.CHARGE)
+            runCurrent()
+            state.charge.chooseFolio(DAMAGE_FOLIO.toString())
+            assertTrue(state.canConfirm)
+            assertNull(state.charge.hint)
+            assertTrue("Código de lançamento: MULTA — Multa" in state.charge.summary)
+        }
+
+    @Test
+    fun chargeShowsTheFolioHolder() =
+        runTest {
+            val billed = Uuid.parse("60000000-0000-0000-0000-0000000000d3")
+            source.folios =
+                mapOf(
+                    RESERVATION_ID to
+                        listOf(
+                            folioOf(DAMAGE_FOLIO, "F-0001"),
+                            folioOf(billed, "F-0003").copy(payerCompanyId = Option.Some(Uuid.random())),
+                        ),
+                )
+            listed(dmReport(status = "REVIEWED", final = money("150.00"), code = DAMAGE_CODE.toString(), version = 2))
+            val state = opened()
+
+            state.startAction(DamageAction.CHARGE)
+            runCurrent()
+            assertEquals(
+                listOf("Conta F-0001 · Reserva", "Conta F-0003 · Reserva · Empresa pagadora definida"),
+                state.charge.folios.map { it.label },
+            )
+            state.charge.chooseFolio(billed.toString())
+            assertTrue("Conta: Conta F-0003 · Reserva · Empresa pagadora definida" in state.charge.summary)
+            assertTrue("O lançamento vai à conta escolhida." in state.charge.summary)
+            assertFalse(state.charge.summary.any { "hóspede" in it }, "a conta é faturada à empresa")
+            state.charge.chooseFolio(DAMAGE_FOLIO.toString())
+            assertTrue("Conta: Conta F-0001 · Reserva" in state.charge.summary)
+            assertTrue("O lançamento vai à conta escolhida." in state.charge.summary)
         }
 
     @Test

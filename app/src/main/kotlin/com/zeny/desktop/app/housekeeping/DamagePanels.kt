@@ -52,7 +52,10 @@ internal fun ReviewPanel(state: DamageReportsState) {
     PanelButtons(state, "dm-review-submit", DamageAction.REVIEW.label)
 }
 
-/** "Cobrar": a conta entre as abertas da reserva e, com ela escolhida, a confirmação com o aviso. */
+/**
+ * "Cobrar": a conta entre as abertas da reserva e, com ela escolhida, a confirmação com o aviso; sem o código ou o
+ * valor final conhecidos, "Atualize antes de cobrar." e "Confirmar" desligado.
+ */
 @Composable
 internal fun ChargePanel(state: DamageReportsState) {
     val form = state.charge
@@ -63,6 +66,9 @@ internal fun ChargePanel(state: DamageReportsState) {
     }
     form.error?.let { FieldError(it) }
     form.summary.forEach { Text(it) }
+    form.hint?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("dm-charge-hint"))
+    }
     PanelButtons(state, "dm-charge-confirm", OccurrenceText.CONFIRM)
 }
 

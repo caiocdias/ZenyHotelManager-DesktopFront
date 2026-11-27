@@ -13,6 +13,7 @@ import java.math.BigDecimal
 private const val MAX_REASON = 500
 private val MAX_MONEY = BigDecimal("99999.99")
 private val MIN_FINAL_AMOUNT = BigDecimal("0.01")
+private const val UNKNOWN = "—"
 
 /** O valor digitado já lido: o [value] dentro da faixa, ou o [error] do campo (que nunca repete o digitado). */
 internal class TypedAmount(
@@ -118,8 +119,11 @@ class DamageReviewForm internal constructor() {
 }
 
 /**
- * "Cobrar": a conta entre as abertas da reserva vinculada ([folios], pelo rótulo da M4) e, com ela escolhida, a
- * confirmação ([summary]): o valor final, o código, a conta e o aviso de que o lançamento vai à conta do hóspede.
+ * "Cobrar": a conta entre as abertas da reserva vinculada ([folios], pelo número e pelo titular, como a M4) e, com ela
+ * escolhida, a confirmação ([summary]): o valor final, o código, a conta e o aviso de que o lançamento vai à conta
+ * escolhida. O rótulo do código se resolve quando os códigos chegam ([resolveCode]); sem ele ou sem o valor final
+ * (códigos ainda não lidos, leitura falha, código desativado depois da revisão), a cobrança não fica [ready] e o
+ * painel pede para atualizar ([hint]).
  */
 class DamageChargeForm internal constructor() {
     var folios by mutableStateOf<List<RequestOption>>(emptyList())
@@ -135,15 +139,32 @@ class DamageChargeForm internal constructor() {
     var error by mutableStateOf<String?>(null)
         internal set
 
-    private var amountLine = ""
-    private var codeLine = ""
+    /** Os códigos de lançamento ainda estão sendo lidos. */
+    var codesLoading by mutableStateOf(false)
+        internal set
+
+    private var finalAmount by mutableStateOf<Money?>(null)
+    private var codeId: String? = null
+    private var codeLabel by mutableStateOf<String?>(null)
+
+    /** O valor final e o rótulo do código conhecidos: a confirmação está completa. */
+    val ready: Boolean
+        get() = finalAmount != null && codeLabel != null
+
+    /** "Atualize antes de cobrar." quando a confirmação não pode ficar completa (fora da leitura dos códigos). */
+    val hint: String?
+        get() = OccurrenceText.REFRESH_BEFORE_CHARGE.takeIf { !ready && !codesLoading }
 
     /** A confirmação da conta escolhida; vazia sem ela. */
     val summary: List<String>
         get() {
             val folio = folios.firstOrNull { it.id == folioId } ?: return emptyList()
-            val folioLine = "${OccurrenceText.FOLIO}: ${folio.label}"
-            return listOf(amountLine, codeLine, folioLine, OccurrenceText.CHARGE_WARNING)
+            return listOf(
+                "${OccurrenceText.FINAL_AMOUNT}: ${finalAmount?.let(::moneyText) ?: UNKNOWN}",
+                "${OccurrenceText.TRANSACTION_CODE}: ${codeLabel ?: UNKNOWN}",
+                "${OccurrenceText.FOLIO}: ${folio.label}",
+                OccurrenceText.CHARGE_WARNING,
+            )
         }
 
     fun chooseFolio(id: String) {
@@ -151,15 +172,21 @@ class DamageChargeForm internal constructor() {
     }
 
     internal fun reset(
-        amount: String,
-        code: String,
+        damage: DamageReport,
+        labelOf: (String) -> String?,
     ) {
-        amountLine = amount
-        codeLine = code
+        finalAmount = damage.finalAmount
+        codeId = damage.transactionCodeId
+        resolveCode(labelOf)
         folios = emptyList()
         folioId = null
         loading = true
         error = null
+    }
+
+    /** O rótulo do código lido do dano, pelos códigos conhecidos agora. */
+    internal fun resolveCode(labelOf: (String) -> String?) {
+        codeLabel = codeId?.let(labelOf)
     }
 
     internal fun offer(options: List<RequestOption>) {
@@ -168,7 +195,8 @@ class DamageChargeForm internal constructor() {
         error = if (options.isEmpty()) OccurrenceText.NO_OPEN_FOLIOS else null
     }
 
-    override fun toString(): String = "DamageChargeForm(folios=${folios.size}, folioId=$folioId, loading=$loading)"
+    override fun toString(): String =
+        "DamageChargeForm(folios=${folios.size}, folioId=$folioId, loading=$loading, ready=$ready)"
 }
 
 /** "Dispensar": o motivo (obrigatório, até 500), com os avisos do texto livre. */

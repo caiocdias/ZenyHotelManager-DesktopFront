@@ -143,7 +143,7 @@ class DamageReportsState(
                 when (action) {
                     null -> false
                     DamageAction.REVIEW -> review.codes.isNotEmpty()
-                    DamageAction.CHARGE -> charge.folioId != null
+                    DamageAction.CHARGE -> charge.folioId != null && charge.ready
                     DamageAction.WAIVE -> true
                 }
         }

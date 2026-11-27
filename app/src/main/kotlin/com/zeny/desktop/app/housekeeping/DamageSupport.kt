@@ -5,23 +5,23 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.DamageReport
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-private const val UNKNOWN = "—"
-
 /** Os códigos de lançamento que cobram um dano. */
 private val CHARGE_KINDS = setOf(TransactionCodeResponse.Kind.CHARGE, TransactionCodeResponse.Kind.PENALTY)
 
 /**
  * As leituras de apoio de quem gere os danos, pela porta da M4: os códigos de lançamento (uma vez; a revisão oferece
- * só os ativos de tipo `CHARGE` ou `PENALTY`, e o detalhe mostra o rótulo do código do dano), as contas abertas da
- * reserva vinculada para a [charge] e o código da reserva (só com [readsReservations], uma vez por reserva). Os rótulos
- * vão aos [labels]; [onLabels] republica o detalhe, e [reviewing] diz se a [review] está aberta para receber os
- * códigos que chegam depois. Corre no [scope] da aba.
+ * só os ativos de tipo `CHARGE` ou `PENALTY`, e o detalhe e a confirmação da [charge] mostram o rótulo do código do
+ * dano, mesmo quando os códigos chegam depois de abrir a cobrança), as contas abertas da reserva vinculada para a
+ * [charge] (pelo número e pelo titular, como a M4) e o código da reserva (só com [readsReservations], uma vez por
+ * reserva). Os rótulos vão aos [labels]; [onLabels] republica o detalhe, e [reviewing] diz se a [review] está aberta
+ * para receber os códigos que chegam depois. Corre no [scope] da aba.
  */
 internal class DamageSupport(
     private val source: OccurrencesSource,
@@ -52,17 +52,17 @@ internal class DamageSupport(
     /** Abre a cobrança do [damage] (com reserva vinculada) e lê as contas abertas da reserva. */
     fun startCharge(damage: DamageReport) {
         val reservationId = damage.reservationId ?: return
-        val amount = "${OccurrenceText.FINAL_AMOUNT}: ${damage.finalAmount?.let(::moneyText) ?: UNKNOWN}"
-        val code = labels.codeLine(damage.transactionCodeId) ?: "${OccurrenceText.TRANSACTION_CODE}: $UNKNOWN"
-        charge.reset(amount, code)
+        charge.reset(damage, labels.codeLabels::get)
+        loadCodes()
+        charge.codesLoading = codesJob?.isActive == true
         foliosJob?.cancel()
         foliosJob =
             scope.launch {
                 try {
                     val open = source.openFolios(reservationId).filter { it.status == FolioResponse.Status.OPEN }
                     currentCoroutineContext().ensureActive()
-                    open.forEach { labels.folioLabels[it.id.toString()] = OccurrenceText.folio(it.number) }
-                    charge.offer(open.map { RequestOption(it.id.toString(), OccurrenceText.folio(it.number)) })
+                    open.forEach { labels.folioLabels[it.id.toString()] = folioLabelOf(it) }
+                    charge.offer(open.map { RequestOption(it.id.toString(), folioLabelOf(it)) })
                 } catch (
                     @Suppress("TooGenericExceptionCaught") e: Exception,
                 ) {
@@ -93,6 +93,7 @@ internal class DamageSupport(
                             .map { RequestOption(it.id.toString(), FolioText.code(it.code, it.name)) }
                     offeredCodes = offered
                     if (reviewing()) review.offer(offered)
+                    charge.resolveCode(labels.codeLabels::get)
                     onLabels()
                 } catch (
                     @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -100,6 +101,8 @@ internal class DamageSupport(
                     currentCoroutineContext().ensureActive()
                     review.loading = false
                     review.codesError = (e as? ApiError ?: ApiError.Network(e)).userMessage
+                } finally {
+                    charge.codesLoading = false
                 }
             }
     }
@@ -123,3 +126,11 @@ internal class DamageSupport(
         }
     }
 }
+
+/** A conta pelo rótulo da M4: o número e o titular, mais a empresa pagadora quando a conta é faturada a ela. */
+private fun folioLabelOf(folio: FolioResponse): String =
+    listOfNotNull(
+        OccurrenceText.folio(folio.number),
+        FolioText.owner(folio.owner.type),
+        FolioText.PAYER_SET.takeIf { (folio.payerCompanyId as? Option.Some)?.value != null },
+    ).joinToString(" · ")

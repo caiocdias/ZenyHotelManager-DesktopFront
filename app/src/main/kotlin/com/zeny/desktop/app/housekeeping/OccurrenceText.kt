@@ -40,7 +40,8 @@ object OccurrenceText {
     const val LINKED_RESERVATION = "Reserva vinculada"
     const val NO_RESERVATION = "Sem reserva"
     const val ONLY_WAIVE = "Sem reserva vinculada, o dano só pode ser dispensado."
-    const val CHARGE_WARNING = "O lançamento vai à conta do hóspede."
+    const val CHARGE_WARNING = "O lançamento vai à conta escolhida."
+    const val REFRESH_BEFORE_CHARGE = "Atualize antes de cobrar."
     const val CHARGED_FOLIO_UNKNOWN = "Conta da reserva"
     const val POSTED = "Lançamento feito na conta."
     const val NEEDS_DAMAGE_DESCRIPTION = "Informe a descrição do dano."
@@ -84,6 +85,6 @@ object OccurrenceText {
     /** A reserva vinculada pelo código (dado de reserva: só no detalhe, nunca em `toString` nem em log). */
     fun reservation(code: String): String = "Reserva $code"
 
-    /** A conta pelo rótulo da M4. */
+    /** A conta pelo número, como a M4 ("Conta <número>"). */
     fun folio(number: String): String = "Conta $number"
 }
