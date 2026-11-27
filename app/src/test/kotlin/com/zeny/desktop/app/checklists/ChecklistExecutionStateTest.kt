@@ -5,6 +5,7 @@ import com.zeny.desktop.app.rooms.AuthorNames
 import com.zeny.desktop.app.rooms.userNamesOf
 import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.facade.ChecklistAnswer
 import com.zeny.desktop.core.facade.ChecklistCheck
 import com.zeny.desktop.core.facade.ChecklistCompletion
@@ -474,4 +475,88 @@ class ChecklistExecutionStateTest {
                 assertFalse(secret in text, "\"$secret\" no toString: $text")
             }
         }
+
+    /**
+     * Concluída por fora (no aparelho, ou pela tarefa): o `PUT` recebe `412` (ou `409`), e a releitura mostra a
+     * concluída com as respostas do servidor, nunca as locais não gravadas. No "Concluir", termina na concluída.
+     */
+    @Test
+    fun completedElsewhereRereadsWithoutTheLocalAnswers() =
+        runTest {
+            val alreadyCompleted = ErrorCatalog.message("CHECKLIST_EXECUTION_ALREADY_COMPLETED")
+            for (conflict in listOf(
+                ApiError.PreconditionFailed(null),
+                ApiError.Problem(409, "CHECKLIST_EXECUTION_ALREADY_COMPLETED", null, emptyList()),
+            )) {
+                // "Salvar": a concluída em leitura, com o texto do catálogo, sem "salve de novo".
+                val saving = opened(inProgress(1))
+                completedElsewhere(1)
+                source.replaceErrors += conflict
+                saving.form?.setCheck("ok", ChecklistCheck.OK)
+                saving.save()
+                runCurrent()
+
+                assertTrue(saving.completed, "$conflict")
+                assertFalse(saving.editable)
+                assertEquals(ChecklistCheck.NOT_OK, saving.item("ok").check, "a resposta local não gravada apareceu")
+                assertEquals(emptySet(), saving.form?.changedKeys(), "a releitura manteve as mudanças locais")
+                assertEquals(alreadyCompleted, saving.message)
+
+                // "Concluir": segue o caminho de sucesso, sem outra conclusão.
+                val completing = opened(inProgress(2))
+                completedElsewhere(2)
+                answerAll(completing)
+                source.replaceErrors += conflict
+                val changes = listChanges
+                completing.complete()
+                runCurrent()
+
+                assertTrue(completing.completed, "$conflict")
+                assertEquals(ChecklistCheck.NOT_OK, completing.item("ok").check)
+                assertEquals(ChecklistText.COMPLETED, completing.message)
+                assertEquals(changes + 1, listChanges, "a lista não foi refeita")
+            }
+            assertTrue(source.completes.isEmpty(), "concluiu a já concluída")
+        }
+
+    /** Só a falha de rede ou de E/S deixa o início desconhecido; um erro local mostra a mensagem genérica. */
+    @Test
+    fun onlyANetworkFailureLeavesTheStartUnknown() =
+        runTest {
+            source.templates += template(1, "Vistoria da UH")
+            val state = state()
+            for ((failure, expected) in listOf(
+                IllegalArgumentException("id inválido") to ErrorCatalog.GENERIC_MESSAGE,
+                IllegalStateException("estado") to ErrorCatalog.GENERIC_MESSAGE,
+            )) {
+                source.startError = failure
+                state.newExecution()
+                runCurrent()
+                state.selectTemplate(0)
+                state.start()
+                runCurrent()
+                assertEquals(expected, state.message, "$failure")
+            }
+            assertEquals(0, listChanges, "o erro local refez a lista como se o início pudesse ter saído")
+
+            source.startError = IOException("conexão caiu")
+            state.newExecution()
+            runCurrent()
+            state.selectTemplate(0)
+            state.start()
+            runCurrent()
+            assertEquals(ChecklistText.START_UNCONFIRMED, state.message)
+            assertEquals(1, listChanges)
+        }
+
+    /** A releitura da execução no servidor: concluída, com a marcação "Não OK" e um `ETag` novo. */
+    private fun completedElsewhere(n: Int) {
+        source.details[executionId(n)] =
+            detail(
+                execution(n, Status.COMPLETED),
+                INSPECTION,
+                listOf(answer("ok", AnswerType.CHECK, check = AnswerCheck.NOT_OK)),
+                "\"9\"",
+            )
+    }
 }

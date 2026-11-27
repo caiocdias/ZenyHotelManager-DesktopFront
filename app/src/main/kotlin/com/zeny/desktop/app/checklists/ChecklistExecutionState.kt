@@ -6,12 +6,14 @@ import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.rooms.AuthorNames
 import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.error.WriteFailure
 import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.ChecklistAnswersRejected
 import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
 import com.zeny.desktop.sdk.model.ChecklistExecutionResponse
+import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse.Status
 import com.zeny.desktop.sdk.model.ChecklistVersionResponse
 import de.quati.kotlin.util.Option
@@ -22,11 +24,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 
 private const val EXECUTE = "checklists.executions.execute"
 private const val READ_TEMPLATES = "checklists.templates.read"
 private const val ALREADY_STARTED = "CHECKLIST_EXECUTION_ALREADY_STARTED"
+private const val ALREADY_COMPLETED = "CHECKLIST_EXECUTION_ALREADY_COMPLETED"
+private const val EXECUTOR_REQUIRED = "CHECKLIST_EXECUTOR_REQUIRED"
 private const val PRECONDITION_REQUIRED = 428
 
 /** Um modelo ativo com versão publicada, como o diálogo "Nova execução" o oferece. Sem nome no `toString`. */
@@ -47,7 +52,8 @@ data class TemplateOption(
  *
  * [open] lê a execução com o `ETag`. Só o executor (o [user] da casca) responde e conclui, e só na em andamento e com
  * `checklists.executions.execute` ([editable]); as outras abrem para leitura. [save] confere o formato e grava as
- * respostas com o `ETag` da leitura mais recente; o `412`/`428` relê, mantém o que o usuário mudou e avisa. [complete]
+ * respostas com o `ETag` da leitura mais recente; o `412`/`428` relê, mantém o que o usuário mudou e avisa (concluída
+ * por fora, a releitura mostra só o que o servidor tem). [complete]
  * confere os obrigatórios, grava as respostas se mudaram e conclui uma vez: a já concluída (`409`) é sucesso; o
  * resultado desconhecido relê (concluída é sucesso; senão, avisa). Os obrigatórios do `422` vão aos itens. Uma ação
  * por vez ([busy]); com uma foto subindo, nada grava. [onListChanged] refaz a lista. [close] cancela o que voa e
@@ -130,7 +136,7 @@ class ChecklistExecutionState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                templatesError = apiErrorOf(e).userMessage
+                templatesError = messageOf(e)
             } finally {
                 templatesLoading = false
             }
@@ -159,9 +165,10 @@ class ChecklistExecutionState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                val error = apiErrorOf(e)
-                if (classifyWriteFailure(error) == WriteFailure.DEFINITIVE) {
-                    message = error.userMessage
+                // Só a rede ou a E/S deixam o início desconhecido; o erro local não foi ao servidor.
+                val error = failureOf(e)
+                if (error == null || classifyWriteFailure(error) == WriteFailure.DEFINITIVE) {
+                    message = messageOf(e)
                 } else {
                     message = ChecklistText.START_UNCONFIRMED
                     onListChanged()
@@ -181,14 +188,14 @@ class ChecklistExecutionState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                val error = apiErrorOf(e)
+                val error = failureOf(e)
                 val taken = (error as? ApiError.Problem)?.code == ALREADY_STARTED
-                val unknown = classifyWriteFailure(error) != WriteFailure.DEFINITIVE
+                val unknown = error != null && classifyWriteFailure(error) != WriteFailure.DEFINITIVE
                 message =
                     when {
                         taken -> ChecklistText.TAKEN
                         unknown -> ChecklistText.ASSUME_UNCONFIRMED
-                        else -> error.userMessage
+                        else -> messageOf(e)
                     }
                 if (taken || unknown) onListChanged()
             }
@@ -208,12 +215,20 @@ class ChecklistExecutionState(
         act { if (write(answers)) message = ChecklistText.SAVED }
     }
 
-    /** "Concluir": confere os obrigatórios, grava as respostas se mudaram e conclui uma vez. */
+    /**
+     * "Concluir": confere os obrigatórios, grava as respostas se mudaram e conclui uma vez. Concluída por fora (a
+     * gravação recebe `412` ou `409` e a releitura está concluída), termina na concluída, sem outra conclusão.
+     */
     fun complete() {
         val answers = form
         if (!canSave || answers == null || !answers.validate()) return
         act {
-            if (answers.changedKeys().isEmpty() || write(answers)) finish(answers)
+            if (answers.changedKeys().isEmpty() || write(answers)) {
+                finish(answers)
+            } else if (completed) {
+                message = ChecklistText.COMPLETED
+                onListChanged()
+            }
         }
     }
 
@@ -248,7 +263,7 @@ class ChecklistExecutionState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                message = apiErrorOf(e).userMessage
+                message = messageOf(e)
             } finally {
                 busy = false
             }
@@ -257,7 +272,7 @@ class ChecklistExecutionState(
 
     /**
      * Grava as respostas com o `ETag` da leitura mais recente; devolve se gravou. A recusa por item vai aos itens; o
-     * `412`/`428` relê, mantém os itens que o usuário mudou e avisa.
+     * `412`/`428` e o `409` de já concluída relêem ([rereadAfterConflict]).
      */
     private suspend fun write(answers: ChecklistAnswersState): Boolean {
         val version = current ?: return false
@@ -272,17 +287,33 @@ class ChecklistExecutionState(
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {
             currentCoroutineContext().ensureActive()
-            val error = apiErrorOf(e)
-            if (!changedElsewhere(error)) throw error
-            show(
-                source.execution(
-                    version.detail.execution.id
-                        .toString(),
-                ),
-                keep = changed,
+            val error = failureOf(e) ?: throw e
+            val completedElsewhere = (error as? ApiError.Problem)?.code == ALREADY_COMPLETED
+            if (!changedElsewhere(error) && !completedElsewhere) throw error
+            rereadAfterConflict(
+                version.detail.execution.id
+                    .toString(),
+                changed,
             )
-            message = ChecklistText.CHANGED_ELSEWHERE
             false
+        }
+    }
+
+    /**
+     * A releitura depois do conflito: ainda do usuário, mantém os itens que ele mudou e pede para salvar de novo;
+     * concluída por fora ou de outro executor, mostra o que o servidor tem, sem as respostas locais não gravadas.
+     */
+    private suspend fun rereadAfterConflict(
+        id: String,
+        changed: Set<String>,
+    ) {
+        val reread = source.execution(id)
+        if (editableOf(reread.detail.execution)) {
+            show(reread, keep = changed)
+            message = ChecklistText.CHANGED_ELSEWHERE
+        } else {
+            show(reread)
+            message = catalogText(if (completed) ALREADY_COMPLETED else EXECUTOR_REQUIRED)
         }
     }
 
@@ -299,7 +330,7 @@ class ChecklistExecutionState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                val error = apiErrorOf(e)
+                val error = failureOf(e) ?: throw e
                 if (classifyWriteFailure(error) == WriteFailure.DEFINITIVE) throw error
                 null
             }
@@ -366,13 +397,31 @@ class ChecklistExecutionState(
         title = checklist.name
         situation = ChecklistText.situation(summary.status)
         completed = summary.status == Status.COMPLETED
-        editable = canExecute && summary.status == Status.IN_PROGRESS && user != null && executorId == user.id
+        editable = editableOf(summary)
     }
+
+    /** Responde e conclui só o executor (o usuário da casca), na em andamento e com `.execute`. */
+    private fun editableOf(summary: ChecklistExecutionSummaryResponse): Boolean =
+        canExecute &&
+            summary.status == Status.IN_PROGRESS &&
+            user != null &&
+            summary.executorId.orNull()?.toString() == user.id
 }
 
 private fun changedElsewhere(error: ApiError): Boolean =
     error is ApiError.PreconditionFailed || (error is ApiError.Problem && error.status == PRECONDITION_REQUIRED)
 
-private fun apiErrorOf(e: Exception): ApiError = e as? ApiError ?: ApiError.Network(e)
+/** A falha que veio do servidor ou da rede; nula num erro local (que não chegou a sair). */
+private fun failureOf(e: Exception): ApiError? =
+    when (e) {
+        is ApiError -> e
+        is IOException -> ApiError.Network(e)
+        else -> null
+    }
+
+/** O texto de pessoa da falha; o erro local mostra a mensagem genérica. */
+private fun messageOf(e: Exception): String = failureOf(e)?.userMessage ?: ErrorCatalog.GENERIC_MESSAGE
+
+private fun catalogText(code: String): String = ErrorCatalog.message(code) ?: ErrorCatalog.GENERIC_MESSAGE
 
 private fun <T> Option<T?>.orNull(): T? = (this as? Option.Some)?.value
