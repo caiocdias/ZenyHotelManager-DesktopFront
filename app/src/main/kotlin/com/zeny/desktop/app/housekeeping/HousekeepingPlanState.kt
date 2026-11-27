@@ -56,7 +56,8 @@ private class PlanRead(
  * Toda escrita leva o `If-Match` da versão lida (a sugestão, só com o plano existente), uma por vez ([writing]); o
  * plano depois dela vem da resposta (a publicação relê as tarefas). O `412`, e o `428` da sugestão que outra sessão
  * precedeu, releem e avisam ([notice]) sem repetir; `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED` do seletor fica nele
- * ([targetError]); `ASSIGNMENT_TASK_NOT_ASSIGNABLE` com os ids marca as tarefas; o resto vai para [notice].
+ * ([targetError]); `ASSIGNMENT_TASK_NOT_ASSIGNABLE` com os ids marca as tarefas (sem nenhuma à vista, vai para
+ * [notice]); o resto vai para [notice].
  * `housekeeping.assignment-plan`, `housekeeping.task`, o `reset` e o primeiro `ready` releem. Um plano mais velho que
  * o mostrado da mesma data não o substitui. As mutações correm no escopo da UI; [close] cancela tudo.
  */
@@ -307,6 +308,10 @@ class HousekeepingPlanState(
             ids.isNotEmpty() -> {
                 refused = ids.associateWith { error.userMessage }
                 show()
+                // Nenhuma linha à vista com esses ids: a recusa vai à mensagem do plano, para não sumir.
+                val shown = view
+                val visible = if (shown == null) emptySet() else (shown.lines + shown.outside).map { it.taskId }.toSet()
+                if (ids.none { it in visible }) notice = error.userMessage
             }
 
             else -> {

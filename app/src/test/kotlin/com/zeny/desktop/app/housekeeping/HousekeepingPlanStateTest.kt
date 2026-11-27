@@ -358,6 +358,33 @@ class HousekeepingPlanStateTest {
         }
 
     @Test
+    fun notAssignableWithoutAVisibleTaskGoesToThePlanMessage() =
+        runTest {
+            tasksOn27(TASK_A)
+            scheduleBiaAndCau()
+            source.plans[day(27)] = hkPlan(listOf(PlanItem(TASK_A, HOUSEKEEPER, 1)))
+            val state = planState()
+
+            // Os ids de errors[].field não casam com nenhuma linha à vista: a recusa não pode sumir.
+            source.writeFailure =
+                problem(
+                    "ASSIGNMENT_TASK_NOT_ASSIGNABLE",
+                    listOf(FieldError(TASK_C, "ASSIGNMENT_TASK_NOT_ASSIGNABLE", "já andou")),
+                )
+            state.publish()
+            runCurrent()
+
+            assertEquals("Esta tarefa não pode ser atribuída no estado em que está.", state.notice)
+            assertTrue(
+                state
+                    .shown()
+                    .housekeepers[0]
+                    .tasks
+                    .all { it.refusal == null },
+            )
+        }
+
+    @Test
     fun publicationShowsNotNotified() =
         runTest {
             tasksOn27(TASK_A)
