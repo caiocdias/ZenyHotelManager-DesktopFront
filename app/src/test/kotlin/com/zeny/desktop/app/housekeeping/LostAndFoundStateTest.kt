@@ -373,6 +373,12 @@ class LostAndFoundStateTest {
             runCurrent()
             assertEquals(1, source.registers.size)
             assertEquals("Não foi possível confirmar a ação. Atualize antes de tentar de novo.", form.error)
+            assertFalse(form.visible, "o formulário fecha: nada pronto para reenviar")
+            assertEquals("Não foi possível confirmar a ação. Atualize antes de tentar de novo.", state.notice)
+            assertEquals(reads + 3, source.listRequests.size, "o registro de resultado desconhecido não releu a lista")
+            form.submit()
+            runCurrent()
+            assertEquals(1, source.registers.size, "reenviou o registro")
         }
 
     @Test

@@ -27,8 +27,9 @@ private val PT_BR = Locale.forLanguageTag("pt-BR")
  * (`rooms.registry.read`); UH e área se excluem. [submit] manda um registro por clique (desabilitado em voo; o
  * contrato não tem `Idempotency-Key`), com a descrição (obrigatória, até 500) e a guarda (opcional, até 100; vazia vai
  * ausente) aparadas e recusadas no campo antes da rede. O item criado vai a [onCreated] (a lista o mostra na hora) e o
- * formulário fecha; a recusa definitiva mostra a mensagem do catálogo; o resultado desconhecido mostra o aviso fixo e
- * chama [onUnknownOutcome] (a lista relê), sem reenviar. Os textos ficam fora do `toString`. Corre no [scope] da aba.
+ * formulário fecha; a recusa definitiva mostra a mensagem do catálogo; o resultado desconhecido guarda o aviso fixo,
+ * fecha o formulário (nada fica pronto para reenviar) e chama [onUnknownOutcome] (a aba avisa e relê a lista). Os
+ * textos ficam fora do `toString`. Corre no [scope] da aba.
  */
 @Suppress("TooManyFunctions") // uma ação por controle do formulário, mais as leituras e o envio
 class LostAndFoundRegisterForm internal constructor(
@@ -161,6 +162,7 @@ class LostAndFoundRegisterForm internal constructor(
 
             api == null || classifyWriteFailure(api) != WriteFailure.DEFINITIVE -> {
                 error = OccurrenceText.UNKNOWN_OUTCOME
+                visible = false
                 onUnknownOutcome()
             }
 

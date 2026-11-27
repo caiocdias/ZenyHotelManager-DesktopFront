@@ -35,10 +35,11 @@ private val DIALOG_MAX_BODY = 480.dp
 private const val SEPARATOR = " · "
 
 /**
- * A aba "Achados": "Atualizar", "Registrar achado" (com o registro), o filtro ("Todos", "Vencidos", "No prazo"), a
- * falha com "Tentar de novo", os itens na ordem do servidor (cada um abre o detalhe), o vazio e "Carregar mais"; ao
- * lado, o item aberto, com a descrição e os textos livres (que só aparecem aqui), a falha da leitura com "Tentar de
- * novo", a recusa da última escrita e as ações de quem gere, cada uma com o campo, os avisos e "Confirmar".
+ * A aba "Achados": "Atualizar", "Registrar achado" (com o registro), o filtro ("Todos", "Vencidos", "No prazo"), o
+ * aviso da última escrita (sem o detalhe aberto), a falha com "Tentar de novo", os itens na ordem do servidor (cada
+ * um abre o detalhe), o vazio e "Carregar mais"; ao lado, o item aberto, com a descrição e os textos livres (que só
+ * aparecem aqui), a falha da leitura com "Tentar de novo", a recusa da última escrita e as ações de quem gere, cada
+ * uma com o campo, os avisos e "Confirmar".
  */
 @Composable
 fun LostAndFoundScreen(state: LostAndFoundState) {
@@ -61,6 +62,8 @@ fun LostAndFoundScreen(state: LostAndFoundState) {
                 }
             }
             FilterRow(state)
+            // Sem o detalhe aberto, o aviso (o do registro com resultado desconhecido) fica no topo da lista.
+            if (state.openId == null) state.notice?.let { Notice(it) }
             state.error?.let { error ->
                 Text(
                     error.userMessage,
@@ -155,9 +158,7 @@ private fun DetailPane(state: LostAndFoundState) {
             Text(HousekeepingText.RETRY)
         }
     }
-    state.notice?.let {
-        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("lf-error"))
-    }
+    state.notice?.let { Notice(it) }
     if (state.actions.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.actions.forEach { action ->
@@ -168,6 +169,12 @@ private fun DetailPane(state: LostAndFoundState) {
         }
     }
     state.action?.let { ActionPanel(state, it) }
+}
+
+/** A recusa ou o aviso da última escrita. */
+@Composable
+private fun Notice(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("lf-error"))
 }
 
 /** O campo da ação escolhida, com os avisos do texto livre, a recusa do campo, "Cancelar" e "Confirmar". */

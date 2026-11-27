@@ -40,9 +40,12 @@ private val REREAD_CONFLICTS =
  * limite do contrato (recusado no campo antes da rede), e o `If-Match` da versão da leitura ou da última resposta; o
  * item da resposta substitui a linha. O `412` e o `428` relêem o item e avisam; `…_TRANSITION_NOT_ALLOWED` e
  * `…_NOT_EXPIRED` mostram a mensagem do catálogo e relêem; o resultado desconhecido (rede, resposta ilegível, `5xx`)
- * relê a lista e o item e avisa, sem reenviar; outra recusa mostra a mensagem do catálogo, sem repetir.
+ * relê a lista e o item e avisa, sem reenviar; outra recusa mostra a mensagem do catálogo, sem repetir. Toda releitura
+ * apaga a versão conhecida antes de pedir a nova (as ações ficam desligadas até ela chegar), e a escrita bem-sucedida
+ * supera a releitura em voo.
  *
- * O [register] (só com `housekeeping.occurrences.report`) põe o item criado no topo da lista, se o filtro o aceita. Os
+ * O [register] (só com `housekeeping.occurrences.report`) põe o item criado no topo da lista, se o filtro o aceita; o
+ * resultado desconhecido dele fecha o formulário e avisa aqui ([notice]), com a lista relida. Os
  * nomes vêm uma vez com a leitura de cada um (UH com `rooms.status.read`, área com `rooms.registry.read`; sem eles,
  * "UH"/"Área"), e os instantes no fuso do hotel. As mutações correm no escopo da UI; [close] cancela o que voa.
  */
@@ -71,7 +74,7 @@ class LostAndFoundState(
     /** O formulário "Registrar achado"; nulo sem `housekeeping.occurrences.report`. */
     val register: LostAndFoundRegisterForm? =
         if (REPORT in permissions) {
-            LostAndFoundRegisterForm(source, ownScope, readsRooms, readsAreas, ::add, ::refresh)
+            LostAndFoundRegisterForm(source, ownScope, readsRooms, readsAreas, ::add, ::registerUnconfirmed)
         } else {
             null
         }
@@ -207,7 +210,7 @@ class LostAndFoundState(
 
     /** "Tentar de novo" da leitura do item aberto. */
     fun retryDetail() {
-        openId?.let(::reread)
+        if (!closed && !writing) openId?.let(::reread)
     }
 
     fun closeDetail() {
@@ -271,6 +274,7 @@ class LostAndFoundState(
                     }
                 currentCoroutineContext().ensureActive()
                 resetAction()
+                detailGeneration++
                 apply(written)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -319,10 +323,22 @@ class LostAndFoundState(
         }
     }
 
-    /** Relê o item [id] por id; a resposta vale se ele ainda for o aberto (ou só a linha, se não). */
+    /** O resultado desconhecido do registro: o formulário já fechou; a aba avisa e relê a lista. */
+    private fun registerUnconfirmed() {
+        if (closed) return
+        notice = OccurrenceText.UNKNOWN_OUTCOME
+        refresh()
+    }
+
+    /**
+     * Relê o item [id] por id. A versão conhecida sai antes (as ações esperam a nova); a resposta vale se for a
+     * releitura mais recente e nenhuma escrita a superou (ou só a linha, se o item não for mais o aberto).
+     */
     private fun reread(id: String) {
         val mine = ++detailGeneration
         detailError = null
+        opened?.takeIf { it.id == id }?.let { opened = it.copy(version = null) }
+        publish()
         ownScope.launch {
             try {
                 val item = source.item(id)
