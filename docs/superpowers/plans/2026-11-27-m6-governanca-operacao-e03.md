@@ -2,61 +2,63 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Cada tarefa é uma fatia vertical; o desenvolvedor decide os passos com TDD.
 
-**Goal:** a área Governança ganha a aba "Checklists": quem executa vê as execuções que lhe cabem, assume uma de rotina ou inicia uma avulsa de um modelo publicado, responde os itens (com foto quando o item pede) e conclui; a execução concluída fica para consulta, com a foto. O seed passa a criar e publicar um modelo de checklist (H1).
+**Goal:** uma área nova, "Checklists", mostra a quem executa checklists as execuções que lhe cabem; ele assume uma de rotina ou inicia uma avulsa de um modelo publicado, responde os itens (com foto quando o item pede) e conclui; a concluída fica para consulta, com a foto. O seed passa a criar e publicar um modelo de checklist (H1).
 
-**Architecture:** uma `ChecklistsFacade` nova no `core` lê os modelos ativos e a versão publicada, lista as execuções, lê uma execução com `ETag`, inicia (avulsa ou de rotina), troca as respostas com `If-Match`, conclui, envia a foto (`POST /api/v1/files`, finalidade `checklists.photo`, com `clientFileId`) e baixa a foto (molde do `GuestAttachmentsFacade`). No `app`, o formulário de respostas é um componente próprio (`ChecklistAnswersState` + `ChecklistAnswersForm`), que recebe a versão do modelo e as respostas lidas e devolve as respostas — a E10 o reaproveita na tarefa e na inspeção. A aba usa o ciclo de vida da E01/E02 (`remember` com a chave da porta, do `sessionId` e das permissões; `close` no `DisposableEffect`). O `demo-seed` ganha um seeder do modelo "Vistoria da UH", criado e publicado pela API se ainda não existir. Nenhuma dependência nova, nenhum módulo novo.
+**Architecture:** uma `ChecklistsFacade` nova no `core` lista os modelos ativos e as execuções, lê uma execução com `ETag`, inicia (avulsa ou de rotina), troca as respostas com `If-Match` (traduzindo os erros por posição para o `itemKey`), conclui (com o `422` de obrigatórios como tipo do `core`), envia a foto (`POST /api/v1/files`, finalidade `checklists.photo`) e a baixa. O download pela URL assinada, hoje privado no `GuestAttachmentsFacade`, vira um auxiliar interno compartilhado do `core`; a leitura segura do arquivo escolhido e a decodificação com teto, hoje privadas nos anexos de hóspede, viram auxiliares compartilhados do `app` — sem mudar o comportamento dos anexos. No `app`, o formulário de respostas é um componente próprio (`ChecklistAnswersState` + `ChecklistAnswersForm`, com uma `PhotoPort`), que a E10 reaproveita na tarefa e na inspeção. A área "Checklists" aparece com `checklists.executions.read` e segue o ciclo de vida das áreas (ADR 0013). O `demo-seed` ganha um seeder do modelo "Vistoria da UH", com a sessão do administrador, como os outros. Nenhuma dependência nova, nenhum módulo novo.
 
 **Tech Stack:** Kotlin, Compose Multiplatform Desktop, SDK gerado (`ChecklistsApi`, `FilesApi`), `OpenFileChooser` do `design`, JUnit; Gradle 9.8.1.
 
-**Spec:** `docs/roadmaps/roadmap-m6-governanca-operacao.md`, seção "E03 — Execução de checklists" (com "Contexto confirmado", "Restrições e invariantes" e H1); design `docs/superpowers/specs/2026-11-10-front-desktop-design.md` §6.2; ADRs 0008, 0009, 0013 e 0014. Contrato: `api/openapi.yaml` (`listChecklistTemplates`, `getChecklistTemplateVersion`, `listChecklistExecutions`, `startChecklistExecution`, `getChecklistExecution`, `startScheduledChecklistExecution`, `replaceChecklistAnswers`, `completeChecklistExecution`, `createChecklistTemplate`, `publishChecklistTemplate`, `uploadFile`, `getFileDownloadUrl`). Base: os planos da E01 e da E02 (área Governança) e a M5 E07 (anexos: envio com `clientFileId`, seletor nativo, visualização em memória).
+**Spec:** `docs/roadmaps/roadmap-m6-governanca-operacao.md`, seção "E03 — Execução de checklists" (com "Contexto confirmado", "Restrições e invariantes" e H1); design `docs/superpowers/specs/2026-11-10-front-desktop-design.md` §1, §6.2 e §7.2; ADRs 0008, 0009, 0013, 0014 e 0015. Contrato: `api/openapi.yaml` (`listChecklistTemplates`, `listChecklistExecutions`, `startChecklistExecution`, `getChecklistExecution`, `startScheduledChecklistExecution`, `replaceChecklistAnswers`, `completeChecklistExecution`, `createChecklistTemplate`, `publishChecklistTemplate`, `uploadFile`, `getFileDownloadUrl`). Base: os planos da E01 e da E02 e a M5 E07 (anexos).
 
-**Riscos:** autenticação ou autorização (`checklists.executions.read`/`.execute` com escopo `OWN` ou `ALL`; só o executor responde e conclui; `checklists.templates.read` para escolher o modelo); dado pessoal ou segredo (a observação do item — o contrato avisa "Não escreva dado de hóspede", porque a manutenção vê a ordem; as fotos; a URL assinada do download com o `token`); concorrência (as respostas com `If-Match`/`412`; a rotina que outro candidato assume primeiro); migração ou escrita destrutiva de dados (o `PUT` das respostas substitui a lista inteira, e uma foto que sai é desvinculada); parsing de entrada externa não confiável (números e quantidades digitados; o arquivo da foto escolhido no disco; o conteúdo da versão do modelo vindo do servidor, com condições entre itens).
+**Riscos:** autenticação ou autorização (`checklists.executions.read`/`.execute` com escopo `OWN` ou `ALL`; só o executor responde e conclui; `checklists.templates.read` para escolher o modelo); dado pessoal ou segredo (a observação do item — o contrato avisa "Não escreva dado de hóspede", porque a manutenção vê a ordem; as fotos; o `token` da URL assinada do download; os nomes dos executores); concorrência (as respostas com `If-Match`/`412`; a rotina que outro candidato assume primeiro; a foto ainda subindo quando se salva); migração ou escrita destrutiva de dados (o `PUT` das respostas substitui a lista inteira, e uma foto que sai é desvinculada; o modelo publicado no ambiente não se apaga); parsing de entrada externa não confiável (números e quantidades digitados; o arquivo da foto escolhido no disco; o conteúdo da versão do modelo vindo do servidor, com condições entre itens).
 
 ## Fatos do contrato e do código, conferidos em 2026-11-27 (servidor fixado `c942a356df5f`)
 
-- `GET /api/v1/checklist-templates` (`context`, `active`, cursor): em ordem de nome, sem conteúdo; `ChecklistTemplateSummaryResponse` com `id`, `name`, `context`, `active`, `publishedVersion` (anulável). Exige `checklists.templates.read`.
-- `GET …/checklist-templates/{id}/versions/{number}`: `ChecklistVersionResponse` (`sections[].items[]`: `key`, `label`, `type` — `CHECK | QUANTITY | NUMBER | TEXT | SINGLE_CHOICE | MULTI_CHOICE | PHOTO` —, `required`, `options[]` nas escolhas, `unit` em `QUANTITY`/`NUMBER`, `visibleWhen` anulável: o item só aparece se o item `itemKey`, anterior, tiver a resposta `answer` — num `CHECK`, `OK`/`NOT_OK`/`NOT_APPLICABLE`; numa escolha, o valor de uma das opções, e na múltipla basta estar marcada). `404 CHECKLIST_VERSION_NOT_FOUND`.
-- `GET /api/v1/checklist-executions` (`status` `PENDING | IN_PROGRESS | COMPLETED`, `context`, `routineId`, `businessDate`, `subjectType`, `subjectId`, cursor): da mais nova à mais antiga, sem respostas; com `OWN`, só as de que o usuário é executor ou candidato. `ChecklistExecutionSummaryResponse`: `id`, `templateId`, `versionNumber` (anulável na pendente de rotina), `context`, `status`, `executorId`, `candidateIds`, `routineId`, `businessDate`, `subject`, `version`.
-- `POST /api/v1/checklist-executions` (`templateId` **ou** `context`+`attributes`; nunca os dois): inicia com a última versão publicada; o executor é o usuário. `400 CHECKLIST_EXECUTION_INVALID`, `422 CHECKLIST_NO_APPLICABLE_TEMPLATE`, `CHECKLIST_TEMPLATE_INACTIVE`, `CHECKLIST_TEMPLATE_NOT_PUBLISHED`. Responde `201 ChecklistExecutionResponse` (`execution`, `answers`, `checklistVersion`). Não declara `Idempotency-Key`.
-- `POST …/{id}/start` (rotina): o primeiro candidato assume; `409 CHECKLIST_EXECUTION_ALREADY_STARTED`; `403 RESOURCE_OUT_OF_SCOPE` com `OWN` sem ser candidato.
-- `GET …/{id}`: com as respostas e a versão usada, e o `ETag`; `404 CHECKLIST_EXECUTION_NOT_FOUND`.
-- `PUT …/{id}/answers` (`answers[]`: `itemKey` obrigatório; `check`, `quantity`, `number`, `text` até 2000, `choice` até 40, `choices[]`, `photoFileId`, `note` até 500, todos anuláveis e sem padrão): a lista **substitui** as respostas gravadas; fotos novas são vinculadas e as que saem, desvinculadas. `If-Match` (ausente `428`, diferente `412`); `403 CHECKLIST_EXECUTOR_REQUIRED`; `409 CHECKLIST_EXECUTION_NOT_STARTED`, `CHECKLIST_EXECUTION_ALREADY_COMPLETED`; `400` com o campo em `errors[]` (`CHECKLIST_ANSWER_UNKNOWN_ITEM`, `_DUPLICATED`, `_INVALID`); `422 CHECKLIST_PHOTO_NOT_FOUND`, `CHECKLIST_PHOTO_INVALID`.
-- `POST …/{id}/complete` (sem corpo, sem `If-Match`): confere os obrigatórios **visíveis** (o oculto não é exigido e a resposta dele sai); `422 CHECKLIST_REQUIRED_ITEMS_MISSING` com as chaves em `missingItems`; conclui uma vez; de novo: `409 CHECKLIST_EXECUTION_ALREADY_COMPLETED`.
-- Foto: `POST /api/v1/files` com a finalidade `checklists.photo` — JPEG ou PNG até 10 MB, reencodada no servidor (sem EXIF/GPS, lado até 2048 px); envia quem tem `checklists.executions.execute`, baixa quem tem `.read` (com `OWN`, só quem enviou). Na resposta, a foto de outra finalidade, de outro usuário ou de outro registro: `422 CHECKLIST_PHOTO_INVALID`.
-- Execuções das tarefas de governança (desde o pin `8c563cda0575`): a tarefa e a inspeção abrem execuções próprias (`checklistExecutionId`), normais na lista, `IN_PROGRESS` com o executor da tarefa. Concluí-las por aqui **não deixa a tarefa para trás**: a conclusão da tarefa com o checklist "já concluído por fora" conclui a tarefa e ignora as `answers` (descrição de `POST /api/v1/housekeeping-tasks/{id}/complete`).
-- Modelos (`ChecklistsPermissions` do servidor): `templates.read`/`.manage` e `reports.read` — Gerente e Governanta (`ALL`); `executions.read`/`.execute` — Gerente e Governanta (`ALL`), Camareira, Manutenção e Garçom (`OWN`).
-- Catálogo: os códigos `CHECKLIST_*` citados — o desenvolvedor confere no `ErrorCatalog` e acrescenta o que faltar, com mensagem pt-BR (nada de `code` cru na tela).
-- `core`: `GuestAttachmentsFacade` é o molde do envio com `clientFileId` (`AttachmentIntent`), da extensão aceita por finalidade e do download pela URL assinada sem segui-la (`tokenFor`, corpo limitado, sem a URL na falha). `app`: `GuestAttachmentsState`/`GuestAttachmentViewer` (M5 E07) mostram imagem em memória, sem arquivo temporário (ADR 0009). `design`: `OpenFileChooser`.
-- `demo-seed`: os seeders seguem o par `<X>Gateway` (porta) + `Sdk<X>Gateway` (adaptador) + `<X>Seeder`, idempotentes por nome; o Gerente semeado tem `checklists.templates.manage`.
+- `GET /api/v1/checklist-templates` (`context`, `active`, cursor): em ordem de nome; `ChecklistTemplateSummaryResponse` com `id`, `name`, `context`, `active`, `publishedVersion` (anulável), `version`. Exige `checklists.templates.read`.
+- `GET /api/v1/checklist-executions` (`status` `PENDING | IN_PROGRESS | COMPLETED`, `context`, `businessDate`, cursor): da mais nova à mais antiga, sem respostas; com `OWN`, só as de que o usuário é executor ou candidato. `ChecklistExecutionSummaryResponse`: `id`, `templateId`, `versionNumber`, `context`, `status`, `executorId` (nulo na pendente de rotina), `candidateIds`, `routineId`, `businessDate`, `subject`, `version`.
+- `POST /api/v1/checklist-executions` (`templateId` **ou** `context`+`attributes`): inicia com a última versão publicada; o executor é o usuário. `400 CHECKLIST_EXECUTION_INVALID`, `422 CHECKLIST_NO_APPLICABLE_TEMPLATE`, `CHECKLIST_TEMPLATE_INACTIVE`, `CHECKLIST_TEMPLATE_NOT_PUBLISHED`. `201 ChecklistExecutionResponse` (`execution`, `answers`, `checklistVersion` com as seções e os itens). Não declara `Idempotency-Key`.
+- Itens da versão: `key`, `label`, `type` (`CHECK | QUANTITY | NUMBER | TEXT | SINGLE_CHOICE | MULTI_CHOICE | PHOTO`), `required`, `options[]`, `unit`, `visibleWhen` (o item só aparece se o item `itemKey`, anterior, tiver a resposta `answer`; **transitiva**: um item cuja condição cita um item oculto também fica oculto — `ChecklistAnswers.kt:122-134` do servidor).
+- Limites das respostas no servidor (`ChecklistAnswers.kt:80-83`): quantidade de 0 a 999999, com até 3 casas; número com até 4 casas (pode ser negativo); texto até 2000; escolha até 40; observação até 500.
+- `POST …/{id}/start` (rotina): o primeiro candidato assume; `409 CHECKLIST_EXECUTION_ALREADY_STARTED`; `403 RESOURCE_OUT_OF_SCOPE`.
+- `GET …/{id}`: com as respostas, a versão usada e o `ETag` (todas as respostas de execução trazem `ETag`, `ChecklistExecutionsController.kt:104-174`); `404 CHECKLIST_EXECUTION_NOT_FOUND`.
+- `PUT …/{id}/answers`: a lista **substitui** as respostas; fotos novas vinculadas, as que saem desvinculadas. `If-Match` (`428`/`412`); `403 CHECKLIST_EXECUTOR_REQUIRED`; `409 CHECKLIST_EXECUTION_NOT_STARTED`/`_ALREADY_COMPLETED`; `400` com `errors[]` cujo `field` é **posicional** (`answers[2].quantity`, `ChecklistAnswers.kt:89` e `:99`), não o `itemKey`; `422 CHECKLIST_PHOTO_NOT_FOUND`/`_INVALID`. A resposta com `photoMissing = true` (foto do offline que não chegou) não tem como ser reenviada pelo desktop: um `PUT` a apaga.
+- `POST …/{id}/complete`: confere os obrigatórios visíveis; `422 CHECKLIST_REQUIRED_ITEMS_MISSING` com as chaves na extensão `missingItems`; de novo, `409 CHECKLIST_EXECUTION_ALREADY_COMPLETED`. `ApiError.Problem.extensions` é `internal` ao `core` (ADR 0008); o padrão é a fachada traduzir pelo `code` num tipo próprio (`CheckOutFacade.kt:95-118`).
+- Foto: finalidade `checklists.photo`, JPEG ou PNG até 10 MB, **reencodada** no servidor (o PNG regravado pode passar dos 10 MB; o download dos anexos usa teto de 20 MB, `GuestAttachmentsFacade.kt:17-18`). Envia quem tem `.execute`; baixa quem tem `.read` (com `OWN`, só quem enviou).
+- Execuções das tarefas de governança: a tarefa e a inspeção abrem execuções próprias; concluí-las por aqui não deixa a tarefa para trás (a tarefa e a inspeção concluem com o checklist "já concluído por fora" e ignoram as `answers` — `POST /api/v1/housekeeping-tasks/{id}/complete` e `HousekeepingInspections.kt:268-270`, `completeExecutionIfOpen`).
+- Modelos (`ChecklistsPermissions` do servidor): `templates.read`/`.manage` e `reports.read` — Gerente e Governanta (`ALL`); `executions.read`/`.execute` — Gerente e Governanta (`ALL`); Camareira, Manutenção e Garçom (`OWN`). A área Governança só aparece com `rooms.status.read` (Gerente, Recepção, Governanta).
+- `CreateChecklistTemplateRequest.applicability` está na lista do ADR 0014 (vai explícito). `publishChecklistTemplate` exige `If-Match` (`openapi.yaml:2562-2579`). Um modelo `INSPECTION` sem aplicabilidade vira o modelo geral de toda inspeção de tarefa (`TemplateResolution.kt:39-43`, `HousekeepingInspections.kt:386-392`), o que mudaria a E10 e o roteiro.
+- `core`: `GuestAttachmentsFacade` tem, privados, `tokenFor`, `withoutUrlInFailure` e `DownloadFailure` (o download pela URL assinada sem segui-la). `app`: `GuestAttachmentsState.kt:429-466` tem, privados, `read`/`readBounded` (só arquivo regular, `NOFOLLOW_LINKS`, tamanho antes de ler, leitura com teto); `GuestAttachmentViewer.decodeImage` é `internal` em `app.guests`; o seletor nativo chega pelas ferramentas de arquivo do `AppRoot` (`guestFileTools`, `GuestFileTools.kt`).
+- O catálogo traz `CHECKLIST_EXECUTOR_REQUIRED` como "Informe quem executa o checklist." (`ErrorCatalog.kt:292`), contra o sentido do servidor (só o executor responde e conclui).
+- `demo-seed`: todos os seeders usam a sessão do administrador inicial (`AdminContext`, `DemoSeed.kt:79-104`; design §7.2); as portas são ligadas no corpo do `AdminContext` (como `guestCare`, linhas 66 e 102), e os adaptadores ficam em `seed/sdk/`. O construtor do `AdminContext` é travado por teste do testador (`DemoSeed.kt:56-58`).
 
 ## Global Constraints
 
-- Nada de JSON, `code` cru, enum cru nem id na tela; `code` desconhecido mostra o `detail`; `errors[]` do `400` vai ao item de mesmo `itemKey` (design §6.2).
-- Enums do contrato (`type`, `status`, `context`, `check`) são fechados (sem `x-extensible-enum`): valor fora do contrato vira `ApiError.IncompatibleResponse` na leitura e cai no erro com "Tentar de novo"; `when` exaustivos, sem ramo "Outro".
-- Respostas: só o campo do tipo do item vai preenchido; os outros anuláveis sem padrão vão `Option.Undefined` (ADR 0014, item 2); `itemKey` sempre. Resposta de item oculto pela condição não é enviada. Texto aparado; em branco é "sem resposta".
-- Observação do item: o campo "Observação" mostra sempre o aviso "Não escreva dado de hóspede (nome, documento, contato): a manutenção vê a ordem." e respeita 500 caracteres.
-- Validação local antes de "Concluir": obrigatório **visível** sem resposta mostra "Responda este item." no item, sem ir à rede; número e quantidade aceitam vírgula ou ponto, recusam texto no item; escolha só entre as opções da versão. O servidor continua decidindo (`422 CHECKLIST_REQUIRED_ITEMS_MISSING` marca os itens de `missingItems`).
-- `ETag`/`If-Match` nas respostas: o `ETag` da leitura mais recente da execução; `412` mostra "O checklist foi alterado em outra sessão. As respostas foram recarregadas; confira e salve de novo.", relê e mantém o que o usuário digitou só nos itens que ele mudou desde a leitura (os demais vêm do servidor); `428` segue o mesmo caminho.
-- Conclusão idempotente para o usuário: "Concluir" grava as respostas (se houver mudança) e conclui; `409 CHECKLIST_EXECUTION_ALREADY_COMPLETED` na conclusão é tratado como sucesso (relê e mostra a concluída); resultado desconhecido (rede) relê a execução: concluída → sucesso; senão, "Não foi possível confirmar a conclusão." e "Concluir" de novo (que, se o servidor já concluiu, recebe o `409` e mostra a concluída). Nunca duas conclusões.
-- Início avulso sem `Idempotency-Key`: com resultado desconhecido, a tela não repete sozinha, avisa "Não foi possível confirmar o início. Confira a lista antes de iniciar de novo." e refaz a lista. Assumir a rotina: `409 CHECKLIST_EXECUTION_ALREADY_STARTED` mostra "Outra pessoa já assumiu esta execução." e refaz a lista.
-- Foto: o app envia o arquivo escolhido pelo seletor nativo (JPEG ou PNG, até 10 MB, recusado no item antes da rede se for outro tipo ou maior), uma `clientFileId` por escolha (repetir o envio da mesma escolha não duplica), e **não guarda cópia** nem cria arquivo temporário (ADR 0009); a remoção de metadados é do servidor. A foto da execução aparece por download em memória, sem a URL nem o `token` em log, `toString` ou mensagem.
-- Permissões efetivas pelo construtor (ADR 0013): a aba "Checklists" existe com `checklists.executions.read`; iniciar, assumir, responder e concluir só com `checklists.executions.execute`; a escolha do modelo para a avulsa só com `checklists.templates.read` (sem ela, "Nova execução" não aparece). Responder e concluir só na execução `IN_PROGRESS` de que o usuário da sessão (`SessionUser.id`) é o executor; as outras abrem só para leitura. O `403` mostra a mensagem do catálogo. Nenhuma tela lê o `me`.
-- Execuções de tarefa: aparecem como as outras; concluir por aqui é permitido (a tarefa não fica para trás). Decisão do orquestrador, a registrar em "Decisões para o usuário".
-- Autor e executor na tela: o `AuthorNames` da área (E01), nunca o UUID.
-- LGPD: observação, texto livre e fotos nunca vão a log nem a `toString`; o `toString` dos tipos gerados (`ChecklistAnswerResponse`, `ChecklistExecutionResponse`) não é interpolado em mensagem nem exceção.
-- Features não chamam o `sdk` (ADR 0008): só fachadas do `core`; modelos gerados de leitura podem ser usados.
+- Nada de JSON, `code` cru, enum cru nem id na tela; `code` desconhecido mostra o `detail` (design §6.2).
+- Enums do contrato são fechados: valor fora do contrato vira `ApiError.IncompatibleResponse` e cai no erro com "Tentar de novo"; `when` exaustivos.
+- Respostas: só o campo do tipo do item vai preenchido; os outros anuláveis sem padrão vão `Option.Undefined` (ADR 0014, item 2); `itemKey` sempre. Resposta de item oculto (inclusive pela transitividade) não é enviada nem exigida. Texto aparado; em branco é "sem resposta".
+- Observação do item: o campo mostra sempre "Não escreva dado de hóspede (nome, documento, contato): a manutenção vê a ordem." e respeita 500 caracteres.
+- Validação local antes de "Concluir": obrigatório visível sem resposta mostra "Responda este item." no item; quantidade de 0 a 999999 com até 3 casas, número com até 4 casas (pode ser negativo), vírgula ou ponto, sem notação científica; escolha só entre as opções. O servidor continua decidindo: os obrigatórios do `422` e os erros do `400` chegam ao item pelo `itemKey` (tradução no `core`).
+- `ETag`/`If-Match`: o `ETag` da leitura mais recente; `412`/`428` mostram "O checklist foi alterado em outra sessão. As respostas foram recarregadas; confira e salve de novo.", relêem e mantêm o que o usuário mudou desde a leitura.
+- Conclusão idempotente: "Concluir" grava as respostas (se mudaram) e conclui; `409 CHECKLIST_EXECUTION_ALREADY_COMPLETED` vira sucesso (relê e mostra a concluída); resultado desconhecido relê: concluída → sucesso; senão "Não foi possível confirmar a conclusão." Nunca duas conclusões.
+- Início avulso sem `Idempotency-Key`: resultado desconhecido avisa "Não foi possível confirmar o início. Confira a lista antes de iniciar de novo." e refaz a lista. Assumir a rotina: `409 _ALREADY_STARTED` mostra "Outra pessoa já assumiu esta execução." e refaz a lista.
+- Foto: o arquivo escolhido pelo seletor nativo passa pela leitura segura compartilhada (só arquivo regular, sem seguir link, tamanho antes de ler, teto de 10 MB, só `.jpg`/`.jpeg`/`.png`), recusada no item antes da rede; uma `clientFileId` por escolha (repetir o envio da mesma escolha não duplica); sem cópia nem temporário (ADR 0009); "Salvar" e "Concluir" ficam desabilitados enquanto uma foto sobe. A foto mostrada vem do download em memória (teto de 20 MB, o do molde), decodificada pelo auxiliar com teto; a URL e o `token` nunca vão a log, `toString` nem mensagem.
+- Resposta com `photoMissing` (vinda do aparelho): o item mostra "Foto do aparelho ainda não chegou." e conta como respondido; se o usuário salvar pelo desktop, essa resposta se perde — o formulário avisa isso no item antes de salvar (decisão do orquestrador, a registrar).
+- Permissões efetivas pelo construtor (ADR 0013): a área "Checklists" aparece com `checklists.executions.read`; iniciar, assumir, responder e concluir só com `checklists.executions.execute`; "Nova execução" só com `checklists.templates.read`. Responder e concluir só na `IN_PROGRESS` de que o usuário da sessão (`SessionUser.id`) é o executor; as outras abrem para leitura. O `403` mostra a mensagem do catálogo. Nenhuma tela lê o `me`.
+- Executor na tela: pelo `AuthorNames`; executor nulo (pendente de rotina) mostra "Sem executor".
+- LGPD: observação, texto livre, nomes e fotos nunca vão a log nem a `toString`; o `toString` dos tipos gerados não é interpolado em mensagem nem exceção.
+- Features não chamam o `sdk` (ADR 0008).
 - UI em pt-BR; código e identificadores em inglês. Servidor só leitura.
-- Rótulos fixos: aba "Checklists"; filtros "Pendentes", "Em andamento", "Concluídas"; ações "Nova execução", "Assumir", "Abrir", "Salvar", "Concluir", "Tentar de novo"; diálogo "Nova execução" com "Modelo"; na marcação, "OK", "Não OK" e "Não se aplica"; "Escolher foto", "Trocar foto", "Tirar foto"; "Observação"; situação "Pendente", "Em andamento", "Concluída"; vazio "Nenhuma execução."; executor "Executor: <nome>".
-- Verificação rápida (CLAUDE.md, mais o `detektMain`/`detektTest` que o `build` roda): `./gradlew :<módulo>:test --tests '<filtro>' :<módulo>:ktlintCheck :<módulo>:detekt :<módulo>:detektMain :<módulo>:detektTest`, um grupo por módulo tocado e por módulo que usa o que mudou (`core` → `app` e `demo-seed`). Todo comando Gradle em primeiro plano, com `timeout 1200`. Nunca `./gradlew --stop`. Sem laço de espera.
-- Regra C-M6: arquivos de teste com commit `Soul: testador` (os `*AtaqueTest*`, `RoomMapAtaqueSupport.kt`) só o testador altera; parâmetros novos de `HousekeepingTabs` e do `HousekeepingArea` entram no fim, com padrão; o desenvolvedor para (DONE_WITH_CONCERNS) se a compilação exigir mexer num arquivo do testador.
+- Rótulos fixos: área "Checklists"; filtros "Pendentes", "Em andamento", "Concluídas"; ações "Nova execução", "Assumir", "Abrir", "Salvar", "Concluir", "Tentar de novo", "Carregar mais", "Atualizar"; diálogo "Nova execução" com "Modelo"; marcação "OK", "Não OK", "Não se aplica"; foto "Escolher foto", "Trocar foto", "Remover foto"; "Observação"; situação "Pendente", "Em andamento", "Concluída"; vazio "Nenhuma execução."; "Executor: <nome>" ou "Sem executor".
+- Verificação rápida (com o `detektMain`/`detektTest` que o `build` roda): `./gradlew :<módulo>:test --tests '<filtro>' :<módulo>:ktlintCheck :<módulo>:detekt :<módulo>:detektMain :<módulo>:detektTest`, um grupo por módulo tocado e por módulo que usa o que mudou (`core` → `app` e `demo-seed`). Script de `tests/` que lê `Areas.kt` por texto (`tests/test_roteiro_m1_ataque.sh`): `bash tests/run.sh tests/test_roteiro_m1_ataque.sh` continua verde. Todo comando Gradle em primeiro plano, com `timeout 1200`. Nunca `./gradlew --stop`. Sem laço de espera.
+- Regra C-M6: arquivos de teste com commit `Soul: testador` só o testador altera (inclusive o teste que trava o construtor do `AdminContext`); o desenvolvedor para (DONE_WITH_CONCERNS) se a compilação ou a extração exigir mexer num deles.
 
 ## Review Focus
 
-1. **Condição entre itens que muda depois de respondida** (o item `B` só aparece com `A = NOT_OK`; o usuário responde `B` e depois troca `A` para `OK`): `B` some, a resposta dele não é enviada nem exigida, e volta vazia se `A` voltar a `NOT_OK`. Teste na Task 2 (`hiddenItemAnswerIsDroppedAndNotRequired`).
-2. **Número digitado de formas diferentes** ("4,5", "4.5", " 3 ", "1e3", "-2", texto, vazio num obrigatório): vírgula e ponto aceitos; texto e notação científica recusados no item; vazio num obrigatório recusa só na conclusão. Teste na Task 2 (`numbersAreParsedOrRefusedInTheItem`).
-3. **Foto inválida ou que falha no envio** (um PDF renomeado, 12 MB, a rede cai no meio): tipo e tamanho recusados no item antes da rede; a falha de rede deixa o item sem foto com "Tentar de novo" e repete com a mesma `clientFileId`. Teste na Task 2 (`photoIsCheckedLocallyAndRetriedWithTheSameClientFileId`).
-4. **Conclusão repetida ou com resultado desconhecido** (clique duplo, rede cai depois de o servidor concluir): uma só conclusão no servidor; a tela termina na concluída. Teste na Task 3 (`completingTwiceEndsInOneCompletion`) e na verificação ao vivo.
-5. **Rotina que outro candidato assume primeiro** (duas sessões em "Assumir"): a segunda vê "Outra pessoa já assumiu esta execução." e a lista se refaz. Teste na Task 3 (`routineTakenByAnotherShowsTheMessage`).
+1. **Condição entre itens que muda depois de respondida, inclusive em cadeia** (`B` aparece com `A = NOT_OK`, e `C` com `B` = uma opção; o usuário responde `B` e `C` e troca `A` para `OK`): `B` e `C` somem, as respostas não vão nem são exigidas, e voltam vazias se `A` voltar. Teste na Task 2 (`hiddenItemAnswersAreDroppedTransitively`).
+2. **Número digitado de formas diferentes** ("4,5", "4.5", " 3 ", "1e3", "-2", "1,2345" e "1,23456", texto): vírgula e ponto aceitos; "-2" aceito no número e recusado na quantidade; casas acima do limite recusadas; notação científica e texto recusados no item. Teste na Task 2 (`numbersAreParsedOrRefusedInTheItem`).
+3. **Foto inválida, que falha no envio ou ainda subindo** (PDF renomeado, 12 MB, link simbólico, rede cai, clicar "Concluir" durante o envio): recusada no item antes da rede; a falha deixa "Tentar de novo" com a mesma `clientFileId`; "Salvar" e "Concluir" desabilitados durante o envio. Teste na Task 2 (`photoIsCheckedSentOnceAndBlocksSaving`).
+4. **Conclusão repetida ou com resultado desconhecido** (clique duplo, rede cai depois de o servidor concluir): uma só conclusão; a tela termina na concluída. Teste na Task 3 (`completingTwiceEndsInOneCompletion`).
+5. **Rotina que outro candidato assume primeiro**: a segunda sessão vê "Outra pessoa já assumiu esta execução." e a lista se refaz. Teste na Task 3 (`routineTakenByAnotherShowsTheMessage`).
 
 ## Revisão de arquitetura
 
@@ -64,82 +66,84 @@
 
 ---
 
-### Task 1: Checklists no `core` e o modelo do seed
+### Task 1: Checklists no `core`, o download compartilhado e o modelo do seed
 
-**Objetivo:** o `core` lê modelos, versões e execuções, inicia, assume, troca as respostas com `If-Match`, conclui e envia e baixa a foto; o `demo-seed` cria e publica o modelo "Vistoria da UH".
+**Objetivo:** o `core` lista modelos e execuções, inicia, assume, troca as respostas com `If-Match`, conclui com os erros por item tipados e envia e baixa a foto; o download pela URL assinada passa a ser um auxiliar compartilhado; o `demo-seed` cria e publica o modelo "Vistoria da UH".
 
 **Critérios de aceite:**
-- `ChecklistsFacadeTest.templatesPageSendsTheFilters` (`active = true` e `context` quando dado; `Page<ChecklistTemplateSummaryResponse>`, cursor em branco como fim) e `templateVersionReadsTheNumber` (`404 CHECKLIST_VERSION_NOT_FOUND` tipado).
-- `executionsPageSendsTheFilters` (`status`, `context`, `businessDate` quando dados).
-- `executionVersionReturnsTheEtag`: `execution(id)` devolve `ChecklistExecutionVersion(execution, etag)`; sem `ETag`, `IncompatibleResponse`; `404 CHECKLIST_EXECUTION_NOT_FOUND` tipado.
-- `startSendsOnlyTheTemplate` (`templateId` e os outros campos `Undefined`; sem `Idempotency-Key`; erros `422 CHECKLIST_TEMPLATE_*` tipados) e `startScheduledAssumes` (`409 CHECKLIST_EXECUTION_ALREADY_STARTED` tipado). Os dois devolvem `ChecklistExecutionVersion`.
-- `replaceAnswersSendsIfMatchAndOnlyTheTypedField`: o corpo leva, por resposta, `itemKey` e só o campo do tipo do item (`ChecklistAnswer` do `core`), o resto `Undefined`; `If-Match` do `ETag` de `current`; `current.etag` em branco lança antes da rede; `412`/`428` e `400` com `errors[]` tipados; devolve a versão nova com o `ETag`.
-- `completeSendsNoBody`: devolve `ChecklistExecutionResponse`; `422 CHECKLIST_REQUIRED_ITEMS_MISSING` chega com as chaves de `missingItems` acessíveis (`ApiError` com o corpo do problema, como o `ProblemMapper` já expõe extensões — o desenvolvedor confere e, se faltar, acrescenta a leitura de `missingItems` no `ProblemMapper`, com teste); `409 CHECKLIST_EXECUTION_ALREADY_COMPLETED` tipado.
-- `uploadPhotoUsesTheClientFileId`: `uploadPhoto(input, intent)` manda a finalidade `checklists.photo`, a extensão aceita (`jpg`, `jpeg`, `png`) e o `clientFileId` da intenção; extensão ou tamanho (> 10 MB) fora lançam `LocalValidationException` antes da rede; devolve o `fileId`. `downloadPhoto(fileId)` segue o `GuestAttachmentsFacade.download` (sem seguir a URL, `token` fora de mensagem e causa, corpo limitado a 10 MB).
-- `toStringHidesAnswerContent`: `ChecklistAnswer`, `ChecklistExecutionVersion` e `PhotoUpload` sem texto, observação nem bytes.
-- `demo-seed`: `ChecklistSeederTest` — `ChecklistGateway` (porta) + `SdkChecklistGateway` + `ChecklistSeeder`: se não houver modelo ativo com o nome "Vistoria da UH", cria (contexto `INSPECTION`, seção "Quarto" com `bed` "Cama arrumada" `CHECK` obrigatório, `minibar` "Itens do frigobar" `QUANTITY` com unidade "un", `damage_note` "Descreva o dano" `TEXT` visível só com `bed = NOT_OK`, `photo` "Foto do quarto" `PHOTO` obrigatória) e publica; existindo, não faz nada (idempotente); entra no `SeedReport`. O seeder roda com a sessão do Gerente semeado.
-- Verificação: grupo do `core` (`--tests '*Checklist*'`), do `app` (`--tests '*Room*'`) e do `demo-seed` (`--tests '*Checklist*' --tests '*Seed*'`), verdes.
+- `ChecklistsFacadeTest.templatesPageReadsOnlyActive` (`active = true`, `context` quando dado; cursor em branco como fim) e `executionsPageSendsTheFilters` (`status`, `context`, `businessDate` quando dados).
+- `executionVersionReturnsTheEtag` (`ChecklistExecutionVersion(detail, etag)`; sem `ETag`, `IncompatibleResponse`; `404` tipado).
+- `startSendsOnlyTheTemplate` (`templateId`, o resto `Undefined`, sem `Idempotency-Key`; `422 CHECKLIST_TEMPLATE_*` tipados) e `startScheduledAssumes` (`409 _ALREADY_STARTED` tipado); os dois devolvem `ChecklistExecutionVersion`.
+- `replaceAnswersSendsIfMatchAndOnlyTheTypedField` (o campo do tipo, o resto `Undefined`; `If-Match` do `ETag` de `current`; `ETag` em branco lança antes da rede; `412`/`428` tipados; devolve a versão nova) e `answerErrorsAreTranslatedToItemKeys`: o `400` com `errors[].field` `answers[i].<campo>` vira `ChecklistAnswersRejected(byItemKey: Map<String, String>, general: List<String>)`, com o `itemKey` da posição `i` da lista enviada e a mensagem pt-BR do código; campo sem índice vai para `general`.
+- `completeTranslatesMissingItems`: `complete(id)` devolve `ChecklistCompletion.Completed(detail)`; o `422 CHECKLIST_REQUIRED_ITEMS_MISSING` vira `ChecklistCompletion.ItemsMissing(keys)` (lendo `missingItems` dentro do `core`); o `409 _ALREADY_COMPLETED` vira `ChecklistCompletion.AlreadyCompleted`; os outros erros sobem como `ApiError`. Este leitor é o que a E10 reaproveita no `422` da conclusão da tarefa.
+- `uploadPhotoUsesTheClientFileId` (finalidade `checklists.photo`, extensão `jpg`/`jpeg`/`png`, a `clientFileId` dada; extensão ou tamanho > 10 MB lançam `LocalValidationException` antes da rede; devolve o `fileId`) e `downloadPhotoUsesTheSharedSignedDownload` (teto de 20 MB; sem a URL nem o `token` na falha).
+- Download compartilhado: `tokenFor`, `withoutUrlInFailure` e `DownloadFailure` saem do `GuestAttachmentsFacade` para um auxiliar `internal` do `core` (`SignedDownload.kt`), usado pelas duas fachadas; os testes existentes do `GuestAttachmentsFacade` continuam verdes sem mudança.
+- Catálogo: os `CHECKLIST_*` que faltarem ganham mensagem pt-BR, e `CHECKLIST_EXECUTOR_REQUIRED` passa a "Só quem executa o checklist pode responder e concluir."
+- `toStringHidesAnswerContent` (`ChecklistAnswer`, `ChecklistExecutionVersion`, `PhotoUpload`, `ChecklistAnswersRejected` sem texto, observação nem bytes).
+- `demo-seed`: `ChecklistGateway` (porta, em `seed/checklist/`), `SdkChecklistGateway` (em `seed/sdk/`) e `ChecklistSeeder`, ligados no corpo do `AdminContext` (como `guestCare`, sem mudar o construtor) e rodando com a sessão do administrador. O modelo "Vistoria da UH" é de contexto `OTHER` (não `INSPECTION`, para não virar o checklist de toda inspeção de tarefa), com `applicability` explícita e vazia, seção "Quarto" com `bed` "Cama arrumada" `CHECK` obrigatório, `minibar` "Itens do frigobar" `QUANTITY` com unidade "un", `damage_note` "Descreva o dano" `TEXT` visível só com `bed = NOT_OK` e `photo` "Foto do quarto" `PHOTO` obrigatória. `ChecklistSeederTest`: não existe → cria e publica (o `If-Match` da publicação com o `ETag` da criação); existe ativo sem `publishedVersion` → publica; existe publicado → nada. Entra no `SeedReport` (`data/SeedReport.kt`).
+- Verificação: grupo do `core` (`--tests '*Checklist*' --tests '*GuestAttachments*'`), do `app` (`--tests '*Guest*' --tests '*Room*'`) e do `demo-seed` (`--tests '*Checklist*' --tests '*Seed*'`), verdes.
 
-**Áreas tocadas:** `core/src/main/kotlin/com/zeny/desktop/core/facade/ChecklistsFacade.kt` (novo), `core/src/main/kotlin/com/zeny/desktop/core/ZenyCore.kt`, `core/src/main/kotlin/com/zeny/desktop/core/error/ErrorCatalog.kt` (códigos que faltarem) e, se preciso, `core/.../error/ProblemMapper.kt`; `demo-seed/src/main/kotlin/com/zeny/desktop/seed/checklist/` (`ChecklistGateway.kt`, `SdkChecklistGateway.kt`, `ChecklistSeeder.kt`, novos) e o ponto de entrada do seed que chama os seeders; testes em `core/src/test/.../facade/` e `demo-seed/src/test/...`.
+**Áreas tocadas:** `core/src/main/kotlin/com/zeny/desktop/core/facade/` (`ChecklistsFacade.kt` novo, `SignedDownload.kt` novo, `GuestAttachmentsFacade.kt`), `core/src/main/kotlin/com/zeny/desktop/core/ZenyCore.kt`, `core/src/main/kotlin/com/zeny/desktop/core/error/ErrorCatalog.kt`; `demo-seed/src/main/kotlin/com/zeny/desktop/seed/` (`checklist/ChecklistGateway.kt`, `checklist/ChecklistSeeder.kt`, `sdk/SdkChecklistGateway.kt`, novos; `DemoSeed.kt`; `data/SeedReport.kt`); testes em `core/src/test/.../facade/` e `demo-seed/src/test/...`.
 
-**Tamanho:** ~60 min; 7 a 8 arquivos de produção. Está no teto: se estourar, o seeder passa à Task 3 e o desenvolvedor reporta DONE_WITH_CONCERNS.
+**Tamanho:** ~60 min; 10 arquivos de produção (3 deles com mudanças de poucas linhas). Se estourar, o desenvolvedor para e reporta DONE_WITH_CONCERNS: o orquestrador replaneja.
 
 **Depende de:** nenhuma.
 
-### Task 2: O formulário de respostas
+### Task 2: O formulário de respostas e a foto
 
-**Objetivo:** um componente próprio, sem depender da aba, mostra uma versão de modelo com as respostas, aplica as condições entre itens, valida localmente, envia a foto e devolve as respostas — pronto para a execução avulsa (Task 3) e para a tarefa e a inspeção (E10).
+**Objetivo:** um componente próprio, sem depender da área, mostra uma versão de modelo com as respostas, aplica as condições, valida localmente, escolhe, envia e mostra a foto e devolve as respostas — pronto para a Task 3 e para a E10.
 
 **Critérios de aceite:**
-- `ChecklistAnswersStateTest` (`ChecklistAnswersState(version, answers, photos: PhotoPort, scope)`, sem a porta da área):
-  - `everyItemTypeIsEditable` (marcação "OK"/"Não OK"/"Não se aplica"; quantidade e número com unidade; texto; escolha única e múltipla só entre as opções; foto);
-  - `hiddenItemAnswerIsDroppedAndNotRequired` (Review Focus 1);
-  - `numbersAreParsedOrRefusedInTheItem` (Review Focus 2);
-  - `requiredVisibleItemsAreCheckedBeforeCompleting` (`validate()` marca "Responda este item." e devolve `false`, sem rede);
-  - `serverMissingItemsAndFieldErrorsGoToTheirItems` (`missingItems` e `errors[]` por `itemKey`; chave desconhecida vai para o aviso do formulário);
-  - `photoIsCheckedLocallyAndRetriedWithTheSameClientFileId` (Review Focus 3); "Tirar foto" limpa a resposta;
+- Leitura segura e decodificação compartilhadas: `read`/`readBounded` de `GuestAttachmentsState.kt` e o `decodeImage` de `GuestAttachmentViewer.kt` saem para `app/src/main/kotlin/com/zeny/desktop/app/files/` (`SafeFileRead.kt`, `ImageDecode.kt`), usados pelos anexos de hóspede e pelos checklists; os testes existentes dos anexos continuam verdes sem mudança.
+- `PhotoPort` (`suspend fun pick(): PhotoUpload?` — o seletor nativo mais a leitura segura —, `suspend fun upload(photo: PhotoUpload, clientFileId: String): String`, `suspend fun download(fileId: String): ByteArray`), implementada no `AppRoot` com as ferramentas de arquivo da casca (como `guestFileTools`) e a fachada.
+- `ChecklistAnswersStateTest` (`ChecklistAnswersState(version, answers, photos, scope)`):
+  - `everyItemTypeIsEditable`; `hiddenItemAnswersAreDroppedTransitively` (Review Focus 1); `numbersAreParsedOrRefusedInTheItem` (Review Focus 2);
+  - `requiredVisibleItemsAreCheckedBeforeCompleting` (`validate()` marca "Responda este item.", sem rede);
+  - `serverErrorsGoToTheirItems` (`showMissing(keys)` e `showRejected(ChecklistAnswersRejected)`: por `itemKey`; chave desconhecida e `general` no aviso do formulário);
+  - `photoIsCheckedSentOnceAndBlocksSaving` (Review Focus 3; `uploading` verdadeiro durante o envio; "Remover foto" limpa a resposta);
+  - `photoMissingFromTheDeviceIsShownAndWarned`;
   - `noteShowsTheGuestDataWarningAndLimit`;
-  - `answersReturnsOnlyVisibleAnsweredItems` (`answers(): List<ChecklistAnswer>`) e `changedKeys()` (os itens mudados desde a última carga, para o `412`);
+  - `answersReturnsOnlyVisibleAnsweredItems` e `changedKeys()`;
   - `toString` sem conteúdo.
-- `ChecklistAnswersFormTest` (tela, só leitura e edição): etiquetas `checklist-item-<key>`, `checklist-check-<key>-<OK|NOT_OK|NOT_APPLICABLE>`, `checklist-number-<key>`, `checklist-text-<key>`, `checklist-choice-<key>-<valor>`, `checklist-photo-<key>`, `checklist-photo-remove-<key>`, `checklist-note-<key>`, `error-<key>`, `checklist-form-message`; modo só leitura (`readOnly = true`) sem campos editáveis, com a foto pela porta de download.
-- A foto passa por uma porta pequena (`PhotoPort`: `upload(PhotoChoice, clientFileId)`, `download(fileId)`), para a E10 ligar a sua.
-- Verificação: grupo do `app` (`--tests '*ChecklistAnswers*'`), verde.
+- `ChecklistAnswersFormTest` (tela): `checklist-item-<key>`, `checklist-check-<key>-<OK|NOT_OK|NOT_APPLICABLE>`, `checklist-number-<key>`, `checklist-text-<key>`, `checklist-choice-<key>-<valor>`, `checklist-photo-<key>`, `checklist-photo-remove-<key>`, `checklist-photo-retry-<key>`, `checklist-note-<key>`, `error-<key>`, `checklist-form-message`; `readOnly = true` sem campos editáveis, com a foto pelo download.
+- Verificação: grupo do `app` (`--tests '*ChecklistAnswers*' --tests '*Guest*'`), verde.
 
-**Áreas tocadas:** `app/src/main/kotlin/com/zeny/desktop/app/checklists/` (`ChecklistAnswersState.kt`, `ChecklistAnswersForm.kt`, `ChecklistText.kt`, `PhotoPort.kt`, novos); testes em `app/src/test/.../checklists/`.
+**Áreas tocadas:** `app/src/main/kotlin/com/zeny/desktop/app/checklists/` (`ChecklistAnswersState.kt`, `ChecklistAnswersForm.kt`, `ChecklistText.kt`, `PhotoPort.kt`, novos); `app/src/main/kotlin/com/zeny/desktop/app/files/` (`SafeFileRead.kt`, `ImageDecode.kt`, novos); `app/src/main/kotlin/com/zeny/desktop/app/guests/GuestAttachmentsState.kt` e `GuestAttachmentViewer.kt` (só passam a chamar os auxiliares); testes em `app/src/test/.../checklists/`.
 
-**Tamanho:** ~60 min; 4 arquivos de produção.
+**Tamanho:** ~60 min; 8 arquivos de produção (2 com mudança de poucas linhas).
 
-**Depende de:** Task 1 (`ChecklistAnswer`, `PhotoUpload`, os tipos de leitura).
+**Depende de:** Task 1 (`ChecklistAnswer`, `ChecklistCheck`, `PhotoUpload`, `ChecklistAnswersRejected`, `uploadPhoto`, `downloadPhoto`).
 
-### Task 3: A aba "Checklists" e a verificação ao vivo
+### Task 3: A área "Checklists"
 
-**Objetivo:** a área Governança ganha a aba "Checklists", com a lista filtrada, a nova execução avulsa, assumir a de rotina, abrir, salvar e concluir com o formulário da Task 2, e a concluída para consulta; uma verificação ao vivo prova os três critérios contra o `zeny-front`.
+**Objetivo:** a área nova lista as execuções do usuário, inicia a avulsa, assume a de rotina, abre, salva e conclui com o formulário da Task 2, e mostra a concluída para consulta.
 
 **Critérios de aceite:**
-- `RoomsSource` ou uma porta própria `ChecklistsSource` (decisão do desenvolvedor, no padrão da área; no `ServerConnection` sobre `core.checklists`; fake estendido).
-- `ChecklistListStateTest`: a aba existe com `checklists.executions.read`; filtros "Pendentes" (inclui as de rotina que o usuário pode assumir), "Em andamento", "Concluídas"; cada linha mostra o modelo (nome lido pelos modelos ativos; sem ele, "Checklist"), a situação, o executor pelo `AuthorNames` e a data; lê ao abrir a aba e no "Atualizar"; erro com "Tentar de novo"; `newExecutionNeedsTemplatesRead`.
+- Área: `Area.CHECKLISTS("checklists", "Checklists", setOf("checklists.executions.read"))` em `Areas.kt` e em `IMPLEMENTED_AREAS`; `AreaContent` chama `ChecklistsArea(connection, sessionId, permissions, user)`; `bash tests/run.sh tests/test_roteiro_m1_ataque.sh` verde (se ele exigir mudança, ela vai ao testador).
+- Porta: `ChecklistsSource` com `ServerConnection.checklistsSource(): ChecklistsSource? = null` (o padrão das outras portas); sem a porta, o aviso "Checklists indisponíveis nesta conexão."; o `FakeChecklistsSource` dos testes.
+- `AuthorNames` passa a receber uma porta mínima (`UserNamesSource { suspend fun userNames(): UserNames }`), que `RoomsSource` e `ChecklistsSource` estendem; as chamadas existentes continuam compilando.
+- `ChecklistListStateTest`: filtros "Pendentes" (inclui as de rotina que o usuário pode assumir), "Em andamento", "Concluídas"; cada linha mostra o modelo (nome pelos modelos ativos; sem ele, "Checklist"), a situação, o executor ("Sem executor" quando nulo) e a data; "Carregar mais"; lê ao abrir a área e no "Atualizar"; erro com "Tentar de novo"; `newExecutionNeedsTemplatesRead`.
 - `ChecklistExecutionStateTest`:
-  - `startAvulsoFromAPublishedTemplate` (a lista de modelos ativos com versão publicada; o início abre a execução; critério 1 da etapa até a conclusão);
+  - `startAvulsoFromAPublishedTemplate` (só modelos ativos com versão publicada; o início abre a execução; critério 1 da etapa até a conclusão, com a foto);
   - `unknownStartResultWarnsAndRefreshes`; `routineTakenByAnotherShowsTheMessage` (Review Focus 5);
-  - `onlyTheExecutorAnswersAndCompletes` (outra execução abre só para leitura);
+  - `onlyTheExecutorAnswersAndCompletes`;
   - `saveSendsTheReadEtag`, `preconditionFailedRereadsAndKeepsTheChangedItems`;
-  - `completingTwiceEndsInOneCompletion` (Review Focus 4 e critério 2 da etapa: duas conclusões seguidas, ou o resultado desconhecido seguido de nova tentativa, terminam numa conclusão só; o `409 ALREADY_COMPLETED` vira a concluída);
-  - `missingRequiredShowsTheItemError` (critério 3 da etapa: local e do servidor);
-  - `completedShowsAnswersAndPhoto` (a concluída abre só para leitura, com a foto pelo download).
-- Telas (`ChecklistsScreenTest`): `housekeeping-tab-checklists`, `checklists-filter-<PENDING|IN_PROGRESS|COMPLETED>`, `checklist-row-<índice>`, `checklist-new`, `checklist-template-<índice>`, `checklist-start`, `checklist-assume-<índice>`, `checklist-open-<índice>`, `checklist-save`, `checklist-complete`, `checklists-empty`, `checklists-refresh`, `checklist-execution-message`.
-- Ciclo de vida: os estados nascem no `HousekeepingArea` com `remember(source, sessionId, permissions)` e fecham no `DisposableEffect`; a aba entra em `HousekeepingTabs` com o parâmetro novo no fim e com padrão.
-- `LiveChecklistCheck` (opt-in por `ZENY_LIVE_HOUSEKEEPING=1`, no molde da `LiveOutOfOrderCheck`; com `ZENY_LIVE_HOUSEKEEPER_*`; credenciais nunca impressas; só ids e contagens na saída; com o opt-in, a falta do modelo "Vistoria da UH" publicado **falha** com a mensagem "rode o seed", nunca pula):
-  1. a Governanta inicia uma avulsa do modelo do seed pelo state holder real, responde todos os itens visíveis com uma foto PNG pequena gerada no teste (em memória) e conclui: a execução lida de novo está `COMPLETED`, com a foto (o `photoFileId` baixa) (critério 1);
-  2. concluir duas vezes (a segunda chamada direto na fachada, simulando o reenvio) termina numa só conclusão: a segunda recebe `409 CHECKLIST_EXECUTION_ALREADY_COMPLETED`, e a lista de concluídas tem a execução uma vez (critério 2);
-  3. concluir sem a foto obrigatória mostra o erro no item, local; forçando a conclusão pela fachada, o `422 CHECKLIST_REQUIRED_ITEMS_MISSING` traz a chave `photo` (critério 3).
-  O orquestrador roda: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 540 ./gradlew :app:test --tests '*LiveChecklistCheck' --rerun)`, com o XML do JUnit (3 testes, 0 pulados) copiado para o workspace logo depois. Antes, ele roda o seed contra o `zeny-front` para criar o modelo.
-- Verificação: grupo do `app` (`--tests '*Checklist*' --tests '*Room*' --tests '*Shell*' --tests '*AppRoot*'`), verde.
+  - `completingTwiceEndsInOneCompletion` (Review Focus 4 e critério 2 da etapa);
+  - `missingRequiredShowsTheItemError` (critério 3: local e pelo `ItemsMissing` do servidor);
+  - `completedShowsAnswersAndPhoto`.
+- Telas (`ChecklistsScreenTest`): `checklists-filter-<PENDING|IN_PROGRESS|COMPLETED>`, `checklist-row-<índice>`, `checklist-new`, `checklist-template-<índice>`, `checklist-start`, `checklist-assume-<índice>`, `checklist-open-<índice>`, `checklist-save`, `checklist-complete`, `checklists-more`, `checklists-empty`, `checklists-refresh`, `checklist-execution-message`; teste de casca `ChecklistsShellTest.checklistsAreaFollowsTheExecutionsPermission`.
+- Ciclo de vida: os estados nascem no `ChecklistsArea` com `remember(source, sessionId, permissions)` e fecham no `DisposableEffect`; o `AuthorNames` da área com a chave da porta, do `sessionId`, das permissões e do usuário.
+- Verificação: grupo do `app` (`--tests '*Checklist*' --tests '*Shell*' --tests '*AppRoot*' --tests '*Areas*' --tests '*Room*'`), verde; `bash tests/run.sh tests/test_roteiro_m1_ataque.sh` verde.
 
-**Áreas tocadas:** `app/src/main/kotlin/com/zeny/desktop/app/checklists/` (`ChecklistListState.kt`, `ChecklistExecutionState.kt`, `ChecklistsScreen.kt`, `ChecklistsSource.kt`, novos); `app/src/main/kotlin/com/zeny/desktop/app/rooms/RoomDiscrepanciesScreen.kt` (a aba); `app/src/main/kotlin/com/zeny/desktop/app/session/ServerConnection.kt`; `app/src/main/kotlin/com/zeny/desktop/app/AppRoot.kt`; testes em `app/src/test/.../checklists/` (com a verificação ao vivo).
+**Áreas tocadas:** `app/src/main/kotlin/com/zeny/desktop/app/checklists/` (`ChecklistsSource.kt`, `ChecklistListState.kt`, `ChecklistExecutionState.kt`, `ChecklistsScreen.kt`, novos); `app/src/main/kotlin/com/zeny/desktop/app/shell/Areas.kt`; `app/src/main/kotlin/com/zeny/desktop/app/rooms/AuthorNames.kt` e `RoomsSource.kt` (a porta mínima); `app/src/main/kotlin/com/zeny/desktop/app/session/ServerConnection.kt`; `app/src/main/kotlin/com/zeny/desktop/app/AppRoot.kt`; testes em `app/src/test/.../checklists/` e a casca.
 
-**Tamanho:** ~60 min; 7 arquivos de produção. Está no teto: se estourar, a verificação ao vivo passa ao testador de etapa e o desenvolvedor reporta DONE_WITH_CONCERNS.
+**Tamanho:** ~60 min; 9 arquivos de produção (3 com poucas linhas). A verificação ao vivo **não** está nesta fatia: vai ao testador de etapa (decisão do orquestrador, pelo teto).
 
 **Depende de:** Task 1 (a fachada) e Task 2 (`ChecklistAnswersState`, `ChecklistAnswersForm`, `PhotoPort`).
+
+### Verificação ao vivo (testador de etapa)
+
+O testador de etapa escreve a `LiveChecklistCheck` (opt-in por `ZENY_LIVE_HOUSEKEEPING=1`, com `ZENY_LIVE_HOUSEKEEPER_*`; credenciais nunca impressas; com o opt-in, a falta do modelo "Vistoria da UH" publicado falha com "rode o seed"): (1) a Governanta inicia uma avulsa do modelo do seed pelos state holders reais, responde todos os itens visíveis com uma foto PNG gerada em memória e conclui: a execução relida está `COMPLETED`, com a foto baixável; (2) a segunda conclusão pela fachada recebe `AlreadyCompleted`, e a lista de concluídas tem a execução uma vez; (3) a conclusão sem a foto obrigatória marca o item localmente, e a forçada pela fachada devolve `ItemsMissing` com `photo`; no fim, a execução do cenário 3 é concluída com a foto, para não acumular `IN_PROGRESS`. O orquestrador roda o seed antes e a verificação depois, guardando o XML.
 
 ## Interfaces
 
@@ -147,50 +151,55 @@ Existentes, consumidas:
 
 ```kotlin
 // core.facade
-class GuestAttachmentsFacade { suspend fun upload(...); suspend fun download(fileId: String): AttachmentContent }   // molde
-data class AttachmentIntent(val clientFileId: String)   // ou o equivalente do M5 E07
+class GuestAttachmentsFacade   // molde do envio com clientFileId e do download assinado
+class AttachmentIntent         // gera a clientFileId (v7)
 class LocalValidationException(message: String) : IllegalArgumentException(message)
-// app.rooms (E01/E02)
-class AuthorNames { suspend fun authorOf(userId: String?): String }
-fun HousekeepingTabs(map, source, sessionId, permissions, authors, blocks = null, form = null)
+class AccountFacade { suspend fun userNames(): UserNames }
+// app.rooms (E01)
+class AuthorNames(source: RoomsSource, permissions: Set<String>, user: SessionUser?) { suspend fun authorOf(userId: String?): String }
 // app.shell
-data class SessionUser(val id: String, val name: String)
+data class SessionUser(val id: String, val name: String); enum class Area; val IMPLEMENTED_AREAS
 ```
 
 Produzidas pela Task 1:
 
 ```kotlin
 // core.facade
+enum class ChecklistCheck { OK, NOT_OK, NOT_APPLICABLE }
 data class ChecklistAnswer(val itemKey: String, val check: ChecklistCheck? = null, val quantity: BigDecimal? = null, val number: BigDecimal? = null,
     val text: String? = null, val choice: String? = null, val choices: List<String>? = null, val photoFileId: String? = null, val note: String? = null)
-enum class ChecklistCheck { OK, NOT_OK, NOT_APPLICABLE }
+data class ChecklistExecutionFilter(val status: ExecutionStatus?, val businessDate: BusinessDate?)
 data class ChecklistExecutionVersion(val detail: ChecklistExecutionResponse, val etag: String)
+class ChecklistAnswersRejected(val byItemKey: Map<String, String>, val general: List<String>) : Exception()
+sealed interface ChecklistCompletion { data class Completed(val detail: ChecklistExecutionResponse); data class ItemsMissing(val keys: List<String>); data object AlreadyCompleted }
 data class PhotoUpload(val bytes: ByteArray, val extension: String)
 class ChecklistsFacade {
-    suspend fun templates(cursor: String?, limit: Int = 50): Page<ChecklistTemplateSummaryResponse>   // só ativas
-    suspend fun templateVersion(templateId: String, number: Int): ChecklistVersionResponse
+    suspend fun templates(cursor: String?, limit: Int = 50): Page<ChecklistTemplateSummaryResponse>
     suspend fun executions(filter: ChecklistExecutionFilter, cursor: String?, limit: Int = 50): Page<ChecklistExecutionSummaryResponse>
     suspend fun execution(id: String): ChecklistExecutionVersion
     suspend fun start(templateId: String): ChecklistExecutionVersion
     suspend fun startScheduled(id: String): ChecklistExecutionVersion
-    suspend fun replaceAnswers(current: ChecklistExecutionVersion, answers: List<ChecklistAnswer>): ChecklistExecutionVersion
-    suspend fun complete(id: String): ChecklistExecutionResponse
-    suspend fun uploadPhoto(input: PhotoUpload, clientFileId: String): String   // fileId
+    suspend fun replaceAnswers(current: ChecklistExecutionVersion, answers: List<ChecklistAnswer>): ChecklistExecutionVersion   // lança ChecklistAnswersRejected
+    suspend fun complete(id: String): ChecklistCompletion
+    suspend fun uploadPhoto(input: PhotoUpload, clientFileId: String): String
     suspend fun downloadPhoto(fileId: String): ByteArray
 }
 // ZenyCore: val checklists: ChecklistsFacade
-// demo-seed: ChecklistGateway, SdkChecklistGateway, ChecklistSeeder ("Vistoria da UH")
 ```
 
 Produzidas pela Task 2:
 
 ```kotlin
+// app.files
+internal fun readSafely(path: Path, maxBytes: Long, extensions: Set<String>): ChosenFile.Read   // o nome final fica com o desenvolvedor
+internal fun decodeImage(bytes: ByteArray): ImageBitmap?
 // app.checklists
-interface PhotoPort { suspend fun upload(choice: PhotoChoice, clientFileId: String): String; suspend fun download(fileId: String): ByteArray }
+interface PhotoPort { suspend fun pick(): PhotoUpload?; suspend fun upload(photo: PhotoUpload, clientFileId: String): String; suspend fun download(fileId: String): ByteArray }
 class ChecklistAnswersState(version: ChecklistVersionResponse, answers: List<ChecklistAnswerResponse>, photos: PhotoPort, scope: CoroutineScope) {
+    val uploading: Boolean
     fun validate(): Boolean; fun answers(): List<ChecklistAnswer>; fun changedKeys(): Set<String>
     fun reload(version: ChecklistVersionResponse, answers: List<ChecklistAnswerResponse>, keep: Set<String> = emptySet())
-    fun showServerErrors(problem: ApiError.Problem); fun close()
+    fun showMissing(keys: List<String>); fun showRejected(rejected: ChecklistAnswersRejected); fun close()
 }
 @Composable fun ChecklistAnswersForm(state: ChecklistAnswersState, readOnly: Boolean = false)
 ```
@@ -198,6 +207,11 @@ class ChecklistAnswersState(version: ChecklistVersionResponse, answers: List<Che
 Produzidas pela Task 3:
 
 ```kotlin
+// app.rooms
+interface UserNamesSource { suspend fun userNames(): UserNames }   // RoomsSource : UserNamesSource
+class AuthorNames(source: UserNamesSource, permissions: Set<String>, user: SessionUser?)
 // app.checklists
-class ChecklistListState; class ChecklistExecutionState   // construtores no padrão da área (porta, escopo, permissões, AuthorNames, SessionUser)
+interface ChecklistsSource : UserNamesSource { /* as operações da fachada usadas pela área */ }
+class ChecklistListState; class ChecklistExecutionState
+// app.shell: Area.CHECKLISTS
 ```
