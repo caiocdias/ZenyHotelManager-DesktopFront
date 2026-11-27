@@ -164,6 +164,9 @@ class RoomMapState(
         selected = null
     }
 
+    /** O número da UH entre todas as já lidas, ativas e inativas, sem olhar os filtros; `null` se não foi lida. */
+    fun roomNumber(roomId: String): String? = rooms[roomId]?.number
+
     /**
      * Depois de um erro: assina de novo se a assinatura terminou; senão, recarrega. O detalhe aberto sem cadastro
      * lido é relido.

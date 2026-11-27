@@ -61,6 +61,10 @@ import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.NewGuest
 import com.zeny.desktop.core.facade.NewTrace
+import com.zeny.desktop.core.facade.OutOfOrderEdit
+import com.zeny.desktop.core.facade.OutOfOrderFilter
+import com.zeny.desktop.core.facade.OutOfOrderInput
+import com.zeny.desktop.core.facade.OutOfOrderVersion
 import com.zeny.desktop.core.facade.PaymentInput
 import com.zeny.desktop.core.facade.PdfDocument
 import com.zeny.desktop.core.facade.PostingInput
@@ -106,6 +110,7 @@ import com.zeny.desktop.sdk.model.FolioStatementResponse
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
+import com.zeny.desktop.sdk.model.OutOfOrderResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
 import com.zeny.desktop.sdk.model.PostingResponse
@@ -304,6 +309,31 @@ class CoreConnection(
 
             override suspend fun discrepancies(): List<RoomDiscrepancyResponse> = core.rooms.discrepancies()
 
+            override suspend fun outOfOrderPage(
+                filter: OutOfOrderFilter,
+                cursor: String?,
+            ): Page<OutOfOrderResponse> = core.outOfOrder.page(filter, cursor)
+
+            override suspend fun outOfOrderPeriod(
+                roomId: String,
+                periodId: String,
+            ): OutOfOrderVersion = core.outOfOrder.period(roomId, periodId)
+
+            override fun openOutOfOrder(
+                roomId: String,
+                input: OutOfOrderInput,
+            ): ApprovableAction<OutOfOrderResponse> = core.outOfOrder.open(roomId, input)
+
+            override fun updateOutOfOrder(
+                current: OutOfOrderVersion,
+                edit: OutOfOrderEdit,
+            ): ApprovableAction<OutOfOrderResponse> = core.outOfOrder.update(current, edit)
+
+            override fun releaseOutOfOrder(
+                roomId: String,
+                periodId: String,
+            ): ApprovableAction<OutOfOrderResponse> = core.outOfOrder.release(roomId, periodId)
+
             override suspend fun userNames(): UserNames = core.account.userNames()
 
             override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
@@ -313,7 +343,10 @@ class CoreConnection(
             override val realtimeStatus: StateFlow<RealtimeStatus> get() = core.realtime.status
         }
 
-    /** O mapa sobre `core.rooms`, `core.realtime`, `core.account` (os nomes dos autores) e `core.hotel` (o fuso). */
+    /**
+     * O mapa sobre `core.rooms`, `core.outOfOrder` (os bloqueios), `core.realtime`, `core.account` (os nomes dos
+     * autores) e `core.hotel` (o fuso).
+     */
     override fun roomsSource(): RoomsSource = rooms
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`

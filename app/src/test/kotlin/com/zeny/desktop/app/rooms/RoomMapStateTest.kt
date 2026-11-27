@@ -314,6 +314,26 @@ class RoomMapStateTest {
         }
 
     @Test
+    fun roomNumberIgnoresTheFilters() =
+        runTest {
+            val source = FakeRoomsSource().withTwoRooms()
+            source.put(roomStatus(c, "103", active = false))
+            val state = mapState(source)
+            assertNull(state.roomNumber(a), "número antes da carga")
+
+            source.emit(RealtimeEvent.Ready)
+            runCurrent()
+            state.toggleType(typeId(2))
+            state.toggleStatus(RoomDisplayStatus.DIRTY)
+
+            assertEquals(emptyList(), state.floors)
+            assertEquals("101", state.roomNumber(a))
+            assertEquals("102", state.roomNumber(b))
+            assertEquals("103", state.roomNumber(c), "a UH inativa também tem número")
+            assertNull(state.roomNumber(roomId(9)))
+        }
+
+    @Test
     fun outOfOrderMessagesCoalesce() =
         runTest {
             val source = FakeRoomsSource().withTwoRooms()

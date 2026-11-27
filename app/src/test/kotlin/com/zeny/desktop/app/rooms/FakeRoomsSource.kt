@@ -1,17 +1,25 @@
 package com.zeny.desktop.app.rooms
 
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.FoundOccupancy
 import com.zeny.desktop.core.facade.HousekeepingTransition
+import com.zeny.desktop.core.facade.OutOfOrderEdit
+import com.zeny.desktop.core.facade.OutOfOrderFilter
+import com.zeny.desktop.core.facade.OutOfOrderInput
+import com.zeny.desktop.core.facade.OutOfOrderVersion
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.UserNames
+import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.realtime.RealtimeStatus
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
 import com.zeny.desktop.sdk.model.OutOfOrderOverlayResponse
+import com.zeny.desktop.sdk.model.OutOfOrderResponse
 import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
 import com.zeny.desktop.sdk.model.RoomResponse
 import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
@@ -102,6 +110,9 @@ fun roomOf(status: RoomStatusResponse) =
 fun userNamesOf(vararg names: Pair<String, String>): UserNames =
     UserNames::class.java.getConstructor(Map::class.java).newInstance(names.toMap())
 
+/** O dia do hotel dos testes. */
+val BUSINESS_DAY: LocalDate = LocalDate.of(2026, 11, 12)
+
 /** O fuso do hotel dos testes: 10:00Z é 07:00 em São Paulo. */
 val HOTEL_ZONE: ZoneId = ZoneId.of("America/Sao_Paulo")
 
@@ -148,6 +159,50 @@ fun discrepancy(
     observedGuestCount = Option.Some(observedGuests),
     observedOccupancy = observed,
     roomId = Uuid.parse(roomId),
+)
+
+fun periodId(n: Int): String = Uuid.parse("40000000-0000-0000-0000-" + n.toString().padStart(12, '0')).toString()
+
+@Suppress("LongParameterList") // fixture: cada campo do bloqueio que os testes variam, com padrão
+fun blockPeriod(
+    n: Int,
+    room: String = roomId(1),
+    kind: OutOfOrderResponse.Kind = OutOfOrderResponse.Kind.OUT_OF_ORDER,
+    startsOn: String = "2026-11-12",
+    endsOn: String = "2026-11-14",
+    reason: String = "Vazamento no banheiro",
+    responsible: String = "Carlos Lima",
+    returnStatus: OutOfOrderResponse.ReturnStatus = OutOfOrderResponse.ReturnStatus.DIRTY,
+    openedBy: String? = null,
+    releasedOn: String? = null,
+    version: Long = 1,
+) = OutOfOrderResponse(
+    blockedUntil = Option.Undefined,
+    endsOn = endsOn,
+    id = Uuid.parse(periodId(n)),
+    kind = kind,
+    openedAt = "2026-11-10T10:00:00Z",
+    openedBy = Option.Some(openedBy?.let { Uuid.parse(it) }),
+    reason = reason,
+    releasedAt = Option.Undefined,
+    releasedBy = Option.Undefined,
+    releasedOn = releasedOn?.let { Option.Some(it) } ?: Option.Undefined,
+    responsible = responsible,
+    returnStatus = returnStatus,
+    roomId = Uuid.parse(room),
+    startsOn = startsOn,
+    updatedAt = "2026-11-10T10:00:00Z",
+    version = version,
+)
+
+/** O `ETag` que o servidor de mentira dá a cada versão do bloqueio. */
+fun etagOf(period: OutOfOrderResponse) = "\"ooo-${period.version}\""
+
+/** Uma execução de escrita de bloqueio: a operação ("open", "update", "release"), o período (ou a UH) e o token. */
+data class BlockRun(
+    val operation: String,
+    val target: String,
+    val token: String?,
 )
 
 fun userId(n: Int): String = Uuid.parse("30000000-0000-0000-0000-" + n.toString().padStart(12, '0')).toString()
@@ -220,6 +275,34 @@ class FakeRoomsSource : RoomsSource {
     var holdUserNames = false
     val heldUserNames = mutableListOf<CompletableDeferred<Unit>>()
     var userNamesCalls = 0
+
+    /**
+     * Os bloqueios do servidor, devolvidos em páginas de [blockPageSize] (o cursor é o índice da primeira linha) sem
+     * aplicar o filtro, que fica em [blockPageCalls]; a foto é tirada na chamada, e com o `hold` cada leitura espera o
+     * portão. O erro vale até o teste o tirar.
+     */
+    val blocks = mutableListOf<OutOfOrderResponse>()
+    var blockPageSize = 50
+    var blockPageError: Exception? = null
+    var holdBlockPages = false
+    val heldBlockPages = mutableListOf<CompletableDeferred<Unit>>()
+    val blockPageCalls = mutableListOf<Pair<OutOfOrderFilter, String?>>()
+    var blockPeriodError: Exception? = null
+    val blockPeriodCalls = mutableListOf<Pair<String, String>>()
+
+    /**
+     * As escritas de bloqueio: cada execução da ação fica em [blockRuns]; sem token e com [blockRequiresApproval],
+     * falha com ele; depois, o próximo de [blockOutcomes] (`null` = sucesso; fila vazia, sucesso). Com o `hold`, cada
+     * execução espera o portão. A liberação bem-sucedida marca o período como liberado no dia do hotel.
+     */
+    var blockRequiresApproval: ApiError.ApprovalRequired? = null
+    val blockOutcomes = ArrayDeque<Throwable?>()
+    var holdBlockWrites = false
+    val heldBlockWrites = mutableListOf<CompletableDeferred<Unit>>()
+    val blockRuns = mutableListOf<BlockRun>()
+    val openCalls = mutableListOf<Pair<String, OutOfOrderInput>>()
+    val updateCalls = mutableListOf<Pair<OutOfOrderVersion, OutOfOrderEdit>>()
+    val releaseCalls = mutableListOf<Pair<String, String>>()
 
     var zone: ZoneId? = HOTEL_ZONE
     var businessDayError: Exception? = null
@@ -378,6 +461,105 @@ class FakeRoomsSource : RoomsSource {
         return discrepancyList.toList()
     }
 
+    override suspend fun outOfOrderPage(
+        filter: OutOfOrderFilter,
+        cursor: String?,
+    ): Page<OutOfOrderResponse> {
+        blockPageCalls += filter to cursor
+        val snapshot = blocks.toList()
+        val error = blockPageError
+        if (holdBlockPages) CompletableDeferred<Unit>().also { heldBlockPages += it }.await()
+        error?.let { throw it }
+        val start = cursor?.toInt() ?: 0
+        val end = minOf(start + blockPageSize, snapshot.size)
+        return Page(snapshot.subList(start, end), end.takeIf { it < snapshot.size }?.toString())
+    }
+
+    override suspend fun outOfOrderPeriod(
+        roomId: String,
+        periodId: String,
+    ): OutOfOrderVersion {
+        blockPeriodCalls += roomId to periodId
+        blockPeriodError?.let { throw it }
+        val period = checkNotNull(blocks.firstOrNull { it.id.toString() == periodId }) { "bloqueio fora do servidor" }
+        return OutOfOrderVersion(period, etagOf(period))
+    }
+
+    override fun openOutOfOrder(
+        roomId: String,
+        input: OutOfOrderInput,
+    ): ApprovableAction<OutOfOrderResponse> {
+        openCalls += roomId to input
+        return blockAction("open", roomId) {
+            val opened =
+                blockPeriod(
+                    n = blocks.size + 1,
+                    room = roomId,
+                    kind = OutOfOrderResponse.Kind.valueOf(input.kind.name),
+                    startsOn = input.startsOn.toApi(),
+                    endsOn = input.endsOn.toApi(),
+                    reason = input.reason,
+                    responsible = input.responsible,
+                    returnStatus = OutOfOrderResponse.ReturnStatus.valueOf(input.returnStatus.name),
+                )
+            blocks += opened
+            opened
+        }
+    }
+
+    override fun updateOutOfOrder(
+        current: OutOfOrderVersion,
+        edit: OutOfOrderEdit,
+    ): ApprovableAction<OutOfOrderResponse> {
+        updateCalls += current to edit
+        val id = current.period.id.toString()
+        return blockAction("update", id) {
+            replaceBlock(id) {
+                it.copy(
+                    startsOn = edit.startsOn.toApi(),
+                    endsOn = edit.endsOn.toApi(),
+                    reason = edit.reason,
+                    responsible = edit.responsible,
+                    returnStatus = OutOfOrderResponse.ReturnStatus.valueOf(edit.returnStatus.name),
+                )
+            }
+        }
+    }
+
+    override fun releaseOutOfOrder(
+        roomId: String,
+        periodId: String,
+    ): ApprovableAction<OutOfOrderResponse> {
+        releaseCalls += roomId to periodId
+        return blockAction("release", periodId) {
+            replaceBlock(periodId) { it.copy(releasedOn = Option.Some(BUSINESS_DAY.toString())) }
+        }
+    }
+
+    private fun blockAction(
+        operation: String,
+        target: String,
+        apply: () -> OutOfOrderResponse,
+    ) = ApprovableAction { token ->
+        blockRuns += BlockRun(operation, target, token)
+        val approval = blockRequiresApproval
+        if (holdBlockWrites) CompletableDeferred<Unit>().also { heldBlockWrites += it }.await()
+        if (token == null && approval != null) throw approval
+        blockOutcomes.removeFirstOrNull()?.let { throw it }
+        ApiResponse(apply(), null, 200)
+    }
+
+    private fun replaceBlock(
+        id: String,
+        change: (OutOfOrderResponse) -> OutOfOrderResponse,
+    ): OutOfOrderResponse {
+        val index = blocks.indexOfFirst { it.id.toString() == id }
+        check(index >= 0) { "bloqueio fora do servidor" }
+        val changed = change(blocks[index]).let { it.copy(version = it.version + 1) }
+        blocks[index] = changed
+        return changed
+    }
+
     override suspend fun userNames(): UserNames {
         userNamesCalls++
         val error = userNamesError
@@ -389,7 +571,7 @@ class FakeRoomsSource : RoomsSource {
     override suspend fun businessDay(): BusinessDay {
         businessDayCalls++
         businessDayError?.let { throw it }
-        return BusinessDay(BusinessDate(LocalDate.of(2026, 11, 12)), zone)
+        return BusinessDay(BusinessDate(BUSINESS_DAY), zone)
     }
 
     override fun events(topics: Set<String>): Flow<RealtimeEvent> =
