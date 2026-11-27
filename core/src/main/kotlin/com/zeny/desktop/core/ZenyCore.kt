@@ -7,6 +7,7 @@ import com.zeny.desktop.core.facade.ApprovalFacade
 import com.zeny.desktop.core.facade.BookingsFacade
 import com.zeny.desktop.core.facade.CashierFacade
 import com.zeny.desktop.core.facade.CheckOutFacade
+import com.zeny.desktop.core.facade.ChecklistsFacade
 import com.zeny.desktop.core.facade.CompaniesFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.FoliosFacade
@@ -34,6 +35,7 @@ import com.zeny.desktop.core.session.SessionManager
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.session.TokenStore
 import com.zeny.desktop.sdk.client.BillingApi
+import com.zeny.desktop.sdk.client.ChecklistsApi
 import com.zeny.desktop.sdk.client.FNRHApi
 import com.zeny.desktop.sdk.client.FilesApi
 import com.zeny.desktop.sdk.client.FrontdeskApi
@@ -114,6 +116,7 @@ class ZenyCore internal constructor(
     val payments: PaymentsFacade = PaymentsFacade(sdkApis.billing, sdkExecutor)
     val checkOut: CheckOutFacade = CheckOutFacade(sdkApis.frontdesk, sdkExecutor)
     val companies: CompaniesFacade = CompaniesFacade(sdkApis.guests, sdkExecutor)
+    val checklists: ChecklistsFacade = ChecklistsFacade(sdkApis.checklists, sdkApis.files, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
@@ -168,4 +171,5 @@ class Apis(
     val staff: StaffApi by lazy { StaffApi(base) }
     val billing: BillingApi by lazy { BillingApi(base) }
     val files: FilesApi by lazy { FilesApi(base) }
+    val checklists: ChecklistsApi by lazy { ChecklistsApi(base) }
 }
