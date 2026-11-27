@@ -305,7 +305,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
-| E09 | Tarefas do dia e distribuição | #pendente | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
+| E09 | Tarefas do dia e distribuição | #em-andamento | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
 | E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
@@ -854,7 +854,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E09 — Tarefas do dia e distribuição — #pendente
+## E09 — Tarefas do dia e distribuição — #em-andamento
 
 **Objetivo:** a área Governança mostra as tarefas de uma data (por padrão, a data operacional), na ordem do servidor: primeiro as UHs com chegada, depois pela prioridade. Cada tarefa mostra a situação, o tipo de limpeza, a UH ou a área, a camareira e os créditos. A tela abre o detalhe e solicita uma tarefa avulsa numa UH ou numa área. A Governanta e o Gerente montam o plano do dia: pedem a sugestão do servidor, ajustam (movem, atribuem ou retiram tarefas) e publicam. A lista e o plano se atualizam ao vivo pelo tópico `housekeeping`.
 
