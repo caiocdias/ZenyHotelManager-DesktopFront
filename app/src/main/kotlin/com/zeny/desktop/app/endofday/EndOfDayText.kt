@@ -44,6 +44,11 @@ object EndOfDayText {
     const val STEPS = "Etapas"
     const val RUN_ISSUES = "Pendências do fechamento"
     const val RESOLVED = "Resolvida"
+    const val START = "Fechar o dia"
+    const val RESUME = "Retomar"
+    const val CANCEL = "Cancelar"
+    const val UNCONFIRMED =
+        "Não foi possível confirmar o resultado do fechamento. Confira a lista abaixo antes de tentar de novo."
     private const val NO_TIME = "—"
     private const val SEPARATOR = " · "
 
@@ -198,6 +203,20 @@ object EndOfDayText {
             "Registrada em: ${instant(issue.createdAt, zone)}",
             RESOLVED.takeIf { issue.resolved },
         ).joinToString(SEPARATOR)
+
+    /** O texto fixo da confirmação de "Fechar o dia", com a data operacional que vai ao servidor. */
+    fun confirmStart(date: BusinessDate): String =
+        "Fechar o dia ${DateInput.format(date)}? O fechamento lança as diárias, marca os não comparecimentos e " +
+            "avança a data operacional. Não pode ser desfeito."
+
+    /** A data operacional relida mudou com o diálogo aberto: ele fecha sem enviar. */
+    fun dateChanged(date: BusinessDate): String = "A data operacional mudou para ${DateInput.format(date)}."
+
+    /** A mensagem do catálogo para `END_OF_DAY_DATE_MISMATCH` e, se o servidor mandou, a data corrente. */
+    fun dateMismatch(
+        message: String,
+        current: BusinessDate?,
+    ): String = current?.let { "$message Data operacional atual: ${DateInput.format(it)}." } ?: message
 
     /** O instante no fuso do hotel; sem o fuso, "—" (nunca o da JVM). */
     private fun instant(

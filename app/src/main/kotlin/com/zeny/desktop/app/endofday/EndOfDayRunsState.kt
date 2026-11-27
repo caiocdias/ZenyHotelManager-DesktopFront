@@ -3,11 +3,13 @@ package com.zeny.desktop.app.endofday
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.approval.ApprovalCoordinator
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.http.CursorPager
 import com.zeny.desktop.core.realtime.RealtimeEvent
+import com.zeny.desktop.core.types.BusinessDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +22,7 @@ private const val RUNS_READ = "endofday.runs.read"
 private const val END_OF_DAY_TOPIC = "end-of-day"
 private const val RUN_EVENT = "endofday.run"
 private const val PAGE_LIMIT = 50
+private const val FAILED = "FAILED"
 
 /** Uma execução na lista, com a [version] que a releitura pelo tópico compara. */
 data class RunLine(
@@ -36,7 +39,10 @@ data class RunIssueLine(
     override fun toString(): String = "RunIssueLine(id=$id)"
 }
 
-/** A execução aberta: o título (a linha da lista), as etapas na ordem do servidor e as pendências carregadas. */
+/**
+ * A execução aberta: o título (a linha da lista), as etapas na ordem do servidor, as pendências carregadas e se ela
+ * pode ser retomada (só a `FAILED`).
+ */
 data class RunDetailView(
     val id: String,
     val version: Long,
@@ -44,6 +50,7 @@ data class RunDetailView(
     val steps: List<String>,
     val issues: List<RunIssueLine>,
     val issuesHasMore: Boolean,
+    val resumable: Boolean = false,
 ) {
     override fun toString(): String =
         "RunDetailView(id=$id, version=$version, steps=${steps.size}, issues=${issues.size})"
@@ -62,7 +69,13 @@ data class RunDetailView(
  *   sem escrever nada (o primeiro `ready` cobre o evento publicado antes de o stream ficar pronto);
  * - a resposta do detalhe de uma execução que deixou de ser a aberta é descartada, e a de uma página superada também;
  * - o [error] é o da lista ou, sem ele, o do detalhe; a releitura da lista que dá certo limpa o da lista, e a do
- *   detalhe aberto, o do detalhe.
+ *   detalhe aberto, o do detalhe;
+ * - cada `endofday.run`, o `reset` e o primeiro `ready` também relêem a data operacional, que fecha a confirmação
+ *   aberta numa data outra.
+ *
+ * "Fechar o dia" ([askStart], [confirmStart], [cancelStart]) e "Retomar" ([resume], só na execução aberta `FAILED`)
+ * ficam no [EndOfDayWrites], com o [approval] da sessão (nulo fora da casca); a execução disparada abre no detalhe e
+ * segue pelo tópico.
  *
  * Os instantes vão no fuso do hotel, lido uma vez com sucesso (sem ele, "—"). As mutações correm no escopo da UI.
  * [close] cancela a assinatura e o que voa.
@@ -72,6 +85,7 @@ class EndOfDayRunsState(
     private val source: EndOfDaySource,
     private val scope: CoroutineScope,
     permissions: Set<String>,
+    approval: ApprovalCoordinator? = null,
 ) {
     private val reads = RUNS_READ in permissions
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -82,6 +96,9 @@ class EndOfDayRunsState(
     private var issuesLoading = false
     private var zone: ZoneId? = null
     private var closed = false
+
+    /** A data cuja execução a próxima primeira página relida abre, depois de uma escrita (qualquer releitura serve). */
+    private var openDateOnReload: BusinessDate? = null
 
     /** As execuções carregadas; nula até a primeira página chegar. */
     var runs by mutableStateOf<List<RunLine>?>(null)
@@ -106,6 +123,20 @@ class EndOfDayRunsState(
     /** A falha da última leitura da lista ou, sem ela, a do detalhe aberto. */
     val error: ApiError? get() = listError ?: detailError
 
+    private val writes = EndOfDayWrites(source, ownScope, approval, WritesHost())
+
+    /** O texto da confirmação de "Fechar o dia", com a data que vai ao servidor; nulo com o diálogo fechado. */
+    val confirmation: String? get() = writes.confirming?.let(EndOfDayText::confirmStart)
+
+    /** "Fechar o dia" ou "Retomar" em voo (ou a data da confirmação sendo lida): os botões ficam desabilitados. */
+    val writing: Boolean get() = writes.busy
+
+    /** O aviso da última escrita (`eod-write-error`). */
+    val writeMessage: String? get() = writes.message
+
+    /** A execução aberta falhou: "Retomar" aparece. */
+    val canResume: Boolean get() = detail?.takeIf { it.id == openId }?.resumable == true
+
     init {
         if (reads) {
             ownScope.launch { listen() }
@@ -116,12 +147,14 @@ class EndOfDayRunsState(
     /** Abre a execução [runId]; a leitura da que estava aberta é cancelada. */
     fun open(runId: String) {
         if (closed || !reads) return
+        openDateOnReload = null
         resetDetail()
         openId = runId
         readDetail(runId, onlyNewer = false)
     }
 
     fun closeDetail() {
+        openDateOnReload = null
         resetDetail()
         openId = null
     }
@@ -176,6 +209,25 @@ class EndOfDayRunsState(
         }
     }
 
+    /** "Fechar o dia": relê a data operacional e abre a confirmação com ela. */
+    fun askStart() {
+        if (!closed && reads) writes.askStart()
+    }
+
+    /** Envia a data mostrada na confirmação, se ela ainda for a data operacional. */
+    fun confirmStart() {
+        if (!closed && reads) writes.confirmStart()
+    }
+
+    fun cancelStart() = writes.cancelStart()
+
+    /** "Retomar" a execução aberta, se ela falhou. */
+    fun resume() {
+        val runId = openId
+        if (closed || runId == null || !canResume) return
+        writes.resume(runId)
+    }
+
     /** "Tentar de novo": relê a lista e o detalhe aberto. */
     fun retry() {
         if (closed || !reads) return
@@ -197,7 +249,10 @@ class EndOfDayRunsState(
         openId?.let { readDetail(it, onlyNewer = false) }
     }
 
-    /** Relê a primeira página; a lista à vista fica até a nova chegar, e uma página da lista antiga é descartada. */
+    /**
+     * Relê a primeira página; a lista à vista fica até a nova chegar, e uma página da lista antiga é descartada. A
+     * primeira página que chega com uma data a abrir pendente abre a execução dessa data, se ela estiver lá.
+     */
     private fun reloadList() {
         val pager = CursorPager(PAGE_LIMIT) { cursor, limit -> source.runs(cursor, limit) }
         listPager = pager
@@ -211,6 +266,9 @@ class EndOfDayRunsState(
                     runs = newerOf(shown, runs.orEmpty())
                     hasMore = pager.hasMore
                     listError = null
+                    val ofDate = openDateOnReload?.let { date -> items.firstOrNull { it.businessDate == date } }
+                    openDateOnReload = null
+                    ofDate?.let { open(it.id) }
                 }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -250,6 +308,7 @@ class EndOfDayRunsState(
                         steps = run.steps.map { EndOfDayText.step(it, zone) },
                         issues = issues.map { RunIssueLine(it.id, EndOfDayText.issue(it, zone)) },
                         issuesHasMore = pager.hasMore,
+                        resumable = run.status == FAILED,
                     )
                 issuesPager = pager
                 issuesLoading = false
@@ -299,15 +358,22 @@ class EndOfDayRunsState(
         if (closed) return
         when (event) {
             RealtimeEvent.Ready -> {
-                if (firstReady) reloadAll()
+                if (firstReady) {
+                    reloadAll()
+                    writes.refreshBusinessDate()
+                }
             }
 
             RealtimeEvent.Reset -> {
                 reloadAll()
+                writes.refreshBusinessDate()
             }
 
             is RealtimeEvent.Message -> {
-                if (event.topic == END_OF_DAY_TOPIC && event.type == RUN_EVENT) onRunChanged(event.id)
+                if (event.topic == END_OF_DAY_TOPIC && event.type == RUN_EVENT) {
+                    onRunChanged(event.id)
+                    writes.refreshBusinessDate()
+                }
             }
         }
     }
@@ -330,12 +396,20 @@ class EndOfDayRunsState(
                     listError = apiErrorOf(e)
                     return@launch
                 }
-            val line = lineOf(run, hotelZone())
-            currentCoroutineContext().ensureActive()
-            runs = runs?.map { if (it.id == run.id && run.version > it.version) line else it }
             listError = null
-            if (openId == runId) readDetail(runId, onlyNewer = true, known = run)
+            showRun(run, onlyNewer = true)
         }
+    }
+
+    /** A execução [run] já lida: na linha, se a versão for maior, e no detalhe aberto, pela regra de [readDetail]. */
+    private suspend fun showRun(
+        run: EndOfDayRun,
+        onlyNewer: Boolean,
+    ) {
+        val line = lineOf(run, hotelZone())
+        currentCoroutineContext().ensureActive()
+        runs = runs?.map { if (it.id == run.id && run.version > it.version) line else it }
+        if (openId == run.id) readDetail(run.id, onlyNewer, known = run)
     }
 
     private fun resetDetail() {
@@ -348,6 +422,37 @@ class EndOfDayRunsState(
     }
 
     private fun newDetailScope() = CoroutineScope(scope.coroutineContext + SupervisorJob(jobs))
+
+    /** O que o [EndOfDayWrites] pede à aba depois de uma escrita. */
+    private inner class WritesHost : EndOfDayRunsHost {
+        override fun showStarted(run: EndOfDayRun) {
+            if (closed) return
+            reloadList()
+            resetDetail()
+            openId = run.id
+            readDetail(run.id, onlyNewer = false, known = run)
+        }
+
+        override fun showResumed(run: EndOfDayRun) {
+            if (!closed) ownScope.launch { showRun(run, onlyNewer = false) }
+        }
+
+        override fun openRun(runId: String) {
+            if (closed) return
+            reloadList()
+            open(runId)
+        }
+
+        override fun openRunOf(date: BusinessDate) {
+            if (closed) return
+            openDateOnReload = date
+            reloadList()
+        }
+
+        override fun rereadRun(runId: String) {
+            if (!closed) onRunChanged(runId)
+        }
+    }
 
     private fun lineOf(
         run: EndOfDayRun,

@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.endofday
 
+import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
@@ -9,6 +10,8 @@ import com.zeny.desktop.core.facade.PendingFolio
 import com.zeny.desktop.core.facade.PendingReceipt
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.RunStep
+import com.zeny.desktop.core.http.ApiResponse
+import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.types.BusinessDate
@@ -132,11 +135,19 @@ internal fun runEvent(
     version: Long = 2,
 ) = RealtimeEvent.Message(EOD_TOPIC, "endofday.run", id, version)
 
+/** Um `POST` do disparo (a data) ou da retomada (o id), com a [intent] e o token que ele levou. */
+internal data class WriteCall(
+    val target: String,
+    val intent: Intent,
+    val token: String?,
+)
+
 internal val NOTHING_PENDING = EndOfDayPending(emptyList(), emptyList(), emptyList(), emptyList())
 
 /**
  * A porta do fechamento num teste: as pendências, o fuso, as execuções (por cursor), a execução por id, as pendências
- * da execução (por id e cursor), a data operacional, o stream e as leituras pedidas e as canceladas.
+ * da execução (por id e cursor), a data operacional, o stream, o disparo e a retomada e as leituras pedidas e as
+ * canceladas.
  */
 @Suppress("TooManyFunctions") // uma operação por leitura da porta, mais o stream
 internal class FakeEndOfDaySource : EndOfDaySource {
@@ -229,7 +240,53 @@ internal class FakeEndOfDaySource : EndOfDaySource {
         return issuePages[runId to cursor] ?: Page(emptyList(), null)
     }
 
-    override suspend fun businessDay(): BusinessDay = BusinessDay(businessDate, zone)
+    override suspend fun businessDay(): BusinessDay {
+        businessDayRequests++
+        heldBusinessDates.removeFirstOrNull()?.let { return BusinessDay(it.await(), zone) }
+        businessDayFailure?.let { throw it }
+        return BusinessDay(businessDate, zone)
+    }
+
+    /** Cada leitura da data operacional espera pelo próximo, quando há. */
+    val heldBusinessDates = ArrayDeque<CompletableDeferred<BusinessDate>>()
+
+    var businessDayRequests = 0
+    var businessDayFailure: Exception? = null
+
+    /** Cada `POST` do disparo e da retomada, na ordem. */
+    val starts = mutableListOf<WriteCall>()
+    val resumes = mutableListOf<WriteCall>()
+
+    /** A resposta (ou a falha) do disparo, pela data e pelo token; por padrão, a execução nova `RUNNING`. */
+    var startResult: (BusinessDate, String?) -> EndOfDayRun = { date, _ ->
+        eodRun(RUN_NEW, date, status = "RUNNING", trigger = "MANUAL")
+    }
+
+    /** A resposta (ou a falha) da retomada, pelo id e pelo token. */
+    var resumeResult: (String, String?) -> EndOfDayRun = { id, _ -> eodRun(id, status = "RUNNING", version = 2) }
+
+    /** Cada escrita espera pelo próximo, quando há. */
+    val heldWrites = ArrayDeque<CompletableDeferred<Unit>>()
+
+    override fun start(
+        date: BusinessDate,
+        intent: Intent,
+    ): ApprovableAction<EndOfDayRun> =
+        ApprovableAction { token ->
+            starts += WriteCall(date.toApi(), intent, token)
+            heldWrites.removeFirstOrNull()?.await()
+            ApiResponse(startResult(date, token), null, 201)
+        }
+
+    override fun resume(
+        id: String,
+        intent: Intent,
+    ): ApprovableAction<EndOfDayRun> =
+        ApprovableAction { token ->
+            resumes += WriteCall(id, intent, token)
+            heldWrites.removeFirstOrNull()?.await()
+            ApiResponse(resumeResult(id, token), null, 200)
+        }
 
     override fun events(topics: Set<String>): Flow<RealtimeEvent> =
         flow {

@@ -5,6 +5,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,11 +17,15 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.design.theme.ZenyTheme
+import kotlinx.coroutines.CompletableDeferred
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A aba "Execuções" desenhada: a lista, "Carregar mais", o vazio, o detalhe, as pendências e "Tentar de novo". */
+/**
+ * A aba "Execuções" desenhada: a lista, "Carregar mais", o vazio, o detalhe, as pendências, "Tentar de novo", "Fechar
+ * o dia" com a confirmação, "Retomar" e a falha da escrita.
+ */
 @OptIn(ExperimentalTestApi::class)
 class EndOfDayRunsScreenTest {
     private val source = FakeEndOfDaySource()
@@ -113,5 +119,57 @@ class EndOfDayRunsScreenTest {
             onNodeWithTag("eod-error").assertDoesNotExist()
             onNodeWithTag("eod-run-0").assertExists()
             assertEquals(2, source.runsRequests.size)
+        }
+
+    @Test
+    fun startAsksConfirmationAndCancelSendsNothing() =
+        runComposeUiTest {
+            source.runPages[null] = Page(listOf(eodRun(RUN_NEW, day(27), status = "RUNNING")), null)
+            screen()
+
+            onNodeWithTag("eod-start").assertTextEquals("Fechar o dia")
+            click("eod-start")
+            onNodeWithTag("eod-confirm").assertExists()
+            onNodeWithText("Fechar o dia 27/11/2026?", substring = true).assertExists()
+            onNodeWithTag("eod-confirm-cancel").assertTextEquals("Cancelar").performClick()
+            waitForIdle()
+            onNodeWithTag("eod-confirm").assertDoesNotExist()
+            assertEquals(0, source.starts.size)
+
+            val hold = CompletableDeferred<Unit>()
+            source.heldWrites += hold
+            click("eod-start")
+            onNodeWithTag("eod-confirm-ok").assertTextEquals("Fechar o dia").performClick()
+            waitForIdle()
+            onNodeWithTag("eod-confirm").assertDoesNotExist()
+            onNodeWithTag("eod-start").assertIsNotEnabled()
+            hold.complete(Unit)
+            waitForIdle()
+
+            onNodeWithTag("eod-start").assertIsEnabled()
+            assertEquals(listOf("2026-11-27"), source.starts.map { it.target })
+            onNodeWithTag("eod-run-detail").assertExists()
+            onNodeWithTag("eod-write-error").assertDoesNotExist()
+        }
+
+    @Test
+    fun resumeOnlyOnFailedRunAndRefusalShowsTheMessage() =
+        runComposeUiTest {
+            source.runPages[null] =
+                Page(listOf(eodRun(RUN_NEW, day(27)), eodRun(RUN_OLD, day(26), status = "FAILED")), null)
+            source.resumeResult = { _, _ ->
+                throw ApiError.Problem(409, "END_OF_DAY_RUN_IN_PROGRESS", null, emptyList())
+            }
+            screen()
+
+            click("eod-run-0")
+            onNodeWithTag("eod-resume").assertDoesNotExist()
+            click("eod-run-1")
+            onNodeWithTag("eod-resume").assertTextEquals("Retomar")
+            click("eod-resume")
+
+            onNodeWithTag("eod-write-error")
+                .assertTextEquals("Este fechamento já está sendo executado por outra pessoa.")
+            assertEquals(listOf(RUN_OLD), source.resumes.map { it.target })
         }
 }

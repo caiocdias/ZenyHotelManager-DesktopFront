@@ -1,21 +1,28 @@
 package com.zeny.desktop.app.endofday
 
+import com.zeny.desktop.app.approval.ApprovalCoordinator
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.realtime.RealtimeEvent
+import com.zeny.desktop.core.types.BusinessDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private const val ISSUE_1 = "0190f000-0000-7000-8000-000000000101"
@@ -23,14 +30,45 @@ private const val ISSUE_2 = "0190f000-0000-7000-8000-000000000102"
 private const val ISSUE_3 = "0190f000-0000-7000-8000-000000000103"
 private const val SHIFT_MESSAGE = "Turno de caixa T-7 (Recepção principal) ainda aberto."
 private const val DEPARTURE_MESSAGE = "Saída prevista para 26/11/2026 sem check-out (UH 12)."
+private const val CONFIRM_27 =
+    "Fechar o dia 27/11/2026? O fechamento lança as diárias, marca os não comparecimentos e avança a data " +
+        "operacional. Não pode ser desfeito."
+private const val UNCONFIRMED =
+    "Não foi possível confirmar o resultado do fechamento. Confira a lista abaixo antes de tentar de novo."
 
-/** A aba "Execuções": a lista por data, o detalhe com as etapas e as pendências, o tópico e as releituras. */
+/** A recusa do servidor com as extensões do problema, como o `core` a recebe. */
+private fun refusal(
+    code: String,
+    vararg extensions: Pair<String, String>,
+) = ApiError.Problem(
+    409,
+    code,
+    null,
+    emptyList(),
+    JsonObject(extensions.associate { (key, value) -> key to JsonPrimitive(value) }),
+)
+
+/**
+ * A aba "Execuções": a lista por data, o detalhe com as etapas e as pendências, o tópico, as releituras, "Fechar o dia"
+ * e "Retomar".
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // um teste por regra da lista, do detalhe, do tópico, do disparo e da retomada
 class EndOfDayRunsStateTest {
     private val source = FakeEndOfDaySource()
 
-    private fun TestScope.runsState(permissions: Set<String> = MANAGER): EndOfDayRunsState =
-        EndOfDayRunsState(source, backgroundScope, permissions).also { runCurrent() }
+    private fun TestScope.runsState(
+        permissions: Set<String> = MANAGER,
+        approval: ApprovalCoordinator? = null,
+    ): EndOfDayRunsState = EndOfDayRunsState(source, backgroundScope, permissions, approval).also { runCurrent() }
+
+    /** "Fechar o dia" e a confirmação do diálogo. */
+    private fun TestScope.startClosing(state: EndOfDayRunsState) {
+        state.askStart()
+        runCurrent()
+        state.confirmStart()
+        runCurrent()
+    }
 
     private fun EndOfDayRunsState.lines() = assertNotNull(runs, "a lista não chegou")
 
@@ -458,4 +496,417 @@ class EndOfDayRunsStateTest {
             assertIs<ApiError.Problem>(state.error, "a lista relida apagou o erro do detalhe que não abriu")
             assertNull(state.detail)
         }
+
+    @Test
+    fun startConfirmsAndSendsTheBusinessDate() =
+        runTest {
+            val state = runsState()
+            assertNull(state.confirmation)
+
+            state.askStart()
+            runCurrent()
+            assertEquals(CONFIRM_27, state.confirmation)
+            assertTrue(source.starts.isEmpty())
+
+            state.cancelStart()
+            runCurrent()
+            assertNull(state.confirmation)
+            state.confirmStart()
+            runCurrent()
+            assertTrue(source.starts.isEmpty(), "cancelar enviou o fechamento")
+
+            startClosing(state)
+            assertNull(state.confirmation)
+            assertEquals(listOf("2026-11-27"), source.starts.map { it.target })
+            assertNull(source.starts.single().token)
+
+            startClosing(state)
+            assertEquals(2, source.starts.size)
+            assertNotSame(source.starts[0].intent, source.starts[1].intent, "a confirmação nova reusou a Intent")
+        }
+
+    @Test
+    fun eachEventRereadsTheBusinessDate() =
+        runTest {
+            val state = runsState()
+            val before = source.businessDayRequests
+
+            source.emit(runEvent(version = 2))
+            runCurrent()
+            source.emit(RealtimeEvent.Reset)
+            runCurrent()
+            assertEquals(before + 2, source.businessDayRequests)
+
+            source.businessDate = day(28)
+            source.emit(runEvent(version = 3))
+            runCurrent()
+            state.askStart()
+            runCurrent()
+            assertTrue(state.confirmation.orEmpty().startsWith("Fechar o dia 28/11/2026?"), state.confirmation)
+        }
+
+    @Test
+    fun confirmSendsTheDateShownInTheDialog() =
+        runTest {
+            val state = runsState()
+            state.askStart()
+            runCurrent()
+
+            source.businessDate = day(28)
+            source.emit(runEvent(version = 2))
+            runCurrent()
+            assertNull(state.confirmation, "o diálogo ficou aberto com a data velha")
+            assertEquals("A data operacional mudou para 28/11/2026.", state.writeMessage)
+            state.confirmStart()
+            runCurrent()
+            assertTrue(source.starts.isEmpty())
+
+            state.askStart()
+            runCurrent()
+            assertTrue(state.confirmation.orEmpty().startsWith("Fechar o dia 28/11/2026?"), state.confirmation)
+            assertNull(state.writeMessage)
+            source.businessDate = day(29)
+            state.confirmStart()
+            runCurrent()
+            assertTrue(source.starts.isEmpty(), "enviou com a data mudada sem o tópico")
+            assertNull(state.confirmation)
+            assertEquals("A data operacional mudou para 29/11/2026.", state.writeMessage)
+
+            startClosing(state)
+            assertEquals(listOf("2026-11-29"), source.starts.map { it.target })
+        }
+
+    /** A releitura pelo tópico pedida antes da do "Fechar o dia" e que volta depois não fecha a confirmação. */
+    @Test
+    fun staleDateReadDoesNotCloseTheConfirmation() =
+        runTest {
+            val state = runsState()
+            val stale = CompletableDeferred<BusinessDate>()
+            source.heldBusinessDates += stale
+            source.emit(runEvent(version = 2))
+            runCurrent()
+
+            source.businessDate = day(28)
+            state.askStart()
+            runCurrent()
+            stale.complete(day(27))
+            runCurrent()
+
+            assertTrue(state.confirmation.orEmpty().startsWith("Fechar o dia 28/11/2026?"), state.confirmation)
+            assertNull(state.writeMessage)
+        }
+
+    @Test
+    fun startGoesThroughApprovalOnce() =
+        runTest {
+            var grantFailure: ApiError? = null
+            val coordinator =
+                ApprovalCoordinator(
+                    grant = { _, _ ->
+                        grantFailure?.let { throw it }
+                        "tok-gerente"
+                    },
+                    sessionEnded = MutableSharedFlow(),
+                    scope = backgroundScope,
+                )
+            source.startResult = { date, token ->
+                if (token == null) {
+                    throw ApiError.ApprovalRequired(
+                        "endofday.run.start",
+                        "endofday.runs.execute",
+                        "endofday.business-date:2026-11-27",
+                        null,
+                        null,
+                    )
+                }
+                eodRun(RUN_NEW, date, status = "COMPLETED", trigger = "MANUAL")
+            }
+            source.runPages[null] = Page(listOf(eodRun(RUN_NEW, day(27), status = "COMPLETED")), null)
+            val state = runsState(approval = coordinator)
+
+            startClosing(state)
+            assertNotNull(coordinator.pending)
+            assertTrue(state.writing)
+
+            grantFailure = ApiError.Problem(401, "APPROVAL_CREDENTIALS_INVALID", null, emptyList())
+            coordinator.login = "joana.gerente"
+            coordinator.pin = "1234"
+            coordinator.reason = "Fechamento manual"
+            coordinator.confirm()
+            runCurrent()
+            assertEquals("Login ou senha do aprovador incorretos.", coordinator.dialog?.message)
+            assertEquals(1, source.starts.size, "o PIN recusado disparou de novo")
+
+            grantFailure = null
+            coordinator.pin = "1234"
+            coordinator.confirm()
+            runCurrent()
+
+            assertNull(coordinator.pending)
+            assertEquals(listOf(null, "tok-gerente"), source.starts.map { it.token })
+            assertSame(source.starts[0].intent, source.starts[1].intent)
+            assertEquals(RUN_NEW, state.openId)
+            assertFalse(state.writing)
+            assertNull(state.writeMessage)
+
+            startClosing(state)
+            coordinator.cancel()
+            runCurrent()
+            assertEquals(3, source.starts.size, "cancelar a aprovação disparou de novo")
+            assertFalse(state.writing)
+        }
+
+    @Test
+    fun doubleClickStartsOnce() =
+        runTest {
+            val hold = CompletableDeferred<Unit>()
+            source.heldWrites += hold
+            val state = runsState()
+            state.askStart()
+            state.askStart()
+            runCurrent()
+
+            state.confirmStart()
+            state.confirmStart()
+            runCurrent()
+            assertTrue(state.writing)
+            state.askStart()
+            runCurrent()
+            assertNull(state.confirmation, "abriu outra confirmação com o disparo em voo")
+
+            hold.complete(Unit)
+            runCurrent()
+            assertEquals(1, source.starts.size)
+            assertFalse(state.writing)
+
+            source.runPages[null] = Page(listOf(eodRun(RUN_OLD, day(26), status = "FAILED")), null)
+            source.emit(RealtimeEvent.Reset)
+            runCurrent()
+            state.open(RUN_OLD)
+            runCurrent()
+            val resumeHold = CompletableDeferred<Unit>()
+            source.heldWrites += resumeHold
+            state.resume()
+            state.resume()
+            runCurrent()
+            resumeHold.complete(Unit)
+            runCurrent()
+            assertEquals(1, source.resumes.size)
+        }
+
+    @Test
+    fun runningResponseFollowsTheTopicWithoutAnotherPost() =
+        runTest {
+            val state = runsState()
+            source.runPages[null] =
+                Page(listOf(eodRun(RUN_NEW, day(27), status = "RUNNING", trigger = "MANUAL"), eodRun()), null)
+
+            startClosing(state)
+
+            assertEquals(RUN_NEW, state.openId)
+            assertTrue(state.shown().title.startsWith("27/11/2026 · Em andamento"), state.shown().title)
+            assertEquals(listOf(RUN_NEW, RUN_ID), state.lines().map { it.id })
+            assertNull(state.writeMessage)
+
+            source.runsById[RUN_NEW] = eodRun(RUN_NEW, day(27), status = "COMPLETED", trigger = "MANUAL", version = 3)
+            source.emit(runEvent(RUN_NEW, 3))
+            runCurrent()
+
+            assertTrue(state.shown().title.contains("Concluída"), state.shown().title)
+            assertTrue(
+                state
+                    .lines()
+                    .first()
+                    .text
+                    .contains("Concluída"),
+                state.lines().first().text,
+            )
+            assertEquals(1, source.starts.size, "seguiu o RUNNING com outro POST")
+        }
+
+    @Test
+    fun startWithUnknownOutcomeRereadsTheRunOfTheDate() =
+        runTest {
+            val failures =
+                listOf(
+                    ApiError.Network(IOException("sem resposta em 60 s")),
+                    ApiError.Problem(409, "IDEMPOTENCY_KEY_IN_USE", null, emptyList()),
+                    ApiError.Problem(500, "INTERNAL_ERROR", null, emptyList()),
+                )
+            failures.forEach { failure ->
+                source.starts.clear()
+                source.runPages[null] = Page(listOf(eodRun()), null)
+                source.startResult = { _, _ -> throw failure }
+                val state = runsState()
+                source.runPages[null] =
+                    Page(listOf(eodRun(RUN_NEW, day(27), status = "RUNNING", trigger = "MANUAL"), eodRun()), null)
+                val lists = source.runsRequests.size
+
+                startClosing(state)
+
+                assertEquals(UNCONFIRMED, state.writeMessage, failure.toString())
+                assertEquals(lists + 1, source.runsRequests.size, "não releu a lista")
+                assertEquals(RUN_NEW, state.openId, "não abriu a execução da data")
+                assertEquals(RUN_NEW, state.shown().id)
+                assertEquals(1, source.starts.size, "reenviou com o resultado desconhecido")
+                assertFalse(state.writing)
+                state.close()
+            }
+
+            source.starts.clear()
+            source.runPages[null] = Page(listOf(eodRun()), null)
+            val state = runsState()
+            startClosing(state)
+            assertNull(state.openId, "abriu uma execução de outra data")
+            startClosing(state)
+            assertNotSame(source.starts[0].intent, source.starts[1].intent)
+        }
+
+    /** O `endofday.run` da execução criada chega com a releitura em voo: a lista relida por ele abre a da data. */
+    @Test
+    fun unknownOutcomeOpensTheRunOfTheDateWhenAnEventRereadsTheList() =
+        runTest {
+            source.startResult = { _, _ -> throw ApiError.Network(IOException("sem resposta em 60 s")) }
+            val state = runsState()
+            val slow = CompletableDeferred<Page<EndOfDayRun>>()
+            source.heldRunPages += slow
+
+            startClosing(state)
+            source.runPages[null] =
+                Page(listOf(eodRun(RUN_NEW, day(27), status = "RUNNING", trigger = "MANUAL"), eodRun()), null)
+            source.emit(runEvent(RUN_NEW, 1))
+            runCurrent()
+            slow.complete(Page(listOf(eodRun()), null))
+            runCurrent()
+
+            assertEquals(RUN_NEW, state.openId, "a releitura pelo tópico perdeu a execução da data")
+            assertEquals(RUN_NEW, state.shown().id)
+        }
+
+    @Test
+    fun runExistsWithoutRunIdRereadsTheRunOfTheDate() =
+        runTest {
+            source.startResult = { _, _ -> throw refusal("END_OF_DAY_RUN_EXISTS") }
+            val state = runsState()
+            source.runPages[null] =
+                Page(listOf(eodRun(RUN_NEW, day(27), status = "FAILED", trigger = "MANUAL"), eodRun()), null)
+            val lists = source.runsRequests.size
+
+            startClosing(state)
+
+            assertEquals("Já existe um fechamento em andamento ou com falha para esta data.", state.writeMessage)
+            assertEquals(lists + 1, source.runsRequests.size)
+            assertEquals(RUN_NEW, state.openId)
+            assertEquals(1, source.starts.size)
+
+            source.startResult = { _, _ -> throw refusal("END_OF_DAY_RUN_EXISTS", "runId" to RUN_OLD) }
+            source.runsById[RUN_OLD] = eodRun(RUN_OLD, day(27), status = "RUNNING")
+            startClosing(state)
+
+            assertEquals(RUN_OLD, state.openId)
+            assertEquals(RUN_OLD, state.shown().id)
+            assertEquals(2, source.starts.size)
+        }
+
+    @Test
+    fun dateMismatchShowsTheCurrentDate() =
+        runTest {
+            source.startResult = { _, _ ->
+                throw refusal("END_OF_DAY_DATE_MISMATCH", "currentBusinessDate" to "2026-11-28")
+            }
+            val state = runsState()
+            val reads = source.businessDayRequests
+
+            startClosing(state)
+
+            assertEquals(
+                "A data informada não é a data operacional atual. Data operacional atual: 28/11/2026.",
+                state.writeMessage,
+            )
+            assertEquals(reads + 3, source.businessDayRequests, "não releu a data depois da recusa")
+            assertEquals(1, source.starts.size)
+
+            source.startResult = { _, _ -> throw refusal("END_OF_DAY_DATE_MISMATCH") }
+            startClosing(state)
+            assertEquals("A data informada não é a data operacional atual.", state.writeMessage)
+
+            source.startResult = { _, _ -> throw refusal("END_OF_DAY_ALREADY_CLOSED", "runId" to RUN_OLD) }
+            startClosing(state)
+            assertEquals("Esta data já foi fechada.", state.writeMessage)
+            assertNull(state.openId)
+        }
+
+    @Test
+    fun resumeOnlyForFailedRuns() =
+        runTest {
+            source.runPages[null] =
+                Page(
+                    listOf(
+                        eodRun(RUN_NEW, day(27), status = "RUNNING"),
+                        eodRun(RUN_OLD, day(26), status = "FAILED"),
+                        eodRun(RUN_ID, day(25), status = "COMPLETED"),
+                    ),
+                    null,
+                )
+            val state = runsState()
+            listOf(RUN_NEW, RUN_ID).forEach { id ->
+                state.open(id)
+                runCurrent()
+                assertFalse(state.canResume, id)
+                state.resume()
+                runCurrent()
+            }
+            assertTrue(source.resumes.isEmpty(), "retomou uma execução que não falhou")
+
+            state.open(RUN_OLD)
+            runCurrent()
+            assertTrue(state.canResume)
+            source.resumeResult = { id, _ -> eodRun(id, day(26), status = "RUNNING", version = 2) }
+            state.resume()
+            runCurrent()
+
+            assertEquals(listOf(RUN_OLD), source.resumes.map { it.target })
+            assertNull(source.resumes.single().token)
+            assertEquals(2, state.shown().version)
+            assertTrue(state.shown().title.contains("Em andamento"), state.shown().title)
+            assertFalse(state.canResume)
+            assertTrue(state.lines()[1].text.contains("Em andamento"), state.lines()[1].text)
+
+            val refusals =
+                listOf(
+                    "END_OF_DAY_RUN_IN_PROGRESS" to "Este fechamento já está sendo executado por outra pessoa.",
+                    "END_OF_DAY_RUN_NOT_RESUMABLE" to "Este fechamento já foi concluído e não pode ser retomado.",
+                )
+            refusals.forEach { (code, message) ->
+                givenFailedRunOpen(state)
+                source.resumeResult = { _, _ -> throw refusal(code) }
+                val reads = source.runRequests.size
+                state.resume()
+                runCurrent()
+                assertEquals(message, state.writeMessage)
+                assertTrue(source.runRequests.size > reads, "$code não releu a execução")
+            }
+
+            givenFailedRunOpen(state)
+            source.resumeResult = { _, _ -> throw ApiError.Network(IOException("caiu")) }
+            source.runsById[RUN_OLD] = eodRun(RUN_OLD, day(26), status = "RUNNING", version = 9)
+            val reads = source.runRequests.size
+            state.resume()
+            runCurrent()
+            assertEquals(UNCONFIRMED, state.writeMessage)
+            assertTrue(source.runRequests.size > reads, "o resultado desconhecido não releu a execução")
+            assertEquals(9, state.shown().version)
+            assertEquals(RUN_OLD, state.openId)
+            val intents = source.resumes.map { it.intent }
+            assertEquals(intents.size, intents.toSet().size, "um clique em Retomar reusou a Intent")
+        }
+
+    /** A execução [RUN_OLD] de volta a `FAILED`, aberta. */
+    private fun TestScope.givenFailedRunOpen(state: EndOfDayRunsState) {
+        source.runsById[RUN_OLD] = eodRun(RUN_OLD, day(26), status = "FAILED", version = 5)
+        state.closeDetail()
+        state.open(RUN_OLD)
+        runCurrent()
+        assertTrue(state.canResume)
+    }
 }

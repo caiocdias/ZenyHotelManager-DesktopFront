@@ -482,6 +482,16 @@ class CoreConnection(
             override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
 
             override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
+
+            override fun start(
+                date: BusinessDate,
+                intent: Intent,
+            ): ApprovableAction<EndOfDayRun> = core.endOfDay.start(date, intent)
+
+            override fun resume(
+                id: String,
+                intent: Intent,
+            ): ApprovableAction<EndOfDayRun> = core.endOfDay.resume(id, intent)
         }
 
     /** O fechamento do dia sobre `core.endOfDay`, o dia do hotel sobre `core.hotel` e o stream, `core.realtime`. */
