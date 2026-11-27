@@ -563,4 +563,59 @@ class HousekeepingTasksStateTest {
             runCurrent()
             assertEquals(1, source.listRequests.size)
         }
+
+    @Test
+    fun tasksListShowsHousekeeperNamesFromTheSchedule() =
+        runTest {
+            source.pages[day(27) to null] =
+                page(
+                    hkTask(TASK_A, status = "ASSIGNED", employee = HOUSEKEEPER),
+                    hkTask(TASK_B, status = "ASSIGNED", employee = HOUSEKEEPER_3),
+                    hkTask(TASK_C),
+                )
+            source.pages[day(28) to null] = page(hkTask(TASK_A, date = day(28), employee = HOUSEKEEPER))
+            source.schedules[day(27)] =
+                listOf(shift(HOUSEKEEPER, BIA, sector = FRONT_SECTOR), shift(HOUSEKEEPER_2, CAU))
+            source.schedules[day(28)] = listOf(shift(HOUSEKEEPER, "Bia de Amanhã", date = day(28)))
+            val state = tasksState()
+
+            assertEquals(listOf(BIA, "Camareira", "Sem camareira"), state.lines().map { it.housekeeper })
+            state.open(TASK_A)
+            assertTrue(BIA in assertNotNull(state.detail).lines, "o detalhe mostra o nome")
+            assertEquals(listOf(day(27)), source.namesRequests)
+
+            // Trocar a data relê a escala; a resposta da data velha é descartada.
+            val held = CompletableDeferred<Unit>()
+            source.heldSchedules += held
+            state.next()
+            runCurrent()
+            state.previous()
+            runCurrent()
+            state.next()
+            runCurrent()
+            held.complete(Unit)
+            runCurrent()
+            assertEquals(day(28), state.date)
+            assertEquals(listOf("Bia de Amanhã"), state.lines().map { it.housekeeper })
+            assertTrue(state.toString().let { BIA !in it && "Bia de Amanhã" !in it }, state.toString())
+            assertTrue(state.lines().toString().let { "Bia" !in it }, state.lines().toString())
+        }
+
+    @Test
+    fun withoutScheduleReadTheListSaysCamareira() =
+        runTest {
+            source.pages[day(27) to null] =
+                page(hkTask(TASK_A, status = "ASSIGNED", employee = HOUSEKEEPER), hkTask(TASK_B))
+            source.schedules[day(27)] = listOf(shift(HOUSEKEEPER, BIA))
+            val state = tasksState(GOVERNESS - SCHEDULE_READ)
+
+            assertEquals(listOf("Camareira", "Sem camareira"), state.lines().map { it.housekeeper })
+            assertTrue(source.namesRequests.isEmpty(), "leu a escala sem staff.schedule.read")
+
+            // A falha da escala deixa o rótulo genérico, sem erro na aba.
+            source.scheduleFailure = ApiError.Network(IllegalStateException("rede"))
+            val failing = tasksState()
+            assertEquals(listOf("Camareira", "Sem camareira"), failing.lines().map { it.housekeeper })
+            assertNull(failing.error)
+        }
 }

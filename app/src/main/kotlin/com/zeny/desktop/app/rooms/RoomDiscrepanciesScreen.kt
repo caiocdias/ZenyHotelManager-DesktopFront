@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.zeny.desktop.app.housekeeping.HousekeepingPlanScreen
+import com.zeny.desktop.app.housekeeping.HousekeepingPlanState
 import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksScreen
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
@@ -48,6 +50,7 @@ private enum class HousekeepingTab(
     DISCREPANCIES("Divergências", "housekeeping-tab-discrepancies"),
     BLOCKS("Bloqueios", "housekeeping-tab-blocks"),
     TASKS(HousekeepingText.TAB_TASKS, "hk-tab-tasks"),
+    PLAN(HousekeepingText.TAB_PLAN, "hk-tab-plan"),
 }
 
 /**
@@ -57,7 +60,9 @@ private enum class HousekeepingTab(
  * filtros) quando eles são oferecidos: a lista lê a cada abertura da aba. Clicar numa divergência abre a UH no painel
  * do mapa. O [form] da área ("Bloquear UH" no painel e "Editar" na lista) aparece sobre a aba em que foi aberto. Com
  * as [tasks] (que a área cria só com `housekeeping.tasks.read`), "Tarefas", cujo estado também vive acima das abas,
- * com o formulário da avulsa ([request]).
+ * com o formulário da avulsa ([request]). Com o [plan] oferecido (que a área cria só com as tarefas e
+ * `housekeeping.assignments.manage`), "Plano do dia", na data da aba "Tarefas"; o estado dele também vive acima das
+ * abas.
  */
 @Composable
 @Suppress("LongParameterList") // o que a área entrega; os parâmetros novos ficam no fim, com padrão (C-M6)
@@ -71,9 +76,10 @@ fun HousekeepingTabs(
     form: OutOfOrderFormState? = null,
     tasks: HousekeepingTasksState? = null,
     request: HousekeepingRequestFormState? = null,
+    plan: HousekeepingPlanState? = null,
 ) {
     var chosen by remember(map, tasks) { mutableStateOf<HousekeepingTab?>(null) }
-    val tabs = tabsOf(map != null && source != null && authors != null, blocks, tasks)
+    val tabs = tabsOf(map != null && source != null && authors != null, blocks, tasks, plan)
     val current = chosen?.takeIf { it in tabs } ?: tabs.firstOrNull() ?: return
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(current)) {
@@ -104,25 +110,43 @@ fun HousekeepingTabs(
                 HousekeepingTab.TASKS -> {
                     tasks?.let { HousekeepingTasksScreen(it, request) }
                 }
+
+                HousekeepingTab.PLAN -> {
+                    PlanTab(plan, tasks)
+                }
             }
         }
     }
     form?.let { OutOfOrderForm(it) }
 }
 
-/** As abas visíveis, na ordem do enum: as do mapa com os estados dele ([rooms]), "Tarefas" com as [tasks]. */
+/**
+ * As abas visíveis, na ordem do enum: as do mapa com os estados dele ([rooms]), "Tarefas" com as [tasks] e "Plano do
+ * dia" com elas e o [plan] oferecido.
+ */
 private fun tabsOf(
     rooms: Boolean,
     blocks: OutOfOrderListState?,
     tasks: HousekeepingTasksState?,
+    plan: HousekeepingPlanState?,
 ): List<HousekeepingTab> =
     HousekeepingTab.entries.filter {
         when (it) {
             HousekeepingTab.MAP, HousekeepingTab.DISCREPANCIES -> rooms
             HousekeepingTab.BLOCKS -> rooms && blocks?.offered == true
             HousekeepingTab.TASKS -> tasks != null
+            HousekeepingTab.PLAN -> tasks != null && plan?.offered == true
         }
     }
+
+/** "Plano do dia", com o estado dele e o das tarefas (a data). */
+@Composable
+private fun PlanTab(
+    plan: HousekeepingPlanState?,
+    tasks: HousekeepingTasksState?,
+) {
+    if (plan != null && tasks != null) HousekeepingPlanScreen(plan, tasks)
+}
 
 /** "Mapa" ou "Divergências" (sem os estados do mapa, nada); a divergência clicada abre a UH no mapa e [onShowMap]. */
 @Composable

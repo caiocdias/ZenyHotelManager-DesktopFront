@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.housekeeping
 
+import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.ExtensibleEnumLabels
 import com.zeny.desktop.core.types.HotelClock
 import java.time.Instant
@@ -7,6 +8,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val INSTANT_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm")
+private val DAY_MONTH = DateTimeFormatter.ofPattern("dd/MM")
 
 /** Os textos de pessoa das tarefas da Governança. */
 object HousekeepingText {
@@ -37,6 +39,18 @@ object HousekeepingText {
     const val UNKNOWN_OUTCOME = "Não foi possível confirmar o pedido. Atualize a lista antes de pedir de novo."
     const val CANCEL = "Cancelar"
     const val SUBMIT = "Pedir"
+    const val TAB_PLAN = "Plano do dia"
+    const val NO_PLAN = "Sem plano para esta data."
+    const val SUGGEST = "Sugerir"
+    const val PUBLISH = "Publicar"
+    const val OUTSIDE = "Fora do plano"
+    const val INCLUDE = "Incluir"
+    const val MOVE = "Mover"
+    const val MOVE_TO = "Mover para"
+    const val REMOVE = "Retirar"
+    const val TASK_UNAVAILABLE = "Tarefa indisponível"
+    const val STALE_PLAN = "O plano mudou desde a última leitura. Confira e tente de novo."
+    const val NO_SCHEDULE = "Sem acesso à escala da data."
     private const val NO_TIME = "—"
 
     private val statuses =
@@ -69,7 +83,22 @@ object HousekeepingText {
     private val refusals =
         ExtensibleEnumLabels(mapOf("DO_NOT_DISTURB" to "Não perturbe", "GUEST_REFUSED" to "Recusada pelo hóspede"))
 
+    private val planStatuses = ExtensibleEnumLabels(mapOf("DRAFT" to "Rascunho", "PUBLISHED" to "Publicado"))
+
+    private val notNotifiedReasons =
+        ExtensibleEnumLabels(mapOf("NO_USER" to "Sem usuário no sistema", "NOT_DELIVERED" to "Aviso não entregue"))
+
     fun status(value: String): String = statuses.label(value)
+
+    fun planStatus(value: String): String = planStatuses.label(value)
+
+    fun notNotifiedReason(value: String): String = notNotifiedReasons.label(value)
+
+    /** "1 camareira avisada" ou "N camareiras avisadas". */
+    fun notified(count: Int): String = if (count == 1) "1 camareira avisada" else "$count camareiras avisadas"
+
+    /** A tarefa de outra data no plano: "De dd/MM". */
+    fun from(date: BusinessDate): String = "De ${date.value.format(DAY_MONTH)}"
 
     fun source(value: String): String = sources.label(value)
 

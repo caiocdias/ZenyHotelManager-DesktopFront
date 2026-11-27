@@ -1,9 +1,18 @@
 package com.zeny.desktop.app.housekeeping
 
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CleaningType
 import com.zeny.desktop.core.facade.CommonArea
+import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.HousekeepingTask
+import com.zeny.desktop.core.facade.NotNotified
+import com.zeny.desktop.core.facade.PlanChange
+import com.zeny.desktop.core.facade.PlanItem
+import com.zeny.desktop.core.facade.PlanPublication
+import com.zeny.desktop.core.facade.ScheduleEntry
+import com.zeny.desktop.core.facade.ScheduleKind
 import com.zeny.desktop.core.facade.TaskRequest
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.realtime.RealtimeEvent
@@ -21,6 +30,8 @@ internal const val CONFIG_READ = "housekeeping.config.read"
 internal const val REGISTRY_READ = "rooms.registry.read"
 internal const val STATUS_READ = "rooms.status.read"
 internal const val SCHEDULE_READ = "staff.schedule.read"
+internal const val EMPLOYEES_READ = "staff.employees.read"
+internal const val ASSIGNMENTS_MANAGE = "housekeeping.assignments.manage"
 internal const val TASKS_REQUEST = "housekeeping.tasks.request"
 internal const val HK_TOPIC = "housekeeping"
 internal const val TASK_EVENT = "housekeeping.task"
@@ -42,6 +53,34 @@ internal const val POOL = "0190f000-0000-7000-8000-00000000c002"
 internal const val CLOSED_AREA = "0190f000-0000-7000-8000-00000000c003"
 internal const val REQUESTED = "0190f000-0000-7000-8000-00000000a0ff"
 internal const val HOUSEKEEPER = "0190f000-0000-7000-8000-00000000e001"
+internal const val HOUSEKEEPER_2 = "0190f000-0000-7000-8000-00000000e002"
+internal const val HOUSEKEEPER_3 = "0190f000-0000-7000-8000-00000000e003"
+internal const val PLAN_ID = "0190f000-0000-7000-8000-00000000f001"
+internal const val HK_SECTOR = "0190f000-0000-7000-8000-00000000f101"
+internal const val FRONT_SECTOR = "0190f000-0000-7000-8000-00000000f102"
+internal const val BIA = "Bia Camareira"
+internal const val CAU = "Cau Camareira"
+
+/** Os setores: a governança (com a chave) e a recepção. */
+internal val SECTORS =
+    listOf(Department(HK_SECTOR, "Governança", "HOUSEKEEPING"), Department(FRONT_SECTOR, "Recepção", "RECEPTION"))
+
+internal fun shift(
+    employee: String,
+    name: String,
+    kind: ScheduleKind = ScheduleKind.SHIFT,
+    sector: String = HK_SECTOR,
+    date: BusinessDate = day(27),
+) = ScheduleEntry("entry-$employee-$kind-$sector", date, employee, name, sector, kind, null, null)
+
+internal fun hkPlan(
+    items: List<PlanItem> = emptyList(),
+    unassigned: List<String> = emptyList(),
+    status: String = "DRAFT",
+    version: Long = 1,
+    date: BusinessDate = day(27),
+) = AssignmentPlan(PLAN_ID, date, status, items, unassigned, version)
+
 internal const val NOTES = "Toalhas extras SIGILO"
 
 internal val SAO_PAULO: ZoneId = ZoneId.of("America/Sao_Paulo")
@@ -114,6 +153,35 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
     val heldPages = ArrayDeque<CompletableDeferred<Page<HousekeepingTask>>>()
     val heldTasks = ArrayDeque<CompletableDeferred<HousekeepingTask>>()
     val heldRequests = ArrayDeque<CompletableDeferred<Unit>>()
+    val heldPlans = ArrayDeque<CompletableDeferred<AssignmentPlan?>>()
+    val heldWrites = ArrayDeque<CompletableDeferred<Unit>>()
+    val heldSchedules = ArrayDeque<CompletableDeferred<Unit>>()
+
+    /** O plano por data, como o servidor o guarda; cada escrita sobe a versão. */
+    val plans = mutableMapOf<BusinessDate, AssignmentPlan>()
+
+    /** O rascunho que a sugestão devolve (sem ele, o plano corrente ou um vazio). */
+    var suggestion: AssignmentPlan? = null
+
+    /** As avisadas e as não avisadas da publicação. */
+    var notified = 0
+    var notNotified: List<NotNotified> = emptyList()
+
+    /** O que a publicação faz além de responder (outra sessão recebe o evento, por exemplo). */
+    var onPublish: () -> Unit = {}
+
+    var planFailure: Exception? = null
+    var writeFailure: Exception? = null
+    var scheduleFailure: Exception? = null
+
+    /** A escala por data e os setores. */
+    val schedules = mutableMapOf<BusinessDate, List<ScheduleEntry>>()
+    var departments: List<Department> = SECTORS
+
+    val planReads = mutableListOf<BusinessDate>()
+    val writes = mutableListOf<String>()
+    val housekeepersRequests = mutableListOf<BusinessDate>()
+    val namesRequests = mutableListOf<BusinessDate>()
 
     var tasksFailure: Exception? = null
     var taskFailure: Exception? = null
@@ -194,6 +262,102 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
         )
     }
 
+    override suspend fun plan(date: BusinessDate): AssignmentPlan? {
+        planReads += date
+        heldPlans.removeFirstOrNull()?.let { return it.await() }
+        planFailure?.let { throw it }
+        return plans[date]
+    }
+
+    override suspend fun suggest(
+        date: BusinessDate,
+        version: Long?,
+    ): AssignmentPlan =
+        write("suggest ${date.toApi()} v=$version", date, version) {
+            val current = plans[date]
+            val base = suggestion ?: current ?: hkPlan(date = date, version = 0)
+            base.copy(date = date, version = (current?.version ?: 0) + 1)
+        }
+
+    override suspend fun adjust(
+        date: BusinessDate,
+        version: Long,
+        change: PlanChange,
+    ): AssignmentPlan =
+        write("adjust ${date.toApi()} v=$version $change", date, version) {
+            val current = checkNotNull(plans[date]) { "ajuste sem plano" }
+            applied(current, change).copy(status = "DRAFT", version = current.version + 1)
+        }
+
+    override suspend fun publish(
+        date: BusinessDate,
+        version: Long,
+    ): PlanPublication {
+        val published =
+            write("publish ${date.toApi()} v=$version", date, version) {
+                checkNotNull(plans[date]) { "publicação sem plano" }.let {
+                    it.copy(status = "PUBLISHED", version = it.version + 1)
+                }
+            }
+        assignTasks(published)
+        onPublish()
+        return PlanPublication(published.id, date, published.status, published.version, notified, notNotified)
+    }
+
+    /** O servidor grava o plano publicado nas tarefas da lista: `ASSIGNED`, com a camareira e a posição. */
+    fun assignTasks(plan: AssignmentPlan) {
+        val byTask = plan.items.associateBy { it.taskId }
+        pages.replaceAll { _, page ->
+            Page(
+                page.items.map { task ->
+                    byTask[task.id]?.let {
+                        task.copy(
+                            status = "ASSIGNED",
+                            assignedEmployeeId = it.employeeId,
+                            assignmentPosition = it.position,
+                        )
+                    } ?: task
+                },
+                page.nextCursor,
+            )
+        }
+    }
+
+    /** Como o servidor: versão diferente da guardada, `412`; sem versão com o plano existente, `428`. */
+    private suspend fun write(
+        call: String,
+        date: BusinessDate,
+        version: Long?,
+        next: () -> AssignmentPlan,
+    ): AssignmentPlan {
+        writes += call
+        heldWrites.removeFirstOrNull()?.await()
+        val current = plans[date]
+        val failure =
+            when {
+                writeFailure != null -> writeFailure
+                current != null && version == null -> ApiError.Problem(428, "PRECONDITION_REQUIRED", null, emptyList())
+                current != null && version != current.version -> ApiError.PreconditionFailed(null)
+                else -> null
+            }
+        failure?.let { throw it }
+        return next().also { plans[it.date] = it }
+    }
+
+    override suspend fun scheduledHousekeepers(date: BusinessDate): List<Housekeeper> {
+        housekeepersRequests += date
+        heldSchedules.removeFirstOrNull()?.await()
+        scheduleFailure?.let { throw it }
+        return housekeepersOf(schedules[date].orEmpty(), departments)
+    }
+
+    override suspend fun scheduledNames(date: BusinessDate): Map<String, String> {
+        namesRequests += date
+        heldSchedules.removeFirstOrNull()?.await()
+        scheduleFailure?.let { throw it }
+        return schedules[date].orEmpty().associate { it.employeeId to it.employeeName }
+    }
+
     override suspend fun businessDay(): BusinessDay {
         businessDayRequests++
         return BusinessDay(businessDate, zone)
@@ -214,3 +378,40 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
             }
         }
 }
+
+/** O ajuste como o servidor o aplica: a tarefa sai de onde estava e entra na posição pedida; as posições renumeram. */
+private fun applied(
+    plan: AssignmentPlan,
+    change: PlanChange,
+): AssignmentPlan {
+    val taskId =
+        when (change) {
+            is PlanChange.Move -> change.taskId
+            is PlanChange.Remove -> change.taskId
+        }
+    val items = plan.items.filter { it.taskId != taskId }
+    val unassigned = plan.unassigned.filter { it != taskId }
+    val employee = (change as? PlanChange.Move)?.employeeId
+    val at = ((change as? PlanChange.Move)?.position ?: 1) - 1
+    return when {
+        change !is PlanChange.Move -> {
+            plan.copy(items = renumbered(items), unassigned = unassigned)
+        }
+
+        employee == null -> {
+            val placed = unassigned.toMutableList().also { it.add(at.coerceIn(0, unassigned.size), taskId) }
+            plan.copy(items = renumbered(items), unassigned = placed)
+        }
+
+        else -> {
+            val theirs = items.filter { it.employeeId == employee }.sortedBy { it.position }.toMutableList()
+            theirs.add(at.coerceIn(0, theirs.size), PlanItem(taskId, employee, 0))
+            plan.copy(items = renumbered(items.filter { it.employeeId != employee } + theirs), unassigned = unassigned)
+        }
+    }
+}
+
+private fun renumbered(items: List<PlanItem>): List<PlanItem> =
+    items
+        .groupBy { it.employeeId }
+        .flatMap { (_, theirs) -> theirs.mapIndexed { i, item -> item.copy(position = i + 1) } }

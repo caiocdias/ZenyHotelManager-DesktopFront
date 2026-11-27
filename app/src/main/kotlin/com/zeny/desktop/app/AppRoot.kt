@@ -56,6 +56,7 @@ import com.zeny.desktop.app.guests.GuestProfileDialog
 import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
+import com.zeny.desktop.app.housekeeping.HousekeepingPlanState
 import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
 import com.zeny.desktop.app.housekeeping.HousekeepingText
@@ -1070,12 +1071,14 @@ private suspend fun <T : Any> approveAction(
 
 private const val ROOMS_STATUS_READ = "rooms.status.read"
 private const val HOUSEKEEPING_TASKS_READ = "housekeeping.tasks.read"
+private const val HOUSEKEEPING_ASSIGNMENTS_MANAGE = "housekeeping.assignments.manage"
 
 /**
  * A Governança: as abas do mapa (com `rooms.status.read` e a porta do mapa) e a aba "Tarefas" (com
  * `housekeeping.tasks.read` e a porta das tarefas), com o formulário da avulsa, que nasce e fecha com ela (a tarefa
- * criada entra na lista; o resultado desconhecido a relê); a primeira visível é a padrão, e sem nenhuma das duas, só o
- * aviso.
+ * criada entra na lista; o resultado desconhecido a relê), e o "Plano do dia" (também com
+ * `housekeeping.assignments.manage`), na data da aba "Tarefas", que nasce e fecha com ela; a primeira visível é a
+ * padrão, e sem nenhuma das duas, só o aviso.
  * Os estados vivem enquanto a área está aberta na mesma sessão: nascem com a chave da porta, do [sessionId] da casca e
  * das [permissions] dela, e fecham ao sair da área, da casca ou da sessão (o `retry` de um mapa que sobrevivesse
  * reassinaria na sessão nova). Sem `rooms.status.read`, o mapa nem nasce (ele lê e assina ao nascer). Enquanto a
@@ -1117,8 +1120,17 @@ private fun HousekeepingArea(
                         HousekeepingRequestFormState(tasksPort, scope, permissions, tasks::add, tasks::refresh)
                     }
                 }
+            val plan =
+                remember(tasks) {
+                    if (tasksPort == null || tasks == null || HOUSEKEEPING_ASSIGNMENTS_MANAGE !in permissions) {
+                        null
+                    } else {
+                        HousekeepingPlanState(tasksPort, scope, permissions) { tasks.date }
+                    }
+                }
             DisposableEffect(tasks) { onDispose { tasks?.close() } }
             DisposableEffect(request) { onDispose { request?.close() } }
+            DisposableEffect(plan) { onDispose { plan?.close() } }
             HousekeepingTabs(
                 rooms?.map,
                 roomsSource,
@@ -1129,6 +1141,7 @@ private fun HousekeepingArea(
                 rooms?.form,
                 tasks,
                 request,
+                plan,
             )
         }
     }

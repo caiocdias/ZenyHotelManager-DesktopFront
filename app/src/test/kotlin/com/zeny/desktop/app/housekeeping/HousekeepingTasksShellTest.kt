@@ -1,11 +1,20 @@
 package com.zeny.desktop.app.housekeeping
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,8 +30,10 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovalInput
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.Me
+import com.zeny.desktop.core.facade.PlanItem
 import com.zeny.desktop.core.facade.ProbeResult
 import com.zeny.desktop.core.http.Page
+import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.design.theme.ZenyTheme
@@ -33,7 +44,10 @@ import kotlin.test.assertEquals
 private const val ME_ID = "0190f000-0000-7000-8000-0000000000a1"
 private const val AREA_LABEL = "Governança"
 
-/** A área Governança ligada à casca com as tarefas: a permissão de cada aba, a porta, a sessão e o fim do estado. */
+/**
+ * A área Governança ligada à casca com as tarefas e o plano: a permissão de cada aba, a porta, a sessão, o fim do
+ * estado e a publicação vista por outra sessão.
+ */
 @OptIn(ExperimentalTestApi::class)
 class HousekeepingTasksShellTest {
     private class Settings : LocalSettings {
@@ -201,4 +215,106 @@ class HousekeepingTasksShellTest {
             onNodeWithTag("hk-request-type-0").assertExists()
         }
     }
+
+    @Test
+    fun receptionistHasNoPlanTab() {
+        // A Recepcionista (sem .assignments.manage): nem a aba nem ação do plano.
+        val reception = FakeHousekeepingTasksSource()
+        reception.pages[day(27) to null] = Page(listOf(hkTask(TASK_A)), null)
+        reception.plans[day(27)] = hkPlan(listOf(PlanItem(TASK_A, HOUSEKEEPER, 1)))
+        shell(Fake(setOf(TASKS_READ, TASKS_REQUEST, CONFIG_READ), reception)) {
+            openArea()
+
+            onNodeWithTag("hk-tab-tasks").assertIsSelected()
+            onNodeWithTag("hk-tab-plan").assertDoesNotExist()
+            onNodeWithTag("hk-plan-suggest").assertDoesNotExist()
+            onNodeWithTag("hk-plan-publish").assertDoesNotExist()
+            assertEquals(emptyList(), reception.planReads)
+        }
+
+        // Só .assignments.manage, sem .tasks.read: também não.
+        val managerOnly = FakeHousekeepingTasksSource()
+        shell(Fake(setOf(ASSIGNMENTS_MANAGE, STATUS_READ), managerOnly, FakeRoomsSource())) {
+            openArea()
+
+            onNodeWithTag("housekeeping-tab-map").assertIsSelected()
+            onNodeWithTag("hk-tab-plan").assertDoesNotExist()
+            assertEquals(emptyList(), managerOnly.planReads)
+        }
+
+        // A Governanta tem a aba, na data da aba "Tarefas".
+        val governess = FakeHousekeepingTasksSource()
+        governess.pages[day(27) to null] = Page(listOf(hkTask(TASK_A)), null)
+        shell(Fake(PLANNER, governess)) {
+            openArea()
+
+            onNodeWithTag("hk-tab-plan").performClick()
+            waitForIdle()
+            onNodeWithTag("hk-plan-empty").assertTextContains("Sem plano para esta data.")
+            onNodeWithTag("hk-plan-suggest").assertExists()
+            assertEquals(listOf(day(27)), governess.planReads)
+        }
+    }
+
+    @Test
+    fun publicationUpdatesAnotherSessionList() {
+        val governess = FakeHousekeepingTasksSource()
+        val manager = FakeHousekeepingTasksSource()
+        listOf(governess, manager).forEach {
+            it.pages[day(27) to null] = Page(listOf(hkTask(TASK_A), hkTask(TASK_B)), null)
+            it.schedules[day(27)] = listOf(shift(HOUSEKEEPER, BIA), shift(HOUSEKEEPER_2, CAU))
+        }
+        governess.plans[day(27)] =
+            hkPlan(listOf(PlanItem(TASK_A, HOUSEKEEPER, 1), PlanItem(TASK_B, HOUSEKEEPER_2, 1)))
+        // O servidor grava a publicação nas tarefas e avisa as sessões pelo tópico.
+        governess.onPublish = {
+            manager.assignTasks(checkNotNull(governess.plans[day(27)]))
+            manager.emit(RealtimeEvent.Message(HK_TOPIC, PLAN_EVENT, PLAN_ID, 2))
+        }
+        // A outra sessão só lê as tarefas e a escala (sem o plano, que também releria as tarefas pelo evento).
+        val fakes = mapOf(GOVERNESS_SHELL to Fake(PLANNER, governess), MANAGER_SHELL to Fake(GOVERNESS, manager))
+        runComposeUiTest {
+            setContent {
+                val scope = rememberCoroutineScope()
+                Column {
+                    fakes.forEach { (tag, fake) ->
+                        val controller =
+                            remember { AppController(Settings(), { fake }, { ProbeResult.Ok("1.0") }, scope) }
+                        Box(Modifier.weight(1f).fillMaxWidth().testTag(tag)) {
+                            ZenyTheme { AppRoot(controller, devMode = false) }
+                        }
+                    }
+                }
+            }
+            fakes.keys.forEach { shell ->
+                inShell(shell, "login-user").performTextInput("ana")
+                inShell(shell, "login-password").performTextInput("segredo-123")
+                onNode(hasText("Entrar") and hasAnyAncestor(hasTestTag(shell))).performClick()
+                waitForIdle()
+                onNode(hasText(AREA_LABEL) and hasAnyAncestor(hasTestTag(shell))).performClick()
+                waitForIdle()
+            }
+            inShell(MANAGER_SHELL, "hk-task-0").assertTextContains("Pendente", substring = true)
+            val managerReads = manager.listRequests.size
+
+            inShell(GOVERNESS_SHELL, "hk-tab-plan").performClick()
+            waitForIdle()
+            inShell(GOVERNESS_SHELL, "hk-plan-publish").performClick()
+            waitForIdle()
+
+            assertEquals("publish 2026-11-27 v=1", governess.writes.single())
+            assertEquals(managerReads + 1, manager.listRequests.size, "a outra sessão não releu pelo evento")
+            inShell(MANAGER_SHELL, "hk-task-0").assertTextContains("Atribuída", substring = true)
+            inShell(MANAGER_SHELL, "hk-task-0").assertTextContains(BIA, substring = true)
+            inShell(MANAGER_SHELL, "hk-task-1").assertTextContains(CAU, substring = true)
+        }
+    }
+
+    private fun ComposeUiTest.inShell(
+        shell: String,
+        tag: String,
+    ): SemanticsNodeInteraction = onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag(shell)))
 }
+
+private const val GOVERNESS_SHELL = "shell-governess"
+private const val MANAGER_SHELL = "shell-manager"

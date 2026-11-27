@@ -60,7 +60,7 @@ fun HousekeepingTasksScreen(
                 }
             }
             request?.notice?.let { Text(it, Modifier.testTag("hk-request-unavailable")) }
-            DatePicker(state)
+            HousekeepingDatePicker(state)
             state.error?.let { error ->
                 Text(
                     error.userMessage,
@@ -88,8 +88,9 @@ fun HousekeepingTasksScreen(
     request?.let { HousekeepingRequestDialog(it) }
 }
 
+/** A data das abas da Governança (o campo, "Dia anterior", "Próximo dia" e "Hoje"), que vive nas [state] "Tarefas". */
 @Composable
-private fun DatePicker(state: HousekeepingTasksState) {
+internal fun HousekeepingDatePicker(state: HousekeepingTasksState) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = state::previous, modifier = Modifier.testTag("hk-tasks-previous")) {
             Text(HousekeepingText.PREVIOUS)

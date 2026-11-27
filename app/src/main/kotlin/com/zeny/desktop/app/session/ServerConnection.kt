@@ -11,7 +11,9 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
+import com.zeny.desktop.app.housekeeping.Housekeeper
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
+import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
@@ -39,6 +41,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.AppNotification
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ApprovalInput
+import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
@@ -87,6 +90,8 @@ import com.zeny.desktop.core.facade.OutOfOrderVersion
 import com.zeny.desktop.core.facade.PaymentInput
 import com.zeny.desktop.core.facade.PdfDocument
 import com.zeny.desktop.core.facade.PhotoUpload
+import com.zeny.desktop.core.facade.PlanChange
+import com.zeny.desktop.core.facade.PlanPublication
 import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.PreferenceChange
@@ -1187,6 +1192,30 @@ class CoreConnection(
 
             override suspend fun request(input: TaskRequest): HousekeepingTask = core.housekeeping.request(input)
 
+            override suspend fun plan(date: BusinessDate): AssignmentPlan? = core.housekeepingPlan.plan(date)
+
+            override suspend fun suggest(
+                date: BusinessDate,
+                version: Long?,
+            ): AssignmentPlan = core.housekeepingPlan.suggest(date, version)
+
+            override suspend fun adjust(
+                date: BusinessDate,
+                version: Long,
+                change: PlanChange,
+            ): AssignmentPlan = core.housekeepingPlan.adjust(date, version, change)
+
+            override suspend fun publish(
+                date: BusinessDate,
+                version: Long,
+            ): PlanPublication = core.housekeepingPlan.publish(date, version)
+
+            override suspend fun scheduledHousekeepers(date: BusinessDate): List<Housekeeper> =
+                housekeepersOf(core.staff.scheduleOf(date), core.staff.departments())
+
+            override suspend fun scheduledNames(date: BusinessDate): Map<String, String> =
+                core.staff.scheduleOf(date).associate { it.employeeId to it.employeeName }
+
             override suspend fun roomNumbers(): Map<String, String> =
                 core.rooms.statuses().associate { it.roomId.toString() to it.number }
 
@@ -1196,8 +1225,9 @@ class CoreConnection(
         }
 
     /**
-     * As tarefas sobre `core.housekeeping`, os números das UHs sobre `core.rooms`, o dia do hotel sobre `core.hotel` e
-     * o stream, `core.realtime`.
+     * As tarefas sobre `core.housekeeping`, o plano sobre `core.housekeepingPlan`, a escala e os setores sobre
+     * `core.staff`, os números das UHs sobre `core.rooms`, o dia do hotel sobre `core.hotel` e o stream,
+     * `core.realtime`.
      */
     override fun housekeepingTasksSource(): HousekeepingTasksSource = housekeepingTasks
 

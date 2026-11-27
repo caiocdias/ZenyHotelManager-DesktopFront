@@ -22,6 +22,7 @@ private const val TASKS_READ = "housekeeping.tasks.read"
 private const val CONFIG_READ = "housekeeping.config.read"
 private const val REGISTRY_READ = "rooms.registry.read"
 private const val STATUS_READ = "rooms.status.read"
+private const val SCHEDULE_READ = "staff.schedule.read"
 private const val TOPIC = "housekeeping"
 private const val TASK_EVENT = "housekeeping.task"
 private const val PLAN_EVENT = "housekeeping.assignment-plan"
@@ -72,8 +73,10 @@ data class TaskDetailView(
  *
  * Os nomes vêm com a leitura de cada um, lidos uma vez com sucesso (a falha tenta de novo na próxima recarga): o tipo
  * de limpeza com `housekeeping.config.read` (senão "Tipo de limpeza"), a área com `rooms.registry.read` (senão
- * "Área") e o número da UH com `rooms.status.read` (senão "UH"). A camareira aparece como "Camareira" (ou "Sem
- * camareira"). Os instantes vão no fuso do hotel (sem ele, "—"). [add] põe na lista, na hora, uma tarefa que a sessão
+ * "Área") e o número da UH com `rooms.status.read` (senão "UH"). A camareira atribuída aparece pelo nome da escala da
+ * data (com `staff.schedule.read`, de qualquer setor, relida a cada recarga da lista e descartada com a geração; sem
+ * ela, fora da escala ou na falha da leitura, "Camareira"), e a sem camareira, "Sem camareira". Os instantes vão no
+ * fuso do hotel (sem ele, "—"). [add] põe na lista, na hora, uma tarefa que a sessão
  * acabou de criar. As mutações correm no escopo da UI; [close] cancela a assinatura e o que voa.
  */
 @Suppress("TooManyFunctions") // as ações da tela e um passo por regra das releituras
@@ -86,6 +89,7 @@ class HousekeepingTasksState(
     private val readsTypes = CONFIG_READ in permissions
     private val readsAreas = REGISTRY_READ in permissions
     private val readsRooms = STATUS_READ in permissions
+    private val readsSchedule = SCHEDULE_READ in permissions
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private var generation = 0
@@ -95,6 +99,7 @@ class HousekeepingTasksState(
     private var typeNames: Map<String, String>? = null
     private var areaNames: Map<String, String>? = null
     private var roomNumbers: Map<String, String>? = null
+    private var housekeeperNames: Map<String, String> = emptyMap()
     private var zone: ZoneId? = null
     private var closed = false
 
@@ -272,10 +277,12 @@ class HousekeepingTasksState(
                 try {
                     val day = target ?: businessDate(mine)
                     loadNames()
+                    val names = if (readsSchedule) optional { source.scheduledNames(day) } else null
                     val next = CursorPager(PAGE_LIMIT) { cursor, limit -> source.tasksOf(day, cursor, limit) }
                     val items = next.next()
                     currentCoroutineContext().ensureActive()
                     if (mine != generation) return@launch
+                    housekeeperNames = names.orEmpty()
                     pager = next
                     shown = items
                     hasMore = next.hasMore
@@ -430,7 +437,8 @@ class HousekeepingTasksState(
         typeNames?.get(task.cleaningTypeId) ?: HousekeepingText.CLEANING_TYPE
 
     private fun housekeeperOf(task: HousekeepingTask): String =
-        if (task.assignedEmployeeId == null) HousekeepingText.NO_HOUSEKEEPER else HousekeepingText.HOUSEKEEPER
+        task.assignedEmployeeId?.let { housekeeperNames[it] ?: HousekeepingText.HOUSEKEEPER }
+            ?: HousekeepingText.NO_HOUSEKEEPER
 }
 
 /** A leitura [read] substitui a [known]: a conhecida não tem versão, ou a lida tem uma maior. */
