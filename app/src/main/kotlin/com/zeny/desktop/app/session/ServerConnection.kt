@@ -59,6 +59,7 @@ import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.EndOfDayPending
+import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.FoundOccupancy
@@ -94,6 +95,7 @@ import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
+import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
@@ -463,9 +465,26 @@ class CoreConnection(
             override suspend fun pending(): EndOfDayPending = core.endOfDay.pending()
 
             override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+
+            override suspend fun runs(
+                cursor: String?,
+                limit: Int,
+            ): Page<EndOfDayRun> = core.endOfDay.runs(cursor, limit)
+
+            override suspend fun run(id: String): EndOfDayRun = core.endOfDay.run(id)
+
+            override suspend fun issues(
+                runId: String,
+                cursor: String?,
+                limit: Int,
+            ): Page<RunIssue> = core.endOfDay.issues(runId, cursor, limit)
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
         }
 
-    /** O fechamento do dia sobre `core.endOfDay` e o fuso do hotel sobre `core.hotel`. */
+    /** O fechamento do dia sobre `core.endOfDay`, o dia do hotel sobre `core.hotel` e o stream, `core.realtime`. */
     override fun endOfDaySource(): EndOfDaySource = endOfDay
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`

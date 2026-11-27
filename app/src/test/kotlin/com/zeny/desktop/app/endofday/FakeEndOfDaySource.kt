@@ -1,14 +1,23 @@
 package com.zeny.desktop.app.endofday
 
+import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.EndOfDayPending
+import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.PendingCashierShift
 import com.zeny.desktop.core.facade.PendingFnrhSubmission
 import com.zeny.desktop.core.facade.PendingFolio
 import com.zeny.desktop.core.facade.PendingReceipt
+import com.zeny.desktop.core.facade.RunIssue
+import com.zeny.desktop.core.facade.RunStep
+import com.zeny.desktop.core.http.Page
+import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.Money
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -29,6 +38,10 @@ internal const val FOLIO_ID = "0190f000-0000-7000-8000-0000000000b1"
 internal const val RESERVATION_ID = "0190f000-0000-7000-8000-0000000000c1"
 internal const val FOLIO_NUMBER = "F-SIGILO-0042"
 internal const val RESERVATION_CODE = "R-SIGILO-0099"
+internal const val RUN_ID = "0190f000-0000-7000-8000-0000000000f1"
+internal const val RUN_OLD = "0190f000-0000-7000-8000-0000000000f2"
+internal const val RUN_NEW = "0190f000-0000-7000-8000-0000000000f3"
+internal const val EOD_TOPIC = "end-of-day"
 
 internal val SAO_PAULO: ZoneId = ZoneId.of("America/Sao_Paulo")
 
@@ -84,9 +97,48 @@ internal fun pendingOf(
     receipts: List<PendingReceipt> = listOf(pix()),
 ) = EndOfDayPending(folios, shifts, fnrh, receipts)
 
+/** 06:00Z é 03:00 em São Paulo. */
+internal val STARTED: Instant = Instant.parse("2026-11-27T06:00:00Z")
+internal val FINISHED: Instant = Instant.parse("2026-11-27T06:01:00Z")
+
+internal fun runStep(
+    name: String,
+    position: Int,
+    status: String = "COMPLETED",
+    result: String? = "Feito",
+    started: Boolean = true,
+) = RunStep(name, position, status, 1, STARTED.takeIf { started }, FINISHED.takeIf { started }, result)
+
+@Suppress("LongParameterList") // os campos da execução que os testes variam
+internal fun eodRun(
+    id: String = RUN_ID,
+    date: BusinessDate = day(26),
+    status: String = "COMPLETED",
+    trigger: String = "AUTOMATIC",
+    version: Long = 1,
+    steps: List<RunStep> = listOf(runStep("Lançar diárias", 1)),
+) = EndOfDayRun(id, date, status, trigger, STARTED, FINISHED.takeIf { status != "RUNNING" }, version, steps)
+
+internal fun runIssue(
+    id: String,
+    kind: String = "CASHIER_SHIFT_OPEN",
+    message: String = "Turno T-7 aberto",
+    step: String? = "end-of-day-pending",
+    resolved: Boolean = false,
+) = RunIssue(id, kind, message, step, resolved, Instant.parse("2026-11-27T06:00:30Z"))
+
+internal fun runEvent(
+    id: String = RUN_ID,
+    version: Long = 2,
+) = RealtimeEvent.Message(EOD_TOPIC, "endofday.run", id, version)
+
 internal val NOTHING_PENDING = EndOfDayPending(emptyList(), emptyList(), emptyList(), emptyList())
 
-/** A porta do fechamento num teste: as pendências, o fuso, as leituras pedidas e as canceladas. */
+/**
+ * A porta do fechamento num teste: as pendências, o fuso, as execuções (por cursor), a execução por id, as pendências
+ * da execução (por id e cursor), a data operacional, o stream e as leituras pedidas e as canceladas.
+ */
+@Suppress("TooManyFunctions") // uma operação por leitura da porta, mais o stream
 internal class FakeEndOfDaySource : EndOfDaySource {
     var pending: EndOfDayPending = pendingOf()
     var zone: ZoneId? = SAO_PAULO
@@ -111,4 +163,78 @@ internal class FakeEndOfDaySource : EndOfDaySource {
     }
 
     override suspend fun hotelZone(): ZoneId? = zone
+
+    /** As páginas das execuções, pelo cursor pedido (nulo: a primeira). */
+    val runPages = mutableMapOf<String?, Page<EndOfDayRun>>(null to Page(listOf(eodRun()), null))
+
+    /** A execução por id; sem ela, a da primeira página com o mesmo id. */
+    val runsById = mutableMapOf<String, EndOfDayRun>()
+
+    /** As pendências da execução, pelo id e pelo cursor pedido. */
+    val issuePages = mutableMapOf<Pair<String, String?>, Page<RunIssue>>()
+
+    var runsFailure: Exception? = null
+    var runFailure: Exception? = null
+
+    /** Cada leitura da execução espera pelo próximo, quando há: o teste devolve as respostas na ordem que quiser. */
+    val heldRuns = ArrayDeque<CompletableDeferred<EndOfDayRun>>()
+
+    var businessDate: BusinessDate = day(27)
+
+    val runsRequests = mutableListOf<String?>()
+    val runRequests = mutableListOf<String>()
+    val issuesRequests = mutableListOf<Pair<String, String?>>()
+    val limits = mutableSetOf<Int>()
+
+    var subscriptions = 0
+    var activeSubscriptions = 0
+    val subscribedTopics = mutableListOf<Set<String>>()
+    private val channel = Channel<RealtimeEvent>(Channel.UNLIMITED)
+
+    fun emit(event: RealtimeEvent) {
+        channel.trySend(event)
+    }
+
+    override suspend fun runs(
+        cursor: String?,
+        limit: Int,
+    ): Page<EndOfDayRun> {
+        runsRequests += cursor
+        limits += limit
+        runsFailure?.let { throw it }
+        return runPages[cursor] ?: Page(emptyList(), null)
+    }
+
+    override suspend fun run(id: String): EndOfDayRun {
+        runRequests += id
+        heldRuns.removeFirstOrNull()?.let { return it.await() }
+        runFailure?.let { throw it }
+        return runsById[id]
+            ?: runPages.values.flatMap { it.items }.firstOrNull { it.id == id }
+            ?: error("execução fora do servidor de mentira")
+    }
+
+    override suspend fun issues(
+        runId: String,
+        cursor: String?,
+        limit: Int,
+    ): Page<RunIssue> {
+        issuesRequests += runId to cursor
+        limits += limit
+        return issuePages[runId to cursor] ?: Page(emptyList(), null)
+    }
+
+    override suspend fun businessDay(): BusinessDay = BusinessDay(businessDate, zone)
+
+    override fun events(topics: Set<String>): Flow<RealtimeEvent> =
+        flow {
+            subscriptions++
+            activeSubscriptions++
+            subscribedTopics += topics
+            try {
+                for (event in channel) emit(event)
+            } finally {
+                activeSubscriptions--
+            }
+        }
 }

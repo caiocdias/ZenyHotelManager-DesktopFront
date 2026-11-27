@@ -63,7 +63,8 @@ private enum class EndOfDayTab(
 /**
  * A área "Fechamento do dia": a aba "Pendências" (com `reporting.pending.read`) e a aba "Execuções" (com
  * `endofday.runs.read`); a primeira visível é a padrão. O estado das pendências nasce com a chave da porta, do
- * [sessionId], das [permissions] e do [user] da casca, lê ao nascer e fecha ao sair da área, da casca ou da sessão. O
+ * [sessionId], das [permissions] e do [user] da casca, e o das execuções com a da porta, do [sessionId] e das
+ * [permissions]; os dois leem ao nascer e fecham ao sair da área, da casca ou da sessão. O
  * detalhe da reserva ("Ver reserva") usa a porta da Recepção, com `reservations.reservations.read`; a conta ("Abrir
  * conta"), o portador da conta da casca, com `billing.folios.read`; "Ir para o caixa" é o [onOpenShift] da casca.
  * Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso.
@@ -92,6 +93,11 @@ fun EndOfDayArea(
                     if (PENDING_READ in permissions) EndOfDayPendingState(source, scope, permissions, user) else null
                 }
             DisposableEffect(pending) { onDispose { pending?.close() } }
+            val runs =
+                remember(source, sessionId, permissions) {
+                    if (RUNS_READ in permissions) EndOfDayRunsState(source, scope, permissions) else null
+                }
+            DisposableEffect(runs) { onDispose { runs?.close() } }
             val detail =
                 remember(reception, sessionId, permissions) {
                     reception?.takeIf { RESERVATIONS_READ in permissions }?.let { ReservationDetailState(it, scope) }
@@ -100,8 +106,13 @@ fun EndOfDayArea(
             val folio = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift)
             EndOfDayTabs(sessionId, permissions) { tab ->
                 when (tab) {
-                    EndOfDayTab.PENDING -> pending?.let { EndOfDayPendingScreen(it, folio, detail, onOpenShift) }
-                    EndOfDayTab.RUNS -> Box(Modifier.fillMaxSize().testTag("eod-runs"))
+                    EndOfDayTab.PENDING -> {
+                        pending?.let { EndOfDayPendingScreen(it, folio, detail, onOpenShift) }
+                    }
+
+                    EndOfDayTab.RUNS -> {
+                        runs?.let { Box(Modifier.fillMaxSize().testTag("eod-runs")) { EndOfDayRunsScreen(it) } }
+                    }
                 }
             }
         }

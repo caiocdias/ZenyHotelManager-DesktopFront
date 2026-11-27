@@ -1,5 +1,8 @@
 package com.zeny.desktop.app.endofday
 
+import com.zeny.desktop.core.facade.EndOfDayRun
+import com.zeny.desktop.core.facade.RunIssue
+import com.zeny.desktop.core.facade.RunStep
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.ExtensibleEnumLabels
 import com.zeny.desktop.core.types.HotelClock
@@ -13,6 +16,7 @@ import java.time.format.DateTimeFormatter
 private val INSTANT_FORMAT = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm")
 
 /** Os textos de pessoa do fechamento do dia. */
+@Suppress("TooManyFunctions") // um texto por linha que a área mostra
 object EndOfDayText {
     const val AREA = "Fechamento do dia"
     const val UNAVAILABLE = "Fechamento do dia indisponível nesta conexão."
@@ -34,6 +38,12 @@ object EndOfDayText {
     const val FOLIO_DIALOG = "Conta"
     const val CLOSE = "Fechar"
     const val REMOVED_RESERVATION = "Reserva removida"
+    const val NO_RUNS = "Nenhum fechamento registrado."
+    const val NO_ISSUES = "Nenhuma pendência neste fechamento."
+    const val LOAD_MORE = "Carregar mais"
+    const val STEPS = "Etapas"
+    const val RUN_ISSUES = "Pendências do fechamento"
+    const val RESOLVED = "Resolvida"
     private const val NO_TIME = "—"
     private const val SEPARATOR = " · "
 
@@ -71,6 +81,22 @@ object EndOfDayText {
         )
 
     private val methods = ExtensibleEnumLabels(mapOf("PIX" to "Pix"))
+
+    private val runStatuses =
+        ExtensibleEnumLabels(mapOf("RUNNING" to "Em andamento", "FAILED" to "Com falha", "COMPLETED" to "Concluída"))
+
+    private val stepStatuses =
+        ExtensibleEnumLabels(
+            mapOf(
+                "PENDING" to "Pendente",
+                "RUNNING" to "Em andamento",
+                "COMPLETED" to "Concluída",
+                "FAILED" to "Com falha",
+                "SKIPPED" to "Pulada",
+            ),
+        )
+
+    private val triggers = ExtensibleEnumLabels(mapOf("AUTOMATIC" to "Automático", "MANUAL" to "Manual"))
 
     /** "Conta <número> · Reserva <código> · Saída: dd/MM/aaaa · Saldo: R$ …". */
     fun folio(
@@ -131,6 +157,46 @@ object EndOfDayText {
             MoneyInput.format(amount),
             "Forma: ${methods.label(method)}",
             "Confirmado em: ${instant(confirmedAt, zone)}",
+        ).joinToString(SEPARATOR)
+
+    /** "dd/MM/aaaa · <situação> · Disparo: … · Início: dd/MM/aaaa HH:mm" e, se terminou, "· Fim: …". */
+    fun run(
+        run: EndOfDayRun,
+        zone: ZoneId?,
+    ): String =
+        listOfNotNull(
+            DateInput.format(run.businessDate),
+            runStatuses.label(run.status),
+            "Disparo: ${triggers.label(run.trigger)}",
+            "Início: ${instant(run.startedAt, zone)}",
+            run.finishedAt?.let { "Fim: ${instant(it, zone)}" },
+        ).joinToString(SEPARATOR)
+
+    /** O nome como o servidor manda, a situação, as tentativas e, se houver, o início, o fim e o resultado. */
+    fun step(
+        step: RunStep,
+        zone: ZoneId?,
+    ): String =
+        listOfNotNull(
+            step.name,
+            stepStatuses.label(step.status),
+            step.startedAt?.let { "Início: ${instant(it, zone)}" },
+            step.finishedAt?.let { "Fim: ${instant(it, zone)}" },
+            "Tentativas: ${step.attempts}",
+            step.result?.let { "Resultado: $it" },
+        ).joinToString(SEPARATOR)
+
+    /** O `kind` e a `message` como o servidor manda, a etapa (se houver), a hora e, se for o caso, "Resolvida". */
+    fun issue(
+        issue: RunIssue,
+        zone: ZoneId?,
+    ): String =
+        listOfNotNull(
+            issue.kind,
+            issue.message,
+            issue.stepName?.let { "Etapa: $it" },
+            "Registrada em: ${instant(issue.createdAt, zone)}",
+            RESOLVED.takeIf { issue.resolved },
         ).joinToString(SEPARATOR)
 
     /** O instante no fuso do hotel; sem o fuso, "—" (nunca o da JVM). */
