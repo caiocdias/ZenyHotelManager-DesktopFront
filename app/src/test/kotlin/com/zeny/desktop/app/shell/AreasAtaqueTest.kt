@@ -221,11 +221,13 @@ class AreasAtaqueTest {
         setOf("checklists.executions.read", "checklists.executions.execute", "checklists.templates.read")
     private val checklistsExecutor = setOf("checklists.executions.read", "checklists.executions.execute")
 
+    /** O conjunto da Governanta da E03, sem as permissões de staff (`staff.*`): o real, com elas, é o teste da E06. */
     @Test
     fun realHousekeeperSeesHousekeepingAndChecklists() {
         assertEquals(listOf(Area.HOUSEKEEPING, Area.CHECKLISTS), seen(housekeeper + checklistsManager))
     }
 
+    /** O conjunto da Manutenção da E03, sem as permissões de staff (`staff.*`): o real, com elas, é o teste da E06. */
     @Test
     fun realMaintenanceSeesOnlyChecklists() {
         assertEquals(listOf(Area.CHECKLISTS), seen(maintenance + checklistsExecutor))
