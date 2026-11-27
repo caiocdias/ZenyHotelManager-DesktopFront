@@ -36,6 +36,12 @@ interface HousekeepingGateway {
     /** Todos os tipos de limpeza, na ordem do servidor. */
     suspend fun cleaningTypes(): List<CleaningTypeFound>
 
+    /** As UHs que já têm avulsa (`AD_HOC`) do tipo [cleaningTypeId] na [date], de qualquer status. */
+    suspend fun adHocRooms(
+        date: LocalDate,
+        cleaningTypeId: String,
+    ): Set<String>
+
     /** Pede a avulsa; a recusa vem como `ApiError` (`409 HOUSEKEEPING_TASK_ALREADY_EXISTS`: já existe). */
     suspend fun request(task: AdHocTaskSpec)
 }
@@ -44,8 +50,9 @@ interface HousekeepingGateway {
  * Semeia, com a sessão do administrador e depois das reservas (o `arrivalExpected` da tarefa é o retrato do momento
  * da criação), 3 tarefas avulsas na data operacional: 2 em UHs vagas (sem reserva do seed e fora de OOO; a primeira
  * com as observações da demo) e 1 na UH de uma chegada do seed ainda `CONFIRMED` e alocada na UH do catálogo (a
- * primeira, na ordem do catálogo). Sem essa chegada, a terceira vai para outra UH vaga, com aviso. O tipo é o ativo de
- * chave `CHECKOUT` ou, na falta, o primeiro ativo; sem nenhum ativo, só avisa. O `409
+ * primeira, na ordem do catálogo). Sem essa chegada, a terceira vai para outra UH vaga, com aviso. Uma UH-alvo que já
+ * tem a avulsa do seed na data vem antes da regra, para a escolha não mudar com o estado da reserva. O tipo é o ativo
+ * de chave `CHECKOUT` ou, na falta, o primeiro ativo; sem nenhum ativo, só avisa. O `409
  * HOUSEKEEPING_TASK_ALREADY_EXISTS` (mesmo local, data e tipo) conta como já existe: repetir não cria nada.
  */
 class HousekeepingSeeder(
@@ -68,9 +75,8 @@ class HousekeepingSeeder(
             data.rooms
                 .filter { !it.outOfOrder && it.number !in reserved }
                 .mapNotNull { config.roomIds[it.number] }
-        val arrival = allocatedArrival(data, config)
-        if (arrival == null) report.warn(NO_ALLOCATED_ARRIVAL)
-        val rooms = vacant.take(VACANT_TASKS) + listOfNotNull(arrival ?: vacant.getOrNull(VACANT_TASKS))
+        val third = thirdRoom(data, config, vacant.getOrNull(VACANT_TASKS), today, type)
+        val rooms = vacant.take(VACANT_TASKS) + listOfNotNull(third)
         var created = 0
         var kept = 0
         rooms.forEachIndexed { index, roomId ->
@@ -85,13 +91,33 @@ class HousekeepingSeeder(
         return (active.firstOrNull { it.key == CHECKOUT_KEY } ?: active.firstOrNull())?.id
     }
 
+    /**
+     * A UH da terceira avulsa. Primeiro a UH-alvo (as das chegadas do catálogo, depois a vaga de reserva [fallback])
+     * que já tem a avulsa do seed na data: repetir depois do check-in da chegada não cria outra noutra UH. Sem ela, a
+     * da chegada do seed ainda alocada; sem chegada, a [fallback], com aviso.
+     */
+    private suspend fun thirdRoom(
+        data: DemoData,
+        config: SeededConfig,
+        fallback: String?,
+        today: LocalDate,
+        type: String,
+    ): String? {
+        val targets = arrivalSpecs(data).mapNotNull { config.roomIds[it.roomNumber] } + listOfNotNull(fallback)
+        val existing = gateway.adHocRooms(today, type)
+        return targets.firstOrNull { it in existing }
+            ?: allocatedArrival(data, config)
+            ?: fallback.also { report.warn(NO_ALLOCATED_ARRIVAL) }
+    }
+
+    private fun arrivalSpecs(data: DemoData) = data.reservations.filter { !it.checkIn && it.roomNumber != null }
+
     /** A UH da primeira chegada do seed (sem check-in no catálogo) que segue `CONFIRMED` e alocada nela. */
     private suspend fun allocatedArrival(
         data: DemoData,
         config: SeededConfig,
     ): String? =
-        data.reservations
-            .filter { !it.checkIn && it.roomNumber != null }
+        arrivalSpecs(data)
             .firstNotNullOfOrNull { spec ->
                 val roomId = config.roomIds[spec.roomNumber]
                 val found = bookings.findReservation(spec.externalId)

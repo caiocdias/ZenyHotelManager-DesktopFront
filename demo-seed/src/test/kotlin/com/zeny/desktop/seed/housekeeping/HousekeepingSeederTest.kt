@@ -24,6 +24,11 @@ internal class FakeHousekeepingGateway : HousekeepingGateway {
 
     override suspend fun cleaningTypes(): List<CleaningTypeFound> = types
 
+    override suspend fun adHocRooms(
+        date: LocalDate,
+        cleaningTypeId: String,
+    ): Set<String> = stored.filter { it.date == date && it.cleaningTypeId == cleaningTypeId }.map { it.roomId }.toSet()
+
     override suspend fun request(task: AdHocTaskSpec) {
         calls++
         val duplicate =
@@ -145,5 +150,43 @@ class HousekeepingSeederTest {
             seed()
 
             assertEquals("room-102", gateway.stored.last().roomId, "a próxima chegada alocada do seed")
+        }
+
+    @Test
+    fun rerunAfterTheArrivalCheckInCreatesNothing() =
+        runTest {
+            allocatedArrival()
+            seed()
+            // A demo fez o check-in da chegada: a reserva não está mais CONFIRMED.
+            bookings.reservations["DEMO-SEED-A1"] = ReservationRef("res-a1", "IN_HOUSE", "room-101")
+            val again = seed()
+
+            assertEquals(3, gateway.stored.size, "uma quarta avulsa noutra UH")
+            assertEquals(listOf("Tarefas de governança: 0 avulsas criadas, 3 já existiam"), again.lines())
+        }
+
+    @Test
+    fun rerunAfterTheFallbackKeepsTheFallbackRoom() =
+        runTest {
+            seed()
+            val fallback = gateway.stored.last().roomId
+            // A chegada passou a estar alocada: a avulsa da UH vaga já existe e fica.
+            allocatedArrival()
+            val again = seed()
+
+            assertEquals(3, gateway.stored.size)
+            assertEquals(fallback, gateway.stored.last().roomId)
+            assertEquals(listOf("Tarefas de governança: 0 avulsas criadas, 3 já existiam"), again.lines())
+        }
+
+    @Test
+    fun anotherTypeOnTheArrivalRoomDoesNotCount() =
+        runTest {
+            // Uma avulsa de outro tipo na UH da chegada não é a do seed: a terceira segue a regra da chegada.
+            gateway.stored += AdHocTaskSpec("room-108", "type-stay", date, null)
+            allocatedArrival()
+            seed()
+
+            assertEquals("room-101", gateway.stored.last().roomId)
         }
 }

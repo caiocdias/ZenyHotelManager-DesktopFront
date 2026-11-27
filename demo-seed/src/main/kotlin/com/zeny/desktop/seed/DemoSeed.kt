@@ -3,6 +3,7 @@ package com.zeny.desktop.seed
 import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.TaskRequest
+import com.zeny.desktop.core.http.CursorPager
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.seed.booking.BookingGateway
 import com.zeny.desktop.seed.booking.BookingSeeder
@@ -53,6 +54,10 @@ import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.util.Locale
 
+/** A maior página das tarefas que o contrato aceita. */
+private const val TASKS_PAGE = 200
+private const val AD_HOC = "AD_HOC"
+
 /** Tudo o que o programa usa depois de abrir o administrador: a sessão e as portas ligadas a ela. */
 data class AdminContext(
     val session: SessionPort,
@@ -88,12 +93,28 @@ data class AdminContext(
     var housekeeping: HousekeepingGateway? = null
 }
 
-/** As avulsas do seed sobre `seed.core.housekeeping`: a fachada do `core` já lê os tipos e pede a avulsa. */
-private class CoreHousekeepingGateway(
+/** As avulsas do seed sobre `seed.core.housekeeping`: a fachada do `core` lê as tarefas e os tipos e pede a avulsa. */
+internal class CoreHousekeepingGateway(
     private val core: ZenyCore,
 ) : HousekeepingGateway {
     override suspend fun cleaningTypes(): List<CleaningTypeFound> =
         core.housekeeping.cleaningTypes().map { CleaningTypeFound(it.id, it.key, it.active) }
+
+    override suspend fun adHocRooms(
+        date: LocalDate,
+        cleaningTypeId: String,
+    ): Set<String> {
+        val day = BusinessDate(date)
+        val pager = CursorPager(TASKS_PAGE) { cursor, limit -> core.housekeeping.tasksOf(day, cursor, limit) }
+        val rooms = mutableSetOf<String>()
+        while (pager.hasMore) {
+            pager
+                .next()
+                .filter { it.source == AD_HOC && it.cleaningTypeId == cleaningTypeId }
+                .mapNotNullTo(rooms) { it.roomId }
+        }
+        return rooms
+    }
 
     override suspend fun request(task: AdHocTaskSpec) {
         val date = BusinessDate(task.date)
