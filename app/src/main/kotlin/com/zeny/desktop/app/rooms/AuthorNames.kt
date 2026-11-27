@@ -12,6 +12,11 @@ private const val USERS_READ = "iam.users.read"
 internal const val SYSTEM_AUTHOR = "Sistema"
 internal const val OTHER_AUTHOR = "Outro usuário"
 
+/** A leitura dos nomes dos usuários (id → nome) de que o [AuthorNames] precisa; exige `iam.users.read`. */
+fun interface UserNamesSource {
+    suspend fun userNames(): UserNames
+}
+
 /**
  * O autor de uma mudança ou observação como a tela o mostra, nunca o id: sem autor, [SYSTEM_AUTHOR]; o [user] da
  * casca, o nome que ela já leu; com `iam.users.read`, o nome lido de `GET /api/v1/users`; sem a permissão, ou com a
@@ -20,7 +25,7 @@ internal const val OTHER_AUTHOR = "Outro usuário"
  * leitura cancelada, sim, porque não chegou ao fim). Os nomes nunca vão ao [toString].
  */
 class AuthorNames(
-    private val source: RoomsSource,
+    private val source: UserNamesSource,
     permissions: Set<String>,
     private val user: SessionUser?,
 ) {

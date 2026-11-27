@@ -76,4 +76,16 @@ class AuthorNamesTest {
             val text = authors.toString()
             assertFalse("Bruno" in text || "Ana" in text, "nome no toString: $text")
         }
+
+    /** Qualquer porta com os nomes serve (os checklists usam a deles), e o mapa de UHs é uma delas. */
+    @Test
+    fun anyUserNamesSourceServes() =
+        runTest {
+            val names = userNamesOf(other to "Bruno Lima")
+            val minimal = UserNamesSource { names }
+            val rooms: UserNamesSource = FakeRoomsSource().apply { this.names = names }
+
+            assertEquals("Bruno Lima", AuthorNames(minimal, MANAGER, me).authorOf(other))
+            assertEquals("Bruno Lima", AuthorNames(rooms, MANAGER, me).authorOf(other))
+        }
 }

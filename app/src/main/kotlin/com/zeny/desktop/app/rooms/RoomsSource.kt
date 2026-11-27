@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
  * normalmente no fim da sessão e com o `ApiError` numa falha.
  */
 @Suppress("TooManyFunctions") // uma função por leitura e por ação do mapa
-interface RoomsSource {
+interface RoomsSource : UserNamesSource {
     suspend fun statuses(): List<RoomStatusResponse>
 
     suspend fun roomTypes(): List<RoomTypeResponse>
@@ -97,7 +97,7 @@ interface RoomsSource {
     ): ApprovableAction<OutOfOrderResponse>
 
     /** Id → nome dos usuários; exige `iam.users.read`. */
-    suspend fun userNames(): UserNames
+    override suspend fun userNames(): UserNames
 
     /** O dia do hotel, pelo fuso em que as horas aparecem. */
     suspend fun businessDay(): BusinessDay
