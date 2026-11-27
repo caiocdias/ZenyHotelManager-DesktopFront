@@ -34,6 +34,7 @@ class SeedReport {
     private var duplicatePairLine: String? = null
     private val careGuestLines = mutableMapOf<CareGuestKind, String>()
     private var attachmentLine: String? = null
+    private var checklistTemplateLine: String? = null
 
     /** Consumos de exemplo lançados e já presentes nas contas. Contados à parte dos `SeedItem`: não são cadastro. */
     var consumptionsCreated = 0
@@ -80,6 +81,23 @@ class SeedReport {
         attachmentLine = "anexo de hóspede: ${if (created) "criado" else "já existia"}"
     }
 
+    /**
+     * Linha do modelo de checklist: `created` é `true` se esta execução o criou (e publicou); `published`, se esta
+     * execução o publicou. Os dois `false`: já existia publicado.
+     */
+    fun checklistTemplate(
+        created: Boolean,
+        published: Boolean,
+    ) {
+        val outcome =
+            when {
+                created -> "criado e publicado"
+                published -> "publicado"
+                else -> "já existia"
+            }
+        checklistTemplateLine = "Modelo de checklist: $outcome"
+    }
+
     /** Aviso que não falha o seed; texto fixo, sem dado de hóspede ou empresa (LGPD). */
     fun warn(message: String) {
         warnings += message
@@ -93,7 +111,8 @@ class SeedReport {
 
     /**
      * A taxa de serviço vem logo depois do hotel (primeiro item), onde o seed a configura; a linha dos consumos
-     * fecha os itens, seguida da do par de duplicados e das do cuidado com o cadastro, e os avisos vêm por último.
+     * fecha os itens, seguida da do par de duplicados, das do cuidado com o cadastro e da do modelo de checklist, e os
+     * avisos vêm por último.
      */
     fun lines(): List<String> {
         val consumptions =
@@ -106,7 +125,7 @@ class SeedReport {
         val afterHotel = if (createdCount(SeedItem.HOTEL) + keptCount(SeedItem.HOTEL) > 0) 1 else 0
         return items.take(afterHotel) + listOfNotNull(serviceChargeLine) + items.drop(afterHotel) +
             listOfNotNull(duplicatePairLine) + CareGuestKind.entries.mapNotNull { careGuestLines[it] } +
-            listOfNotNull(attachmentLine) + warnings.map { "aviso: $it" }
+            listOfNotNull(attachmentLine, checklistTemplateLine) + warnings.map { "aviso: $it" }
     }
 
     /** Só rótulos e contagens; nunca o hash de identidade do objeto. */

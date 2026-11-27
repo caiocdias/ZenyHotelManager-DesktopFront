@@ -5,6 +5,8 @@ import com.zeny.desktop.seed.booking.BookingGateway
 import com.zeny.desktop.seed.booking.BookingSeeder
 import com.zeny.desktop.seed.booking.DuplicatePairGateway
 import com.zeny.desktop.seed.booking.DuplicatePairSeeder
+import com.zeny.desktop.seed.checklist.ChecklistGateway
+import com.zeny.desktop.seed.checklist.ChecklistSeeder
 import com.zeny.desktop.seed.cli.SeedConfig
 import com.zeny.desktop.seed.config.ConfigGateway
 import com.zeny.desktop.seed.config.ConfigSeeder
@@ -29,6 +31,7 @@ import com.zeny.desktop.seed.people.UserGateway
 import com.zeny.desktop.seed.people.UserSeeder
 import com.zeny.desktop.seed.people.shutDown
 import com.zeny.desktop.seed.sdk.SdkBookingGateway
+import com.zeny.desktop.seed.sdk.SdkChecklistGateway
 import com.zeny.desktop.seed.sdk.SdkConfigGateway
 import com.zeny.desktop.seed.sdk.SdkFolioGateway
 import com.zeny.desktop.seed.sdk.SdkGuestCareGateway
@@ -64,6 +67,9 @@ data class AdminContext(
 
     /** A porta do cuidado com o cadastro, no corpo pelo mesmo motivo; sem ela, os três itens não são semeados. */
     var guestCare: GuestCareGateway? = null
+
+    /** A porta dos modelos de checklist, no corpo pelo mesmo motivo; sem ela, o modelo da demo não é semeado. */
+    var checklists: ChecklistGateway? = null
 }
 
 /** O programa: abre o administrador, semeia configuração, usuários e reservas e imprime o relatório. */
@@ -100,6 +106,7 @@ object DemoSeed {
             it.folios = SdkFolioGateway(seed)
             it.duplicates = bookings
             it.guestCare = SdkGuestCareGateway(seed)
+            it.checklists = SdkChecklistGateway(seed)
         }
     }
 
@@ -169,6 +176,7 @@ object DemoSeed {
             admin.duplicates?.let { DuplicatePairSeeder(it, report).seed(data.duplicatePair, seeded) }
             // Depois do par: o anexo recusado só avisa, e uma recusa antes dele não desfaz o que já foi semeado.
             admin.guestCare?.let { GuestCareSeeder(it, report).seed(GuestCareCatalog.build()) }
+            admin.checklists?.let { ChecklistSeeder(it, report).seed() }
             return report
         } finally {
             admin.session.shutDown()

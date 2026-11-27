@@ -3,6 +3,7 @@ package com.zeny.desktop.seed
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.seed.booking.FakeBookingGateway
+import com.zeny.desktop.seed.checklist.FakeChecklistGateway
 import com.zeny.desktop.seed.cli.Secret
 import com.zeny.desktop.seed.cli.SeedConfig
 import com.zeny.desktop.seed.config.ConfigSeeder
@@ -51,6 +52,7 @@ class DemoSeedTest {
     private var pending: PendingGateway? = null
     private var future: FutureGateway? = null
     private var withPair = false
+    private var checklists: FakeChecklistGateway? = null
     private val lines = mutableListOf<String>()
 
     /** Os ids do falso de configuração são determinísticos: um falso descartável dá o `SeededConfig` esperado. */
@@ -64,6 +66,7 @@ class DemoSeedTest {
         session.signIn("admin", config.adminNewPassword ?: config.adminPassword)
         return AdminContext(session, { date }, configGateway, iam, bookings, traces, iam, pending, future)
             .also { if (withPair) it.duplicates = bookings }
+            .also { it.checklists = checklists }
     }
 
     private val ticks = longArrayOf(1_000_000_000L, 2_500_000_000L)
@@ -82,6 +85,18 @@ class DemoSeedTest {
             assertTrue(lines.any { it.startsWith("reservas: 11 criados, 0 já existiam") }, lines.toString())
             assertTrue(lines.any { it.startsWith("UHs: 20 criados") }, lines.toString())
             assertEquals("Concluído em 1,5 s.", lines.last())
+        }
+
+    @Test
+    fun checklistTemplateIsSeededWhenThePortIsWired() =
+        runTest {
+            iam.users.getValue("admin").mustChange = false
+            iam.users.getValue("admin").password = "Nova-Admin-12345"
+            val gateway = FakeChecklistGateway().also { checklists = it }
+            assertEquals(0, execute())
+            assertEquals(listOf("Vistoria da UH"), gateway.created.map { it.name })
+            assertEquals(1, gateway.published.size)
+            assertEquals("Modelo de checklist: criado e publicado", lines[lines.size - 2], lines.toString())
         }
 
     @Test
