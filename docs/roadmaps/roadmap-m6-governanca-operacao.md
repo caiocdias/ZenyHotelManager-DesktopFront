@@ -306,7 +306,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 |---|---|---|---|---|
 | E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #concluida | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
-| E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
+| E10 | Execução e inspeção das tarefas | #em-andamento | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
 **Bloco C — Manutenção, relatórios e hora prevista (rodada 5 do M0)**
@@ -947,7 +947,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E10 — Execução e inspeção das tarefas — #pendente
+## E10 — Execução e inspeção das tarefas — #em-andamento
 
 **Objetivo:** no detalhe da tarefa, a Governanta ou o Gerente registra a execução: inicia, pausa, retoma, recusa (não perturbe ou recusa do hóspede), tenta de novo e conclui, respondendo o checklist da tarefa, com foto quando o item pede. Depois, inspeciona a UH: inicia e conclui a inspeção, aprovando ou reprovando com os itens reprovados. Também há a inspeção voluntária de uma UH limpa. O mapa de UHs e a lista mostram o efeito ao vivo.
 
