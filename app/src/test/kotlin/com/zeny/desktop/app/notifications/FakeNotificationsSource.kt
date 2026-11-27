@@ -4,6 +4,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.AppNotification
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.NotificationPreference
+import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.types.BusinessDate
@@ -39,6 +40,14 @@ val SAMPLE_PREFERENCES =
         NotificationPreference("notifications.task-assigned", "Tarefa atribuída a você", true, true, false),
     )
 
+/** Uma parte do catálogo do servidor, com um obrigatório, em ordem de tipo. */
+val CATALOG_PREFERENCES =
+    listOf(
+        NotificationPreference("notifications.integration-failure", "Falha de integração", true, true, true),
+        NotificationPreference("notifications.room-released", "UH liberada", true, true, false),
+        NotificationPreference("notifications.task-assigned", "Tarefa atribuída a você", true, false, false),
+    )
+
 fun networkError(): ApiError = ApiError.Network(java.io.IOException("caiu"))
 
 /**
@@ -58,6 +67,7 @@ class FakeNotificationsSource : NotificationsSource {
     var readAllError: Exception? = null
     var preferencesError: Exception? = null
     var businessDayError: Exception? = null
+    var updateError: Exception? = null
 
     var holdCount = false
     val heldCount = mutableListOf<CompletableDeferred<Unit>>()
@@ -65,12 +75,15 @@ class FakeNotificationsSource : NotificationsSource {
     val heldReadAll = mutableListOf<CompletableDeferred<Unit>>()
     var holdPages = false
     val heldPages = mutableListOf<CompletableDeferred<Unit>>()
+    var holdUpdate = false
+    val heldUpdate = mutableListOf<CompletableDeferred<Unit>>()
 
     var countCalls = 0
     val pageCalls = mutableListOf<Pair<Boolean, String?>>()
     val readCalls = mutableListOf<String>()
     var readAllCalls = 0
     var preferencesCalls = 0
+    val updateCalls = mutableListOf<List<PreferenceChange>>()
     var businessDayCalls = 0
 
     var subscriptions = 0
@@ -141,6 +154,19 @@ class FakeNotificationsSource : NotificationsSource {
     override suspend fun preferences(): List<NotificationPreference> {
         preferencesCalls++
         preferencesError?.let { throw it }
+        return preferences
+    }
+
+    /** Como o servidor: define só os tipos enviados (os outros ficam) e devolve todos. */
+    override suspend fun updatePreferences(changes: List<PreferenceChange>): List<NotificationPreference> {
+        updateCalls += changes
+        if (holdUpdate) CompletableDeferred<Unit>().also { heldUpdate += it }.await()
+        updateError?.let { throw it }
+        preferences =
+            preferences.map { current ->
+                changes.firstOrNull { it.type == current.type }?.let { current.copy(inApp = it.inApp, push = it.push) }
+                    ?: current
+            }
         return preferences
     }
 

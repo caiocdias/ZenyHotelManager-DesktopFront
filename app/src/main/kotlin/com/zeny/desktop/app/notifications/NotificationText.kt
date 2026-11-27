@@ -13,6 +13,8 @@ object NotificationText {
     const val UNKNOWN_READ_RESULT = "Não foi possível confirmar a leitura."
     const val EMPTY = "Nenhuma notificação."
     const val DISCONNECTED = "As notificações pararam de se atualizar."
+    const val UNKNOWN_PREFERENCES_RESULT = "Não foi possível confirmar as preferências."
+    const val MANDATORY = "Obrigatório"
     private const val NO_TIME = "—"
 
     /** O número do sino: zero (ou ainda não lido) esconde; acima de 99, "99+". */

@@ -81,6 +81,7 @@ import com.zeny.desktop.core.facade.PdfDocument
 import com.zeny.desktop.core.facade.PhotoUpload
 import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
+import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.ReportPeriod
 import com.zeny.desktop.core.facade.ReservationChangeInput
@@ -1088,6 +1089,9 @@ class CoreConnection(
             override suspend fun readAll(): Int = core.notifications.readAll()
 
             override suspend fun preferences(): List<NotificationPreference> = core.notifications.preferences()
+
+            override suspend fun updatePreferences(changes: List<PreferenceChange>): List<NotificationPreference> =
+                core.notifications.updatePreferences(changes)
 
             override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
 

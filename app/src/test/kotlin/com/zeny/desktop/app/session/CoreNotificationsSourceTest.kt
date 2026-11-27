@@ -3,6 +3,7 @@ package com.zeny.desktop.app.session
 import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
+import com.zeny.desktop.core.facade.LocalValidationException
 import kotlinx.coroutines.test.runTest
 import java.util.UUID
 import kotlin.test.Test
@@ -58,6 +59,8 @@ class CoreNotificationsSourceTest {
                 // O id é validado pela fachada do `core`, antes de ir à rede.
                 assertFailsWith<IllegalArgumentException> { source.notification("não-é-uuid") }
                 assertFailsWith<IllegalArgumentException> { source.read("não-é-uuid") }
+                // A gravação também: a lista vazia é recusada pela fachada antes da rede.
+                assertFailsWith<LocalValidationException> { source.updatePreferences(emptyList()) }
             }
         }
 
