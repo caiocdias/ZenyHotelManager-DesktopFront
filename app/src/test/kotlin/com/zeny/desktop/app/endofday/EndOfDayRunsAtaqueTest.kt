@@ -253,6 +253,22 @@ class EndOfDayRunsAtaqueTest {
             )
         }
 
+    /** Risco "parsing": o `trigger` desconhecido aparece como "Outro (VALOR)" na linha e no detalhe. */
+    @Test
+    fun unknownTriggerShowsOther() =
+        runTest {
+            source.runPages[null] = Page(listOf(eodRun(status = "PAUSED", trigger = "SCHEDULED")), null)
+            val state = runsState()
+            state.open(RUN_ID)
+            runCurrent()
+
+            val line = assertNotNull(state.runs?.singleOrNull()).text
+            assertTrue(line.contains("Disparo: Outro (SCHEDULED)"), line)
+            assertTrue(line.contains("Outro (PAUSED)"), line)
+            val title = assertNotNull(state.detail).title
+            assertTrue(title.contains("Disparo: Outro (SCHEDULED)"), title)
+        }
+
     /**
      * Risco "autorização e aprovação": com uma aprovação pendente em outra tela da sessão, "Fechar o dia" não envia
      * nada e avisa; a escrita não fica presa.
