@@ -293,7 +293,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | Governança no mapa de UHs | #em-andamento | — | Status de governança, observações, sinalização, histórico e divergências |
+| E01 | Governança no mapa de UHs | #concluida | — | Status de governança, observações, sinalização, histórico e divergências |
 | E02 | OOO e OOS | #pendente | E01 | Lista, abertura, edição e liberação com aprovação |
 | E03 | Execução de checklists | #pendente | — | Execuções pendentes e avulsas, respostas, fotos e conclusão |
 | E04 | Relatórios de checklist | #pendente | E03 | Conformidade por modelo, itens mais reprovados e histórico por local |
@@ -325,7 +325,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 ---
 
-## E01 — Governança no mapa de UHs — #em-andamento
+## E01 — Governança no mapa de UHs — #concluida
 
 **Objetivo:** no mapa de UHs (M1), a governanta muda o status de governança de uma UH, registra observações e marca ou desmarca a sinalização de serviço. No painel lateral ela vê o histórico de status, e numa aba própria vê as divergências entre governança e recepção. As mudanças aparecem em tempo real nos outros clientes.
 
@@ -344,9 +344,9 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 **Critérios de aceite:**
 
-- [ ] Como Governanta do seed, mudar o status de uma UH a atualiza no mapa de outra sessão em até 2 s.
-- [ ] Como Recepcionista, as ações sem permissão não aparecem e, se forçadas, o `403` é tratado.
-- [ ] O histórico mostra a mudança com o autor e a hora no fuso do hotel.
+- [x] Como Governanta do seed, mudar o status de uma UH a atualiza no mapa de outra sessão em até 2 s.
+- [x] Como Recepcionista, as ações sem permissão não aparecem e, se forçadas, o `403` é tratado.
+- [x] O histórico mostra a mudança com o autor e a hora no fuso do hotel.
 
 **Validação obrigatória:**
 
@@ -374,16 +374,20 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
   - **Task 2**, `73a62a5..7a4b528`: o `core` recusa `ETag` em branco (`53dc5c3`), o estado das ações do painel (`5cd7de2`), o painel e a fiação da casca com sessão, permissões e `SessionUser` (`da8d3ee`), pelo desenvolvedor; o testador adaptou o ataque de sessão do mapa ao comportamento novo (`ee350ef`). Revisão de fatia (`revisor-seguranca`, opus): 2 Importantes (leitura de `ETag` sem ação a oferecer; sem "Tentar de novo" no painel) corrigidos na rodada 1 (`7a4b528`), re-revisão limpa;
   - **Task 3**, `7a4b528..42d44b6`: a porta e o `AuthorNames` (`85259be`), o histórico no painel (`3360f17`), a aba Divergências (`dfa8984`) e a `LiveRoomGovernanceCheck` (`42d44b6`). Revisão de fatia (`revisor-seguranca`, opus): 0 Críticos, 1 Importante de lacuna de teste (o filtro de duplicados do histórico), levado ao testador de etapa;
   - **testador de etapa:** `c32bfd7` (20 testes novos) e `66f4821` (teste vermelho do D1);
-  - **correção do fim da etapa:** `38d3650` (desenvolvedor: D1, a chave do `remember` dos autores e o limite da releitura).
-- **Revisão final** (`revisor-seguranca`, opus) sobre `2f18d14..42d44b6`: aprovada com ressalvas, 0 Críticos, 1 Importante (esta decisão em "Decisões para o usuário"), 3 Menores. Scanner limpo; seção "Revisão de arquitetura" coerente com o ledger; `Riscos:` sem omissão. Re-revisão escopada de `42d44b6..38d3650`: ver o fim desta lista.
+  - **correção do fim da etapa, rodada 1:** `38d3650` (desenvolvedor: D1, a chave do `remember` dos autores e o limite da releitura);
+  - **correção do fim da etapa, rodada 2:** `f6016df` (desenvolvedor: N1, o aviso da escrita mantido depois de uma releitura).
+- **Revisão final** (`revisor-seguranca`, opus):
+  - sobre `2f18d14..42d44b6`: aprovada com ressalvas, 0 Críticos, 1 Importante (esta decisão em "Decisões para o usuário"), 3 Menores. Scanner limpo; seção "Revisão de arquitetura" coerente com o ledger; `Riscos:` sem omissão;
+  - re-revisão de `42d44b6..38d3650` (com os 20 testes do testador, julgados legítimos): D1, a lacuna do filtro de duplicados e os dois Menores resolvidos, mas a correção do D1 trouxe o N1 (a limpeza da mensagem podia apagar o aviso de resultado desconhecido ou de `412`): bloqueada;
+  - re-revisão de `38d3650..f6016df`: N1 resolvido, com testes das três sequências, e a decisão do autor conferida neste handoff. **Veredito final: aprovado**, 0 Críticos e 0 Importantes em aberto.
 - **Critérios verificados:**
-  - **Mudar o status de uma UH como Governanta atualiza o mapa de outra sessão em até 2 s:** `LiveRoomGovernanceCheck` contra o `zeny-front` (Governanta pelo state holder real; mapa da Recepcionista noutra sessão): 52 a 54 ms. JUnit: 4 testes, 0 pulados, 0 falhas, no HEAD `42d44b6`, rodada pelo desenvolvedor e de novo pelo orquestrador.
+  - **Mudar o status de uma UH como Governanta atualiza o mapa de outra sessão em até 2 s:** `LiveRoomGovernanceCheck` contra o `zeny-front` (Governanta pelo state holder real; mapa da Recepcionista noutra sessão): 52 a 54 ms. JUnit: 4 testes, 0 pulados, 0 falhas, no HEAD `42d44b6`, rodada pelo desenvolvedor (saída no relatório dele) e de novo pelo orquestrador (contagem lida do XML logo depois; o arquivo foi sobrescrito em seguida pelo gate, que pula as verificações ao vivo). As rodadas de correção não mexeram no que a verificação exercita além das mensagens do painel.
   - **Recepcionista sem as ações e o `403` tratado:** `RoomActionsStateTest.actionsFollowThePermissions` e `forbiddenIsShownAndKeepsThePanel`; ao vivo, a Recepcionista só tem a sinalização, e a transição forçada recebe o `403` do servidor com a mensagem do catálogo, sem mudar a versão.
   - **Histórico com autor e hora no fuso do hotel:** `RoomHistoryStateTest.ownChangeShowsTheUserNameAndHotelTime`; ao vivo, a mudança da Governanta aparece com o nome dela, a origem "Manual" e a hora no fuso do hotel.
   - **Divergências:** `RoomDiscrepanciesStateTest` e `RoomDiscrepanciesScreenTest`; ao vivo, uma observação "Vaga" numa UH ocupada aparece na aba e é desfeita.
-  - **Gate do projeto** em `38d3650`: `./gradlew build` BUILD SUCCESSFUL (7 min 24 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados (busybox ausente, como antes).
+  - **Gate do projeto** em `b087b3e` (`f6016df` mais o primeiro commit deste handoff): `./gradlew build` BUILD SUCCESSFUL (7 min 2 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados (busybox ausente, como antes).
   - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `42d44b6`; nenhuma dependência mudou depois): 6 `gradle.lockfile` (sdk 190, design 361, app 359, core 194, demo-seed 194 e buildscript 131 pacotes), "No issues found".
-  - **Integridade** (`check_test_integrity.py --base 2f18d14`, em `38d3650`): exit 0, nenhum apontamento; 3 avisos `SEM_SOUL` nos commits do plano, justificados.
+  - **Integridade** (`check_test_integrity.py --base 2f18d14`, em `f6016df`): exit 0, nenhum apontamento; 3 avisos `SEM_SOUL` nos commits do plano, justificados.
 - **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
   - **Autor do histórico e das divergências.** O contrato só dá o UUID (`changedBy`, `observedBy`). Regra: nulo → "Sistema"; o usuário da sessão → o nome dele, que a casca já leu; com `iam.users.read` (só o Gerente, nos modelos) → o nome lido de `GET /api/v1/users`, uma vez por área e sessão; senão → "Outro usuário". Nunca o UUID. Alternativas descartadas: só "Sistema", o próprio usuário e "Outro usuário", sem ler `/users` (o Gerente perderia os nomes); um pedido ao servidor por um nome no histórico (ADR 0005), que não pode virar dependência. Efeito visível: para a Governanta e a Recepção, as mudanças de colegas aparecem como "Outro usuário". Custo de mudar: trocar a fonte dos nomes no `AuthorNames` (por exemplo, `GET /api/v1/employees`, que a Governanta lê, se o seed vincular colaborador a usuário).
   - **O `ShellState` guarda o usuário da sessão** (`SessionUser`, id e nome) junto com as permissões, e a casca o entrega à área Governança por parâmetro, como o ADR 0013 manda para as permissões.
@@ -391,6 +395,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
   - A E02 (OOO e OOS) usa o mesmo painel: o `RoomActionsState` e o ciclo `remember(source, sessionId, permissions, roomId)` + `onStatus` são o molde. Os rótulos da área ficam todos em `RoomDisplay.kt`.
   - A verificação ao vivo nova é `ZENY_LIVE_HOUSEKEEPING=1 ./gradlew :app:test --tests '*LiveRoomGovernanceCheck' --rerun`, com `ZENY_LIVE_HOUSEKEEPER_*` e `ZENY_LIVE_VIEWER_*`. Ela grava observações no ambiente (o servidor só acrescenta) e desfaz a divergência e a situação de governança.
   - Copie o XML do JUnit da verificação ao vivo para o workspace logo depois de rodá-la: o gate o sobrescreve com os testes pulados.
+  - Menor aberto: quando a releitura disparada por uma escrita de resultado desconhecido também falha, a mensagem de rede substitui o aviso "Não foi possível confirmar a alteração." (teste `writeWarningSurvivesTheRereadAfterAFailedRead` fixa o comportamento). A tela nunca repete a escrita sozinha; a correção sugerida é juntar as duas mensagens no `catch` de `read()`.
   - Menores aceitos: a medida dos 2 s parte de uma sondagem de 5 ms; o `FakeRoomsSource` monta `UserNames` por reflexão; trocar de aba descarta os estados do painel; o histórico só acompanha a versão do mapa; "Outro (VALOR)" sem limite de comprimento.
   - O caminho com `iam.users.read` (Gerente) não tem prova ao vivo; o roteiro do gate (E07) pode cobri-lo.
 
