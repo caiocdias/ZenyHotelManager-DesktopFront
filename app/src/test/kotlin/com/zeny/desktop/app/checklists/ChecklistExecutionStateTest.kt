@@ -513,7 +513,11 @@ class ChecklistExecutionStateTest {
 
                 assertTrue(completing.completed, "$conflict")
                 assertEquals(ChecklistCheck.NOT_OK, completing.item("ok").check)
-                assertEquals(ChecklistText.COMPLETED, completing.message)
+                assertEquals(
+                    "Checklist concluído em outra sessão; as respostas não gravadas aqui foram descartadas.",
+                    completing.message,
+                    "o aviso não diz que as edições locais foram descartadas",
+                )
                 assertEquals(changes + 1, listChanges, "a lista não foi refeita")
             }
             assertTrue(source.completes.isEmpty(), "concluiu a já concluída")

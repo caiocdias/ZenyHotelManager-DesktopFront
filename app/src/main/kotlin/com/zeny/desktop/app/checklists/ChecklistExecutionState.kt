@@ -226,7 +226,8 @@ class ChecklistExecutionState(
             if (answers.changedKeys().isEmpty() || write(answers)) {
                 finish(answers)
             } else if (completed) {
-                message = ChecklistText.COMPLETED
+                // Concluída por fora: a releitura descartou as edições locais não gravadas.
+                message = ChecklistText.COMPLETED_ELSEWHERE
                 onListChanged()
             }
         }
