@@ -1,6 +1,8 @@
 package com.zeny.desktop.app.checklists
 
 import com.zeny.desktop.core.facade.ChecklistCheck
+import com.zeny.desktop.core.facade.ExecutionStatus
+import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
 
 /** Os textos de pessoa dos checklists. */
 object ChecklistText {
@@ -32,6 +34,51 @@ object ChecklistText {
     /** O teto da observação e do texto no servidor (`ChecklistAnswers.kt`). */
     const val MAX_NOTE_LENGTH = 500
     const val MAX_TEXT_LENGTH = 2000
+
+    const val AREA = "Checklists"
+    const val UNAVAILABLE = "Checklists indisponíveis nesta conexão."
+    const val EMPTY = "Nenhuma execução."
+    const val NO_TEMPLATE = "Checklist"
+    const val NO_EXECUTOR = "Sem executor"
+    const val NO_DATE = "—"
+    const val NEW_EXECUTION = "Nova execução"
+    const val TEMPLATE = "Modelo"
+    const val NO_PUBLISHED_TEMPLATE = "Nenhum modelo publicado."
+    const val START = "Iniciar"
+    const val CANCEL = "Cancelar"
+    const val ASSUME = "Assumir"
+    const val OPEN = "Abrir"
+    const val SAVE = "Salvar"
+    const val COMPLETE = "Concluir"
+    const val BACK = "Voltar"
+    const val MORE = "Carregar mais"
+    const val REFRESH = "Atualizar"
+
+    const val START_UNCONFIRMED = "Não foi possível confirmar o início. Confira a lista antes de iniciar de novo."
+    const val ASSUME_UNCONFIRMED = "Não foi possível confirmar se você assumiu a execução. Confira a lista."
+    const val TAKEN = "Outra pessoa já assumiu esta execução."
+    const val CHANGED_ELSEWHERE =
+        "O checklist foi alterado em outra sessão. As respostas foram recarregadas; confira e salve de novo."
+    const val COMPLETION_UNCONFIRMED = "Não foi possível confirmar a conclusão."
+    const val SAVED = "Respostas salvas."
+    const val COMPLETED = "Checklist concluído."
+
+    /** "Executor: <nome>", ou "Sem executor" na pendente de rotina. */
+    fun executor(name: String?): String = name?.let { "Executor: $it" } ?: NO_EXECUTOR
+
+    fun filter(status: ExecutionStatus): String =
+        when (status) {
+            ExecutionStatus.PENDING -> "Pendentes"
+            ExecutionStatus.IN_PROGRESS -> "Em andamento"
+            ExecutionStatus.COMPLETED -> "Concluídas"
+        }
+
+    fun situation(status: ChecklistExecutionSummaryResponse.Status): String =
+        when (status) {
+            ChecklistExecutionSummaryResponse.Status.PENDING -> "Pendente"
+            ChecklistExecutionSummaryResponse.Status.IN_PROGRESS -> "Em andamento"
+            ChecklistExecutionSummaryResponse.Status.COMPLETED -> "Concluída"
+        }
 
     fun check(value: ChecklistCheck): String =
         when (value) {
