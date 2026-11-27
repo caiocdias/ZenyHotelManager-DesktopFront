@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.design.input.DateInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,6 +17,8 @@ import java.util.Set as JavaSet
 private const val UNCONFIGURED_HOTEL = "Hotel ainda não configurado"
 private const val UNKNOWN_HOTEL = "Hotel"
 private const val CASHIER_OPERATE = "billing.cashier.operate"
+private const val RUNS_READ = "endofday.runs.read"
+private const val END_OF_DAY_TOPIC = "end-of-day"
 
 /** O usuário do `me` desta sessão, para quem a casca entrega as áreas (o autor "o próprio usuário"). */
 data class SessionUser(
@@ -48,6 +51,9 @@ sealed interface ShiftIndicator {
  * `close()` quando a casca sai de cena. [restoreArea] (a área aberta na casca da sessão anterior) só abre depois
  * que o `me` desta sessão a confirma no menu. O indicador de turno ([shift]) é lido depois do `me` e da data, num job
  * à parte como o nome do hotel, e só com `billing.cashier.operate` no conjunto: a falha dele não vira `error`.
+ * Com `endofday.runs.read` no conjunto e a porta do fechamento na conexão, a casca assina o tópico `end-of-day` (a
+ * assinatura nasce com o conjunto e termina no `reload` e no `close`) e, a cada `endofday.run` e a cada `reset`, relê
+ * só a data operacional do topo, em qualquer área ([refreshBusinessDate]).
  */
 class ShellState(
     private val connection: ServerConnection,
@@ -92,6 +98,8 @@ class ShellState(
     private var load: Job? = null
     private var hotelRead: Job? = null
     private var shiftRead: Job? = null
+    private var endOfDayEvents: Job? = null
+    private var dateRead: Job? = null
     private var closed = false
 
     init {
@@ -107,6 +115,8 @@ class ShellState(
         load?.cancel()
         hotelRead?.cancel()
         shiftRead?.cancel()
+        endOfDayEvents?.cancel()
+        dateRead?.cancel()
         loading = true
         error = null
         permissions = null
@@ -129,6 +139,7 @@ class ShellState(
                     permissions = read
                     user = SessionUser(me.userId, me.name)
                     readShift(read)
+                    listenEndOfDay(read)
                 } catch (
                     @Suppress("TooGenericExceptionCaught") e: Exception,
                 ) {
@@ -148,6 +159,8 @@ class ShellState(
         load?.cancel()
         hotelRead?.cancel()
         shiftRead?.cancel()
+        endOfDayEvents?.cancel()
+        dateRead?.cancel()
     }
 
     /**
@@ -157,6 +170,30 @@ class ShellState(
     fun refreshShift() {
         if (closed) return
         readShift(permissions ?: return)
+    }
+
+    /**
+     * Relê só a data operacional do topo, num job à parte: a leitura anterior em voo é cancelada, e a falha mantém a
+     * data mostrada (não vira `error`). Não faz nada depois do [close] nem antes do conjunto.
+     */
+    internal fun refreshBusinessDate() {
+        if (closed || permissions == null) return
+        dateRead?.cancel()
+        dateRead =
+            scope.launch {
+                val date =
+                    try {
+                        connection.businessDate()
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                    ) {
+                        currentCoroutineContext().ensureActive()
+                        return@launch
+                    }
+                // A resposta de uma leitura cancelada (reload, close ou outra releitura) não sobrescreve a data.
+                currentCoroutineContext().ensureActive()
+                businessDate = DateInput.format(date)
+            }
     }
 
     /** Só áreas com tela podem ser abertas; as "(em breve)" ficam só no menu. */
@@ -185,6 +222,25 @@ class ShellState(
                 // A resposta de uma leitura cancelada (reload, close ou outra releitura) não sobrescreve o valor.
                 currentCoroutineContext().ensureActive()
                 shift = value
+            }
+    }
+
+    private fun listenEndOfDay(read: Set<String>) {
+        val endOfDay = connection.endOfDaySource()
+        if (RUNS_READ !in read || endOfDay == null) return
+        endOfDayEvents =
+            scope.launch {
+                try {
+                    endOfDay.events(setOf(END_OF_DAY_TOPIC)).collect { event ->
+                        val changed = event is RealtimeEvent.Message && event.topic == END_OF_DAY_TOPIC
+                        if (changed || event == RealtimeEvent.Reset) refreshBusinessDate()
+                    }
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    // O fim da assinatura só tira a releitura automática da data; a casca segue.
+                    currentCoroutineContext().ensureActive()
+                }
             }
     }
 

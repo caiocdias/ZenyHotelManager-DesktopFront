@@ -73,7 +73,9 @@ class EndOfDayShellTest {
 
         override suspend fun hotel(): HotelInfo = HotelInfo("Hotel Mar Azul", configured = true)
 
-        override suspend fun businessDate(): BusinessDate = BusinessDate(LocalDate.of(2026, 11, 27))
+        var businessDate = BusinessDate(LocalDate.of(2026, 11, 27))
+
+        override suspend fun businessDate(): BusinessDate = businessDate
 
         override suspend fun grant(
             required: ApiError.ApprovalRequired,
@@ -200,6 +202,31 @@ class EndOfDayShellTest {
             waitForIdle()
 
             onNodeWithText("Caixa indisponível nesta conexão.").assertExists()
+        }
+    }
+
+    @Test
+    fun completedRunAdvancesTheTopDate() {
+        val source = FakeEndOfDaySource()
+        val fake = Fake(setOf(PENDING_READ, RUNS_READ, "rooms.status.read"), source)
+        shell(fake) {
+            onNodeWithText("Data operacional: 27/11/2026").assertExists()
+
+            fake.businessDate = BusinessDate(LocalDate.of(2026, 11, 28))
+            source.runsById[RUN_ID] = eodRun(date = day(27), status = "COMPLETED", version = 12)
+            source.emit(runEvent(version = 12))
+            waitForIdle()
+            onNodeWithText("Data operacional: 28/11/2026").assertExists()
+
+            openArea()
+            onNodeWithTag("eod-tab-runs").performClick()
+            waitForIdle()
+            fake.businessDate = BusinessDate(LocalDate.of(2026, 11, 29))
+            source.emit(runEvent(version = 13))
+            waitForIdle()
+
+            onNodeWithText("Data operacional: 29/11/2026").assertExists()
+            onNodeWithTag("eod-run-0").assertExists()
         }
     }
 }

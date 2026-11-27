@@ -189,10 +189,11 @@ internal class FakeEndOfDaySource : EndOfDaySource {
     var subscriptions = 0
     var activeSubscriptions = 0
     val subscribedTopics = mutableListOf<Set<String>>()
-    private val channel = Channel<RealtimeEvent>(Channel.UNLIMITED)
+    private val subscribers = mutableListOf<Channel<RealtimeEvent>>()
 
+    /** Cada assinatura ativa (a da aba e a da casca) recebe o evento. */
     fun emit(event: RealtimeEvent) {
-        channel.trySend(event)
+        subscribers.toList().forEach { it.trySend(event) }
     }
 
     override suspend fun runs(
@@ -231,9 +232,12 @@ internal class FakeEndOfDaySource : EndOfDaySource {
             subscriptions++
             activeSubscriptions++
             subscribedTopics += topics
+            val events = Channel<RealtimeEvent>(Channel.UNLIMITED)
+            subscribers += events
             try {
-                for (event in channel) emit(event)
+                for (event in events) emit(event)
             } finally {
+                subscribers -= events
                 activeSubscriptions--
             }
         }

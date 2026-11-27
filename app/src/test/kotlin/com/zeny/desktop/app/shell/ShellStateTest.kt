@@ -4,11 +4,16 @@ import androidx.compose.runtime.snapshots.Snapshot
 import com.zeny.desktop.app.cashier.CashierSource
 import com.zeny.desktop.app.cashier.FakeCashierSource
 import com.zeny.desktop.app.cashier.shiftOf
+import com.zeny.desktop.app.endofday.EOD_TOPIC
+import com.zeny.desktop.app.endofday.EndOfDaySource
+import com.zeny.desktop.app.endofday.FakeEndOfDaySource
+import com.zeny.desktop.app.endofday.runEvent
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovalInput
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.Me
+import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
 import kotlinx.coroutines.CancellationException
@@ -17,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +33,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@Suppress("LargeClass") // um teste por regra da casca: me, data, hotel, conjunto, turno e a data relida pelo fechamento
 class ShellStateTest {
     // Fixtures da Task 3 (AreasTest): templates de role do servidor, só com as permissões que o menu consulta
     // ou que poderiam confundi-lo; o Administrador recebe todas.
@@ -54,11 +61,13 @@ class ShellStateTest {
     private class FakeConnection(
         var me: suspend () -> Me = { Me("user-1", "ana", "Ana Souza", setOf("rooms.status.read")) },
         var hotel: () -> HotelInfo = { HotelInfo("Hotel Mar Azul", configured = true) },
-        var businessDate: () -> BusinessDate = { BusinessDate(LocalDate.of(2026, 3, 7)) },
+        var businessDate: suspend () -> BusinessDate = { BusinessDate(LocalDate.of(2026, 3, 7)) },
         var cashier: CashierSource? = null,
+        var endOfDay: EndOfDaySource? = null,
     ) : ServerConnection {
         override val state = MutableStateFlow<SessionState>(SessionState.Active("user-1", "session-1", false))
         var meCalls = 0
+        var businessDateCalls = 0
 
         override suspend fun login(
             login: String,
@@ -81,7 +90,10 @@ class ShellStateTest {
 
         override suspend fun hotel(): HotelInfo = hotel.invoke()
 
-        override suspend fun businessDate(): BusinessDate = businessDate.invoke()
+        override suspend fun businessDate(): BusinessDate {
+            businessDateCalls++
+            return businessDate.invoke()
+        }
 
         override suspend fun grant(
             required: ApiError.ApprovalRequired,
@@ -89,6 +101,8 @@ class ShellStateTest {
         ): String = error("não usado")
 
         override fun cashierSource(): CashierSource? = cashier
+
+        override fun endOfDaySource(): EndOfDaySource? = endOfDay
 
         override fun close() = Unit
     }
@@ -681,5 +695,124 @@ class ShellStateTest {
             state.refreshShift()
             advanceUntilIdle()
             assertEquals(calls, cashier.currentCalls, "releu o turno depois do close")
+        }
+
+    private fun withEndOfDay(
+        source: FakeEndOfDaySource,
+        permissions: Set<String> = setOf("rooms.status.read", "endofday.runs.read"),
+    ) = FakeConnection(me = { Me("user-1", "ana", "Ana Souza", permissions) }, endOfDay = source)
+
+    private fun date(day: Int) = BusinessDate(LocalDate.of(2026, 3, day))
+
+    @Test
+    fun endOfDayEventRefreshesTheTopDateOnly() =
+        runTest {
+            val source = FakeEndOfDaySource()
+            val connection = withEndOfDay(source)
+            val state = loaded(connection)
+            assertEquals("07/03/2026", state.businessDate)
+            assertEquals(1, connection.businessDateCalls)
+
+            connection.businessDate = { date(8) }
+            source.emit(runEvent(version = 3))
+            advanceUntilIdle()
+
+            assertEquals("08/03/2026", state.businessDate)
+            assertEquals(2, connection.businessDateCalls)
+            assertEquals(1, connection.meCalls, "o evento releu o me")
+            assertNotNull(state.permissions)
+            assertEquals(emptyList(), source.runRequests, "a casca releu a execução")
+
+            connection.businessDate = { date(9) }
+            source.emit(RealtimeEvent.Reset)
+            advanceUntilIdle()
+            assertEquals("09/03/2026", state.businessDate)
+            assertEquals(3, connection.businessDateCalls)
+
+            connection.businessDate = { throw ApiError.Network(IOException("caiu")) }
+            source.emit(runEvent(version = 4))
+            advanceUntilIdle()
+            assertEquals("09/03/2026", state.businessDate, "a falha apagou a data mostrada")
+            assertNull(state.error)
+            assertNotNull(state.permissions)
+
+            state.close()
+        }
+
+    @Test
+    fun withoutRunsReadNoSubscription() =
+        runTest {
+            val without = FakeEndOfDaySource()
+            loaded(withEndOfDay(without, setOf("rooms.status.read"))).close()
+            assertEquals(0, without.subscriptions)
+
+            val source = FakeEndOfDaySource()
+            val connection = withEndOfDay(source)
+            val state = ShellState(connection, false, this)
+            assertEquals(0, source.subscriptions, "assinou antes do conjunto")
+            advanceUntilIdle()
+            assertEquals(listOf(setOf(EOD_TOPIC)), source.subscribedTopics)
+            assertEquals(1, source.activeSubscriptions)
+
+            state.reload()
+            advanceUntilIdle()
+            assertEquals(2, source.subscriptions)
+            assertEquals(1, source.activeSubscriptions, "o reload não terminou a assinatura anterior")
+
+            state.close()
+            advanceUntilIdle()
+            assertEquals(0, source.activeSubscriptions)
+            val calls = connection.businessDateCalls
+            source.emit(runEvent())
+            advanceUntilIdle()
+            assertEquals(calls, connection.businessDateCalls, "releu a data depois do close")
+        }
+
+    @Test
+    fun staleDateReadIsDiscarded() =
+        runTest {
+            val source = FakeEndOfDaySource()
+            val connection = withEndOfDay(source)
+            val state = loaded(connection)
+
+            val late = CompletableDeferred<Unit>()
+            connection.businessDate = {
+                late.await()
+                date(5)
+            }
+            source.emit(runEvent(version = 2))
+            advanceUntilIdle()
+            connection.businessDate = { date(8) }
+            source.emit(runEvent(version = 3))
+            advanceUntilIdle()
+            late.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("08/03/2026", state.businessDate)
+
+            val beforeReload = CompletableDeferred<Unit>()
+            connection.businessDate = {
+                beforeReload.await()
+                date(1)
+            }
+            source.emit(runEvent(version = 4))
+            advanceUntilIdle()
+            connection.businessDate = { date(10) }
+            state.reload()
+            advanceUntilIdle()
+            beforeReload.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("10/03/2026", state.businessDate)
+
+            val beforeClose = CompletableDeferred<Unit>()
+            connection.businessDate = {
+                beforeClose.await()
+                date(2)
+            }
+            source.emit(runEvent(version = 5))
+            advanceUntilIdle()
+            state.close()
+            beforeClose.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("10/03/2026", state.businessDate, "a resposta depois do close sobrescreveu a data")
         }
 }
