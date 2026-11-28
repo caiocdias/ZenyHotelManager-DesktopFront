@@ -19,6 +19,9 @@ internal const val FEATURE_3 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e03"
 internal const val AREA_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
 internal const val AREA_2 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a02"
 internal const val AREA_3 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a03"
+internal const val TYPE_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c01"
+internal const val TYPE_2 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c02"
+internal const val TYPE_3 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c03"
 private const val STAMP = "2026-11-12T10:00:00Z"
 
 internal fun featureResponse(
@@ -53,7 +56,34 @@ internal fun areaResponse(
     updatedAt = STAMP,
 )
 
-/** A fonte falsa do cadastro de UHs: só as características e as áreas funcionam; o resto lança. */
+@Suppress("LongParameterList") // um parâmetro por campo do tipo
+internal fun roomTypeResponse(
+    id: String = TYPE_1,
+    code: String = "STD",
+    name: String = "Standard",
+    active: Boolean = true,
+    displayOrder: Int = 10,
+    featureIds: List<String> = emptyList(),
+    description: String? = "Quarto simples",
+    bedSetup: String? = "1 casal",
+) = RoomTypeResponse(
+    active = active,
+    bedSetup = Option.Some(bedSetup),
+    code = code,
+    createdAt = STAMP,
+    description = Option.Some(description),
+    displayOrder = displayOrder,
+    featureIds = featureIds.map(Uuid::parse),
+    id = Uuid.parse(id),
+    maxAdults = 3,
+    maxChildren = 1,
+    name = name,
+    standardAdults = 2,
+    standardChildren = 0,
+    updatedAt = STAMP,
+)
+
+/** A fonte falsa do cadastro de UHs: as UHs não são usadas ainda e lançam. */
 @Suppress("TooManyFunctions") // uma operação por método da interface
 internal class FakeRoomRegistrySource : RoomRegistrySource {
     val features = mutableListOf(featureResponse(), featureResponse(FEATURE_2, "ACESSO", "Acessível"))
@@ -68,6 +98,12 @@ internal class FakeRoomRegistrySource : RoomRegistrySource {
     val areaCreates = mutableListOf<AreaInput>()
     val areaUpdates = mutableListOf<Triple<String, AreaInput, String>>()
     val toggles = mutableListOf<String>()
+
+    val types = mutableListOf(roomTypeResponse(), roomTypeResponse(TYPE_2, "LUX", "Luxo", displayOrder = 20))
+    var typeReads = 0
+    val typeOneReads = mutableListOf<String>()
+    val typeCreates = mutableListOf<RoomTypeInput>()
+    val typeUpdates = mutableListOf<Triple<String, RoomTypeInput, String>>()
 
     /** Com valor, a criação espera por ele (para provar o que sai enquanto ela voa). */
     var createGate: CompletableDeferred<Unit>? = null
@@ -183,21 +219,62 @@ internal class FakeRoomRegistrySource : RoomRegistrySource {
 
     override suspend fun reactivateRoom(id: String): RoomResponse = unused()
 
-    override suspend fun roomTypes(): List<RoomTypeResponse> = unused()
+    override suspend fun roomTypes(): List<RoomTypeResponse> {
+        typeReads++
+        return types.toList()
+    }
 
-    override suspend fun roomType(id: String): RegistryVersion<RoomTypeResponse> = unused()
+    override suspend fun roomType(id: String): RegistryVersion<RoomTypeResponse> {
+        typeOneReads += id
+        return RegistryVersion(types.first { it.id.toString() == id }, "\"t${typeOneReads.size}\"")
+    }
 
-    override suspend fun createRoomType(input: RoomTypeInput): RegistryVersion<RoomTypeResponse> = unused()
+    override suspend fun createRoomType(input: RoomTypeInput): RegistryVersion<RoomTypeResponse> {
+        typeCreates += input
+        createGate?.await()
+        failIfAsked()
+        val created = typeFrom(TYPE_3, input)
+        types += created
+        return RegistryVersion(created, "\"c1\"")
+    }
 
     override suspend fun updateRoomType(
         id: String,
         input: RoomTypeInput,
         etag: String,
-    ): RegistryVersion<RoomTypeResponse> = unused()
+    ): RegistryVersion<RoomTypeResponse> {
+        typeUpdates += Triple(id, input, etag)
+        failIfAsked()
+        val saved = typeFrom(id, input)
+        types.replaceAll { if (it.id.toString() == id) saved else it }
+        return RegistryVersion(saved, "\"u${typeUpdates.size}\"")
+    }
 
-    override suspend fun deactivateRoomType(id: String): RoomTypeResponse = unused()
+    override suspend fun deactivateRoomType(id: String): RoomTypeResponse = toggleType(id, false)
 
-    override suspend fun reactivateRoomType(id: String): RoomTypeResponse = unused()
+    override suspend fun reactivateRoomType(id: String): RoomTypeResponse = toggleType(id, true)
+
+    private fun toggleType(
+        id: String,
+        active: Boolean,
+    ): RoomTypeResponse {
+        toggles += "${if (active) "reactivate" else "deactivate"}:$id"
+        failIfAsked()
+        val old = types.first { it.id.toString() == id }
+        return old.copy(active = active).also { new -> types.replaceAll { if (it === old) new else it } }
+    }
+
+    private fun typeFrom(
+        id: String,
+        input: RoomTypeInput,
+    ) = roomTypeResponse(id, input.code, input.name, true, input.displayOrder, input.featureIds, input.description)
+        .copy(
+            bedSetup = Option.Some(input.bedSetup),
+            standardAdults = input.standardAdults,
+            standardChildren = input.standardChildren,
+            maxAdults = input.maxAdults,
+            maxChildren = input.maxChildren,
+        )
 
     private fun unused(): Nothing = error("não usado nesta tarefa")
 }

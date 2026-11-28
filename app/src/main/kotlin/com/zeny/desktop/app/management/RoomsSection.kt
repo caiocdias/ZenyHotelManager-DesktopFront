@@ -39,6 +39,8 @@ fun RoomsSection(
     val scope = rememberCoroutineScope()
     val areas = remember(source, sessionId, permissions) { AreasState(source, scope, permissions) }
     DisposableEffect(areas) { onDispose { areas.close() } }
+    val types = remember(source, sessionId, permissions) { RoomTypesState(source, scope, permissions) }
+    DisposableEffect(types) { onDispose { types.close() } }
     val features = remember(source, sessionId, permissions) { RoomFeaturesState(source, scope, permissions) }
     DisposableEffect(features) { onDispose { features.close() } }
     var tab by remember(sessionId) { mutableStateOf(RoomsTab.ROOMS) }
@@ -54,7 +56,8 @@ fun RoomsSection(
             }
         }
         when (tab) {
-            RoomsTab.ROOMS, RoomsTab.TYPES -> EmptyState(RoomRegistryText.COMING_SOON)
+            RoomsTab.ROOMS -> EmptyState(RoomRegistryText.COMING_SOON)
+            RoomsTab.TYPES -> RoomTypesScreen(types)
             RoomsTab.AREAS -> AreasScreen(areas)
             RoomsTab.FEATURES -> RoomFeaturesScreen(features)
         }
