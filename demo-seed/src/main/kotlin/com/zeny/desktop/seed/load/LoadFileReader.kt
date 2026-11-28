@@ -133,12 +133,13 @@ object LoadFileReader {
     }
 
     private fun file(f: Fields): LoadFile? {
-        val version = f.integer("version", Int.MIN_VALUE..Int.MAX_VALUE)
-        if (f.has("version") && version != VERSION) f.errors.add(f.at("version"), "Versão não suportada; use 1.")
+        if (!f.has("version")) f.errors.add(f.at("version"), "Obrigatório.")
+        val version = f.optionalInteger("version", Int.MIN_VALUE..Int.MAX_VALUE)
+        if (version != null && version != VERSION) f.errors.add(f.at("version"), "Versão não suportada; use 1.")
         val h = HousekeepingSections
         val a = AccessFinanceSections
         return LoadFile(
-            version = version,
+            version = VERSION,
             departments = section(f, "departments", h::department),
             shifts = section(f, "shifts", h::shift),
             checklistTemplates = section(f, "checklistTemplates", h::checklistTemplate),

@@ -196,6 +196,8 @@ class LoadFileReaderTest {
     fun versionMustBeOne() {
         assertEquals(LoadError("$.version", "Versão não suportada; use 1."), single("""{ "version": 2 }"""))
         assertEquals(LoadError("$.version", "Obrigatório."), single("""{ "departments": [] }"""))
+        assertEquals(LoadError("$.version", "Deve ser um número, sem aspas."), single("""{ "version": "1" }"""))
+        assertEquals(LoadError("$.version", "Versão não suportada; use 1."), single("""{ "version": 0 }"""))
     }
 
     @Test
