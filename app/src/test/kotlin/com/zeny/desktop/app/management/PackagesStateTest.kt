@@ -81,6 +81,27 @@ class PackagesStateTest {
         }
 
     @Test
+    fun unknownPricingAndRhythmShowOtherAndRefuseToSave() =
+        runTest {
+            val source = FakeRateRegistrySource()
+            val state = state(source)
+            state.fillNew()
+
+            state.fillChoices("PER_WEEK", "WEEKLY")
+
+            assertEquals("Outro (PER_WEEK)", state.unknownPricingLabel)
+            assertEquals("Outro (WEEKLY)", state.unknownRhythmLabel)
+            state.choosePricing(PackagePricing.PER_NIGHT)
+            state.choosePostingRhythm(PackagePostingRhythm.DAILY)
+            assertEquals("Outro (PER_WEEK)", state.unknownPricingLabel, "o valor lido não se troca")
+            state.save()
+            runCurrent()
+            assertTrue(source.packageCreates.isEmpty())
+            assertNotNull(state.fieldErrors["pricing"])
+            assertNotNull(state.fieldErrors["postingRhythm"])
+        }
+
+    @Test
     fun perStayForcesOnArrival() =
         runTest {
             val source = FakeRateRegistrySource()

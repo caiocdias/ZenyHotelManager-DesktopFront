@@ -66,6 +66,15 @@ class PackagesState(
     var transactionCodeId by mutableStateOf("")
         private set
 
+    private var unknownPricing by mutableStateOf<String?>(null)
+    private var unknownRhythm by mutableStateOf<String?>(null)
+
+    /** A cobrança lida fora do contrato, como "Outro (valor)", ou `null`; o valor não se troca nem se grava. */
+    val unknownPricingLabel: String? get() = unknownPricing?.let(RateRegistryText::other)
+
+    /** O ritmo lido fora do contrato, como "Outro (valor)", ou `null`. */
+    val unknownRhythmLabel: String? get() = unknownRhythm?.let(RateRegistryText::other)
+
     private var allCodes by mutableStateOf<List<TransactionCodeResponse>>(emptyList())
 
     /** Por que os códigos não puderam ser lidos, ou `null`. */
@@ -95,6 +104,7 @@ class PackagesState(
 
     /** Por estadia só se lança na chegada: o ritmo é forçado. */
     fun choosePricing(chosen: PackagePricing) {
+        if (unknownPricing != null) return
         pricing = chosen
         if (chosen == PackagePricing.PER_STAY) postingRhythm = PackagePostingRhythm.ON_ARRIVAL
     }
@@ -104,7 +114,7 @@ class PackagesState(
         pricing != PackagePricing.PER_STAY || rhythm == PackagePostingRhythm.ON_ARRIVAL
 
     fun choosePostingRhythm(chosen: PackagePostingRhythm) {
-        if (!canChooseRhythm(chosen)) return
+        if (unknownRhythm != null || !canChooseRhythm(chosen)) return
         postingRhythm = chosen
     }
 
@@ -171,10 +181,21 @@ class PackagesState(
         name = item?.name.orEmpty()
         price = item?.price?.let(::moneyText).orEmpty()
         includedInRate = item?.includedInRate ?: false
-        pricing = item?.let { PackagePricing.fromSerialOrNull(it.pricing.value) } ?: PackagePricing.PER_NIGHT
-        postingRhythm =
-            item?.let { PackagePostingRhythm.fromSerialOrNull(it.postingRhythm.value) } ?: PackagePostingRhythm.DAILY
+        fillChoices(item?.pricing?.value, item?.postingRhythm?.value)
         transactionCodeId = item?.transactionCodeId?.toString().orEmpty()
+    }
+
+    /** A cobrança e o ritmo lidos: o que o app não conhece fica à vista como "Outro (valor)" e recusa o salvamento. */
+    internal fun fillChoices(
+        pricingValue: String?,
+        rhythmValue: String?,
+    ) {
+        val knownPricing = pricingValue?.let(PackagePricing::fromSerialOrNull)
+        val knownRhythm = rhythmValue?.let(PackagePostingRhythm::fromSerialOrNull)
+        unknownPricing = pricingValue.takeIf { knownPricing == null }
+        unknownRhythm = rhythmValue.takeIf { knownRhythm == null }
+        pricing = knownPricing ?: PackagePricing.PER_NIGHT
+        postingRhythm = knownRhythm ?: PackagePostingRhythm.DAILY
     }
 
     override fun checked(errors: MutableMap<String, String>): PackageInput? {
@@ -188,7 +209,11 @@ class PackagesState(
         }
         val amount = (MoneyInput.parse(price) as? InputResult.Valid)?.value?.amount?.takeIf { it.signum() >= 0 }
         if (amount == null) errors[PACKAGE_PRICE] = PackagesText.PRICE_INVALID
-        if (pricing == PackagePricing.PER_STAY && postingRhythm != PackagePostingRhythm.ON_ARRIVAL) {
+        if (unknownPricing != null) errors[PACKAGE_PRICING] = PackagesText.UNKNOWN_VALUE
+        if (unknownRhythm != null) errors[PACKAGE_RHYTHM] = PackagesText.UNKNOWN_VALUE
+        val perStayNotOnArrival =
+            pricing == PackagePricing.PER_STAY && postingRhythm != PackagePostingRhythm.ON_ARRIVAL
+        if (unknownPricing == null && perStayNotOnArrival) {
             errors[PACKAGE_RHYTHM] = PackagesText.PER_STAY_ON_ARRIVAL
         }
         if (transactionCodeId.isEmpty()) errors[PACKAGE_TRANSACTION_CODE] = PackagesText.TRANSACTION_CODE_REQUIRED

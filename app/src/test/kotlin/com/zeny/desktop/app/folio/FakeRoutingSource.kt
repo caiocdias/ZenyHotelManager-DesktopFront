@@ -16,6 +16,7 @@ import kotlin.uuid.Uuid
 val RULE_ID: Uuid = Uuid.parse("a0000000-0000-0000-0000-000000000001")
 val COMPANY_FOLIO_ID: Uuid = Uuid.parse("a0000000-0000-0000-0000-000000000002")
 val COMPANY_ID: Uuid = Uuid.parse("a0000000-0000-0000-0000-000000000003")
+val OTHER_COMPANY_ID: Uuid = Uuid.parse("a0000000-0000-0000-0000-000000000004")
 
 /** Uma regra por grupo (padrão `ROOM`) ou por códigos, da conta [FOLIO_ID] para [target]. */
 @Suppress("LongParameterList") // fixture: cada campo que os testes variam, com padrão
@@ -74,6 +75,7 @@ class FakeRoutingSource : RoutingSource {
     val writes = mutableListOf<RuleWrite>()
     val opens = mutableListOf<OpenCall>()
     val toggles = mutableListOf<Pair<String, Boolean>>()
+    var toggleFailure: Throwable? = null
     var ruleReads = 0
     var listReads = 0
 
@@ -107,11 +109,13 @@ class FakeRoutingSource : RoutingSource {
     }
 
     override suspend fun deactivateRule(id: String): RoutingRuleResponse {
+        toggleFailure?.let { throw it }
         toggles += id to false
         return ruleOf(active = false)
     }
 
     override suspend fun reactivateRule(id: String): RoutingRuleResponse {
+        toggleFailure?.let { throw it }
         toggles += id to true
         return ruleOf()
     }

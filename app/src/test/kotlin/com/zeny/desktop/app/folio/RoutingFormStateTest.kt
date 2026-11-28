@@ -2,6 +2,7 @@ package com.zeny.desktop.app.folio
 
 import com.zeny.desktop.app.cashier.LateAnswer
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.RevenueGroup
 import com.zeny.desktop.core.facade.RoutingCriterion
@@ -384,6 +385,71 @@ class RoutingFormStateTest {
 
             assertEquals(2, source.opens.size)
             assertEquals(source.opens[0].intent.key, source.opens[1].intent.key)
+        }
+
+    @Test
+    fun unknownOpenResultOffersOnlyTheOriginalCompanyAgain() =
+        runTest {
+            val source =
+                source().apply { open = { throw ApiError.Network(IOException("caiu")) } }
+            val form = form(source)
+            val first = CompanyChoice(COMPANY_ID.toString(), "Acme")
+            val other = CompanyChoice(OTHER_COMPANY_ID.toString(), "Viagens Sul")
+
+            form.openCompanyFolio(first)
+            runCurrent()
+
+            assertEquals(first, form.openRetry)
+            assertTrue(form.canOpenFor(first))
+            assertFalse(form.canOpenFor(other))
+        }
+
+    @Test
+    fun unknownCreateResultBlocksOpeningAnotherCompanyFolio() =
+        runTest {
+            val source = source().apply { create = { throw ApiError.Network(IOException("caiu")) } }
+            val form = form(source)
+            form.fillValid()
+            form.submit()
+            runCurrent()
+            assertTrue(form.unconfirmed)
+
+            form.openCompanyFolio(CompanyChoice(COMPANY_ID.toString(), "Acme"))
+            runCurrent()
+
+            assertTrue(source.opens.isEmpty())
+            assertEquals(COMPANY_FOLIO_ID.toString(), form.target?.id)
+        }
+
+    @Test
+    fun openedCompanyFolioIsReportedAndTheButtonStops() =
+        runTest {
+            val source = source()
+            val form = form(source)
+            val company = CompanyChoice(COMPANY_ID.toString(), "Acme")
+
+            form.openCompanyFolio(company)
+            runCurrent()
+
+            assertEquals("Conta C-2026-9 aberta para Acme.", form.openedNotice)
+            assertFalse(form.canOpenFor(company), "o botão fica desligado depois de aberta a conta")
+        }
+
+    @Test
+    fun reservationFoliosFailureIsShownAndCanBeRetried() =
+        runTest {
+            val source = source().apply { folios = { throw problem(500, "INTERNAL_ERROR") } }
+            val form = form(source)
+
+            assertNotNull(form.targetsError)
+            assertTrue(form.targets.isEmpty())
+
+            source.folios = { listOf(folioOf(), folioOf(id = COMPANY_FOLIO_ID, number = "C-2026-9")) }
+            form.retryTargets()
+            runCurrent()
+
+            assertNull(form.targetsError)
+            assertEquals(listOf("C-2026-9"), form.targets.map { it.number })
         }
 
     @Test

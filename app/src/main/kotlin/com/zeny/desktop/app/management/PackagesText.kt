@@ -29,6 +29,9 @@ object PackagesText {
         "Você não tem permissão para ver os códigos de lançamento; sem eles não dá para escolher o do pacote."
     const val CODES_FAILED = "Não foi possível ler os códigos de lançamento. Recarregue a aba."
 
+    const val UNKNOWN_VALUE =
+        "Este pacote tem um valor que esta versão do app não conhece; atualize o app para editá-lo."
+
     fun pricing(value: String): String =
         when (value) {
             "PER_NIGHT" -> "Por diária"

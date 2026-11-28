@@ -120,6 +120,21 @@ class FolioRoutingScreenTest {
         }
 
     @Test
+    fun openedCompanyFolioIsAnnouncedAndTheCompanyButtonsStop() =
+        runComposeUiTest {
+            val routing = routing()
+            panel(FakeFolioSource(), routing, setOf(READ, ROUTING, MANAGE, COMPANIES))
+            click("folio-routing")
+            click("routing-create")
+
+            click("routing-open-company-0")
+
+            onNodeWithTag("routing-opened").assertTextContains("Acme Turismo", substring = true)
+            click("routing-open-company-0")
+            assertEquals(1, routing.opens.size)
+        }
+
+    @Test
     fun deactivateGoesThroughTheRowButton() =
         runComposeUiTest {
             val routing = routing()

@@ -96,7 +96,7 @@ Na seção "Titular", busque o hóspede por nome e clique em **Escolher** (ou ca
 
 **Roteamento das diárias para a empresa (reserva de empresa).** Em **Contas e caixa → Contas**, ou pelo botão **Conta** da reserva, abra a conta da reserva e clique em **Roteamento** (exige `billing.routing.manage` para alterar). Clique em **Nova regra**. Em "Conta de destino", escolha a conta da empresa; se a reserva ainda não tem uma, busque a empresa em "Abrir conta da empresa" e clique no nome dela (a conta nova vira o destino). Em "Quais lançamentos", clique em **Hospedagem** (o grupo das diárias). Deixe o **Início** na data operacional de hoje e o **Fim** vazio (sem fim) e clique em **Salvar regra**.
 
-**Resultado esperado:** a lista de regras mostra "Regra de roteamento criada.", com o número da conta da empresa como destino, "Hospedagem", "A partir de … , sem fim" e "Ativa". A conferência da diária na conta da empresa é feita depois do fechamento do dia (seção 11).
+**Resultado esperado:** a lista de regras mostra "Regra de roteamento criada.", com o número da conta da empresa como destino, "Hospedagem", "A partir de … , sem fim" e "Ativa". A conferência da diária na conta da empresa é feita no check-out (seção 10).
 
 **Reprovação:** a cotação vem vazia com UHs, tipos e preços cadastrados; a reserva nasce em outra situação que não "Confirmada"; uma mensagem com código técnico.
 
@@ -138,6 +138,8 @@ No menu, clique em **Recepção**, na aba **Saídas**, na linha da reserva e, no
 
 **Resultado esperado:** abre o diálogo "Check-out", com "Nada pendente nas contas e nas cauções." e a conta sem saldo devido.
 
+**Se você criou a regra de roteamento (seção 6):** a diária da noite foi lançada na conta da empresa, não na do hóspede. Antes de **Concluir check-out**, abra **Contas e caixa → Contas** (ou a conta da empresa no diálogo da reserva) e confira que a diária está na conta da empresa e que a conta do hóspede não a tem. O check-out só conclui com saldo zero em todas as contas da reserva, e até o M10 não há contas a receber: receba também o saldo da conta da empresa (seção 9, **Receber**) antes de concluir. Sem isso, o servidor recusa o check-out.
+
 Clique em **Concluir check-out**.
 
 **Resultado esperado:** o diálogo mostra "Check-out concluído.". Clique em **Fechar**: a reserva sai da aba **Hospedados**. No menu **Governança**, o ladrilho da UH passa a "Suja".
@@ -155,10 +157,6 @@ No menu, clique em **Fechamento do dia**.
 Confira que as pendências estão resolvidas e clique em **Fechar o dia**. O app pergunta "Fechar o dia …?" com a data operacional; confirme só se for um ensaio com dados de ensaio.
 
 **Resultado esperado:** a aba "Execuções" mostra o fechamento registrado, com as etapas e sem pendências abertas, e a data operacional avança um dia.
-
-Se na seção 6 você criou a regra de roteamento das diárias, abra a conta da empresa dessa reserva (**Contas e caixa → Contas**).
-
-**Resultado esperado:** a diária do dia fechado está na conta da empresa, e não na conta do hóspede.
 
 **Reprovação:** o fechamento roda com pendências abertas sem avisar; a data operacional não avança; uma mensagem com código técnico.
 

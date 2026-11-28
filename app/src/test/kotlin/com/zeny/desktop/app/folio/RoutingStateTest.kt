@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.folio
 
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.RevenueGroup
 import com.zeny.desktop.core.facade.RoutingCriterion
@@ -156,6 +157,32 @@ class RoutingStateTest {
 
             assertNotNull(state.form)
             assertEquals(RevenueGroup.ROOM, state.form?.group)
+        }
+
+    @Test
+    fun forbiddenRuleListShowsTheTextAndNoRows() =
+        runTest {
+            val source = source().apply { ruleList = { throw ApiError.Problem(403, null, null, emptyList()) } }
+            val state = state(source)
+
+            assertEquals(ApiError.Problem(403, null, null, emptyList()).userMessage, state.error)
+            assertTrue(state.rows.isEmpty())
+            assertFalse(state.loading)
+        }
+
+    @Test
+    fun forbiddenToggleShowsTheTextAndUnlocks() =
+        runTest {
+            val denied = ApiError.Problem(403, null, null, emptyList())
+            val source = source().apply { toggleFailure = denied }
+            val state = state(source)
+
+            state.toggle(RULE_ID.toString())
+            runCurrent()
+
+            assertEquals(denied.userMessage, state.error)
+            assertFalse(state.busy)
+            assertEquals(1, state.rows.size)
         }
 
     @Test

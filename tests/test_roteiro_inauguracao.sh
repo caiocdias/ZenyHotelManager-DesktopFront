@@ -82,8 +82,10 @@ assert_contains "$(section 6)" "Nova reserva" "roteiro, reserva: cita Nova reser
 for w in "Roteamento" "Nova regra" "Abrir conta da empresa" "Hospedagem" "Salvar regra" "sem fim" "billing.routing.manage"; do
   assert_contains "$(section 6)" "$w" "roteiro, reserva: o roteamento das diárias cita $w"
 done
-assert_contains "$(section 11)" "a diária do dia fechado está na conta da empresa" \
-  "roteiro, fechamento: confere a diária na conta da empresa"
+s="$(section 10)"
+assert_contains "$s" "a diária está na conta da empresa" "roteiro, check-out: confere a diária na conta da empresa"
+assert_contains "$s" "receba também o saldo da conta da empresa" "roteiro, check-out: quita a conta da empresa antes de concluir"
+if grep -qF "a diária do dia fechado" <<<"$(section 11)"; then _assert_fail "roteiro, fechamento: sem a conferência da conta da empresa"; fi
 assert_contains "$(section 7)" "Fazer check-in" "roteiro, check-in: cita Fazer check-in"
 assert_contains "$(section 7)" "Ficha de registro" "roteiro, check-in: cita a ficha de registro"
 assert_contains "$(section 8)" "Lançar" "roteiro, lançamento: cita Lançar"

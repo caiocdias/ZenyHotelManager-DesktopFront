@@ -72,11 +72,12 @@ private fun PackageChoices(
                 selected = state.pricing == it,
                 onClick = { state.choosePricing(it) },
                 label = { Text(PackagesText.pricing(it.value)) },
-                enabled = enabled,
+                enabled = enabled && state.unknownPricingLabel == null,
                 modifier = Modifier.testTag("$tag-pricing-${it.value}"),
             )
         }
     }
+    state.unknownPricingLabel?.let { Text(it, modifier = Modifier.testTag("$tag-pricing-unknown")) }
     Text(PackagesText.POSTING_RHYTHM, style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         PackagePostingRhythm.entries.forEach {
@@ -84,11 +85,13 @@ private fun PackageChoices(
                 selected = state.postingRhythm == it,
                 onClick = { state.choosePostingRhythm(it) },
                 label = { Text(PackagesText.postingRhythm(it.value)) },
-                enabled = enabled && state.canChooseRhythm(it),
+                enabled = enabled && state.unknownRhythmLabel == null && state.canChooseRhythm(it),
                 modifier = Modifier.testTag("$tag-rhythm-${it.value}"),
             )
         }
     }
+    state.unknownRhythmLabel?.let { Text(it, modifier = Modifier.testTag("$tag-rhythm-unknown")) }
+    state.fieldErrors["pricing"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     state.fieldErrors["postingRhythm"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
 

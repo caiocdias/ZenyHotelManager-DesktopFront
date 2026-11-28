@@ -145,8 +145,8 @@ class RoutingState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                error = apiErrorOf(e).userMessage
                 reload()
+                error = apiErrorOf(e).userMessage
             } finally {
                 busy = false
             }

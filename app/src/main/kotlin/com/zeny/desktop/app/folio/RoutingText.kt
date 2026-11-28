@@ -53,6 +53,11 @@ object RoutingText {
     /** A regra por códigos mostra a quantidade; os nomes dos códigos exigem a leitura deles. */
     fun codes(count: Int): String = if (count == 1) "1 código de lançamento" else "$count códigos de lançamento"
 
+    fun opened(
+        number: String,
+        company: String,
+    ): String = "Conta $number aberta para $company."
+
     fun status(active: Boolean): String = if (active) ACTIVE else INACTIVE
 
     /** O grupo da regra lido, em pt-BR; valor que esta versão não conhece aparece como "Outro (<valor>)". */

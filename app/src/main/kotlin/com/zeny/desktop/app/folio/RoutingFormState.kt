@@ -122,7 +122,22 @@ class RoutingFormState(
     private var closed by mutableStateOf(false)
     private var startsOnValue by mutableStateOf("")
     private var endsOnValue by mutableStateOf("")
-    private var openingCompany: CompanyChoice? = null
+    private var openingCompany by mutableStateOf<CompanyChoice?>(null)
+
+    /** Por que as contas da reserva não foram lidas (com [retryTargets]); nulo quando foram. */
+    var targetsError by mutableStateOf<String?>(null)
+        private set
+
+    /** O aviso da conta da empresa já aberta ("Conta C-… aberta para …"); com ele, não se abre outra aqui. */
+    var openedNotice by mutableStateOf<String?>(null)
+        private set
+
+    /** A empresa da abertura em resultado desconhecido: só repetir essa abertura é permitido. */
+    val openRetry: CompanyChoice? get() = openingCompany.takeIf { openWrite.unconfirmed }
+
+    /** O botão da [company] abre a conta: nada em voo, nenhuma já aberta aqui, e só a mesma empresa ao repetir. */
+    fun canOpenFor(company: CompanyChoice): Boolean =
+        canOpenNow && openedNotice == null && (openRetry == null || openRetry?.id == company.id)
 
     val busy: Boolean get() = write.busy || openWrite.busy || editBusy
 
@@ -218,19 +233,22 @@ class RoutingFormState(
         if (!canOpenNow) return
         note = null
         // Com o resultado desconhecido, repetir é a mesma abertura (mesma chave, mesma empresa).
-        val chosen = openingCompany.takeIf { openWrite.unconfirmed } ?: company
+        val chosen = openRetry ?: company
         openingCompany = chosen
         openWrite.send(
             { intent -> WriteOutcome.Done(source.openCompanyFolio(reservationId, chosen.id, intent)) },
             { folio ->
                 openingCompany = null
                 adopt(folio)
+                openedNotice = RoutingText.opened(folio.number, chosen.name)
             },
         )
     }
 
     private val canOpenNow: Boolean
-        get() = canOpenCompanyFolio && !closed && !saved && !write.busy && !editBusy && openWrite.canSend
+        get() =
+            canOpenCompanyFolio && !closed && !saved && !write.busy && !write.unconfirmed && !editBusy &&
+                openWrite.canSend
 
     fun submit() {
         if (!canSubmit) return
@@ -357,13 +375,24 @@ class RoutingFormState(
         target = option
     }
 
-    private suspend fun readAll() {
-        attemptRead { source.reservationFolios(reservationId) }.onSuccess { folios ->
+    /** Relê as contas da reserva (os destinos), depois de a leitura ter falhado. */
+    fun retryTargets() {
+        if (closed || loading) return
+        ownScope.launch { readTargets() }
+    }
+
+    private suspend fun readTargets() {
+        attemptRead { source.reservationFolios(reservationId) }.fold({ folios ->
+            targetsError = null
             targets =
                 folios
                     .filter { it.id.toString() != sourceFolioId && it.status == FolioResponse.Status.OPEN }
                     .map { RoutingTarget(it.id.toString(), it.number) }
-        }
+        }, { targetsError = apiErrorOf(it).userMessage })
+    }
+
+    private suspend fun readAll() {
+        readTargets()
         if (canReadCodes) readCodes()
         if (ruleId == null) {
             attemptRead { source.businessDate() }.onSuccess { startsOnValue = DateInput.format(it) }

@@ -141,7 +141,13 @@ private fun RuleForm(form: RoutingFormState) {
 private fun TargetChoice(form: RoutingFormState) {
     Text("Conta de destino", style = MaterialTheme.typography.labelLarge)
     form.target?.let { Text("Escolhida: ${it.number}", modifier = Modifier.testTag("routing-target")) }
-    if (form.targets.isEmpty() && !form.loading) Text(RoutingText.NO_TARGETS)
+    form.targetsError?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("routing-targets-error"))
+        OutlinedButton(onClick = form::retryTargets, modifier = Modifier.testTag("routing-targets-retry")) {
+            Text("Tentar de novo")
+        }
+    }
+    if (form.targets.isEmpty() && !form.loading && form.targetsError == null) Text(RoutingText.NO_TARGETS)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         form.targets.forEachIndexed { index, option ->
             FilterChip(
@@ -176,13 +182,14 @@ private fun CompanyFolio(form: RoutingFormState) {
             Text("Buscar")
         }
     }
+    form.openedNotice?.let { Text(it, modifier = Modifier.testTag("routing-opened")) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         companies.rows.forEachIndexed { index, company ->
             OutlinedButton(
                 onClick = { form.openCompanyFolio(company) },
-                enabled = !form.busy,
+                enabled = form.canOpenFor(company),
                 modifier = Modifier.testTag("routing-open-company-$index"),
-            ) { Text(if (form.unconfirmed) "Tentar de novo: ${company.name}" else company.name) }
+            ) { Text(if (form.openRetry?.id == company.id) "Tentar de novo: ${company.name}" else company.name) }
         }
     }
     if (companies.loaded && companies.rows.isEmpty()) Text(FolioText.NO_COMPANIES)

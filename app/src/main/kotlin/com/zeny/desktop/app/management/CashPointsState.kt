@@ -15,7 +15,7 @@ private const val CASH_POINT_BLIND_CLOSE = "blindClose"
  * A aba "Caixas" da seção "Financeiro": nome e fechamento cego. O fechamento cego nasce marcado (o padrão do servidor)
  * e, na alteração, vai o valor lido, tocado ou não: o omitido voltaria ao cego. O nome é único (`409
  * CASH_POINT_NAME_ALREADY_IN_USE` marca `name`). Escreve com `billing.cashpoints.manage`; a lista vale com a leitura
- * dela, de `billing.codes.read` ou de `billing.shifts.read` (a permissão só de leitura vê a aba sem escrever).
+ * dela ou de `billing.shifts.read` (quem só lê vê a aba sem escrever).
  */
 class CashPointsState(
     private val source: FinanceRegistrySource,
