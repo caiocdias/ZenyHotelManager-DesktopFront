@@ -16,6 +16,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -36,6 +38,10 @@ private const val SEASON = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b01"
 
 private const val CHANGE =
     """{"changed":1,"created":2,"derivedRatePlanIds":[],"matchedDates":3,"ratePlanId":"$PLAN","removed":0}"""
+
+private const val RESTRICTION_CHANGE =
+    """{"changed":1,"created":2,"fields":["MIN_STAY"],"general":true,"matchedDates":3,"ratePlanId":"$PLAN",
+    "removed":0,"roomTypeIds":[]}"""
 
 /** A fachada dos preços do plano (leitura, gravação e retirada em massa) contra o `MockEngine`. */
 class RatePricingFacadeTest {
@@ -216,6 +222,101 @@ class RatePricingFacadeTest {
                 assertTrue(url.encodedPath.endsWith("/rate-plans/$PLAN/prices"))
                 assertEquals("2026-12-01", url.parameters["from"])
                 assertEquals("2026-12-31", url.parameters["to"])
+                assertEquals(TYPE_A, url.parameters["roomTypeId"])
+            }
+        }
+
+    private fun only(values: RestrictionValues) = RestrictionChangeInput(values, emptySet())
+
+    @Test
+    fun restrictionUpdateSendsSetAndClearExplicitly() =
+        runTest {
+            core { json(RESTRICTION_CHANGE, HttpStatusCode.OK) }.use { core ->
+                val change =
+                    RestrictionChangeInput(
+                        set = RestrictionValues(closed = true, minStay = 2),
+                        clear = setOf(RestrictionField.MAX_STAY),
+                    )
+                val general = RateSelectionInput(emptyList(), dates, listOf(DayOfWeek.FRIDAY))
+                val response = core.ratePricing.updateRestrictions(PLAN, general, change)
+                assertEquals(2, response.created)
+                assertEquals(HttpMethod.Post, requests.last().method)
+                assertTrue(
+                    requests
+                        .last()
+                        .url.encodedPath
+                        .endsWith("/rate-plans/$PLAN/restrictions/bulk-update"),
+                )
+                val body = lastBody()
+                assertEquals(setOf("roomTypeIds", "from", "to", "seasonId", "weekdays", "set", "clear"), body.keys)
+                assertEquals(0, body.getValue("roomTypeIds").jsonArray.size, "Geral do plano: lista vazia")
+                assertEquals("2026-12-01", body.getValue("from").jsonPrimitive.content)
+                assertEquals(JsonNull, body.getValue("seasonId"))
+                assertEquals(listOf("FRIDAY"), body.getValue("weekdays").jsonArray.map { it.jsonPrimitive.content })
+                val set = body.getValue("set").jsonObject
+                assertEquals(true, set.getValue("closed").jsonPrimitive.boolean)
+                assertEquals(2, set.getValue("minStay").jsonPrimitive.int)
+                assertEquals(JsonNull, set.getValue("maxStay"), "o que não é definido vai nulo")
+                assertEquals(JsonNull, set.getValue("closedToArrival"))
+                assertEquals(listOf("MAX_STAY"), body.getValue("clear").jsonArray.map { it.jsonPrimitive.content })
+
+                core.ratePricing.updateRestrictions(
+                    PLAN,
+                    RateSelectionInput(listOf(TYPE_A), RatePeriod.Season(PLAN), emptyList()),
+                    RestrictionChangeInput(RestrictionValues(), setOf(RestrictionField.CLOSED)),
+                )
+                val typed = lastBody()
+                assertEquals(listOf(TYPE_A), typed.getValue("roomTypeIds").jsonArray.map { it.jsonPrimitive.content })
+                assertEquals(JsonNull, typed.getValue("from"))
+                assertEquals(PLAN, typed.getValue("seasonId").jsonPrimitive.content)
+                assertEquals(0, typed.getValue("weekdays").jsonArray.size)
+            }
+        }
+
+    @Test
+    fun restrictionRefusalsNeverReachTheNetwork() =
+        runTest {
+            core { json(RESTRICTION_CHANGE, HttpStatusCode.OK) }.use { core ->
+                val facade = core.ratePricing
+                val selection = RateSelectionInput(emptyList(), dates, emptyList())
+                val refused =
+                    listOf(
+                        RestrictionChangeInput(RestrictionValues(), emptySet()),
+                        only(RestrictionValues(minStay = 0)),
+                        only(RestrictionValues(maxStay = 366)),
+                        only(RestrictionValues(minAdvanceDays = 731)),
+                        only(RestrictionValues(maxAdvanceDays = -1)),
+                        only(RestrictionValues(minStay = 5, maxStay = 3)),
+                        RestrictionChangeInput(RestrictionValues(closed = true), setOf(RestrictionField.CLOSED)),
+                    )
+                refused.forEach { change ->
+                    assertFailsWith<LocalValidationException> { facade.updateRestrictions(PLAN, selection, change) }
+                }
+                val ok = only(RestrictionValues(closed = true))
+                assertFailsWith<LocalValidationException> {
+                    facade.updateRestrictions(PLAN, selection.copy(roomTypeIds = List(51) { TYPE_A }), ok)
+                }
+                assertFailsWith<LocalValidationException> {
+                    val reversed = RatePeriod.Dates(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 1))
+                    facade.updateRestrictions(PLAN, selection.copy(period = reversed), ok)
+                }
+                assertFailsWith<IllegalArgumentException> { facade.updateRestrictions("x", selection, ok) }
+            }
+            assertTrue(requests.isEmpty())
+        }
+
+    @Test
+    fun restrictionsReadsTheMonthOfOneRoomType() =
+        runTest {
+            val body = """{"from":"2026-12-01","to":"2026-12-31","items":[],"ratePlanId":"$PLAN"}"""
+            core { json(body, HttpStatusCode.OK) }.use { core ->
+                val read =
+                    core.ratePricing.restrictions(PLAN, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), TYPE_A)
+                assertEquals(0, read.items.size)
+                val url = requests.last().url
+                assertEquals(HttpMethod.Get, requests.last().method)
+                assertTrue(url.encodedPath.endsWith("/rate-plans/$PLAN/restrictions"))
+                assertEquals("2026-12-01", url.parameters["from"])
                 assertEquals(TYPE_A, url.parameters["roomTypeId"])
             }
         }

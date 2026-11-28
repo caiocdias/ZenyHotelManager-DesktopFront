@@ -8,6 +8,10 @@ import com.zeny.desktop.sdk.model.RatePriceChangeResponse
 import com.zeny.desktop.sdk.model.RatePriceRemovalRequest
 import com.zeny.desktop.sdk.model.RatePriceUpdateRequest
 import com.zeny.desktop.sdk.model.RatePricesResponse
+import com.zeny.desktop.sdk.model.RestrictionChangeResponse
+import com.zeny.desktop.sdk.model.RestrictionUpdateRequest
+import com.zeny.desktop.sdk.model.RestrictionValuesDto
+import com.zeny.desktop.sdk.model.RestrictionsResponse
 import de.quati.kotlin.util.Option
 import java.math.BigDecimal
 import java.time.DayOfWeek
@@ -19,6 +23,8 @@ import kotlin.uuid.Uuid
 private const val MAX_ROOM_TYPES = 50
 private const val MAX_DAYS = 366L
 private val MAX_PRICE = BigDecimal("1000000.00")
+private const val MAX_STAY_NIGHTS = 365
+private const val MAX_ADVANCE = 730
 
 /** O período de uma seleção em massa: datas (de `from` a `to`) ou uma temporada. */
 sealed interface RatePeriod {
@@ -55,6 +61,47 @@ data class PriceValuesInput(
     val twoAdults: BigDecimal?,
     val extraAdult: BigDecimal?,
     val children: List<ChildPriceInput>,
+)
+
+/** Os sete campos de uma restrição, como o contrato os nomeia (`set` e `clear`). */
+enum class RestrictionField {
+    CLOSED,
+    CLOSED_TO_ARRIVAL,
+    CLOSED_TO_DEPARTURE,
+    MIN_STAY,
+    MAX_STAY,
+    MIN_ADVANCE_DAYS,
+    MAX_ADVANCE_DAYS,
+}
+
+/** Os valores de uma restrição; `null` é o campo que não se define. */
+data class RestrictionValues(
+    val closed: Boolean? = null,
+    val closedToArrival: Boolean? = null,
+    val closedToDeparture: Boolean? = null,
+    val minStay: Int? = null,
+    val maxStay: Int? = null,
+    val minAdvanceDays: Int? = null,
+    val maxAdvanceDays: Int? = null,
+) {
+    internal fun isEmpty(): Boolean = this == RestrictionValues()
+
+    internal fun fieldsSet(): Set<RestrictionField> =
+        buildSet {
+            if (closed != null) add(RestrictionField.CLOSED)
+            if (closedToArrival != null) add(RestrictionField.CLOSED_TO_ARRIVAL)
+            if (closedToDeparture != null) add(RestrictionField.CLOSED_TO_DEPARTURE)
+            if (minStay != null) add(RestrictionField.MIN_STAY)
+            if (maxStay != null) add(RestrictionField.MAX_STAY)
+            if (minAdvanceDays != null) add(RestrictionField.MIN_ADVANCE_DAYS)
+            if (maxAdvanceDays != null) add(RestrictionField.MAX_ADVANCE_DAYS)
+        }
+}
+
+/** O que a gravação em massa de restrições muda: os campos de [set] passam a valer e os de [clear] são retirados. */
+data class RestrictionChangeInput(
+    val set: RestrictionValues,
+    val clear: Set<RestrictionField>,
 )
 
 /**
@@ -123,6 +170,81 @@ class RatePricingFacade internal constructor(
         return executor.approvableWithoutKey { rates.removeRatePlanPrices(plan, it.approvalToken, request, it.headers) }
     }
 
+    suspend fun restrictions(
+        ratePlanId: String,
+        from: LocalDate,
+        to: LocalDate,
+        roomTypeId: String,
+    ): RestrictionsResponse {
+        val plan = uuidOf(ratePlanId)
+        val type = uuidOf(roomTypeId)
+        return executor
+            .execute { rates.listRatePlanRestrictions(plan, from.iso(), to.iso(), type, it.headers) }
+            .value
+    }
+
+    /**
+     * Grava as restrições em massa, sem aprovação. [RateSelectionInput.roomTypeIds] vazio é "Geral do plano" (só a tela
+     * o monta, por escolha explícita). Todo campo de `set` vai explícito (o que não se define, `null`).
+     */
+    suspend fun updateRestrictions(
+        ratePlanId: String,
+        selection: RateSelectionInput,
+        change: RestrictionChangeInput,
+    ): RestrictionChangeResponse {
+        val plan = uuidOf(ratePlanId)
+        val checked = checked(selection, allowGeneral = true)
+        val set = checked(change)
+        val request =
+            RestrictionUpdateRequest(
+                clear =
+                    Option.Some(
+                        RestrictionField.entries
+                            .filter { it in change.clear }
+                            .map { RestrictionUpdateRequest.ClearItem.fromSerial(it.name) },
+                    ),
+                from = Option.Some(checked.from),
+                roomTypeIds = Option.Some(checked.roomTypeIds),
+                seasonId = Option.Some(checked.seasonId),
+                set = Option.Some(set),
+                to = Option.Some(checked.to),
+                weekdays =
+                    Option.Some(
+                        selection.weekdays.map { RestrictionUpdateRequest.WeekdaysItem.fromSerial(it.name) },
+                    ),
+            )
+        return executor.execute { rates.updateRatePlanRestrictions(plan, request, it.headers) }.value
+    }
+
+    private fun checked(change: RestrictionChangeInput): RestrictionValuesDto {
+        val set = change.set
+        val stays = listOfNotNull(set.minStay, set.maxStay)
+        val advances = listOfNotNull(set.minAdvanceDays, set.maxAdvanceDays)
+        val inRange =
+            stays.all { it in 1..MAX_STAY_NIGHTS } &&
+                advances.all { it in 0..MAX_ADVANCE } &&
+                rangeOrdered(set.minStay, set.maxStay) &&
+                rangeOrdered(set.minAdvanceDays, set.maxAdvanceDays)
+        val nothingToChange = set.isEmpty() && change.clear.isEmpty()
+        if (!inRange || nothingToChange || set.fieldsSet().any { it in change.clear }) {
+            throw LocalValidationException("restrição fora das regras")
+        }
+        return RestrictionValuesDto(
+            closed = Option.Some(set.closed),
+            closedToArrival = Option.Some(set.closedToArrival),
+            closedToDeparture = Option.Some(set.closedToDeparture),
+            maxAdvanceDays = Option.Some(set.maxAdvanceDays),
+            maxStay = Option.Some(set.maxStay),
+            minAdvanceDays = Option.Some(set.minAdvanceDays),
+            minStay = Option.Some(set.minStay),
+        )
+    }
+
+    private fun rangeOrdered(
+        min: Int?,
+        max: Int?,
+    ): Boolean = min == null || max == null || min <= max
+
     /** A seleção já no formato do contrato: um de `from`/`to` e `seasonId` com valor, o outro `null`. */
     private class Checked(
         val roomTypeIds: List<Uuid>,
@@ -131,8 +253,11 @@ class RatePricingFacade internal constructor(
         val seasonId: Uuid?,
     )
 
-    private fun checked(selection: RateSelectionInput): Checked {
-        if (selection.roomTypeIds.isEmpty() || selection.roomTypeIds.size > MAX_ROOM_TYPES) {
+    private fun checked(
+        selection: RateSelectionInput,
+        allowGeneral: Boolean = false,
+    ): Checked {
+        if ((selection.roomTypeIds.isEmpty() && !allowGeneral) || selection.roomTypeIds.size > MAX_ROOM_TYPES) {
             throw LocalValidationException("tipos de UH fora das regras")
         }
         val types = selection.roomTypeIds.map(::uuidOf)
