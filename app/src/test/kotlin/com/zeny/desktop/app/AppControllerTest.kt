@@ -376,11 +376,11 @@ class AppControllerTest {
     @Test
     fun defaultResolverPrefersTheSavedServer() =
         runTest {
-            val settings = RecordingSettings().apply { serverUrl = "http://salvo:9000" }
+            val settings = RecordingSettings().apply { serverUrl = "http://salvo.local:9000" }
             val controller =
                 AppController(settings, { error("sem conexão") }, { ProbeResult.Ok("1.0") }, backgroundScope)
 
-            assertEquals("http://salvo:9000", controller.initialServer)
+            assertEquals("http://salvo.local:9000", controller.initialServer)
             assertEquals(null, controller.initialLogin)
         }
 

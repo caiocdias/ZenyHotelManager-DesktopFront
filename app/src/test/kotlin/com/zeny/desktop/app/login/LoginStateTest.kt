@@ -42,6 +42,7 @@ class LoginStateTest {
     }
 
     private val invalidServer = "Endereço inválido. Use https://endereço ou http://endereço:porta."
+    private val insecureServer = "Endereço sem criptografia fora da rede local. Use https://endereço."
     private val certificateMessage =
         "O certificado do servidor não é válido para este endereço ou não é confiável. " +
             "Confira o endereço e a data e a hora deste computador."
@@ -51,6 +52,20 @@ class LoginStateTest {
         server: String = "http://localhost:8088",
         login: String? = "ana",
     ) = LoginState(backend, server, login, this).also { it.password = "segredo" }
+
+    @Test
+    fun publicHttpIsRefusedWithTheMessage() =
+        runTest {
+            val backend = FakeBackend()
+            val s = state(backend, server = "http://hotel.exemplo.com")
+            s.testConnection()
+            assertEquals(insecureServer, s.probeMessage)
+            s.submit {}
+            advanceUntilIdle()
+            assertEquals(insecureServer, s.message)
+            assertEquals("segredo", s.password)
+            assertEquals(0, backend.probes + backend.logins)
+        }
 
     @Test
     fun invalidServerDoesNotCallBackend() =

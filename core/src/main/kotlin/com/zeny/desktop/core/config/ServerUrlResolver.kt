@@ -10,17 +10,22 @@ import java.nio.file.Paths
 private const val ENV_NAME = "ZENY_SERVER_URL"
 private const val DEFAULT_URL = "http://localhost:8088"
 
-/** Precedência do design §6.3: preferência salva, variável de ambiente, `.env`, padrão. */
+/**
+ * Precedência do design §6.3: preferência salva, variável de ambiente, `.env`, padrão. Candidato que o
+ * [ServerUrl.check] recusa (malformado ou `http://` fora da rede local) é pulado.
+ */
 class ServerUrlResolver(
     private val settings: LocalSettings,
     private val env: (String) -> String? = System::getenv,
     private val envFileDir: Path?,
 ) {
     fun resolve(): ServerUrl =
-        ServerUrl.parse(settings.serverUrl)
-            ?: ServerUrl.parse(env(ENV_NAME))
-            ?: ServerUrl.parse(readDotEnv())
-            ?: checkNotNull(ServerUrl.parse(DEFAULT_URL))
+        usable(settings.serverUrl)
+            ?: usable(env(ENV_NAME))
+            ?: usable(readDotEnv())
+            ?: checkNotNull(usable(DEFAULT_URL))
+
+    private fun usable(raw: String?): ServerUrl? = if (ServerUrl.check(raw) == null) ServerUrl.parse(raw) else null
 
     private fun readDotEnv(): String? =
         readFile(envFileDir?.resolve(".env"))
