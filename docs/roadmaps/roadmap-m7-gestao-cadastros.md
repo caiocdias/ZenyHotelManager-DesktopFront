@@ -1,13 +1,25 @@
 # Roadmap — M7 Gestão e cadastros
 
-> Arquivo: `docs/roadmaps/roadmap-m7-gestao-cadastros.md` · branch de execução: `roadmap/m7-gestao-cadastros` · criado em 2026-11-10 · última revisão 2026-11-26
+> Arquivo: `docs/roadmaps/roadmap-m7-gestao-cadastros.md` · branch de execução: `roadmap/m7-gestao-cadastros` · criado em 2026-11-10 · última revisão 2026-11-27
 
-> **Pré-requisito:** a etapa E07 ("Gate do marco M6") de `docs/roadmaps/roadmap-m6-governanca-operacao.md` precisa estar `#concluida`. Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3).
+> **Pré-requisito:** a etapa E07 ("Gate do marco M6") de `docs/roadmaps/roadmap-m6-governanca-operacao.md` precisa estar `#concluida`. Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). Para a inauguração de 03/12/2026 valem as exceções da seção "Recorte de inauguração (03/12/2026)", logo abaixo.
+
+## Recorte de inauguração (03/12/2026)
+
+Decisão de prazo do usuário em 2026-11-27: um hotel real começa a usar o sistema em **2026-12-03 (quinta)**, com o servidor na VPS por HTTPS (D2 do servidor). Este marco chega a essa data só com a conexão de produção e o que o hotel usa no cadastro inicial; as demais etapas ficam para depois da inauguração, com as tags inalteradas.
+
+- **Ordem do recorte:** E16, E06, E01, E02, E03, E17, E05, E07.
+- **Calendário:** de sáb 28/11 a ter 01/12, uma etapa por sessão, em paralelo com o servidor; qua 02/12, implantação na VPS, cadastro dos dados reais pelas telas, validação no Windows com o roteiro de inauguração (E16) e ensaio geral; qui 03/12, início da operação. O ritmo medido é de cerca de 3 h por etapa, e os lotes param por cota: o recorte é conservador de propósito.
+- **Linha de corte:** o que não estiver `#concluida` até a noite de ter 01/12 sai do recorte. O que de E05 e E07 não estiver concluído vira carga na E17.
+- **Exceção ao pré-requisito (gate do M6):** por decisão de prazo do usuário em 2026-11-27, vale o recorte do M6 (`docs/roadmaps/roadmap-m6-governanca-operacao.md`, seção "Recorte de inauguração (03/12/2026)"): o M6 encerra para a inauguração com E01 a E06, E08, E09 e E11 concluídas e a branch dele integrada na `main`. As etapas do recorte começam assim, sem o gate E07 do M6.
+- **Exceção à regra 3 do `docs/roadmaps/README.md` (rodada do M0):** a rodada 6 fica para depois da inauguração. O front segue fixado em `c942a356df5f`. A `main` do servidor só avança com acréscimos, porque o `.github/scripts/check-api-breaking.sh` do servidor barra breaking change em `/api/v1`, e o pré-voo da regra 2 continua valendo: se acusar breaking change em operação usada pelo front, o lote para.
+- **Escolha:** enquanto o recorte tiver etapa não concluída, o passo "Escolha" do protocolo pega a primeira etapa elegível na ordem do recorte, não na do documento.
+- **Fica para depois da inauguração:** E04, E08, E09, E10, E12, E13, E14, E15 e o gate E11.
 
 ## Como usar
 
 1. Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador`.
-2. Cole o "Prompt de execução". Ele executa até 4 etapas em sequência na branch `roadmap/m7-gestao-cadastros`; cada uma é planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain).
+2. Cole o "Prompt de execução". Ele executa 1 etapa (2, se você for ficar longe) na branch `roadmap/m7-gestao-cadastros`; cada uma é planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain).
 3. A execução para para revisão. No fim do lote, o orquestrador integra a branch na `main` com merge local e deixa pronto o `git push origin main`, que fica com você.
 
 Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
@@ -88,7 +100,7 @@ Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobil
 
 ## Escopo
 
-**Incluído:** os grupos de cadastro e gestão listados no Objetivo, os provedores de pagamento e o Pix na conta (E14 e E15) e o roteiro do M7.
+**Incluído:** os grupos de cadastro e gestão listados no Objetivo, os provedores de pagamento e o Pix na conta (E14 e E15), o roteiro do M7 e, para a inauguração de 03/12, a conexão HTTPS com o pacote de produção e o roteiro de inauguração (E16) e a carga inicial de implantação (E17).
 
 **Fora de escopo:**
 
@@ -143,12 +155,11 @@ Vale para toda execução deste roadmap. O planejamento e a execução de cada e
 |---|---|---|
 | Orquestrador | `orquestrador` (a sessão principal, iniciada com `claude --agent orquestrador`) | este protocolo; atualiza tags e handoffs; roda a verificação mecânica dos testes |
 | Planejador | `orquestrador` | `superpowers:writing-plans` |
-| Implementador | `desenvolvedor`, subagente por tarefa; tarefas independentes em ondas paralelas | `superpowers:subagent-driven-development`, prompt implementer |
-| Testador | `testador`, subagente nas tarefas `Risco: alto`, nas lacunas da revisão e uma vez por etapa | testes, sem tocar em código de produção |
-| Revisor de plano | `revisor-arquitetura`, subagente novo por etapa, modelo mais capaz | revisão do plano antes da execução |
-| Revisor de tarefa | `revisor-seguranca`, subagente novo por tarefa | revisão da `subagent-driven-development` |
-| Revisor final | `revisor-seguranca`, subagente novo, modelo mais capaz | revisão final da `subagent-driven-development` |
-| Captura no brain | `brain-escriba` | publica a captura de atualização em `00 Inbox/` |
+| Implementador | `desenvolvedor` (sonnet), um subagente por fatia do plano, em série | `superpowers:subagent-driven-development`, prompt implementer |
+| Testador | `testador` (sonnet), uma vez por etapa, no fim, só quando o plano lista `Riscos:` | testes, sem tocar em código de produção |
+| Revisor de plano | `revisor-arquitetura` (opus), uma rodada, só nas etapas que criam ou contrariam ADR, mudam fronteira de módulo ou trazem peça nova de runtime | revisão do plano antes da execução |
+| Revisor final | `revisor-seguranca` (opus), uma vez por etapa | revisão final da `subagent-driven-development` |
+| Captura no brain | `brain-escriba` (sonnet) | publica a captura de atualização em `00 Inbox/` |
 
 Souls: este protocolo exige `orquestrador`, `desenvolvedor`, `testador`, `revisor-seguranca` e `revisor-arquitetura`. Não há fallback: se a sessão não roda como `orquestrador` ou alguma dessas souls não está instalada, pare e diga ao usuário para configurar a máquina (skill `configurar-maquina`) ou iniciar com `claude --agent orquestrador`. O caminho inline (`superpowers:executing-plans`) não vale aqui.
 
@@ -170,11 +181,11 @@ O repositório do servidor é só leitura.
 
 **Por etapa**
 
-1. **Escolha:** a primeira etapa, na ordem do documento, marcada `#pendente` e com todas as dependências `#concluida`. Etapas `#bloqueada` e as que dependem delas ficam para trás.
+1. **Escolha:** a primeira etapa, na ordem do documento, marcada `#pendente` e com todas as dependências `#concluida`. Etapas `#bloqueada` e as que dependem delas ficam para trás. Enquanto o recorte de inauguração tiver etapa não concluída, vale a ordem do recorte (seção "Recorte de inauguração (03/12/2026)"), não a do documento.
 2. **Conferência:** leia a seção da etapa, os handoffs das dependências e o código que eles citam. Se o código divergiu do que a etapa supõe, pare e relate.
 3. **Início:** troque a tag para `#em-andamento` (índice e título).
-4. **Plano:** use `superpowers:writing-plans`. A spec é a seção desta etapa mais o design citado em "Contexto confirmado"; as "Restrições e invariantes" entram como Global Constraints. Salve em `docs/superpowers/plans/AAAA-MM-DD-m7-gestao-cadastros-eNN.md`. Antes de executar, o plano passa pela revisão de arquitetura do `orquestrador` (`revisor-arquitetura`); as regras (rodadas, veredito, seção no plano) vivem só nele. A execução já está definida (abaixo): não pergunte ao usuário o método, apenas siga.
-5. **Execução:** use `superpowers:subagent-driven-development` com esse plano, executado pelas souls conforme o ciclo por tarefa, a verificação mecânica dos testes e a revisão final da etapa definidos no `orquestrador` (as regras de encaixe vivem só nele). Não invoque `superpowers:finishing-a-development-branch` ao fim da etapa: ele roda uma vez, no fim do lote.
+4. **Plano:** use `superpowers:writing-plans`. A spec é a seção desta etapa mais o design citado em "Contexto confirmado"; as "Restrições e invariantes" entram como Global Constraints. Salve em `docs/superpowers/plans/AAAA-MM-DD-m7-gestao-cadastros-eNN.md`. O plano é o contrato da etapa, em fatias, e passa pela revisão de arquitetura (`revisor-arquitetura`, uma rodada) só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime; as regras (forma do contrato, veredito, seção no plano) vivem só no `orquestrador`. A execução já está definida (abaixo): não pergunte ao usuário o método, apenas siga.
+5. **Execução:** use `superpowers:subagent-driven-development` com esse plano, executado pelas souls conforme o ciclo da etapa (fatias em série, sem revisão por fatia, testador de etapa só quando o plano lista `Riscos:`, uma rodada de correção no fim), a verificação mecânica dos testes e a revisão final da etapa definidos no `orquestrador` (as regras de encaixe vivem só nele). Não invoque `superpowers:finishing-a-development-branch` ao fim da etapa: ele roda uma vez, no fim do lote.
 6. **Fechamento:** publique a captura de atualização do brain, se o bloco "Second Brain" se aplica. Marque `#concluida` (índice e título) só com a revisão final limpa e cada critério de aceite verificado com evidência. Diante de impedimento real, marque `#bloqueada` e preencha "Bloqueios" com causa, evidência, impacto e ação de desbloqueio. Preencha "Evidências e handoff". Rulings do ledger que mudam contrato, escopo, segurança, dados ou algo caro de desfazer vão para "Decisões para o usuário".
 
 **Second Brain**
@@ -200,7 +211,7 @@ Qualquer outra necessidade de intervenção é decidida pelo orquestrador pela o
 ```text
 Execute o roadmap docs/roadmaps/roadmap-m7-gestao-cadastros.md deste repositório seguindo a seção "Protocolo de execução" dele, com o plugin superpowers.
 
-Limite desta execução: no máximo 4 etapas concluídas.
+Limite desta execução: no máximo 1 etapa concluída (suba para 2 só quando for ficar longe; cada etapa a mais na mesma sessão custa bem mais tokens).
 
 1. Confira a pré-condição do protocolo: esta sessão roda como orquestrador e as souls desenvolvedor, testador, revisor-seguranca e revisor-arquitetura estão disponíveis; se não, pare e diga como resolver. Leia CLAUDE.md (e AGENTS.md, se existir), docs/roadmaps/README.md e, no roadmap, o cabeçalho inteiro, o pré-requisito, o protocolo e o índice. Se o CLAUDE.md exigir o Second Brain, confira a linha BRAIN: carregado no contexto e leia o hub. Rode git status e git branch -a.
 2. Se alguma etapa estiver #em-andamento, retome-a a partir do ledger do superpowers e do handoff; não recomece tarefas já commitadas.
@@ -251,11 +262,18 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E14 | Provedores de pagamento | #pendente | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
 | E15 | Pix na conta | #pendente | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
 
+**Inauguração (recorte de 03/12/2026)**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #pendente | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
+| E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
+
 **Gate**
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E11 | Gate do marco M7 | #pendente | E03, E04, E06, E07, E08, E09, E10, E12, E13, E15 | Roteiro do M7, cobertura do contrato e definição de pronto verificada |
+| E11 | Gate do marco M7 | #pendente | E03, E04, E06, E07, E08, E09, E10, E12, E13, E15, E16, E17 | Roteiro do M7, cobertura do contrato e definição de pronto verificada |
 
 ---
 
@@ -287,6 +305,8 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 **Notas para o plano:** partes independentes, para as ondas do plano: áreas e características são cadastros que não referenciam outros no contrato (`AreaResponse`, `RoomFeatureResponse`) e não dependem um do outro. O tipo escolhe características (`featureIds`), e a UH escolhe o tipo e as características (`roomTypeId`, `featureIds`), só por leitura.
 
 Desde o pin `8c563cda0575` (M0 E04), `RoomRequest.featureIds`, `RoomTypeRequest.featureIds` e `RoomTypeRequest.displayOrder` são opcionais no contrato, com valor padrão no servidor. O mesmo DTO serve à criação e à alteração, e no `PUT` o campo omitido volta ao padrão e apaga o valor gravado. A fachada os envia sempre explícitos, com o valor lido na alteração ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md)), e um teste da fachada prova isso.
+
+Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; o que for secundário (relatórios, histórico, exportação) pode virar resíduo registrado no handoff, sem bloquear a etapa.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -336,6 +356,7 @@ Desde o pin `8c563cda0575` (M0 E04), `RoomRequest.featureIds`, `RoomTypeRequest.
 
 - O preço fica congelado na reserva existente (gate do M4 do servidor).
 - Partes independentes, para as ondas do plano: o plano tarifário não referencia temporada no contrato (`RatePlanResponse`), então o cadastro de temporadas não depende do de planos. A derivação depende do plano.
+- Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; o que for secundário (relatórios, histórico, exportação) pode virar resíduo registrado no handoff, sem bloquear a etapa.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -384,6 +405,8 @@ Desde o pin `8c563cda0575` (M0 E04), `RoomRequest.featureIds`, `RoomTypeRequest.
 **Notas para o plano:** partes independentes, para as ondas do plano: pacotes, políticas de cancelamento e políticas de garantia são três cadastros de recursos distintos. Eles não dependem uns dos outros nem das grades de preços e de restrições.
 
 Desde o pin `8c563cda0575` (M0 E04), estes campos são opcionais no contrato, com valor padrão no servidor: `PackageRequest.includedInRate` (DTO de criação e alteração), `RatePlanCreateRequest.packageIds`, `RatePriceUpdateRequest.weekdays`, `RatePriceRemovalRequest.weekdays`, os quatro campos de `RestrictionUpdateRequest` e `LimitRequest.unlimited`. A fachada os envia sempre explícitos ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md)). No PUT do pacote, o `includedInRate` omitido apagaria o valor gravado. Nas grades, "vazio = todos" precisa ser a escolha da tela, nunca a omissão.
+
+Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; o que for secundário (relatórios, histórico, exportação) pode virar resíduo registrado no handoff, sem bloquear a etapa.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -490,6 +513,7 @@ Todo usuário vê e revoga as próprias sessões.
 - Partes independentes, para as ondas do plano: as sessões próprias (`/api/v1/auth/sessions`) não dependem dos cadastros de usuários e de roles. O editor de roles não depende do cadastro de usuários, que só lê a lista de roles para atribuir.
 - Desde o pin `8c563cda0575` (M0 E04), o catálogo de permissões traz as dez do `housekeeping` (ADR 0015). `housekeeping.tasks.execute` e `housekeeping.occurrences.report` aceitam `OWN` (a dona é a camareira atribuída ou quem registrou). Aviso do servidor (M6 E06 dele): ao conceder `housekeeping.damages.manage`, o editor avisa que ela lança danos na conta do hóspede sem precisar de `billing.postings.create`.
 - Um usuário com `housekeeping.tasks.execute` só em `OWN` não vê as tarefas no desktop ([ADR 0015](../adr/0015-tarefas-de-governanca-sem-a-camareira-no-desktop.md)). O editor não esconde a combinação, mas a descrição do escopo `OWN` dessa permissão diz que ela vale no app da camareira.
+- Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; o que for secundário (relatórios, histórico, exportação) pode virar resíduo registrado no handoff, sem bloquear a etapa.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -539,6 +563,8 @@ Todo usuário vê e revoga as próprias sessões.
 
 **Notas para o plano:** partes independentes, para as ondas do plano: os dados do hotel (com o logotipo), os parâmetros operacionais, as políticas e as taxas são quatro recursos distintos (`/hotel`, `/hotel/operational-settings`, `/hotel/policies` e `/hotel/tax-settings`) e não dependem uns dos outros.
 
+Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; o que for secundário (relatórios, histórico, exportação) pode virar resíduo registrado no handoff, sem bloquear a etapa.
+
 **Bloqueios:** Nenhum bloqueio conhecido.
 
 **Riscos e mitigação:** nenhum relevante.
@@ -581,6 +607,8 @@ Todo usuário vê e revoga as próprias sessões.
 **Notas para o plano:** partes independentes, para as ondas do plano: pontos de caixa e códigos de lançamento são cadastros que não se referenciam no contrato (`CashPointResponse`, `TransactionCodeResponse`). As regras de roteamento escolhem códigos de lançamento (`transactionCodeIds`), só por leitura.
 
 Desde o pin `8c563cda0575` (M0 E04), `CashPointRequest.blindClose` e `TransactionCodeCreateRequest.serviceChargeApplies` são opcionais no contrato, com valor padrão no servidor. O `CashPointRequest` serve à criação e à alteração, e no `PUT` o `blindClose` omitido voltaria ao fechamento cego. A fachada os envia sempre explícitos ([ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md)). Já o `TransactionCodeUpdateRequest.serviceChargeApplies` é obrigatório.
+
+Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; o que for secundário (relatórios, histórico, exportação) pode virar resíduo registrado no handoff, sem bloquear a etapa.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -1020,13 +1048,124 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
+## E16 — Conexão HTTPS, pacote de produção e roteiro de inauguração — #pendente
+
+**Objetivo:** o app conecta a um servidor `https://` (hoje `app/src/main/kotlin/com/zeny/desktop/app/login/LoginState.kt` só aceita `http://endereço:porta`), usando a cadeia de confiança padrão do JDK (certificado Let's Encrypt da VPS), e o SSE e os downloads de PDF passam a funcionar por HTTPS. A etapa também gera o pacote de produção e escreve o roteiro de inauguração, a validação no Windows contra a VPS.
+
+**Por que agora:** o servidor de produção fica na VPS, só por HTTPS (D2 do servidor, decidida em 2026-11-27), e a inauguração é em 03/12. É a primeira etapa do recorte de inauguração.
+
+**Dependências:** nenhuma.
+
+**Escopo:**
+
+- Endereço do servidor no login: `https://` aceito e `http://` continua aceito para a rede local; certificado inválido recusado com mensagem clara em pt-BR, sem opção de ignorar.
+- O núcleo HTTP, o SSE e os downloads de PDF por HTTPS, com a cadeia de confiança padrão do JDK.
+- Pacote de produção (a criar): o JAR do app, as instruções de instalação do JDK 25 nos PCs do hotel e o atalho; sem `demo-seed` e sem servidor Docker local.
+- `docs/demo/roteiro-inauguracao.md` (a criar): a validação no Windows contra a VPS, que substitui a lista acumulada da regra 7 do `docs/roadmaps/README.md`. O cenário: login, mapa de UHs ao vivo, reserva manual, check-in com ficha, lançamento, pagamento manual, check-out e fechamento do dia, com os cadastros feitos pelas telas do recorte (e a carga da E17).
+
+**Fora de escopo:** certificado próprio ou CA privada; instalador nativo e atualização automática do app; a configuração do servidor na VPS (M8 E11 do servidor).
+
+**Critérios de aceite:**
+
+- [ ] O login aceita um endereço `https://` e continua aceitando `http://` (teste).
+- [ ] Contra um servidor TLS de teste, a conexão, um evento SSE e o download de um PDF funcionam por HTTPS (teste de conexão).
+- [ ] Um certificado inválido (autoassinado ou de outro host) é recusado com mensagem clara em pt-BR, sem opção de ignorar (teste).
+- [ ] O pacote de produção traz o JAR, as instruções do JDK 25 e o atalho, e não traz o `demo-seed` nem arquivos do servidor Docker local (conferência do pacote registrada no handoff).
+- [ ] `docs/demo/roteiro-inauguracao.md` cobre, passo a passo e contra a VPS, o cenário do escopo.
+- [ ] Comandos oficiais de build, teste e lint verdes.
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Teste de conexão contra o servidor TLS de teste → verde.
+- O roteiro é executado pelo usuário no Windows em 02/12, fora da sessão (não para o lote).
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Primeira etapa do recorte de inauguração. O servidor TLS de teste vive no próprio teste, sem depender da VPS nem do `zeny-front`; a forma fica para o plano.
+- A mensagem de endereço inválido atual (`INVALID_SERVER` em `LoginState.kt`) cita só `http://`.
+- O pacote de demo atual (`build/demo-package/`, com o `VERSAO.txt`) é o modelo; o de produção deixa de fora o seed e o servidor Docker.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- PC do hotel com o relógio errado ou com JDK antigo recusa o certificado: as instruções e o roteiro conferem a versão do JDK 25 e a hora do Windows.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E17 — Carga inicial de implantação — #pendente
+
+**Objetivo:** carregar pela API, a partir de um arquivo que o usuário preenche (modelo gerado pela etapa), a configuração que ainda não tem tela no recorte de inauguração: tipos de limpeza, modelos de checklist mínimos, setores, departamentos e turnos mínimos e o que mais a governança automática precisar para funcionar. Na linha de corte, também usuários e roles (se a E05 não estiver concluída) e pontos de caixa e códigos de lançamento (se a E07 não estiver concluída).
+
+**Por que agora:** as telas desses cadastros (E08, E09, E13) ficam para depois da inauguração, e sem eles a governança automática não funciona no hotel real; o `demo-seed` só cria o catálogo fictício.
+
+**Dependências:** nenhuma dentro do roadmap.
+
+**Escopo:**
+
+- Ferramenta de carga (a criar) que reaproveita a infraestrutura do `demo-seed`, sem o catálogo fictício.
+- Modelo do arquivo de carga gerado pela ferramenta, com o que o usuário preenche.
+- Validação do arquivo inteiro antes da primeira escrita.
+- Execução contra a VPS com o admin do `.env`.
+
+**Fora de escopo:** o catálogo fictício e as reservas da demo; o que tem tela no recorte e foi concluído (hotel, UHs, tarifas e, se concluídas, a E05 e a E07); a recriação do ambiente.
+
+**Critérios de aceite:**
+
+- [ ] A carga é idempotente: rodar duas vezes com o mesmo arquivo não duplica nada (teste).
+- [ ] O arquivo inválido é recusado, com os erros listados, antes de qualquer escrita (teste).
+- [ ] A carga roda contra a VPS com o admin do `.env`; na sessão, isso se prova contra o `zeny-front` sem o `demo-seed`, e a senha do admin não vai para log nem para o arquivo de carga.
+- [ ] Depois da carga num ambiente sem o `demo-seed`, o fechamento do dia gera as tarefas de governança da nova data (teste ou execução registrada no handoff).
+- [ ] Comandos oficiais de build, teste e lint verdes.
+
+**Validação obrigatória:**
+
+- Comandos oficiais de build, teste e lint → verdes.
+- Carga duas vezes contra o `zeny-front` recriado sem o `demo-seed` → sem duplicata.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Recorte de inauguração: a E17 vem antes da E05 e da E07 na ordem do recorte, então o arquivo já traz usuários e roles e pontos de caixa e códigos de lançamento como seções opcionais. Na linha de corte, o usuário preenche só as das etapas não concluídas.
+- O que a governança automática exige (tipos de limpeza com créditos, modelos de checklist, faxinas) se confere no contrato do commit fixado e nas notas da E13 e da M6 E09.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- Carga parcial por falha no meio: a validação prévia e a idempotência deixam rodar de novo até completar.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
 ## E11 — Gate do marco M7 — #pendente
 
 **Objetivo:** o M7 entregue como build testável. O roteiro do M7 mostra a configuração feita só pelo app. Há uma tabela de cobertura do contrato fixado, com cada operação ligada a uma tela ou marcada como do mobile ou do agente de impressão. A definição de pronto é verificada num clone limpo e no Windows.
 
 **Por que agora:** fecha a cobertura do servidor fixado.
 
-**Dependências:** E03, E04, E06, E07, E08, E09, E10, E12, E13, E15.
+**Dependências:** E03, E04, E06, E07, E08, E09, E10, E12, E13, E15, E16, E17.
 
 **Escopo:**
 
@@ -1090,3 +1229,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
   - Objetivo, "Contexto confirmado", escopo, restrições e a definição de pronto ganharam os pagamentos, o webhook fora do desktop e o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), decidido pelo usuário em entrevista. A manutenção, os relatórios e a hora prevista saíram de "Fora de escopo" e foram para o M6 (E12 a E14).
   - Nenhuma tag existente mudou.
   - Nenhuma tag mudou.
+- 2026-11-27 — **recorte de inauguração** (um hotel real começa a usar o sistema em 2026-12-03, com o servidor na VPS por HTTPS; decisão de prazo do usuário, aplicada pela skill `development-roadmap` no modo atualização). Seção nova "Recorte de inauguração (03/12/2026)": ordem E16, E06, E01, E02, E03, E17, E05, E07, com a linha de corte na noite de 2026-12-01 (o que de E05 e E07 não estiver concluído vira carga na E17), exceção ao pré-requisito (vale o recorte do M6), exceção à regra 3 (a rodada 6 do M0 fica para depois; o front segue em `c942a356df5f`, com o pré-voo valendo) e "Escolha" pela ordem do recorte. Etapas novas, no bloco "Inauguração": **E16** (conexão HTTPS, pacote de produção e roteiro de inauguração) e **E17** (carga inicial de implantação); o gate E11 passa a depender delas, e o marco tem agora 17 etapas. As etapas do recorte (E06, E01, E02, E03, E05, E07) ganharam a nota do recorte em "Notas para o plano", sem mudar o escopo. Protocolo e prompt alinhados ao novo ciclo das souls (sem revisão por fatia, revisão de arquitetura numa rodada só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime, testador só com `Riscos:`, uma rodada de correção no fim, uma etapa por sessão). Nenhuma etapa renumerada; nenhuma tag existente mudou.

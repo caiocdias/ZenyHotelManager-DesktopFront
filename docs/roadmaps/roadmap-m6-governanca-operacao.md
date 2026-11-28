@@ -1,12 +1,20 @@
 # Roadmap — M6 Governança e operação
 
-> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-26
+> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-27
 
 > **Pré-requisito:** a etapa E05 ("Gate do marco M5") de `docs/roadmaps/roadmap-m5-hospedes-empresas.md` está `#concluida`, ou conta como concluída pela regra 7 do README (desde 2026-11-26, aguardando o Windows). Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). A rodada 5 (análise de 2026-11-26) trouxe o resto do M6 do servidor: este marco começa depois da M0 E05, que fixa `c942a356df5f`.
 
+## Recorte de inauguração (03/12/2026)
+
+Decisão de prazo do usuário em 2026-11-27: um hotel real começa a usar o sistema em **2026-12-03 (quinta)**, com o servidor na VPS por HTTPS. Para a inauguração, o M6 encerra com **E01 a E06, E08, E09 e E11 `#concluida`**. E10, E12, E13, E14 e o gate E07 ficam para depois da inauguração, com as tags inalteradas (a E10 segue `#bloqueada`; ver o bloqueio dela).
+
+- **Próximo passo do M6:** só integrar a branch `roadmap/m6-governanca-operacao` na `main` (gate do projeto e merge local pelo fechamento do `orquestrador`), sem executar etapa. Enquanto o recorte valer, nenhuma etapa deste roadmap é elegível: o lote vai direto ao "Fim do lote". Esse merge é o primeiro passo do front para a inauguração e leva à `main` o recorte do M7 (`docs/roadmaps/roadmap-m7-gestao-cadastros.md`).
+- **Validação no Windows:** sai do gate E07 e passa ao roteiro de inauguração da M7 E16, executado pelo usuário em 02/12 (`docs/roadmaps/README.md`, regra 9).
+- **Depois da inauguração:** as etapas restantes seguem este protocolo, a partir da `main` atualizada.
+
 ## Como usar
 
-Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador` e cole o "Prompt de execução". Ele executa até 4 etapas em sequência na branch `roadmap/m6-governanca-operacao`, cada uma planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain), e para para revisão. No fim do lote, o orquestrador integra a branch na `main` com merge local e deixa pronto o `git push origin main`, que fica com você. Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
+Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador` e cole o "Prompt de execução". Ele executa 1 etapa (2, se você for ficar longe) na branch `roadmap/m6-governanca-operacao`, cada uma planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain), e para para revisão. No fim do lote, o orquestrador integra a branch na `main` com merge local e deixa pronto o `git push origin main`, que fica com você. Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
 
 ## Objetivo
 
@@ -213,12 +221,11 @@ Vale para toda execução deste roadmap. O planejamento e a execução de cada e
 |---|---|---|
 | Orquestrador | `orquestrador` (a sessão principal, iniciada com `claude --agent orquestrador`) | este protocolo; atualiza tags e handoffs; roda a verificação mecânica dos testes |
 | Planejador | `orquestrador` | `superpowers:writing-plans` |
-| Implementador | `desenvolvedor`, subagente por tarefa; tarefas independentes em ondas paralelas | `superpowers:subagent-driven-development`, prompt implementer |
-| Testador | `testador`, subagente nas tarefas `Risco: alto`, nas lacunas da revisão e uma vez por etapa | testes, sem tocar em código de produção |
-| Revisor de plano | `revisor-arquitetura`, subagente novo por etapa, modelo mais capaz | revisão do plano antes da execução |
-| Revisor de tarefa | `revisor-seguranca`, subagente novo por tarefa | revisão da `subagent-driven-development` |
-| Revisor final | `revisor-seguranca`, subagente novo, modelo mais capaz | revisão final da `subagent-driven-development` |
-| Captura no brain | `brain-escriba` | publica a captura de atualização em `00 Inbox/` |
+| Implementador | `desenvolvedor` (sonnet), um subagente por fatia do plano, em série | `superpowers:subagent-driven-development`, prompt implementer |
+| Testador | `testador` (sonnet), uma vez por etapa, no fim, só quando o plano lista `Riscos:` | testes, sem tocar em código de produção |
+| Revisor de plano | `revisor-arquitetura` (opus), uma rodada, só nas etapas que criam ou contrariam ADR, mudam fronteira de módulo ou trazem peça nova de runtime | revisão do plano antes da execução |
+| Revisor final | `revisor-seguranca` (opus), uma vez por etapa | revisão final da `subagent-driven-development` |
+| Captura no brain | `brain-escriba` (sonnet) | publica a captura de atualização em `00 Inbox/` |
 
 Souls: este protocolo exige `orquestrador`, `desenvolvedor`, `testador`, `revisor-seguranca` e `revisor-arquitetura`. Não há fallback: se a sessão não roda como `orquestrador` ou alguma dessas souls não está instalada, pare e diga ao usuário para configurar a máquina (skill `configurar-maquina`) ou iniciar com `claude --agent orquestrador`. O caminho inline (`superpowers:executing-plans`) não vale aqui.
 
@@ -240,11 +247,11 @@ O repositório do servidor é só leitura.
 
 **Por etapa**
 
-1. **Escolha:** a primeira etapa, na ordem do documento, marcada `#pendente` e com todas as dependências `#concluida`. Etapas `#bloqueada` e as que dependem delas ficam para trás.
+1. **Escolha:** a primeira etapa, na ordem do documento, marcada `#pendente` e com todas as dependências `#concluida`. Etapas `#bloqueada` e as que dependem delas ficam para trás. Enquanto valer o recorte de inauguração (seção "Recorte de inauguração (03/12/2026)"), nenhuma etapa é elegível: o lote só integra a branch.
 2. **Conferência:** leia a seção da etapa, os handoffs das dependências e o código que eles citam. Se o código divergiu do que a etapa supõe, pare e relate.
 3. **Início:** troque a tag para `#em-andamento` (índice e título).
-4. **Plano:** use `superpowers:writing-plans`. A spec é a seção desta etapa mais o design citado em "Contexto confirmado"; as "Restrições e invariantes" entram como Global Constraints. Salve em `docs/superpowers/plans/AAAA-MM-DD-m6-governanca-operacao-eNN.md`. Antes de executar, o plano passa pela revisão de arquitetura do `orquestrador` (`revisor-arquitetura`); as regras (rodadas, veredito, seção no plano) vivem só nele. A execução já está definida (abaixo): não pergunte ao usuário o método, apenas siga.
-5. **Execução:** use `superpowers:subagent-driven-development` com esse plano, executado pelas souls conforme o ciclo por tarefa, a verificação mecânica dos testes e a revisão final da etapa definidos no `orquestrador` (as regras de encaixe vivem só nele). Não invoque `superpowers:finishing-a-development-branch` ao fim da etapa: ele roda uma vez, no fim do lote.
+4. **Plano:** use `superpowers:writing-plans`. A spec é a seção desta etapa mais o design citado em "Contexto confirmado"; as "Restrições e invariantes" entram como Global Constraints. Salve em `docs/superpowers/plans/AAAA-MM-DD-m6-governanca-operacao-eNN.md`. O plano é o contrato da etapa, em fatias, e passa pela revisão de arquitetura (`revisor-arquitetura`, uma rodada) só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime; as regras (forma do contrato, veredito, seção no plano) vivem só no `orquestrador`. A execução já está definida (abaixo): não pergunte ao usuário o método, apenas siga.
+5. **Execução:** use `superpowers:subagent-driven-development` com esse plano, executado pelas souls conforme o ciclo da etapa (fatias em série, sem revisão por fatia, testador de etapa só quando o plano lista `Riscos:`, uma rodada de correção no fim), a verificação mecânica dos testes e a revisão final da etapa definidos no `orquestrador` (as regras de encaixe vivem só nele). Não invoque `superpowers:finishing-a-development-branch` ao fim da etapa: ele roda uma vez, no fim do lote.
 6. **Fechamento:** publique a captura de atualização do brain, se o bloco "Second Brain" se aplica. Marque `#concluida` (índice e título) só com a revisão final limpa e cada critério de aceite verificado com evidência. Diante de impedimento real, marque `#bloqueada` e preencha "Bloqueios" com causa, evidência, impacto e ação de desbloqueio. Preencha "Evidências e handoff". Rulings do ledger que mudam contrato, escopo, segurança, dados ou algo caro de desfazer vão para "Decisões para o usuário".
 
 **Second Brain**
@@ -270,7 +277,7 @@ Qualquer outra necessidade de intervenção é decidida pelo orquestrador pela o
 ```text
 Execute o roadmap docs/roadmaps/roadmap-m6-governanca-operacao.md deste repositório seguindo a seção "Protocolo de execução" dele, com o plugin superpowers.
 
-Limite desta execução: no máximo 4 etapas concluídas.
+Limite desta execução: no máximo 1 etapa concluída (suba para 2 só quando for ficar longe; cada etapa a mais na mesma sessão custa bem mais tokens).
 
 1. Confira a pré-condição do protocolo: esta sessão roda como orquestrador e as souls desenvolvedor, testador, revisor-seguranca e revisor-arquitetura estão disponíveis; se não, pare e diga como resolver. Leia CLAUDE.md (e AGENTS.md, se existir), docs/roadmaps/README.md e, no roadmap, o cabeçalho inteiro, o pré-requisito, o protocolo e o índice. Se o CLAUDE.md exigir o Second Brain, confira a linha BRAIN: carregado no contexto e leia o hub. Rode git status e git branch -a.
 2. Se alguma etapa estiver #em-andamento, retome-a a partir do ledger do superpowers e do handoff; não recomece tarefas já commitadas.
@@ -1000,6 +1007,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 - **Evidência:** rodada 0 bloqueada (1 Crítico, 4 Importantes, 8 Menores), rodada 1 bloqueada (1 Importante, 6 Menores) e rodada 2 bloqueada (1 Importante), todas pelo mesmo revisor (opus). O plano está em `b2d9f2c`, sem a seção "Revisão de arquitetura" preenchida.
 - **Impacto:** nenhum código da E10 foi escrito (só documentos: início, plano, PF-08). A E11 não depende da E10 e segue; o gate E07 depende dela.
 - **Ação de desbloqueio:** a resposta do usuário à pergunta das "Decisões para o usuário" abaixo. Com a opção recomendada, o próximo orquestrador aplica a correção do N7 no plano, retoma a revisão (rodada 3), grava a seção "Revisão de arquitetura" e executa.
+- **Recorte de inauguração (2026-11-27):** a decisão N7 fica para depois da inauguração de 03/12. Até lá, a pergunta não é levada ao usuário e a etapa segue `#bloqueada`.
 
 **Riscos e mitigação:**
 
@@ -1390,3 +1398,4 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
   - A E02, a E03, a E05 e a E09 ganharam notas, e o gate ganhou objetivo, dependências e notas.
   - "Contexto confirmado", escopo e restrições ganharam a manutenção, os relatórios, a hora prevista e o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), decidido pelo usuário em entrevista. Nasceram a H5 (bytes do CSV e do XLSX no SDK) e a H6 (usuário Manutenção no seed).
   - Nenhuma tag existente mudou. O marco começa pela M6 E01, depois da M0 E05.
+- 2026-11-27 — **recorte de inauguração** (um hotel real começa a usar o sistema em 2026-12-03; decisão de prazo do usuário, aplicada pela skill `development-roadmap` no modo atualização). Seção nova "Recorte de inauguração (03/12/2026)": o M6 encerra para a inauguração com E01 a E06, E08, E09 e E11 concluídas; E10, E12, E13, E14 e o gate E07 ficam para depois, sem mudar as tags. A E10 segue `#bloqueada`, com a decisão N7 adiada para depois da inauguração. O próximo passo do M6 é só integrar a branch na `main` (gate do projeto e merge local), sem executar etapa, e a "Escolha" do protocolo não acha etapa elegível enquanto o recorte valer. Protocolo e prompt alinhados ao novo ciclo das souls (sem revisão por fatia, revisão de arquitetura numa rodada só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime, testador só com `Riscos:`, uma rodada de correção no fim, uma etapa por sessão). Nenhuma tag mudou.
