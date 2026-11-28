@@ -233,7 +233,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | UHs, tipos, áreas e características | #pendente | — | Cadastro completo das UHs e do que as classifica |
+| E01 | UHs, tipos, áreas e características | #em-andamento | — | Cadastro completo das UHs e do que as classifica |
 | E02 | Temporadas, planos e derivação | #pendente | E01 | Temporadas, planos tarifários e plano derivado |
 | E03 | Preços, restrições, pacotes e políticas | #pendente | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
 | E04 | Grupos, bloqueios e inventário | #pendente | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
@@ -278,7 +278,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E01 — UHs, tipos, áreas e características — #pendente
+## E01 — UHs, tipos, áreas e características — #em-andamento
 
 **Objetivo:** o gerente cadastra, edita, desativa e reativa UHs, tipos de UH, áreas e características. O mapa de UHs reflete os cadastros.
 
