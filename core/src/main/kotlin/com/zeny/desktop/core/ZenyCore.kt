@@ -14,6 +14,7 @@ import com.zeny.desktop.core.facade.CompaniesFacade
 import com.zeny.desktop.core.facade.DamageReportsFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.EndOfDayFacade
+import com.zeny.desktop.core.facade.FinanceRegistryFacade
 import com.zeny.desktop.core.facade.FoliosFacade
 import com.zeny.desktop.core.facade.GuestAttachmentsFacade
 import com.zeny.desktop.core.facade.GuestCurationFacade
@@ -141,6 +142,7 @@ class ZenyCore internal constructor(
     val documents: DocumentsFacade =
         DocumentsFacade(sdkApis.frontdesk, sdkApis.reservations, sdkApis.billing, sdkExecutor)
     val cashier: CashierFacade = CashierFacade(sdkApis.billing, sdkExecutor)
+    val financeRegistry: FinanceRegistryFacade = FinanceRegistryFacade(sdkApis.billing, sdkExecutor)
     val folios: FoliosFacade = FoliosFacade(sdkApis.billing, sdkExecutor)
     val payments: PaymentsFacade = PaymentsFacade(sdkApis.billing, sdkExecutor)
     val checkOut: CheckOutFacade = CheckOutFacade(sdkApis.frontdesk, sdkExecutor)
