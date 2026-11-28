@@ -94,6 +94,10 @@ Na seção "Titular", busque o hóspede por nome e clique em **Escolher** (ou ca
 
 **Resultado esperado:** o diálogo mostra "Reserva R-… criada.", a situação "Confirmada" e o total. **Anote o código da reserva.** Clique em **Fechar**.
 
+**Roteamento das diárias para a empresa (reserva de empresa).** Em **Contas e caixa → Contas**, ou pelo botão **Conta** da reserva, abra a conta da reserva e clique em **Roteamento** (exige `billing.routing.manage` para alterar). Clique em **Nova regra**. Em "Conta de destino", escolha a conta da empresa; se a reserva ainda não tem uma, busque a empresa em "Abrir conta da empresa" e clique no nome dela (a conta nova vira o destino). Em "Quais lançamentos", clique em **Hospedagem** (o grupo das diárias). Deixe o **Início** na data operacional de hoje e o **Fim** vazio (sem fim) e clique em **Salvar regra**.
+
+**Resultado esperado:** a lista de regras mostra "Regra de roteamento criada.", com o número da conta da empresa como destino, "Hospedagem", "A partir de … , sem fim" e "Ativa". A conferência da diária na conta da empresa é feita depois do fechamento do dia (seção 11).
+
 **Reprovação:** a cotação vem vazia com UHs, tipos e preços cadastrados; a reserva nasce em outra situação que não "Confirmada"; uma mensagem com código técnico.
 
 ## 7. Check-in com ficha de registro
@@ -151,6 +155,10 @@ No menu, clique em **Fechamento do dia**.
 Confira que as pendências estão resolvidas e clique em **Fechar o dia**. O app pergunta "Fechar o dia …?" com a data operacional; confirme só se for um ensaio com dados de ensaio.
 
 **Resultado esperado:** a aba "Execuções" mostra o fechamento registrado, com as etapas e sem pendências abertas, e a data operacional avança um dia.
+
+Se na seção 6 você criou a regra de roteamento das diárias, abra a conta da empresa dessa reserva (**Contas e caixa → Contas**).
+
+**Resultado esperado:** a diária do dia fechado está na conta da empresa, e não na conta do hóspede.
 
 **Reprovação:** o fechamento roda com pendências abertas sem avisar; a data operacional não avança; uma mensagem com código técnico.
 

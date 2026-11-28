@@ -10,6 +10,7 @@ import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
 import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
+import com.zeny.desktop.app.folio.RoutingSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.housekeeping.Housekeeper
@@ -141,6 +142,7 @@ import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.RoomTypeInput
+import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SeasonInput
@@ -217,6 +219,7 @@ import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
+import com.zeny.desktop.sdk.model.RoutingRuleResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.SessionResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
@@ -335,6 +338,9 @@ interface ServerConnection : AutoCloseable {
      * conexão que os ofereça.
      */
     fun folioAccountSource(): FolioAccountSource? = null
+
+    /** O roteamento da conta (regras e a conta da empresa); `null` quando a conexão não o oferece. */
+    fun routingSource(): RoutingSource? = null
 
     /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
     fun guestSource(): GuestSource? = null
@@ -1096,6 +1102,52 @@ class CoreConnection(
 
     /** O pagador, o limite e a reabertura da conta sobre `core.folios` e `core.companies`. */
     override fun folioAccountSource(): FolioAccountSource = account
+
+    private val routing =
+        object : RoutingSource {
+            override suspend fun rules(sourceFolioId: String): List<RoutingRuleResponse> =
+                core.folioRouting.rules(sourceFolioId)
+
+            override suspend fun rule(id: String): RegistryVersion<RoutingRuleResponse> = core.folioRouting.rule(id)
+
+            override suspend fun createRule(
+                input: RoutingRuleInput,
+                intent: Intent,
+            ): RegistryVersion<RoutingRuleResponse> = core.folioRouting.createRule(input, intent)
+
+            override suspend fun updateRule(
+                id: String,
+                etag: String,
+                input: RoutingRuleInput,
+            ): RegistryVersion<RoutingRuleResponse> = core.folioRouting.updateRule(id, etag, input)
+
+            override suspend fun deactivateRule(id: String): RoutingRuleResponse = core.folioRouting.deactivateRule(id)
+
+            override suspend fun reactivateRule(id: String): RoutingRuleResponse = core.folioRouting.reactivateRule(id)
+
+            override suspend fun openCompanyFolio(
+                reservationId: String,
+                payerCompanyId: String,
+                intent: Intent,
+            ): FolioResponse = core.folioRouting.openCompanyFolio(reservationId, payerCompanyId, intent)
+
+            override suspend fun reservationFolios(reservationId: String): List<FolioResponse> =
+                core.folios.reservationFolios(reservationId)
+
+            override suspend fun activeTransactionCodes(): List<TransactionCodeResponse> =
+                core.financeRegistry.transactionCodes(activeOnly = true)
+
+            override suspend fun businessDate(): BusinessDate = core.hotel.businessDate()
+
+            override suspend fun activeCompanyPage(
+                name: String?,
+                cursor: String?,
+                limit: Int,
+            ): Page<CompanyChoice> = core.companies.activeCompanyPage(name, cursor, limit)
+        }
+
+    /** O roteamento da conta sobre `core.folioRouting`, `core.folios` e `core.companies`. */
+    override fun routingSource(): RoutingSource = routing
 
     private val guests =
         object : GuestSource {

@@ -79,6 +79,11 @@ for w in '`rooms.status.manage`' "clica no ladrilho da UH" '"Situação"' "**Mar
   assert_contains "$(section 5)" "$w" "roteiro, mapa: diz como outra pessoa muda o status da UH: $w"
 done
 assert_contains "$(section 6)" "Nova reserva" "roteiro, reserva: cita Nova reserva"
+for w in "Roteamento" "Nova regra" "Abrir conta da empresa" "Hospedagem" "Salvar regra" "sem fim" "billing.routing.manage"; do
+  assert_contains "$(section 6)" "$w" "roteiro, reserva: o roteamento das diárias cita $w"
+done
+assert_contains "$(section 11)" "a diária do dia fechado está na conta da empresa" \
+  "roteiro, fechamento: confere a diária na conta da empresa"
 assert_contains "$(section 7)" "Fazer check-in" "roteiro, check-in: cita Fazer check-in"
 assert_contains "$(section 7)" "Ficha de registro" "roteiro, check-in: cita a ficha de registro"
 assert_contains "$(section 8)" "Lançar" "roteiro, lançamento: cita Lançar"

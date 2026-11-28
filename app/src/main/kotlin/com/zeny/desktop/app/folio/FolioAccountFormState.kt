@@ -44,7 +44,7 @@ private class RereadTexts(
  * chega depois de outra leitura, ou depois de o formulário fechar, é descartada.
  */
 class CompanyList internal constructor(
-    private val source: FolioAccountSource,
+    private val source: CompanyPageSource,
     private val scope: CoroutineScope,
 ) {
     private var pager: CursorPager<CompanyChoice>? = null

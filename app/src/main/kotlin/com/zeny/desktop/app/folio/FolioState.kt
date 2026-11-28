@@ -9,6 +9,7 @@ import com.zeny.desktop.core.facade.PaymentMethod
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.design.input.MoneyInput
+import com.zeny.desktop.sdk.model.FolioOwnerDto
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
@@ -30,6 +31,7 @@ private const val REFUND = "billing.payments.refund"
 private const val MANAGE = "billing.folios.manage"
 private const val REOPEN = "billing.folios.reopen"
 private const val COMPANIES_READ = "guests.companies.read"
+private const val READ = "billing.folios.read"
 private const val REGULAR = "REGULAR"
 private const val TRANSFER_IN = "TRANSFER_IN"
 private const val PAYMENT = "PAYMENT"
@@ -46,7 +48,12 @@ data class FolioView(
     val creditLimit: String,
     val limitExceeded: Boolean,
     val closed: Boolean,
-)
+    /** A reserva dona da conta; nulo quando o dono não é uma reserva (o roteamento só vale nas de reserva). */
+    val reservationId: String? = null,
+) {
+    /** O `toString()` não mostra o id da reserva. */
+    override fun toString(): String = "FolioView(number=$number, status=$status, closed=$closed)"
+}
 
 /**
  * Um lançamento na tabela; o [id] serve às ações e nunca aparece. A taxa de serviço vem logo abaixo do item dela.
@@ -258,6 +265,10 @@ class FolioState(
     var reopen by mutableStateOf<ReopenState?>(null)
         private set
 
+    /** O diálogo "Roteamento" aberto. */
+    var routing by mutableStateOf<RoutingState?>(null)
+        private set
+
     private val canCreate = CREATE in wiring.permissions
     private val canReverseAny = canCreate || REVERSE in wiring.permissions
 
@@ -310,7 +321,7 @@ class FolioState(
     private val ownDialogOpen: Boolean
         get() =
             posting != null || reversal != null || payment != null || refund != null || account != null ||
-                reopen != null
+                reopen != null || routing != null
 
     private val dialogOpen: Boolean
         get() = ownDialogOpen || preAuthorizations?.dialogOpen == true || corrections?.dialogOpen == true
@@ -339,6 +350,10 @@ class FolioState(
         get() =
             !closed && (MANAGE in wiring.permissions || REOPEN in wiring.permissions) &&
                 wiring.account != null && view?.closed == true
+
+    /** "Roteamento": com a porta dele, `billing.folios.read` e uma conta que é de uma reserva. */
+    val canRoute: Boolean
+        get() = !closed && READ in wiring.permissions && wiring.routing != null && view?.reservationId != null
 
     /** O extrato em PDF aberto (o visualizador da ficha). */
     var pdf by mutableStateOf<RegistrationCardState?>(null)
@@ -556,9 +571,37 @@ class FolioState(
         if (form.unconfirmed) rereadAfterWrite()
     }
 
+    /** Abre "Roteamento"; com outro diálogo aberto, nada. */
+    fun startRouting() {
+        if (!canRoute || dialogOpen) return
+        val source = wiring.routing
+        val reservation = view?.reservationId
+        if (source == null || reservation == null) return
+        notice = null
+        routing =
+            RoutingState(
+                source,
+                ownScope,
+                folioId,
+                reservation,
+                wiring.permissions,
+                sourceOpen = { view?.closed == false },
+                onFolioClosed = ::rereadAfterWrite,
+            ).also { it.start() }
+    }
+
+    /** "Fechar" do roteamento; com um envio em curso, nada. */
+    fun dismissRouting() {
+        val current = routing ?: return
+        if (current.busy || current.form?.busy == true) return
+        current.close()
+        routing = null
+    }
+
     fun close() {
         closed = true
         jobs.cancel()
+        routing?.close()
         reopen?.close()
         account?.close()
         posting?.close()
@@ -672,8 +715,10 @@ class FolioState(
     override fun toString() = "FolioState(loading=$loading, view=${view != null}, postings=${postings.size})"
 }
 
-private fun viewOf(folio: FolioResponse) =
-    FolioView(
+private fun viewOf(folio: FolioResponse): FolioView {
+    val ownerId = (folio.owner.id as? Option.Some)?.value?.toString()
+    val reservationId = ownerId.takeIf { folio.owner.type == FolioOwnerDto.Type.RESERVATION }
+    return FolioView(
         number = folio.number,
         owner = FolioText.owner(folio.owner.type),
         status = FolioText.status(folio.status),
@@ -681,7 +726,9 @@ private fun viewOf(folio: FolioResponse) =
         creditLimit = (folio.creditLimit as? Option.Some)?.value?.let(FolioText::money) ?: FolioText.NO_LIMIT,
         limitExceeded = folio.creditLimitExceeded,
         closed = folio.status == FolioResponse.Status.CLOSED,
+        reservationId = reservationId,
     )
+}
 
 /**
  * Os lançamentos na ordem do servidor, com cada taxa de serviço logo abaixo do item a que pertence. Os itens do topo

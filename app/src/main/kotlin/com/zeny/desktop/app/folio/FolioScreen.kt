@@ -246,6 +246,7 @@ private fun OpenDialogs(state: FolioState) {
     state.corrections?.let { CorrectionDialogs(it) }
     state.account?.let { FolioAccountDialog(it, onLeave = state::dismissAccount) }
     state.reopen?.let { ReopenDialog(it, onLeave = state::dismissReopen) }
+    state.routing?.let { RoutingDialog(it, onLeave = state::dismissRouting) }
     val reversing = state.reversing
     state.reversal?.let { form -> reversing?.let { ReversalDialog(form, it, onLeave = state::dismissReversal) } }
 }
@@ -274,6 +275,11 @@ private fun Header(
             OutlinedButton(onClick = state::startAccount, modifier = Modifier.testTag("folio-account")) {
                 Text("Pagador e limite")
             }
+        }
+    }
+    if (state.canRoute) {
+        OutlinedButton(onClick = state::startRouting, modifier = Modifier.testTag("folio-routing")) {
+            Text(RoutingText.TITLE)
         }
     }
     if (state.canReopen) {
