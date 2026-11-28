@@ -246,7 +246,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E05 | Usuários, roles e sessões | #concluida | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
 | E06 | Dados e parâmetros do hotel | #concluida | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
-| E07 | Financeiro: caixas, códigos e roteamento | #pendente | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
+| E07 | Financeiro: caixas, códigos e roteamento | #em-andamento | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
 
 **Bloco C — Operação, pessoal e conformidade**
 
@@ -783,7 +783,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E07 — Financeiro: caixas, códigos e roteamento — #pendente
+## E07 — Financeiro: caixas, códigos e roteamento — #em-andamento
 
 **Objetivo:** o gerente cadastra pontos de caixa, códigos de lançamento e regras de roteamento (que lançamento vai para qual conta). Pode desativar e reativar cada um.
 
