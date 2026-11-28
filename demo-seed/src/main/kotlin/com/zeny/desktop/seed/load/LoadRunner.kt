@@ -26,7 +26,7 @@ class LoadWriteFailure(
 }
 
 /** Roda a escrita do item em [path]; a falha do servidor sobe como [LoadWriteFailure], com o caminho. */
-internal suspend inline fun at(
+internal inline fun at(
     path: String,
     block: () -> Unit,
 ) {

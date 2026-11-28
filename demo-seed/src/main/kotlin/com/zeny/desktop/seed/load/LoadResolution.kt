@@ -12,15 +12,17 @@ private fun same(
  * busca devolve todas as correspondências: mais de uma é ambiguidade, que a resolução recusa.
  */
 internal class ServerSnapshot(
-    private val roomTypes: List<RoomTypeFound>,
-    private val rooms: List<RoomFound>,
-    private val areas: List<AreaFound>,
-    private val departments: List<DepartmentFound>,
-    private val shifts: List<ShiftFound>,
-    private val templates: List<TemplateFound>,
-    private val cleaningTypes: List<CleaningTypeFound>,
-    private val schedules: List<ScheduledCleaningFound>,
+    private val read: ServerReads,
 ) {
+    private val roomTypes get() = read.roomTypes
+    private val rooms get() = read.rooms
+    private val areas get() = read.areas
+    private val departments get() = read.departments
+    private val shifts get() = read.shifts
+    private val templates get() = read.templates
+    private val cleaningTypes get() = read.cleaningTypes
+    private val schedules get() = read.schedules
+
     fun roomTypes(code: String) = roomTypes.filter { same(it.code, code) }
 
     fun rooms(number: String) = rooms.filter { same(it.number, number) }
@@ -52,17 +54,31 @@ internal class ServerSnapshot(
     companion object {
         suspend fun read(gateway: LoadGateway) =
             ServerSnapshot(
-                gateway.roomTypes(),
-                gateway.rooms(),
-                gateway.areas(),
-                gateway.departments(),
-                gateway.shifts(),
-                gateway.checklistTemplates(),
-                gateway.cleaningTypes(),
-                gateway.scheduledCleanings(),
+                ServerReads(
+                    gateway.roomTypes(),
+                    gateway.rooms(),
+                    gateway.areas(),
+                    gateway.departments(),
+                    gateway.shifts(),
+                    gateway.checklistTemplates(),
+                    gateway.cleaningTypes(),
+                    gateway.scheduledCleanings(),
+                ),
             )
     }
 }
+
+/** As listagens das seções de governança, como a fase 2 as leu do servidor (ativos e inativos). */
+internal data class ServerReads(
+    val roomTypes: List<RoomTypeFound>,
+    val rooms: List<RoomFound>,
+    val areas: List<AreaFound>,
+    val departments: List<DepartmentFound>,
+    val shifts: List<ShiftFound>,
+    val templates: List<TemplateFound>,
+    val cleaningTypes: List<CleaningTypeFound>,
+    val schedules: List<ScheduledCleaningFound>,
+)
 
 /** O que cada referência nomeia, para as mensagens: o artigo e o nome, e a frase da ambiguidade. */
 private enum class Noun(

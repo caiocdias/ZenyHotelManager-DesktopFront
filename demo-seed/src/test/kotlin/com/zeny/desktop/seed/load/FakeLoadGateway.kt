@@ -11,9 +11,10 @@ class FakeTemplate(
     val context: String,
     var active: Boolean,
     var published: Boolean,
-    var version: Int = 1,
     val body: TemplateWrite? = null,
-)
+) {
+    var version: Int = 1
+}
 
 /** Um tipo de limpeza em memória, com a versão que sobe a cada `PUT`. */
 class FakeCleaningType(

@@ -62,6 +62,11 @@ internal class UniqueKeys(
     fun check(
         path: String,
         vararg parts: String,
+    ) = check(path, parts.asList())
+
+    fun check(
+        path: String,
+        parts: List<String>,
     ) {
         if (parts.any { it.isEmpty() }) return
         val previous = first.putIfAbsent(parts.map(LoadRules::normalized), path)

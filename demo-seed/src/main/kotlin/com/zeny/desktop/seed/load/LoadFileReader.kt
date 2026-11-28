@@ -173,7 +173,7 @@ internal object LoadFileChecks {
             what: String,
             path: (T) -> String,
             key: (T) -> List<String>,
-        ) = UniqueKeys(errors, what).let { seen -> items.forEach { seen.check(path(it), *key(it).toTypedArray()) } }
+        ) = UniqueKeys(errors, what).let { seen -> items.forEach { seen.check(path(it), key(it)) } }
         unique(file.departments, "o nome", { it.path }) { listOf(it.name) }
         unique(file.shifts, "o setor e o nome", { it.path }) { listOf(it.department, it.name) }
         unique(file.checklistTemplates, "o nome", { it.path }) { listOf(it.name) }
