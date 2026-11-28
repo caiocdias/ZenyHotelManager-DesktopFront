@@ -267,7 +267,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #pendente | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
+| E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #em-andamento | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
 | E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
 
 **Gate**
@@ -1049,7 +1049,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E16 — Conexão HTTPS, pacote de produção e roteiro de inauguração — #pendente
+## E16 — Conexão HTTPS, pacote de produção e roteiro de inauguração — #em-andamento
 
 **Objetivo:** o app conecta a um servidor `https://` (hoje `app/src/main/kotlin/com/zeny/desktop/app/login/LoginState.kt` só aceita `http://endereço:porta`), usando a cadeia de confiança padrão do JDK (certificado Let's Encrypt da VPS), e o SSE e os downloads de PDF passam a funcionar por HTTPS. A etapa também gera o pacote de produção e escreve o roteiro de inauguração, a validação no Windows contra a VPS.
 
