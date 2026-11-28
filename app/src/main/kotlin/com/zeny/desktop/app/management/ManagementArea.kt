@@ -37,8 +37,8 @@ private enum class HotelTab(
 }
 
 /**
- * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados" e "Políticas" e, até as
- * próximas tarefas, "Parâmetros" e "Taxas" só com o aviso). As abas nascem com a chave da porta, do [sessionId] e das
+ * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados", "Políticas", "Parâmetros" e
+ * "Taxas"). As abas nascem com a chave da porta, do [sessionId] e das
  * [permissions] da casca e fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a
  * [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso. [onHotelChanged] é o que a aba chama depois de
  * salvar (a casca relê o nome e o logotipo do topo).
@@ -98,6 +98,10 @@ private fun HotelSection(
     DisposableEffect(data) { onDispose { data.close() } }
     val policies = remember(source, sessionId, permissions) { HotelPoliciesState(source, scope, permissions) }
     DisposableEffect(policies) { onDispose { policies.close() } }
+    val operational = remember(source, sessionId, permissions) { HotelOperationalState(source, scope, permissions) }
+    DisposableEffect(operational) { onDispose { operational.close() } }
+    val taxes = remember(source, sessionId, permissions) { HotelTaxState(source, scope, permissions) }
+    DisposableEffect(taxes) { onDispose { taxes.close() } }
     var tab by remember(sessionId) { mutableStateOf(HotelTab.DATA) }
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -118,7 +122,8 @@ private fun HotelSection(
         when (tab) {
             HotelTab.DATA -> HotelDataScreen(data)
             HotelTab.POLICIES -> HotelPoliciesScreen(policies)
-            else -> EmptyState(HotelSettingsText.COMING_SOON)
+            HotelTab.PARAMETERS -> HotelOperationalScreen(operational)
+            HotelTab.TAXES -> HotelTaxScreen(taxes)
         }
     }
 }

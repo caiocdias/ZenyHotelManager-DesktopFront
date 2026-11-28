@@ -73,6 +73,23 @@ internal fun policySettings() =
         stayPolicyText = "Silêncio após as 22h.",
     )
 
+/** Os parâmetros operacionais lidos (o horário do contrato vem com segundos). */
+internal fun operationalValue() =
+    OperationalSettingsDto(
+        endOfDayTime = "03:00:00",
+        lostAndFoundRetentionDays = 90,
+        preReservationAlertLeadHours = 12,
+        preReservationExpiryHours = 48,
+    )
+
+/** As taxas lidas, na escala do contrato: percentual em pontos (`10.0000` = 10%), com a taxa de turismo cobrada. */
+internal fun taxValue() =
+    TaxSettingsDto(
+        issRate = "2.5000",
+        serviceChargeRate = "10.0000",
+        tourismFeePerPersonNight = Option.Some("3.50"),
+    )
+
 /** A fonte falsa dos dados do hotel; as leituras e as escritas são trocáveis e ficam registradas. */
 internal class FakeHotelSettingsSource : HotelSettingsSource {
     var hotel: () -> HotelVersion<HotelResponse> = { HotelVersion(configuredHotel(), "\"1\"") }
@@ -89,6 +106,14 @@ internal class FakeHotelSettingsSource : HotelSettingsSource {
         { value, _ -> HotelVersion(value, "\"p2\"") }
     val policyUpdates = mutableListOf<Pair<PolicySettingsDto, String>>()
     var policyReads = 0
+    var readOperational: () -> HotelVersion<OperationalSettingsDto> = { HotelVersion(operationalValue(), "\"o1\"") }
+    var updateOperational: (OperationalSettingsDto, String) -> HotelVersion<OperationalSettingsDto> =
+        { value, _ -> HotelVersion(value, "\"o2\"") }
+    val operationalUpdates = mutableListOf<Pair<OperationalSettingsDto, String>>()
+    var readTaxes: () -> HotelVersion<TaxSettingsDto> = { HotelVersion(taxValue(), "\"t1\"") }
+    var updateTaxes: (TaxSettingsDto, String) -> HotelVersion<TaxSettingsDto> =
+        { value, _ -> HotelVersion(value, "\"t2\"") }
+    val taxUpdates = mutableListOf<Pair<TaxSettingsDto, String>>()
 
     override suspend fun hotel(): HotelVersion<HotelResponse> {
         reads++
@@ -116,12 +141,15 @@ internal class FakeHotelSettingsSource : HotelSettingsSource {
         return download(fileId)
     }
 
-    override suspend fun operationalSettings(): HotelVersion<OperationalSettingsDto> = error("não usado")
+    override suspend fun operationalSettings(): HotelVersion<OperationalSettingsDto> = readOperational()
 
     override suspend fun updateOperationalSettings(
         value: OperationalSettingsDto,
         etag: String,
-    ): HotelVersion<OperationalSettingsDto> = error("não usado")
+    ): HotelVersion<OperationalSettingsDto> {
+        operationalUpdates += value to etag
+        return updateOperational.invoke(value, etag)
+    }
 
     override suspend fun policies(): HotelVersion<PolicySettingsDto> {
         policyReads++
@@ -136,10 +164,13 @@ internal class FakeHotelSettingsSource : HotelSettingsSource {
         return updatePolicies.invoke(value, etag)
     }
 
-    override suspend fun taxSettings(): HotelVersion<TaxSettingsDto> = error("não usado")
+    override suspend fun taxSettings(): HotelVersion<TaxSettingsDto> = readTaxes()
 
     override suspend fun updateTaxSettings(
         value: TaxSettingsDto,
         etag: String,
-    ): HotelVersion<TaxSettingsDto> = error("não usado")
+    ): HotelVersion<TaxSettingsDto> {
+        taxUpdates += value to etag
+        return updateTaxes.invoke(value, etag)
+    }
 }

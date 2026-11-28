@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.zeny.desktop.app.folio.moneyOrNull
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.HotelVersion
 import com.zeny.desktop.design.input.InputResult
@@ -46,9 +45,6 @@ private val POLICY_FIELDS =
         STAY_TEXT,
         ADDITIONAL_TEXT,
     )
-private val HOUR_MINUTE = Regex("""^([01]\d|2[0-3]):[0-5]\d$""")
-private val WITH_SECONDS = Regex("""^(\d{2}:\d{2}):00$""")
-private val WHOLE_NUMBER = Regex("""^\d{1,9}$""")
 private const val CHILD_AGES_INVALID = "CHILD_AGES_INVALID"
 
 /** Uma faixa etária de criança como a pessoa a digita (texto). */
@@ -184,11 +180,11 @@ class HotelPoliciesState(
         val early = (policy.earlyCheckIn as? Option.Some)?.value
         earlyOn = early != null
         earlyLimit = early?.let { hourMinute(it.limitTime) }.orEmpty()
-        earlyFee = early?.let { feeText(it.fee) }.orEmpty()
+        earlyFee = early?.let { moneyText(it.fee) }.orEmpty()
         val late = (policy.lateCheckOut as? Option.Some)?.value
         lateOn = late != null
         lateLimit = late?.let { hourMinute(it.limitTime) }.orEmpty()
-        lateFee = late?.let { feeText(it.fee) }.orEmpty()
+        lateFee = late?.let { moneyText(it.fee) }.orEmpty()
         childMaxAge = policy.childMaxAge.toString()
         bands.clear()
         bands += policy.childAgeBands.map { BandRow(it.label, it.minAge.toString(), it.maxAge.toString()) }
@@ -199,12 +195,6 @@ class HotelPoliciesState(
         staleOffered = false
         version = fresh
     }
-
-    private fun hourMinute(time: String): String = WITH_SECONDS.matchEntire(time)?.groupValues?.get(1) ?: time
-
-    /** O preço do contrato em reais com vírgula; fora do formato, o texto como veio (salvar o recusa). */
-    private fun feeText(fee: String): String =
-        moneyOrNull(fee.trim())?.amount?.toPlainString()?.replace('.', ',') ?: fee
 
     private fun fail(failure: ApiError) {
         if ((failure as? ApiError.Problem)?.code == CHILD_AGES_INVALID) {
@@ -227,10 +217,10 @@ class HotelPoliciesState(
     /** Confere o que a tela sabe conferir sem ir à rede; com alguma recusa, ela fica no campo e devolve `null`. */
     private fun checked(): PolicySettingsDto? {
         val errors = mutableMapOf<String, String>()
-        val checkIn = time(CHECK_IN_TIME, checkInTime, errors)
-        val checkOut = time(CHECK_OUT_TIME, checkOutTime, errors)
-        val cleaning = whole(CLEANING_WINDOW, cleaningWindow, errors)
-        val childMax = whole(CHILD_MAX_AGE, childMaxAge, errors)
+        val checkIn = typedTime(CHECK_IN_TIME, checkInTime, errors)
+        val checkOut = typedTime(CHECK_OUT_TIME, checkOutTime, errors)
+        val cleaning = typedWhole(CLEANING_WINDOW, cleaningWindow, errors)
+        val childMax = typedWhole(CHILD_MAX_AGE, childMaxAge, errors)
         val early = if (earlyOn) earlyLate(EARLY_LIMIT, earlyLimit, EARLY_FEE, earlyFee, errors) else null
         val late = if (lateOn) earlyLate(LATE_LIMIT, lateLimit, LATE_FEE, lateFee, errors) else null
         val typedBands = bands.mapIndexed { index, row -> band(index, row, errors) }
@@ -249,28 +239,6 @@ class HotelPoliciesState(
         )
     }
 
-    private fun time(
-        field: String,
-        text: String,
-        errors: MutableMap<String, String>,
-    ): String? {
-        val typed = text.trim()
-        if (HOUR_MINUTE.matches(typed)) return typed
-        errors[field] = HotelSettingsText.INVALID_TIME
-        return null
-    }
-
-    private fun whole(
-        field: String,
-        text: String,
-        errors: MutableMap<String, String>,
-    ): Int? {
-        val typed = text.trim()
-        if (WHOLE_NUMBER.matches(typed)) return typed.toInt()
-        errors[field] = HotelSettingsText.INVALID_NUMBER
-        return null
-    }
-
     @Suppress("LongParameterList") // o horário e o preço, cada um com o nome do campo e o texto
     private fun earlyLate(
         limitField: String,
@@ -279,7 +247,7 @@ class HotelPoliciesState(
         feeText: String,
         errors: MutableMap<String, String>,
     ): EarlyLateDto? {
-        val limit = time(limitField, limitText, errors)
+        val limit = typedTime(limitField, limitText, errors)
         val fee =
             when (val parsed = MoneyInput.parse(feeText)) {
                 InputResult.Empty -> {
@@ -309,16 +277,8 @@ class HotelPoliciesState(
         row: BandRow,
         errors: MutableMap<String, String>,
     ): ChildAgeBandDto? {
-        val min =
-            row.minAge
-                .trim()
-                .takeIf { WHOLE_NUMBER.matches(it) }
-                ?.toInt()
-        val max =
-            row.maxAge
-                .trim()
-                .takeIf { WHOLE_NUMBER.matches(it) }
-                ?.toInt()
+        val min = wholeOrNull(row.minAge)
+        val max = wholeOrNull(row.maxAge)
         if (min == null || max == null) {
             errors["$CHILD_AGE_BANDS[$index]"] = HotelSettingsText.INVALID_NUMBER
             return null

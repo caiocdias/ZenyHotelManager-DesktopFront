@@ -12,7 +12,6 @@ object HotelSettingsText {
     const val TAB_POLICIES = "Políticas"
     const val TAB_PARAMETERS = "Parâmetros"
     const val TAB_TAXES = "Taxas"
-    const val COMING_SOON = "Esta aba chega na próxima versão."
 
     const val RETRY = "Tentar de novo"
     const val RELOAD = "Recarregar"
@@ -72,6 +71,24 @@ object HotelSettingsText {
     const val STAY_TEXT = "Texto da estadia"
     const val ADDITIONAL_TEXT = "Texto adicional das confirmações"
     const val POLICIES_READ_ONLY = "Você pode ver as políticas do hotel, mas não alterá-las."
+
+    const val OPERATIONAL_SAVED = "Parâmetros do hotel salvos."
+    const val OPERATIONAL_READ_ONLY = "Você pode ver os parâmetros do hotel, mas não alterá-los."
+    const val END_OF_DAY_TIME = "Horário do fechamento do dia"
+    const val END_OF_DAY_NOTICE =
+        "Mudar este horário muda quando o dia fecha sozinho: antes de 12:00 é a madrugada seguinte à data " +
+            "operacional; de 12:00 em diante é o próprio dia operacional."
+    const val LOST_AND_FOUND_DAYS = "Guarda de achados e perdidos (dias)"
+    const val ALERT_LEAD_HOURS = "Aviso da pré-reserva antes do vencimento (horas)"
+    const val EXPIRY_HOURS = "Validade da pré-reserva (horas)"
+
+    const val TAXES_SAVED = "Taxas do hotel salvas."
+    const val TAXES_READ_ONLY = "Você pode ver as taxas do hotel, mas não alterá-las."
+    const val INVALID_PERCENT = "Digite um percentual como 10 ou 10,5."
+    const val SERVICE_CHARGE_RATE = "Taxa de serviço padrão (%)"
+    const val ISS_RATE = "ISS (%)"
+    const val TOURISM_FEE = "Taxa de turismo por pessoa-noite (R$)"
+    const val TOURISM_FEE_HINT = "Deixe vazio para não cobrar."
 
     fun taxRegime(regime: HotelRequest.TaxRegime): String =
         when (regime) {
