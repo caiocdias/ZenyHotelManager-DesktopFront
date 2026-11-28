@@ -286,7 +286,6 @@ class ShellStateTest {
                     Area.GUESTS,
                     Area.HOUSEKEEPING,
                     Area.END_OF_DAY,
-                    Area.MANAGEMENT,
                 ),
                 state.areas.map { it.first },
             )
@@ -307,7 +306,6 @@ class ShellStateTest {
                     Area.GUESTS,
                     Area.HOUSEKEEPING,
                     Area.END_OF_DAY,
-                    Area.MANAGEMENT,
                 ),
                 front.areas.map { it.first },
             )

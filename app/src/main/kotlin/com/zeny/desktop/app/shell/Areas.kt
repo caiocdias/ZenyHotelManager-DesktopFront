@@ -19,13 +19,7 @@ enum class Area(
     MANAGEMENT(
         "gestao",
         "Gestão",
-        setOf(
-            "iam.users.manage",
-            "iam.roles.manage",
-            "hotel.settings.read",
-            "hotel.settings.manage",
-            "rates.plans.manage",
-        ),
+        setOf("iam.users.manage", "iam.roles.manage", "hotel.settings.manage", "rates.plans.manage"),
     ),
 }
 
