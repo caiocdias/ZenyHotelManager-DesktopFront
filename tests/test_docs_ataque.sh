@@ -29,7 +29,8 @@ while IFS= read -r row; do
     fi
   done
 done <<<"$readme_text"
-assert_eq "7" "$n_rows" "a tabela de comandos tem 7 linhas com script em tools/"
+assert_eq "8" "$n_rows" "a tabela de comandos tem 8 linhas com script em tools/"
+assert_contains "$readme_text" '`tools/prod-package/package.sh` |' "a tabela traz a linha do pacote de produção"
 
 # --- 2. variáveis de ambiente: README <-> scripts ---
 documented="$(sed -n '/^## Variáveis de ambiente/,/^## Segredos/p' "$readme" | grep -oE '^\| `[A-Z_]+`' | grep -oE '[A-Z_]+')"

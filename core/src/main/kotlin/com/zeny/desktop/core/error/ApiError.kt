@@ -1,6 +1,45 @@
 package com.zeny.desktop.core.error
 
 import kotlinx.serialization.json.JsonObject
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
+
+private const val NETWORK_MESSAGE = "Não foi possível falar com o servidor. Confira o endereço e a rede."
+private const val CERTIFICATE_MESSAGE =
+    "O certificado do servidor não é válido para este endereço ou não é confiável. " +
+        "Confira o endereço e a data e a hora deste computador."
+
+private const val MAX_CAUSE_DEPTH = 16
+
+private fun causeChain(cause: Throwable): Sequence<Throwable> =
+    generateSequence(cause) { current -> current.cause?.takeIf { it !== current } }.take(MAX_CAUSE_DEPTH)
+
+/** Mensagem de certificado se a falha de TLS está na cadeia de causas; o texto da causa nunca entra nela. */
+private fun networkMessage(cause: Throwable): String =
+    if (causeChain(cause).any(::isCertificateFailure)) CERTIFICATE_MESSAGE else NETWORK_MESSAGE
+
+/**
+ * A causa de uma `Network` sem a mensagem original (que pode ter URL, token ou termo buscado): `SSLHandshakeException`
+ * vazia se a cadeia tem falha de certificado, para a mensagem de certificado sobreviver; senão, [plain] com o nome da
+ * classe da causa original.
+ */
+internal fun sanitizedNetworkCause(
+    original: Throwable?,
+    plain: (className: String?) -> Throwable,
+): Throwable =
+    if (original != null && causeChain(original).any(::isCertificateFailure)) {
+        SSLHandshakeException(null)
+    } else {
+        plain(original?.let { it::class.qualifiedName })
+    }
+
+private fun isCertificateFailure(e: Throwable): Boolean =
+    e is SSLHandshakeException ||
+        e is SSLPeerUnverifiedException ||
+        e is CertificateException ||
+        e is CertPathValidatorException
 
 data class FieldError(
     val field: String,
@@ -51,7 +90,7 @@ sealed class ApiError(
 
     class Network(
         cause: Throwable,
-    ) : ApiError("Não foi possível falar com o servidor. Confira o endereço e a rede.", cause)
+    ) : ApiError(networkMessage(cause), cause)
 
     class IncompatibleResponse(
         cause: Throwable,

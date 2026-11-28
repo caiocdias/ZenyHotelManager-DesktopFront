@@ -12,7 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.net.URI
 
-private const val INVALID_SERVER = "Endereço inválido. Use http://endereço:porta."
+private const val INVALID_SERVER = "Endereço inválido. Use https://endereço ou http://endereço:porta."
 private const val SERVER_WITH_PATH = "Informe só o endereço e a porta, sem caminho."
 private const val BLANK_LOGIN = "Informe o login."
 private const val BLANK_PASSWORD = "Informe a senha."

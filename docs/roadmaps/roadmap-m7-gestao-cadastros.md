@@ -267,7 +267,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #pendente | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
+| E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #concluida | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
 | E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
 
 **Gate**
@@ -1049,7 +1049,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E16 — Conexão HTTPS, pacote de produção e roteiro de inauguração — #pendente
+## E16 — Conexão HTTPS, pacote de produção e roteiro de inauguração — #concluida
 
 **Objetivo:** o app conecta a um servidor `https://` (hoje `app/src/main/kotlin/com/zeny/desktop/app/login/LoginState.kt` só aceita `http://endereço:porta`), usando a cadeia de confiança padrão do JDK (certificado Let's Encrypt da VPS), e o SSE e os downloads de PDF passam a funcionar por HTTPS. A etapa também gera o pacote de produção e escreve o roteiro de inauguração, a validação no Windows contra a VPS.
 
@@ -1068,12 +1068,12 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Critérios de aceite:**
 
-- [ ] O login aceita um endereço `https://` e continua aceitando `http://` (teste).
-- [ ] Contra um servidor TLS de teste, a conexão, um evento SSE e o download de um PDF funcionam por HTTPS (teste de conexão).
-- [ ] Um certificado inválido (autoassinado ou de outro host) é recusado com mensagem clara em pt-BR, sem opção de ignorar (teste).
-- [ ] O pacote de produção traz o JAR, as instruções do JDK 25 e o atalho, e não traz o `demo-seed` nem arquivos do servidor Docker local (conferência do pacote registrada no handoff).
-- [ ] `docs/demo/roteiro-inauguracao.md` cobre, passo a passo e contra a VPS, o cenário do escopo.
-- [ ] Comandos oficiais de build, teste e lint verdes.
+- [x] O login aceita um endereço `https://` e continua aceitando `http://` (teste).
+- [x] Contra um servidor TLS de teste, a conexão, um evento SSE e o download de um PDF funcionam por HTTPS (teste de conexão).
+- [x] Um certificado inválido (autoassinado ou de outro host) é recusado com mensagem clara em pt-BR, sem opção de ignorar (teste).
+- [x] O pacote de produção traz o JAR, as instruções do JDK 25 e o atalho, e não traz o `demo-seed` nem arquivos do servidor Docker local (conferência do pacote registrada no handoff).
+- [x] `docs/demo/roteiro-inauguracao.md` cobre, passo a passo e contra a VPS, o cenário do escopo.
+- [x] Comandos oficiais de build, teste e lint verdes.
 
 **Validação obrigatória:**
 
@@ -1097,12 +1097,70 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28 (lote 1 do M7, orquestrador). A validação no Windows é o próprio roteiro de inauguração, a partir das 12:00 de 03/12.
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e16.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e16.md), 3 fatias. Revisão de arquitetura **dispensada** (sem ADR contrariado, contrato público, migração, fronteira de módulo nem peça nova de runtime); a revisora conferiu a dispensa contra o diff e a manteve.
+- Commits: `c589a3c..608874e` na `roadmap/m7-gestao-cadastros`, mais o commit de fechamento.
+  - Fatia 1 (HTTPS): `cee0580..efb2601`.
+  - Fatia 2 (roteiro): `f071031`.
+  - Fatia 3 (pacote): `65481f2`.
+  - Ajustes do testador em testes dele que fixavam o comportamento antigo: `25d1f17` e `6507f62`.
+  - Testador de etapa: `39f88f8` e `19f2e17`.
+  - Correção: `968487c..608874e`.
+  - Os 5 primeiros SHAs foram reescritos só na mensagem, com as árvores iguais: o trailer `Soul:` estava num parágrafo separado, e o git não o lia.
+- Revisão final (`revisor-seguranca`, opus, `c589a3c..6507f62`): **aprovada com ressalvas**, com 0 Críticos, 1 Importante e 6 Menores.
+  - O Importante (I1) era a falta de "dado pessoal ou segredo" em `Riscos:` do plano. Foi acrescentado em `54a8010` e levado ao testador de etapa.
+  - Corrigidos na rodada única:
+    - M1: a mensagem de certificado se perdia no download pelo armazenamento e na busca;
+    - M3: a trava anti-bypass não lia o `Zeny.cmd` nem os `build.gradle.kts`;
+    - M4: o teste da sonda no login só repassava a mensagem;
+    - M5: dois textos da tabela de problemas do roteiro não batiam com a tela;
+    - M6: a premissa "servidor sem TLS" do design §3.
+  - O M2 ficou como dívida (abaixo).
+  - Integridade (`check_test_integrity.py --base c589a3c`, HEAD `608874e`): exit 1, com 4 `ASSERCAO_REMOVIDA`, todas julgadas justificadas pela revisora. Três são as mensagens antigas trocadas pela spec, mantida a igualdade exata. A quarta é a contagem do README, que passou de 7 para 8 linhas, com um assert novo da linha.
+  - Scanner: `osv-scanner` 2.7.1 sobre os 6 `gradle.lockfile` (1429 pacotes), com "No issues found". Nenhuma dependência mudou.
+- Testador de etapa (`39f88f8`, `19f2e17`):
+  - Sem defeito: não há bypass de TLS, o redirecionamento (302 e de https para http) não é seguido nem vaza `Authorization`, e o pacote tem só os 5 arquivos.
+  - D1, corrigido: certificado inválido no armazenamento mostrava a mensagem genérica (o mesmo problema do M1).
+  - D2, corrigido: um `.env.local` passava pela salvaguarda do pacote.
+  - Não atacado: hardlink de uma origem para um segredo, inspeção do JAR em busca de `.env`, o `app` e mutantes.
+- Critérios verificados. Gate em `608874e`: `./gradlew build` com BUILD SUCCESSFUL em 11m9s, e `bash tests/run.sh` com 80 arquivos e 0 falhas. Um arquivo teve casos pulados: o `test_gen_env_ataque.sh`, que já pulava antes, por falta de busybox.
+  - [x] `https://` e `http://` no login: `LoginStateTest.httpsAddressesAreAcceptedWithoutPort` (com e sem porta e com `/` final; endereço com caminho é recusado).
+  - [x] Conexão, SSE e PDF por HTTPS contra o servidor TLS de teste, que é o `HttpsServer` do JDK com certificados gerados pelo `keytool` no teste: `HttpsConnectionTest.apiCallWorksOverHttps`, `sseEventArrivesOverHttps` e `pdfDownloadWorksOverHttps`, mais o `HttpsConnectionAtaqueTest`.
+  - [x] Certificado inválido recusado com a mensagem em pt-BR e sem opção de ignorar:
+    - `selfSignedCertificateIsRefusedByTheDefaultChain`, com o `Java.create()` de produção;
+    - `certificateForAnotherHostIsRefused` e `expiredCertificateIsRefusedWithTheCertificateMessage`;
+    - `ServerProbeTest.probeReportsTheCertificateMessage` e `HttpsStorageCertificateTest`;
+    - `NoCertificateBypassTest`, que barra `TrustManager`, `HostnameVerifier`, `SSLContext` e semelhantes nos fontes de produção e nos `build.gradle.kts`.
+  - [x] Pacote de produção: `bash tools/prod-package/package.sh` → `build/prod-package/` do checkout principal. Testes: `tests/test_prod_package.sh` e `tests/test_prod_package_ataque.sh`. Conferência do pacote real, gerado com o JAR real em `65481f2` (68 MB):
+    - `LEIA-ME.md`;
+    - `VERSAO.txt`, com `front_commit`, `front_dirty=false`, `server_commit=c942a35…` e o sha256 do JAR;
+    - `Zeny.cmd`, em CRLF;
+    - `app/zeny-desktop.jar`;
+    - `roteiro-inauguracao.md`;
+    - e nada de `demo-seed`, `server/`, `compose`, `.env` ou `roteiro-m*`.
+  - [x] Roteiro [`docs/demo/roteiro-inauguracao.md`](../demo/roteiro-inauguracao.md), conferido por `tests/test_roteiro_inauguracao.sh`. Cobre:
+    - os pré-requisitos (JDK 25 e a data e a hora do Windows), a instalação e o login por `https://`;
+    - os cadastros iniciais e o mapa ao vivo;
+    - a reserva, o check-in com ficha, o lançamento, o pagamento e o check-out;
+    - o fechamento do dia e os problemas comuns.
+  - [x] Build, teste e lint oficiais verdes (o gate acima).
+- Dívida:
+  - M2, em `core/.../error/ApiError.kt`: todo `SSLHandshakeException` vira a mensagem de certificado, inclusive o handshake interrompido por proxy, firewall ou cifra incompatível. O usuário é mandado conferir a data e a hora sem motivo, mas a conexão continua recusada.
+  - O SSE, diante de uma falha permanente de certificado, segue a política de reconexão de sempre, que a etapa não mudou.
+- Decisões para o usuário (já tomadas pela opção recomendada e revisáveis):
+  - **Mensagem de certificado para todo `SSLHandshakeException` (M2).**
+    - A favor: nenhuma falha real de certificado fica com a mensagem genérica.
+    - Contra: a dica de data e hora engana quando a falha é da rede.
+    - Para reverter: exigir `CertificateException`, `CertPathValidatorException` ou `SSLPeerUnverifiedException` na cadeia de causas.
+  - **`http://` continua aceito para qualquer host.** É o que a spec pede, para a rede local. Um `http://` digitado para a VPS mandaria a senha em claro, mas a VPS só responde por HTTPS. Uma melhoria possível é avisar quando o host com `http://` não é da rede local.
+  - **`Zeny.cmd` fica em LF no repositório, e o `package.sh` o converte para CRLF.** Não foi criada a regra `*.cmd` no `.gitattributes`, para preservar a lista fechada de `tests/test_gitattributes_ataque.sh`. Um `.cmd` copiado direto do repositório sairia em LF.
+  - **Fechamento do dia no ensaio geral.** O roteiro avisa que o fechamento manual avança a data operacional da VPS. Ele também só fecha o dia no ensaio, com dados de ensaio e antes da carga real. Falta decidir com o servidor (M8 E11 dele) se o ensaio geral roda no banco de produção, que depois teria de ser recriado, ou num banco separado.
+  - **A URL direta ao armazenamento aceita `http://`.** É uma decisão anterior (a foto do checklist, no M6). Na VPS, o `ZENY_STORAGE_PUBLIC_ENDPOINT` precisa ser `https://`, para a assinatura não trafegar em claro. Isso fica na configuração do servidor.
+- Notas para a próxima etapa:
+  - A seção "Cadastros iniciais" do `roteiro-inauguracao.md` tem uma linha por etapa do recorte (E06, E01, E02, E03, E05, E07) e uma para a carga da E17. Cada etapa, ao concluir, troca na sua linha o "quando concluída" pela tela real.
+  - O `build/prod-package/` atual saiu de `65481f2`. Em 03/12, gere de novo a partir da `main` com o gate verde (`./gradlew :app:desktopJar` e `bash tools/prod-package/package.sh`) e confira o `VERSAO.txt` (`front_dirty=false`).
+  - O `demo-seed` (`SeedArgs.kt:31`) ainda tem a mensagem antiga de endereço ("Use http://endereço:porta."). O seed não vai ao pacote de produção. A E17 (carga contra a VPS por `https://`) deve conferir se a CLI dela aceita e cita `https://`.
+  - O núcleo HTTP já fala HTTPS com a cadeia padrão do JDK. Para testes de TLS, há o servidor de teste em `TestTlsServer.kt` (`core/src/test/.../http/`).
 
 ---
 
@@ -1232,3 +1290,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
   - Nenhuma tag mudou.
 - 2026-11-27 — **recorte de inauguração** (um hotel real começa a usar o sistema em 2026-12-03, com o servidor na VPS por HTTPS; decisão de prazo do usuário, aplicada pela skill `development-roadmap` no modo atualização). Seção nova "Recorte de inauguração (03/12/2026)": ordem E16, E06, E01, E02, E03, E17, E05, E07, com a linha de corte na noite de 2026-12-01 (o que de E05 e E07 não estiver concluído vira carga na E17), exceção ao pré-requisito (vale o recorte do M6), exceção à regra 3 (a rodada 6 do M0 fica para depois; o front segue em `c942a356df5f`, com o pré-voo valendo) e "Escolha" pela ordem do recorte. Etapas novas, no bloco "Inauguração": **E16** (conexão HTTPS, pacote de produção e roteiro de inauguração) e **E17** (carga inicial de implantação); o gate E11 passa a depender delas, e o marco tem agora 17 etapas. As etapas do recorte (E06, E01, E02, E03, E05, E07) ganharam a nota do recorte em "Notas para o plano", sem mudar o escopo. Protocolo e prompt alinhados ao novo ciclo das souls (sem revisão por fatia, revisão de arquitetura numa rodada só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime, testador só com `Riscos:`, uma rodada de correção no fim, uma etapa por sessão). Nenhuma etapa renumerada; nenhuma tag existente mudou.
 - 2026-11-27 — **prazo da build** (correção do usuário no mesmo dia): a implantação na VPS começa em qui 03/12, com a build entregue até as 12:00. A execução vai até qua 02/12, e a linha de corte passa para a noite de qua 02/12. A manhã de 03/12 fica só para integrar o lote em andamento e gerar a build. A implantação, o smoke test, o cadastro dos dados reais, a validação no Windows e o ensaio geral ficam com o usuário, a partir das 12:00 de 03/12. Tags inalteradas.
+- 2026-11-28 — **lote 1 do M7** (orquestrador): a E16 (conexão HTTPS, pacote de produção e roteiro de inauguração), a primeira do recorte, fechou `#concluida`. A revisão final saiu com 0 Críticos. Pré-voo: aditivo (código 11, alvo `8b8917d5089d`), sem trocar o pin. A próxima do recorte é a E06.

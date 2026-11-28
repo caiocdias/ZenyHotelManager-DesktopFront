@@ -58,7 +58,7 @@ Depois da demo, o front acompanha o servidor conforme ele avança.
   - `403 APPROVAL_REQUIRED`, resolvido com `POST /api/v1/auth/approvals` e `X-Approval-Token`;
   - SSE em `GET /api/v1/stream?topics=…` com `Last-Event-ID` e evento `reset`;
   - permissões efetivas em `GET /api/v1/auth/me` (`MeResponse.permissions`).
-- **O servidor sem TLS** até o M8 dele. A demo roda só em rede confiável.
+- **O servidor sem TLS** até o M8 dele. A demo roda só em rede confiável. Atualização de 2026-11-28 (M7 E16): desde a D2 do servidor (decisão do usuário em 2026-11-27), a produção na VPS é só por HTTPS, e o app conecta por `https://` com a cadeia padrão do JDK; `http://` segue aceito para a rede local.
 - **Idioma:** documentação e UI em pt-BR, código em inglês (mesma regra D17 do servidor).
 
 ## 4. Decisões tomadas nesta sessão

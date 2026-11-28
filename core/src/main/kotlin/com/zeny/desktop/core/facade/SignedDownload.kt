@@ -1,6 +1,7 @@
 package com.zeny.desktop.core.facade
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.sanitizedNetworkCause
 import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.BinaryResponse
 import com.zeny.desktop.core.http.ResponseFormatException
@@ -83,7 +84,7 @@ private suspend fun <T> withoutUrlInFailure(block: suspend () -> T): T =
     try {
         block()
     } catch (e: ApiError.Network) {
-        throw ApiError.Network(DownloadFailure(e.cause?.let { it::class.qualifiedName }))
+        throw ApiError.Network(sanitizedNetworkCause(e.cause, ::DownloadFailure))
     }
 
 private fun incompatibleUrl(): ApiError =
