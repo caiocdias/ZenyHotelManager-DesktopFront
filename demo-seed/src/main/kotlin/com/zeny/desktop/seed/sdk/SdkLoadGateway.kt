@@ -39,6 +39,7 @@ import com.zeny.desktop.seed.load.EmployeeWrite
 import com.zeny.desktop.seed.load.GrantFound
 import com.zeny.desktop.seed.load.LimitFound
 import com.zeny.desktop.seed.load.LoadGateway
+import com.zeny.desktop.seed.load.PermissionFound
 import com.zeny.desktop.seed.load.RoleFound
 import com.zeny.desktop.seed.load.RoleLoad
 import com.zeny.desktop.seed.load.RoomFound
@@ -314,6 +315,12 @@ class SdkLoadGateway(
                 active = it.active,
             )
         }
+
+    override suspend fun permissions() =
+        allPages { cursor, limit ->
+            val page = executor.execute { iamApi.listPermissions(cursor, limit, it.headers) }.value
+            Page(page.items, page.nextCursor.valueOrNull())
+        }.map { permission -> PermissionFound(permission.code, permission.limits.map { it.key }) }
 
     /** As concessões e os limites vão sempre explícitos: a lista vazia, o teto nulo e o `unlimited` falso. */
     override suspend fun createRole(role: RoleLoad): String {

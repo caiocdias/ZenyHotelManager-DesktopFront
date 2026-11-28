@@ -137,6 +137,41 @@ class LoadRunnerAccessTest {
         }
 
     @Test
+    fun permissionOrLimitKeyOutsideTheCatalogIsRefusedWithThePathBeforeWriting() =
+        runTest {
+            val gateway =
+                gateway().apply {
+                    permissions.removeAll { it.code == "housekeeping.tasks.read" }
+                    permissions.replaceAll {
+                        if (it.code == "folio.discount") it.copy(limitKeys = listOf("maxPercent")) else it
+                    }
+                }
+            val errors = assertIs<LoadOutcome.Refused>(load(gateway)).errors
+            assertEquals(
+                listOf("$.roles[0].grants[0].permission", "$.roles[0].grants[1].limits[1].key"),
+                errors.map { it.path },
+            )
+            assertEquals(
+                listOf(
+                    "A permissão não está no catálogo do servidor (GET /permissions).",
+                    "A chave de limite não é aceita por esta permissão no catálogo do servidor.",
+                ),
+                errors.map { it.message },
+            )
+            assertTrue(gateway.writes.isEmpty(), "${gateway.writes}")
+        }
+
+    @Test
+    fun catalogIsReadOnlyWhenTheFileHasRoles() =
+        runTest {
+            val gateway = gateway()
+            load(gateway, LoadRunnerFixtures.finance)
+            assertEquals(0, gateway.permissionReads)
+            load(gateway)
+            assertEquals(1, gateway.permissionReads)
+        }
+
+    @Test
     fun employeeLinkedToTheUserIsCreatedAfterTheUser() =
         runTest {
             val gateway = gateway()

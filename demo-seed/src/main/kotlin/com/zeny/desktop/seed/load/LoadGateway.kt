@@ -179,6 +179,12 @@ data class TransactionCodeFound(
     val active: Boolean,
 )
 
+/** Uma permissão do catálogo (`GET /permissions`), com as chaves de limite que ela aceita. */
+data class PermissionFound(
+    val code: String,
+    val limitKeys: List<String>,
+)
+
 /** O colaborador a criar, com o setor e o usuário vinculado já em ids; o `toString` não cita dado pessoal. */
 data class EmployeeWrite(
     val departmentId: String,
@@ -260,6 +266,9 @@ interface LoadGateway {
     suspend fun cashPoints(): List<CashPointFound>
 
     suspend fun transactionCodes(): List<TransactionCodeFound>
+
+    /** O catálogo de permissões, que o servidor define e o arquivo só pode citar. */
+    suspend fun permissions(): List<PermissionFound>
 
     /** Cria a role com exatamente as concessões e os limites de [role], sempre explícitos. */
     suspend fun createRole(role: RoleLoad): String

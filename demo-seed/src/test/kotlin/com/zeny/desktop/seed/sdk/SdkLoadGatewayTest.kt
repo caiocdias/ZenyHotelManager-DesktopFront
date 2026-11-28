@@ -13,6 +13,7 @@ import com.zeny.desktop.seed.load.EmployeeWrite
 import com.zeny.desktop.seed.load.GrantLoad
 import com.zeny.desktop.seed.load.LimitFound
 import com.zeny.desktop.seed.load.LimitLoad
+import com.zeny.desktop.seed.load.PermissionFound
 import com.zeny.desktop.seed.load.RoleLoad
 import com.zeny.desktop.seed.load.TemplateWrite
 import com.zeny.desktop.seed.load.TransactionCodeLoad
@@ -111,6 +112,30 @@ class SdkLoadGatewayTest {
                 assertEquals("/api/v1/cleaning-types", request.url.encodedPath)
                 assertNull(request.url.parameters["active"], "lê ativos e inativos")
             }
+        }
+
+    @Test
+    fun permissionsListTheWholeCatalogWithTheLimitKeys() =
+        runTest {
+            val permission =
+                """{"code":"folio.discount","description":"Desconto","module":"billing","scopes":["OWN","ALL"],
+                "sensitive":true,"limits":[{"description":"Teto","key":"maxPercent","unit":"PERCENT"}]}"""
+            val found =
+                gateway { request ->
+                    if (request.url.parameters["cursor"] == null) {
+                        json("""{"items":[$permission],"nextCursor":"p2"}""")
+                    } else {
+                        json("""{"items":[${permission.replace("folio.discount", "frontdesk.read")}]}""")
+                    }
+                }.permissions()
+            assertEquals(
+                listOf(
+                    PermissionFound("folio.discount", listOf("maxPercent")),
+                    PermissionFound("frontdesk.read", listOf("maxPercent")),
+                ),
+                found,
+            )
+            assertEquals(listOf("/api/v1/permissions", "/api/v1/permissions"), requests.map { it.url.encodedPath })
         }
 
     @Test

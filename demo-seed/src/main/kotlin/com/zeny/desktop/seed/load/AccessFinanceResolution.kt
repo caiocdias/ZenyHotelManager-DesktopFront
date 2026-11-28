@@ -15,6 +15,7 @@ internal class AccessSnapshot(
     private val employees: List<EmployeeFound>,
     private val cashPoints: List<CashPointFound>,
     private val transactionCodes: List<TransactionCodeFound>,
+    private val permissions: List<PermissionFound>,
 ) {
     fun roles(name: String) = roles.filter { same(it.name, name) }
 
@@ -34,6 +35,9 @@ internal class AccessSnapshot(
 
     fun transactionCodes(code: String) = transactionCodes.filter { same(it.code, code) }
 
+    /** A permissão do catálogo pelo código exato: o catálogo diferencia maiúsculas. */
+    fun permission(code: String) = permissions.firstOrNull { it.code == code }
+
     companion object {
         suspend fun read(
             gateway: LoadGateway,
@@ -44,6 +48,7 @@ internal class AccessSnapshot(
             employees = if (file.employees.isEmpty()) emptyList() else gateway.employees(),
             cashPoints = if (file.cashPoints.isEmpty()) emptyList() else gateway.cashPoints(),
             transactionCodes = if (file.transactionCodes.isEmpty()) emptyList() else gateway.transactionCodes(),
+            permissions = if (file.roles.isEmpty()) emptyList() else gateway.permissions(),
         )
     }
 }
@@ -51,8 +56,10 @@ internal class AccessSnapshot(
 /**
  * A fase 2 das seções de acesso, pessoal e caixa: a role citada por um usuário, o setor e o usuário de um colaborador
  * existem no próprio arquivo ou no servidor, sem ambiguidade; o colaborador novo não se vincula a um usuário
- * desativado (o servidor responderia 422). Roles, usuários, pontos de caixa e códigos têm a chave única no servidor;
- * a concessão e o limite de cada role, quem decide é o servidor. As mensagens citam o caminho, nunca o valor.
+ * desativado (o servidor responderia 422); cada concessão cita uma permissão do catálogo (`GET /permissions`) e
+ * só as chaves de limite que ela aceita. Roles, usuários, pontos de caixa e códigos têm a chave única no servidor; a
+ * delegação (conceder o que o administrador não tem) quem decide é o servidor. As mensagens citam o caminho, nunca o
+ * valor.
  */
 internal class AccessFinanceResolution(
     private val file: LoadFile,
@@ -65,6 +72,7 @@ internal class AccessFinanceResolution(
     private val fileDepartments = file.departments.map { LoadRules.normalized(it.name) }.toSet()
 
     fun errors(): List<LoadError> {
+        file.roles.forEach(::grants)
         file.users.forEach { u ->
             u.roles.forEachIndexed { i, role ->
                 val inFile = LoadRules.normalized(role) in fileRoles
@@ -73,6 +81,25 @@ internal class AccessFinanceResolution(
         }
         file.employees.forEach(::employee)
         return errors.toList()
+    }
+
+    private fun grants(r: RoleLoad) {
+        r.grants.forEachIndexed { i, grant ->
+            val at = "${r.path}.grants[$i]"
+            val permission = access.permission(grant.permission)
+            if (permission == null) {
+                errors.add("$at.permission", "A permissão não está no catálogo do servidor (GET /permissions).")
+            } else {
+                grant.limits.forEachIndexed { j, limit ->
+                    if (limit.key !in permission.limitKeys) {
+                        errors.add(
+                            "$at.limits[$j].key",
+                            "A chave de limite não é aceita por esta permissão no catálogo do servidor.",
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun employee(e: EmployeeLoad) {

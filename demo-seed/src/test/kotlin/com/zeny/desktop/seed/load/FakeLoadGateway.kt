@@ -68,6 +68,15 @@ class FakeLoadGateway : LoadGateway {
     val employees = mutableListOf<EmployeeFound>()
     val cashPoints = mutableListOf<CashPointFound>()
     val transactionCodes = mutableListOf<TransactionCodeFound>()
+
+    /** O catálogo `GET /permissions` com as permissões que os arquivos de teste citam. */
+    val permissions =
+        mutableListOf(
+            PermissionFound("frontdesk.read", emptyList()),
+            PermissionFound("housekeeping.tasks.read", emptyList()),
+            PermissionFound("folio.discount", listOf("maxPercent", "maxAmount")),
+        )
+    var permissionReads = 0
     val createdRoles = mutableListOf<RoleLoad>()
     val createdUsers = mutableListOf<FakeUserCreate>()
     val createdEmployees = mutableListOf<EmployeeWrite>()
@@ -210,6 +219,8 @@ class FakeLoadGateway : LoadGateway {
     override suspend fun cashPoints() = cashPoints.toList()
 
     override suspend fun transactionCodes() = transactionCodes.toList()
+
+    override suspend fun permissions() = permissions.toList().also { permissionReads++ }
 
     override suspend fun createRole(role: RoleLoad): String =
         create("createRole").also {
