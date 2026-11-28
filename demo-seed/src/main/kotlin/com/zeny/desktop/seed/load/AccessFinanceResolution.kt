@@ -5,6 +5,9 @@ private fun same(
     b: String,
 ) = LoadRules.normalized(a) == LoadRules.normalized(b)
 
+private const val INACTIVE_ROLE =
+    "A role está desativada no servidor e não concede nada; reative-a no app ou tire-a do usuário novo."
+
 /**
  * O que a fase 2 leu do servidor para as seções de acesso, pessoal e caixa (ativos e inativos), com as buscas pela
  * chave natural sem diferenciar maiúsculas. Só lê o que o arquivo usa: sem a seção, a listagem nem é pedida.
@@ -55,11 +58,11 @@ internal class AccessSnapshot(
 
 /**
  * A fase 2 das seções de acesso, pessoal e caixa: a role citada por um usuário, o setor e o usuário de um colaborador
- * existem no próprio arquivo ou no servidor, sem ambiguidade; o colaborador novo não se vincula a um usuário
- * desativado (o servidor responderia 422); cada concessão cita uma permissão do catálogo (`GET /permissions`) e
- * só as chaves de limite que ela aceita. Roles, usuários, pontos de caixa e códigos têm a chave única no servidor; a
- * delegação (conceder o que o administrador não tem) quem decide é o servidor. As mensagens citam o caminho, nunca o
- * valor.
+ * existem no próprio arquivo ou no servidor, sem ambiguidade; o usuário novo não recebe role desativada (não
+ * concederia nada) e o colaborador novo não se vincula a um usuário desativado (o servidor responderia 422); cada
+ * concessão cita uma permissão do catálogo (`GET /permissions`) e só as chaves de limite que ela aceita. Roles,
+ * usuários, pontos de caixa e códigos têm a chave única no servidor; a delegação (conceder o que o administrador não
+ * tem) quem decide é o servidor. As mensagens citam o caminho, nunca o valor.
  */
 internal class AccessFinanceResolution(
     private val file: LoadFile,
@@ -74,9 +77,12 @@ internal class AccessFinanceResolution(
     fun errors(): List<LoadError> {
         file.roles.forEach(::grants)
         file.users.forEach { u ->
+            val created = access.users(u.login).isEmpty()
             u.roles.forEachIndexed { i, role ->
+                val at = "${u.path}.roles[$i]"
                 val inFile = LoadRules.normalized(role) in fileRoles
-                reference("${u.path}.roles[$i]", inFile, access.roles(role), "A role", "mais de uma role com este nome")
+                val found = reference(at, inFile, access.roles(role), "A role", "mais de uma role com este nome")
+                if (created && found?.active == false) errors.add(at, INACTIVE_ROLE)
             }
         }
         file.employees.forEach(::employee)

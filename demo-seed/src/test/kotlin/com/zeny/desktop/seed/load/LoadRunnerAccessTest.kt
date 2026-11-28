@@ -71,9 +71,11 @@ class LoadRunnerAccessTest {
                 Triple(true, same.take(1), "já existia (diferente do arquivo, não alterado)"),
             )) {
                 val gateway = gateway().apply { roles += RoleFound("role-gov", "GOVERNANÇA", grants, active) }
-                assertEquals(expected, statuses(load(gateway))["$.roles[0]"], "ativa=$active")
+                // a role desativada não vai ao usuário novo (a fase 2 a recusa): o arquivo fica só com a role
+                val json = if (active) access else access.substringBefore(",\n  \"users\"") + "\n}"
+                assertEquals(expected, statuses(load(gateway, json))["$.roles[0]"], "ativa=$active")
                 assertTrue(gateway.createdRoles.isEmpty())
-                assertEquals(listOf("role-gov", "role-rec"), gateway.createdUsers.single().roleIds)
+                if (active) assertEquals(listOf("role-gov", "role-rec"), gateway.createdUsers.single().roleIds)
             }
         }
 
@@ -142,6 +144,21 @@ class LoadRunnerAccessTest {
             assertEquals(listOf("$.users[0].roles[1]"), errors.map { it.path })
             assertEquals("A role não está no arquivo nem no servidor.", errors.single().message)
             assertTrue(gateway.writes.isEmpty(), "${gateway.writes}")
+        }
+
+    @Test
+    fun newUserWithARoleInactiveOnTheServerIsRefusedBeforeWriting() =
+        runTest {
+            val gateway = gateway().apply { roles.replaceAll { it.copy(active = false) } }
+            val errors = assertIs<LoadOutcome.Refused>(load(gateway)).errors
+            assertEquals(listOf("$.users[0].roles[1]"), errors.map { it.path })
+            assertEquals(
+                "A role está desativada no servidor e não concede nada; reative-a no app ou tire-a do usuário novo.",
+                errors.single().message,
+            )
+            assertTrue(gateway.writes.isEmpty(), "${gateway.writes}")
+            val existing = gateway.apply { users += UserFound("user-1", "camareira.exemplo", true) }
+            assertIs<LoadOutcome.Done>(load(existing), "o usuário existente não é alterado")
         }
 
     @Test
