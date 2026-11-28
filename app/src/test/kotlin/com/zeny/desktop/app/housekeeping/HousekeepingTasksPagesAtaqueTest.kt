@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,7 +29,7 @@ class HousekeepingTasksPagesAtaqueTest {
 
     private fun HousekeepingTasksState.ids() = assertNotNull(tasks, "a lista não chegou").map { it.id }
 
-    private fun id(n: Int) = "0190f000-0000-7000-8000-%012d".format(n)
+    private fun id(n: Int) = String.format(Locale.ROOT, "0190f000-0000-7000-8000-%012d", n)
 
     private fun tasks(range: IntRange): List<HousekeepingTask> = range.map { hkTask(id(it)) }
 
