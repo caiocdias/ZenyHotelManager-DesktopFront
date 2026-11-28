@@ -271,7 +271,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #concluida | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
 | E18 | Correções da verificação de 28/11 | #concluida | — | Fechamento do dia sem cancelamento silencioso, `http://` só na rede local, virada do dia sem permissão de fechamento, roteiro e `Zeny.cmd` completos |
-| E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
+| E17 | Carga inicial de implantação | #em-andamento | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
 
 **Gate**
 
@@ -1413,7 +1413,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E17 — Carga inicial de implantação — #pendente
+## E17 — Carga inicial de implantação — #em-andamento
 
 **Objetivo:** carregar pela API, a partir de um arquivo que o usuário preenche (modelo gerado pela etapa), a configuração que ainda não tem tela no recorte de inauguração: tipos de limpeza, modelos de checklist mínimos, setores, departamentos e turnos mínimos e o que mais a governança automática precisar para funcionar. Na linha de corte, também usuários e roles (se a E05 não estiver concluída) e pontos de caixa e códigos de lançamento (se a E07 não estiver concluída).
 
