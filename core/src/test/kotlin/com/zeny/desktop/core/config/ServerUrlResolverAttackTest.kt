@@ -53,8 +53,8 @@ class ServerUrlResolverAttackTest {
     @Test
     fun similarKeysAreNotMatched() {
         dotEnv(
-            "ZENY_SERVER_URL_X=http://x:1\nXZENY_SERVER_URL=http://y:1\n" +
-                "exportZENY_SERVER_URL=http://z:1\nzeny_server_url=http://w:1\n",
+            "ZENY_SERVER_URL_X=http://x.local:1\nXZENY_SERVER_URL=http://y.local:1\n" +
+                "exportZENY_SERVER_URL=http://z.local:1\nzeny_server_url=http://w.local:1\n",
         )
         assertEquals(default, resolve())
     }
@@ -67,19 +67,19 @@ class ServerUrlResolverAttackTest {
 
     @Test
     fun linesWithoutEqualsAloneFallToDefault() {
-        dotEnv("ZENY_SERVER_URL http://nope:1\nZENY_SERVER_URL\n")
+        dotEnv("ZENY_SERVER_URL http://nope.local:1\nZENY_SERVER_URL\n")
         assertEquals(default, resolve())
     }
 
     @Test
     fun indentedCommentIsIgnored() {
-        dotEnv("   # ZENY_SERVER_URL=http://comentado:1\n")
+        dotEnv("   # ZENY_SERVER_URL=http://comentado.local:1\n")
         assertEquals(default, resolve())
     }
 
     @Test
     fun unbalancedOrMismatchedQuotesFallThroughWithoutException() {
-        listOf("\"http://h:1", "http://h:1\"", "\"http://h:1'", "'http://h:1").forEach {
+        listOf("\"http://h.local:1", "http://h.local:1\"", "\"http://h.local:1'", "'http://h.local:1").forEach {
             dotEnv("ZENY_SERVER_URL=$it\n")
             assertEquals(default, resolve(), it)
         }
@@ -87,9 +87,9 @@ class ServerUrlResolverAttackTest {
 
     @Test
     fun inlineCommentAfterValueNeverProducesGarbageUrl() {
-        dotEnv("ZENY_SERVER_URL=http://h:1 # servidor\n")
+        dotEnv("ZENY_SERVER_URL=http://h.local:1 # servidor\n")
         val result = resolve()
-        assertEquals(true, result == "http://h:1" || result == default, result)
+        assertEquals(true, result == "http://h.local:1" || result == default, result)
     }
 
     @Test
@@ -119,7 +119,7 @@ class ServerUrlResolverAttackTest {
     @Test
     fun dangerousSchemesInEveryLayerFallToDefault() {
         dotEnv("ZENY_SERVER_URL=file:///etc/passwd\n")
-        assertEquals(default, resolve(saved = "javascript:alert(1)", env = "http://u:p@h"))
+        assertEquals(default, resolve(saved = "javascript:alert(1)", env = "http://u:p@h.local"))
     }
 
     @Test
