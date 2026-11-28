@@ -50,7 +50,7 @@ done
 # Cadastros iniciais: tabela "o que cadastrar / como".
 s="$(section 4)"
 assert_contains "$s" '| O que cadastrar | Como |' "roteiro, cadastros: tabela o que cadastrar / como"
-for w in "Dados do hotel" "UHs e tipos" "Temporadas e planos" "Preços" "Usuários e roles" "Caixas e códigos"; do
+for w in "Dados do hotel" "UHs e tipos" "Temporadas e planos" "Preços e políticas" "Usuários e roles" "Caixas e códigos"; do
   assert_contains "$s" "| $w |" "roteiro, cadastros: linha $w"
 done
 assert_contains "$s" "| Dados do hotel | Gestão → Hotel (dados, logotipo, políticas, parâmetros e taxas) |" \
@@ -59,7 +59,9 @@ assert_contains "$s" "| UHs e tipos | Gestão → UHs (características, áreas,
   "roteiro, cadastros: a linha UHs e tipos aponta a tela real de Gestão → UHs"
 assert_contains "$s" "| Temporadas e planos | Gestão → Tarifas (temporadas e planos; a derivação na aba Planos) |" \
   "roteiro, cadastros: a linha Temporadas e planos aponta a tela real de Gestão → Tarifas"
-for id in E03 E05 E07; do
+assert_contains "$s" "| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |" \
+  "roteiro, cadastros: a linha Preços e políticas aponta a tela real de Gestão → Tarifas"
+for id in E05 E07; do
   assert_contains "$s" "tela da etapa $id do recorte (quando concluída) ou carga inicial (E17)" \
     "roteiro, cadastros: a coluna como cita a etapa $id e a carga inicial"
 done
