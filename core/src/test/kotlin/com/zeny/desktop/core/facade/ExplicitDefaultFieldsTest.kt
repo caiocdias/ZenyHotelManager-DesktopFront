@@ -227,4 +227,53 @@ class ExplicitDefaultFieldsTest {
                 assertEquals(JsonPrimitive(deposit), body.field("deposit"), "deposit=$deposit")
             }
         }
+
+    private val priceSelection =
+        RateSelectionInput(
+            listOf(TYPE),
+            RatePeriod.Dates(java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 2)),
+            emptyList(),
+        )
+
+    @Test
+    fun priceUpdateAndRemovalSendEmptyWeekdaysAndChildrenExplicitly() =
+        runTest {
+            val values = PriceValuesInput(java.math.BigDecimal("10.00"), null, null, emptyList())
+            val update = sentBody { it.ratePricing.updatePrices(PLAN, priceSelection, values).run(null) }
+            assertEquals(JsonArray(emptyList()), update.field("weekdays"))
+            assertEquals(JsonArray(emptyList()), update.getValue("prices").jsonObject.field("children"))
+            val removal = sentBody { it.ratePricing.removePrices(PLAN, priceSelection).run(null) }
+            assertEquals(JsonArray(emptyList()), removal.field("weekdays"))
+        }
+
+    @Test
+    fun restrictionUpdateSendsWeekdaysClearRoomTypesAndSetExplicitly() =
+        runTest {
+            val change = RestrictionChangeInput(RestrictionValues(closed = true), emptySet())
+            val body =
+                sentBody {
+                    it.ratePricing.updateRestrictions(
+                        PLAN,
+                        priceSelection.copy(roomTypeIds = emptyList()),
+                        change,
+                    )
+                }
+            assertEquals(JsonArray(emptyList()), body.field("weekdays"))
+            assertEquals(JsonArray(emptyList()), body.field("clear"))
+            assertEquals(JsonArray(emptyList()), body.field("roomTypeIds"))
+            val set = body.getValue("set").jsonObject
+            assertEquals(JsonPrimitive(true), set.field("closed"))
+            assertEquals(
+                setOf(
+                    "closed",
+                    "closedToArrival",
+                    "closedToDeparture",
+                    "minStay",
+                    "maxStay",
+                    "minAdvanceDays",
+                    "maxAdvanceDays",
+                ),
+                set.keys,
+            )
+        }
 }

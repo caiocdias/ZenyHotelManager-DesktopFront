@@ -30,6 +30,9 @@ private val MAX_PRICE = BigDecimal("1000000.00")
 private val SELECTION_FIELDS =
     setOf(SELECTION_ROOM_TYPES, SELECTION_FROM, SELECTION_TO, SELECTION_SEASON, SELECTION_WEEKDAYS)
 
+private val PRICE_FIELDS = setOf(FIELD_ONE_ADULT, FIELD_TWO_ADULTS, FIELD_EXTRA_ADULT)
+private val CHILD_PATH = Regex("""^prices\.children\[(\d+)]""")
+
 /** O nome do campo do preço da faixa de criança de posição [index]. */
 internal fun childField(index: Int): String = "child-$index"
 
@@ -55,6 +58,7 @@ class PriceBulkState(
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private var closed = false
+    private var sentBandIndexes: List<Int> = emptyList()
     private var pendingRemoval: RateSelectionInput? = null
 
     val canManage = RATES_PRICES_MANAGE in permissions
@@ -84,6 +88,10 @@ class PriceBulkState(
     var removeAsked by mutableStateOf(false)
         private set
 
+    /** As faixas ainda estão sendo lidas: gravar espera. */
+    var bandsLoading by mutableStateOf(true)
+        private set
+
     init {
         ownScope.launch { readBands() }
     }
@@ -96,7 +104,7 @@ class PriceBulkState(
     val emptyBandLabels: List<String>
         get() = bands.orEmpty().filterIndexed { index, _ -> childTexts[index].orEmpty().isBlank() }.map { it.label }
 
-    private val canSend: Boolean get() = canManage && !closed && !busy
+    private val canSend: Boolean get() = canManage && !closed && !busy && !bandsLoading
 
     fun setChildText(
         index: Int,
@@ -161,6 +169,8 @@ class PriceBulkState(
         ) {
             currentCoroutineContext().ensureActive()
             bands = null
+        } finally {
+            bandsLoading = false
         }
     }
 
@@ -193,14 +203,38 @@ class PriceBulkState(
         }
     }
 
+    /** O caminho do campo no erro do servidor (`prices.oneAdult`, `prices.children[0]...`) como a chave local. */
+    private fun priceFieldKey(path: String): String {
+        val band =
+            CHILD_PATH
+                .find(path)
+                ?.groupValues
+                ?.get(1)
+                ?.toInt()
+                ?.let { sentBandIndexes.getOrNull(it) }
+        return when {
+            band != null -> childField(band)
+            path.startsWith("prices.") -> path.removePrefix("prices.")
+            else -> path
+        }
+    }
+
     private fun fail(failure: ApiError) {
-        when (val outcome = saveFailureOf(failure, SELECTION_FIELDS)) {
+        when (
+            val outcome =
+                saveFailureOf(
+                    failure,
+                    SELECTION_FIELDS + PRICE_FIELDS + sentBandIndexes.map(::childField),
+                    ::priceFieldKey,
+                )
+        ) {
             is SaveFailure.Stale -> {
                 message = outcome.message
             }
 
             is SaveFailure.Refused -> {
-                selectionErrors = outcome.fieldErrors
+                selectionErrors = outcome.fieldErrors.filterKeys { it in SELECTION_FIELDS }
+                fieldErrors = outcome.fieldErrors.filterKeys { it !in SELECTION_FIELDS }
                 message = outcome.message
             }
         }
@@ -212,14 +246,16 @@ class PriceBulkState(
         val one = money(oneAdultText, FIELD_ONE_ADULT, errors, required = true)
         val two = money(twoAdultsText, FIELD_TWO_ADULTS, errors, required = false)
         val extra = money(extraAdultText, FIELD_EXTRA_ADULT, errors, required = false)
+        // Só as faixas com valor vão: o servidor exige `amount` em cada faixa enviada e a omitida fica sem preço.
+        val filled = mutableListOf<Int>()
         val children =
-            read.mapIndexed { index, band ->
-                ChildPriceInput(
-                    band.minAge,
-                    band.maxAge,
-                    money(childTexts[index].orEmpty(), childField(index), errors, required = false),
-                )
+            read.mapIndexedNotNull { index, band ->
+                money(childTexts[index].orEmpty(), childField(index), errors, required = false)
+                    ?.also {
+                        filled += index
+                    }?.let { ChildPriceInput(band.minAge, band.maxAge, it) }
             }
+        sentBandIndexes = filled
         fieldErrors = errors
         if (errors.isNotEmpty() || one == null) return null
         return PriceValuesInput(one, two, extra, children)

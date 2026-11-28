@@ -2,6 +2,7 @@ package com.zeny.desktop.app.management
 
 import com.zeny.desktop.app.approval.ApprovalCoordinator
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.FieldError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ChildPriceInput
 import com.zeny.desktop.core.facade.RatePeriod
@@ -65,7 +66,7 @@ class PriceBulkStateTest {
             assertEquals(BigDecimal("300.00"), call.values.twoAdults)
             assertNull(call.values.extraAdult)
             assertEquals(
-                listOf(ChildPriceInput(0, 2, BigDecimal("50.00")), ChildPriceInput(3, 11, null)),
+                listOf(ChildPriceInput(0, 2, BigDecimal("50.00"))),
                 call.values.children,
             )
             assertEquals(listOf(TYPE_A), call.selection.roomTypeIds)
@@ -76,6 +77,60 @@ class PriceBulkStateTest {
             assertEquals(bulkResultText(2, 1, 4, 0), state.message)
             assertEquals(1, changes, "a grade é relida")
             assertFalse(state.busy)
+        }
+
+    @Test
+    fun noBandFilledSendsAnEmptyChildrenListAndAGateWaitsForTheBands() =
+        runTest {
+            val source = FakeRatePricingSource()
+            val state = state(source)
+            assertFalse(state.bandsLoading)
+            state.oneAdultText = "100"
+            state.submit()
+            runCurrent()
+            assertEquals(
+                emptyList(),
+                source.updates
+                    .single()
+                    .values.children,
+            )
+        }
+
+    @Test
+    fun savingWaitsWhileTheBandsAreStillLoading() =
+        runTest {
+            val source = FakeRatePricingSource()
+            val state = PriceBulkState(source, backgroundScope, manage, PLAN_1, selection(), { it.run(null) }) {}
+            assertTrue(state.bandsLoading)
+            state.oneAdultText = "100"
+            state.submit()
+            assertNull(state.message, "carregando não é 'faixas não lidas'")
+            runCurrent()
+            assertTrue(source.updates.isEmpty())
+            assertFalse(state.bandsLoading)
+        }
+
+    @Test
+    fun serverFieldPathsMarkTheValueFieldsAndTheSentBands() =
+        runTest {
+            val error =
+                ApiError.Problem(
+                    400,
+                    "VALIDATION_FAILED",
+                    null,
+                    listOf(
+                        FieldError("prices.oneAdult", "INVALID", "um adulto inválido"),
+                        FieldError("prices.children[0].amount", "INVALID", "faixa inválida"),
+                    ),
+                )
+            val source = FakeRatePricingSource().apply { updateFailure = error }
+            val state = state(source)
+            state.oneAdultText = "100"
+            state.setChildText(1, "5")
+            state.submit()
+            runCurrent()
+            assertEquals("um adulto inválido", state.fieldErrors["oneAdult"])
+            assertEquals("faixa inválida", state.fieldErrors[childField(1)])
         }
 
     @Test

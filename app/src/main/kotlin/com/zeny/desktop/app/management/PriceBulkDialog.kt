@@ -55,7 +55,11 @@ internal fun PriceBulkDialog(
                     enabled = !state.busy,
                     modifier = Modifier.testTag("$TAG-remove"),
                 ) { Text(RateRegistryText.BULK_REMOVE) }
-                Button(onClick = state::submit, enabled = !state.busy, modifier = Modifier.testTag("$TAG-submit")) {
+                Button(
+                    onClick = state::submit,
+                    enabled = !state.busy && !state.bandsLoading,
+                    modifier = Modifier.testTag("$TAG-submit"),
+                ) {
                     Text(RateRegistryText.BULK_SAVE)
                 }
             }

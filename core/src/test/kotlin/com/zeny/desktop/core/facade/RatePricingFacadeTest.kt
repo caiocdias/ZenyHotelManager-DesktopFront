@@ -115,27 +115,24 @@ class RatePricingFacadeTest {
                 assertEquals("1234.50", prices.getValue("oneAdult").jsonPrimitive.content)
                 assertEquals("1500.00", prices.getValue("twoAdults").jsonPrimitive.content)
                 assertEquals(JsonNull, prices.getValue("extraAdult"))
+                // O servidor exige `amount` em cada faixa enviada; a faixa sem valor é omitida ("sem preço").
                 val children = prices.getValue("children").jsonArray.map { it.jsonObject }
+                assertEquals(1, children.size)
                 assertEquals(
-                    listOf(0, 6),
-                    children.map {
-                        it
-                            .getValue("minAge")
-                            .jsonPrimitive.content
-                            .toInt()
-                    },
+                    0,
+                    children[0]
+                        .getValue("minAge")
+                        .jsonPrimitive.content
+                        .toInt(),
                 )
                 assertEquals(
-                    listOf(5, 12),
-                    children.map {
-                        it
-                            .getValue("maxAge")
-                            .jsonPrimitive.content
-                            .toInt()
-                    },
+                    5,
+                    children[0]
+                        .getValue("maxAge")
+                        .jsonPrimitive.content
+                        .toInt(),
                 )
                 assertEquals("100.00", children[0].getValue("amount").jsonPrimitive.content)
-                assertEquals(JsonNull, children[1].getValue("amount"))
             }
         }
 
@@ -318,6 +315,36 @@ class RatePricingFacadeTest {
                 assertTrue(url.encodedPath.endsWith("/rate-plans/$PLAN/restrictions"))
                 assertEquals("2026-12-01", url.parameters["from"])
                 assertEquals(TYPE_A, url.parameters["roomTypeId"])
+            }
+        }
+
+    @Test
+    fun emptyChildBandsAreOmittedSoAServerThatRefusesNullAmountAccepts() =
+        runTest {
+            val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = {
+                val children =
+                    Json
+                        .parseToJsonElement(it.body.toByteArray().decodeToString())
+                        .jsonObject
+                        .getValue("prices")
+                        .jsonObject
+                        .getValue("children")
+                        .jsonArray
+                if (children.any { child -> child.jsonObject.getValue("amount") == JsonNull }) {
+                    json("""{"code":"VALIDATION_FAILED"}""", HttpStatusCode.BadRequest)
+                } else {
+                    json(CHANGE, HttpStatusCode.OK)
+                }
+            }
+            core(handler).use { core ->
+                val selection = RateSelectionInput(listOf(TYPE_A), dates, emptyList())
+                val onlyEmpty =
+                    values.copy(
+                        children = listOf(ChildPriceInput(0, 5, null), ChildPriceInput(6, 12, null)),
+                    )
+                core.ratePricing.updatePrices(PLAN, selection, onlyEmpty).run(null)
+                assertEquals(JsonArray(emptyList()), lastBody().getValue("prices").jsonObject.getValue("children"))
+                core.ratePricing.updatePrices(PLAN, selection, values).run(null)
             }
         }
 }

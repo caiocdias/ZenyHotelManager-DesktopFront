@@ -21,6 +21,16 @@ private val STAY_FIELDS = setOf(RestrictionField.MIN_STAY, RestrictionField.MAX_
 private val BOOLEAN_FIELDS =
     setOf(RestrictionField.CLOSED, RestrictionField.CLOSED_TO_ARRIVAL, RestrictionField.CLOSED_TO_DEPARTURE)
 private const val MAX_STAY_NIGHTS = 365
+private val CAMEL_BOUNDARY = Regex("([a-z])([A-Z])")
+
+/** O caminho do campo no erro do servidor (`set.minStay`) como a chave local (`MIN_STAY`). */
+internal fun restrictionFieldKey(path: String): String =
+    path
+        .removePrefix("set.")
+        .replace(CAMEL_BOUNDARY, "$1_$2")
+        .uppercase()
+        .takeIf { path.startsWith("set.") } ?: path
+
 private const val MAX_ADVANCE_DAYS = 730
 
 /** O que a gravação faz com um campo: mantém o que está gravado, define um valor ou retira. */
@@ -126,7 +136,14 @@ class RestrictionBulkState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                when (val outcome = saveFailureOf(e.asApiError(), SELECTION_FIELDS + FIELD_NAMES)) {
+                when (
+                    val outcome =
+                        saveFailureOf(
+                            e.asApiError(),
+                            SELECTION_FIELDS + FIELD_NAMES,
+                            ::restrictionFieldKey,
+                        )
+                ) {
                     is SaveFailure.Stale -> {
                         message = outcome.message
                     }

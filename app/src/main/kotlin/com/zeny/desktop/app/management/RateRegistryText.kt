@@ -128,6 +128,7 @@ object RateRegistryText {
 
     const val NO_ROOM_TYPES_PERMISSION =
         "Sem permissão para ver os tipos de UH; peça a quem administra os acessos."
+    const val PLAN_WITHOUT_ROOM_TYPES = "Este plano não tem tipos de UH para mostrar."
     const val ROOM_TYPES_FAILED = "Não foi possível ler os tipos de UH. Recarregue a aba."
     const val CANCELLATION_FAILED = "Não foi possível ler as políticas de cancelamento. Recarregue a aba."
     const val GUARANTEE_FAILED = "Não foi possível ler as políticas de garantia. Recarregue a aba."

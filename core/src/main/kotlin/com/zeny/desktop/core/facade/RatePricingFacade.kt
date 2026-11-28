@@ -22,6 +22,9 @@ import kotlin.uuid.Uuid
 
 private const val MAX_ROOM_TYPES = 50
 private const val MAX_DAYS = 366L
+
+private fun money(amount: BigDecimal?): String? = amount?.setScale(2)?.toPlainString()
+
 private val MAX_PRICE = BigDecimal("1000000.00")
 private const val MAX_STAY_NIGHTS = 365
 private const val MAX_ADVANCE = 730
@@ -48,7 +51,7 @@ data class RateSelectionInput(
     val weekdays: List<DayOfWeek>,
 )
 
-/** O preço de uma faixa de criança (de [minAge] a [maxAge]); [amount] `null` é a faixa sem preço. */
+/** O preço de uma faixa de criança (de [minAge] a [maxAge]); [amount] `null` é a faixa sem preço (sai do pedido). */
 data class ChildPriceInput(
     val minAge: Int,
     val maxAge: Int,
@@ -274,16 +277,22 @@ class RatePricingFacade internal constructor(
         }
     }
 
+    /**
+     * Os valores no formato do contrato. Valor negativo, acima de 1.000.000,00 ou com mais de 2 casas é recusado
+     * antes da rede. A faixa sem valor ([ChildPriceInput.amount] `null`) é omitida do `children`: o servidor exige
+     * `amount` em cada faixa enviada e trata a omitida como "sem preço de criança".
+     */
     private fun pricesOf(values: PriceValuesInput): PriceValuesRequest {
+        val children = values.children.filter { it.amount != null }
         val amounts =
-            listOfNotNull(values.oneAdult, values.twoAdults, values.extraAdult) +
-                values.children.mapNotNull { it.amount }
-        if (amounts.any { it.signum() < 0 || it > MAX_PRICE }) throw LocalValidationException("valor fora das regras")
+            listOfNotNull(values.oneAdult, values.twoAdults, values.extraAdult) + children.mapNotNull { it.amount }
+        val refused = amounts.any { it.signum() < 0 || it > MAX_PRICE || it.stripTrailingZeros().scale() > 2 }
+        if (refused) throw LocalValidationException("valor fora das regras")
         return PriceValuesRequest(
-            children = values.children.map { ChildPriceRequest(it.amount?.toPlainString(), it.maxAge, it.minAge) },
-            extraAdult = Option.Some(values.extraAdult?.toPlainString()),
-            oneAdult = values.oneAdult.toPlainString(),
-            twoAdults = Option.Some(values.twoAdults?.toPlainString()),
+            children = children.map { ChildPriceRequest(money(it.amount), it.maxAge, it.minAge) },
+            extraAdult = Option.Some(money(values.extraAdult)),
+            oneAdult = money(values.oneAdult),
+            twoAdults = Option.Some(money(values.twoAdults)),
         )
     }
 

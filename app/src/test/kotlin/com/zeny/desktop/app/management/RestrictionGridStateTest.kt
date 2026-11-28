@@ -18,12 +18,13 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RestrictionGridStateTest {
-    private val manage = setOf(RATES_PLANS_READ, RATES_RESTRICTIONS_MANAGE)
+    private val manage = setOf(RATES_PLANS_READ, RATES_RESTRICTIONS_MANAGE, ROOMS_REGISTRY_READ)
 
     private fun TestScope.state(
         pricing: FakeRatePricingSource,
         permissions: Set<String> = manage,
-    ) = RestrictionGridState(FakeRateRegistrySource(), pricing, backgroundScope, permissions) {
+        registry: FakeRateRegistrySource = FakeRateRegistrySource(),
+    ) = RestrictionGridState(registry, pricing, backgroundScope, permissions) {
         LocalDate.of(2026, 12, 10)
     }.also {
         runCurrent()
@@ -117,5 +118,27 @@ class RestrictionGridStateTest {
             assertEquals(reads + 1, pricing.restrictionReads.size, "a grade do mês é relida")
             state.closeBulk()
             assertNull(state.bulk)
+        }
+
+    @Test
+    fun withoutRoomsRegistryReadThePlansStillLoadAndRoomTypesAreNotRead() =
+        runTest {
+            val registry = FakeRateRegistrySource()
+            val state =
+                state(FakeRatePricingSource(), setOf(RATES_PLANS_READ, RATES_RESTRICTIONS_MANAGE), registry)
+            assertEquals(2, state.plans.size)
+            assertEquals(0, registry.roomTypeReads)
+            assertEquals(RateRegistryText.NO_ROOM_TYPES_PERMISSION, state.message)
+            assertFalse(state.empty, "não é 'sem restrições gravadas'")
+        }
+
+    @Test
+    fun aPlanWithoutRoomTypesSaysSoInsteadOfNoRestrictions() =
+        runTest {
+            val registry = FakeRateRegistrySource()
+            registry.roomTypes = emptyList()
+            val state = state(FakeRatePricingSource(), registry = registry)
+            assertEquals(RateRegistryText.PLAN_WITHOUT_ROOM_TYPES, state.message)
+            assertFalse(state.empty)
         }
 }

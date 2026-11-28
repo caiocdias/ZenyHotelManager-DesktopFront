@@ -72,7 +72,7 @@ fun RatesSection(
     val tabs = RatesTab.entries.filter { it.offered(catalog != null, pricing != null) }
     var tab by remember(sessionId) { mutableStateOf(RatesTab.SEASONS) }
     Column(Modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+        PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab)) {
             tabs.forEach {
                 Tab(
                     selected = tab == it,

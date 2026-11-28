@@ -23,7 +23,7 @@ import kotlin.uuid.Uuid
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PriceGridStateTest {
-    private val manage = setOf(RATES_PLANS_READ, RATES_PRICES_MANAGE)
+    private val manage = setOf(RATES_PLANS_READ, RATES_PRICES_MANAGE, ROOMS_REGISTRY_READ)
 
     private fun TestScope.state(
         pricing: FakeRatePricingSource,
@@ -184,5 +184,25 @@ class PriceGridStateTest {
             assertNull(state.notice)
             state.openBulk()
             assertNull(state.bulk)
+        }
+
+    @Test
+    fun withoutRoomsRegistryReadThePlansStillLoadAndRoomTypesAreNotRead() =
+        runTest {
+            val registry = FakeRateRegistrySource()
+            val state =
+                state(FakeRatePricingSource(), registry, setOf(RATES_PLANS_READ, RATES_PRICES_MANAGE))
+            assertEquals(2, state.plans.size)
+            assertEquals(0, registry.roomTypeReads)
+            assertEquals(RateRegistryText.NO_ROOM_TYPES_PERMISSION, state.message)
+        }
+
+    @Test
+    fun withRoomsRegistryReadTheRoomTypesAreReadAndNamed() =
+        runTest {
+            val registry = FakeRateRegistrySource()
+            val state = state(FakeRatePricingSource(), registry)
+            assertEquals(1, registry.roomTypeReads)
+            assertEquals(listOf("Standard"), state.roomTypes.map { it.name })
         }
 }

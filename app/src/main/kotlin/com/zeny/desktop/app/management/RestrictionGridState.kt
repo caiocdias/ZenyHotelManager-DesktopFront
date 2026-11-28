@@ -75,6 +75,7 @@ class RestrictionGridState(
     var bulk by mutableStateOf<RestrictionBulkState?>(null)
         private set
 
+    private var roomTypesNotice: String? = null
     private val plan: RatePlanResponse? get() = plans.firstOrNull { it.id.toString() == planId }
 
     /** Os tipos de UH do plano escolhido. */
@@ -136,6 +137,7 @@ class RestrictionGridState(
     fun reload() {
         if (closed || planId.isEmpty() || roomTypeId.isEmpty()) {
             days = emptyList()
+            if (!closed && planId.isNotEmpty()) message = roomTypesNotice ?: RateRegistryText.PLAN_WITHOUT_ROOM_TYPES
             return
         }
         val id = ++readId
@@ -176,9 +178,14 @@ class RestrictionGridState(
 
     private suspend fun loadChoices() {
         try {
-            allRoomTypes = registry.roomTypes()
-            seasons = runCatching { registry.seasons() }.getOrDefault(emptyList())
+            // Os planos e as temporadas não dependem de `rooms.registry.read`; só os nomes dos tipos de UH.
             plans = registry.ratePlans().sortedBy { it.name.lowercase() }
+            seasons = readOr(emptyList()) { registry.seasons() }
+            if (ROOMS_REGISTRY_READ in permissions) {
+                allRoomTypes = readOr(emptyList()) { registry.roomTypes() }
+            } else {
+                roomTypesNotice = RateRegistryText.NO_ROOM_TYPES_PERMISSION
+            }
         } catch (
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {
