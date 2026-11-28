@@ -112,6 +112,7 @@ import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
 import com.zeny.desktop.core.facade.OutOfOrderInput
 import com.zeny.desktop.core.facade.OutOfOrderVersion
+import com.zeny.desktop.core.facade.PackageInput
 import com.zeny.desktop.core.facade.PasswordReset
 import com.zeny.desktop.core.facade.PaymentInput
 import com.zeny.desktop.core.facade.PdfDocument
@@ -1722,9 +1723,29 @@ class CoreConnection(
 
             override suspend fun reactivateGuaranteePolicy(id: String): GuaranteePolicyResponse =
                 catalog.reactivateGuaranteePolicy(id)
+
+            override suspend fun packages(): List<PackageResponse> = core.rateRegistry.packages()
+
+            override suspend fun packageVersion(id: String): RegistryVersion<PackageResponse> = catalog.`package`(id)
+
+            override suspend fun createPackage(input: PackageInput): RegistryVersion<PackageResponse> =
+                catalog.createPackage(input)
+
+            override suspend fun updatePackage(
+                id: String,
+                etag: String,
+                input: PackageInput,
+            ): RegistryVersion<PackageResponse> = catalog.updatePackage(id, etag, input)
+
+            override suspend fun deactivatePackage(id: String): PackageResponse = catalog.deactivatePackage(id)
+
+            override suspend fun reactivatePackage(id: String): PackageResponse = catalog.reactivatePackage(id)
+
+            override suspend fun transactionCodes(activeOnly: Boolean): List<TransactionCodeResponse> =
+                core.financeRegistry.transactionCodes(activeOnly)
         }
 
-    /** As políticas de cancelamento e de garantia sobre `core.rateCatalog` (as listas, sobre `core.rateRegistry`). */
+    /** As políticas e os pacotes sobre `core.rateCatalog` (as listas, sobre `core.rateRegistry`). */
     override fun rateCatalogSource(): RateCatalogSource = rateCatalog
 
     private val financeRegistry =

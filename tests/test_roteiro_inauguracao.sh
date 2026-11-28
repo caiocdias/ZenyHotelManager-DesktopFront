@@ -59,7 +59,7 @@ assert_contains "$s" "| UHs e tipos | Gestão → UHs (características, áreas,
   "roteiro, cadastros: a linha UHs e tipos aponta a tela real de Gestão → UHs"
 assert_contains "$s" "| Temporadas e planos | Gestão → Tarifas (temporadas e planos; a derivação na aba Planos) |" \
   "roteiro, cadastros: a linha Temporadas e planos aponta a tela real de Gestão → Tarifas"
-assert_contains "$s" "| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |" \
+assert_contains "$s" "| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Pacotes, Preços e Restrições) |" \
   "roteiro, cadastros: a linha Preços e políticas aponta a tela real de Gestão → Tarifas"
 assert_contains "$s" "cada etapa do recorte atualiza a sua linha" "roteiro, cadastros: nota de atualização por etapa"
 assert_contains "$s" "| Usuários e roles | Gestão → Perfis de acesso e Gestão → Usuários (perfis primeiro) |" \

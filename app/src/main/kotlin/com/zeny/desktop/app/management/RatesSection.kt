@@ -27,14 +27,16 @@ private enum class RatesTab(
     PLANS(RateRegistryText.TAB_PLANS),
     CANCELLATION(RateRegistryText.TAB_CANCELLATION),
     GUARANTEE(RateRegistryText.TAB_GUARANTEE),
+    PACKAGES(PackagesText.TAB),
     PRICES(RateRegistryText.TAB_PRICES),
     RESTRICTIONS(RestrictionText.TAB),
 }
 
 /**
- * A seção "Tarifas" da "Gestão": as abas "Temporadas", "Planos", "Cancelamento", "Garantia", "Preços" e "Restrições"
- * (as quatro últimas só quando a conexão oferece o [catalog] e o [pricing]). As abas nascem com a chave das portas, do
- * [sessionId] e das [permissions] e fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura.
+ * A seção "Tarifas" da "Gestão": as abas "Temporadas", "Planos", "Cancelamento", "Garantia", "Pacotes", "Preços" e
+ * "Restrições" (as cinco últimas só quando a conexão oferece o [catalog] e o [pricing]). As abas nascem com a chave
+ * das portas, do [sessionId] e das [permissions] e fecham ao sair da seção. Sem a permissão de escrita da aba, ficam
+ * só leitura.
  */
 @Composable
 fun RatesSection(
@@ -59,6 +61,8 @@ fun RatesSection(
     val guarantee =
         remember(catalog, sessionId, permissions) { catalog?.let { GuaranteePoliciesState(it, scope, permissions) } }
     DisposableEffect(guarantee) { onDispose { guarantee?.close() } }
+    val packages = remember(catalog, sessionId, permissions) { catalog?.let { PackagesState(it, scope, permissions) } }
+    DisposableEffect(packages) { onDispose { packages?.close() } }
     val prices =
         remember(source, pricing, sessionId, permissions, approvals) {
             pricing?.let { PriceGridState(source, it, scope, permissions, approve = approverOf(approvals)) }
@@ -82,7 +86,7 @@ fun RatesSection(
                 )
             }
         }
-        RatesTabBody(tab, seasons, plans, cancellation, guarantee, prices, restrictions)
+        RatesTabBody(tab, seasons, plans, cancellation, guarantee, packages, prices, restrictions)
     }
 }
 
@@ -94,6 +98,7 @@ private fun RatesTabBody(
     plans: RatePlansState,
     cancellation: CancellationPoliciesState?,
     guarantee: GuaranteePoliciesState?,
+    packages: PackagesState?,
     prices: PriceGridState?,
     restrictions: RestrictionGridState?,
 ) {
@@ -114,6 +119,10 @@ private fun RatesTabBody(
             guarantee?.let { GuaranteePoliciesScreen(it) }
         }
 
+        RatesTab.PACKAGES -> {
+            packages?.let { PackagesScreen(it) }
+        }
+
         RatesTab.PRICES -> {
             prices?.let { PriceGridScreen(it) }
         }
@@ -124,13 +133,13 @@ private fun RatesTabBody(
     }
 }
 
-/** As abas de políticas só existem com o catálogo; a de preços, com a porta dos preços. */
+/** As abas de políticas e de pacotes só existem com o catálogo; a de preços, com a porta dos preços. */
 private fun RatesTab.offered(
     hasCatalog: Boolean,
     hasPricing: Boolean,
 ): Boolean =
     when (this) {
-        RatesTab.CANCELLATION, RatesTab.GUARANTEE -> hasCatalog
+        RatesTab.CANCELLATION, RatesTab.GUARANTEE, RatesTab.PACKAGES -> hasCatalog
         RatesTab.PRICES, RatesTab.RESTRICTIONS -> hasPricing
         else -> true
     }

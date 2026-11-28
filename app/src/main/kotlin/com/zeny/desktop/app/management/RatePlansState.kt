@@ -44,8 +44,9 @@ internal val PLAN_MEAL_PLAN_VALUES = listOf("ROOM_ONLY", "BREAKFAST", "HALF_BOAR
 
 /**
  * A aba "Planos" da seção "Tarifas": código, nome, descrição, categoria (só na criação), canais, regime, tipos de UH
- * e as políticas de cancelamento e de garantia. Os pacotes ainda não se editam aqui: o `PUT` reenvia os lidos.
- * Tipo, política e pacote inativos já atribuídos aparecem (marcados) e voltam no envio; para escolha nova só os ativos.
+ * e as políticas de cancelamento e de garantia, e os pacotes. Tipo, política e pacote inativos já atribuídos aparecem
+ * (marcados) e voltam no envio; para escolha nova só os ativos. O pacote lido que a lista não traz (falha na leitura)
+ * volta no envio como veio.
  * Canal ou regime lido fora do contrato não é regravado: o formulário o mostra como "Outro (valor)" e recusa salvar,
  * sem ir à rede. Sem política de cancelamento ou de garantia ativa, o formulário diz qual falta e não envia.
  * `409 RATE_PLAN_CODE_ALREADY_IN_USE` marca `code`. Escreve com `rates.plans.manage`.
@@ -104,7 +105,9 @@ class RatePlansState(
     var selected by mutableStateOf<RegistryVersion<RatePlanResponse>?>(null)
         private set
 
-    private var packageIds by mutableStateOf<List<String>>(emptyList())
+    /** Os pacotes marcados (os do plano lido, mais ou menos o que se mexeu); vão em `packageIds`. */
+    var selectedPackages by mutableStateOf<List<String>>(emptyList())
+        private set
     private var allRoomTypes by mutableStateOf<List<RoomTypeResponse>>(emptyList())
     private var allCancellation by mutableStateOf<List<CancellationPolicyResponse>>(emptyList())
     private var allGuarantee by mutableStateOf<List<GuaranteePolicyResponse>>(emptyList())
@@ -144,14 +147,9 @@ class RatePlansState(
     val unknownMealPlanLabel: String?
         get() = mealPlan.takeIf { it !in PLAN_MEAL_PLAN_VALUES }?.let(RateRegistryText::other)
 
-    /** Os pacotes que o plano já tem, por nome, com a marca de inativo; são mantidos como estão. */
-    val packageLabels: List<String>
-        get() =
-            packageIds.mapNotNull { id ->
-                allPackages.firstOrNull { it.id.toString() == id }?.let {
-                    if (it.active) it.name else "${it.name} ${RateRegistryText.INACTIVE_MARK}"
-                }
-            }
+    /** Os pacotes ativos e os inativos que o plano ainda tem marcados. */
+    val packageChoices: List<PackageResponse>
+        get() = allPackages.filter { it.active || it.id.toString() in selectedPackages }
 
     override val createdText = RateRegistryText.PLAN_CREATED
     override val savedText = RateRegistryText.PLAN_SAVED
@@ -177,6 +175,10 @@ class RatePlansState(
 
     fun toggleRoomType(id: String) {
         selectedRoomTypes = if (id in selectedRoomTypes) selectedRoomTypes - id else selectedRoomTypes + id
+    }
+
+    fun togglePackage(id: String) {
+        selectedPackages = if (id in selectedPackages) selectedPackages - id else selectedPackages + id
     }
 
     fun chooseCancellationPolicy(id: String) {
@@ -311,7 +313,7 @@ class RatePlansState(
         selectedRoomTypes = item?.roomTypeIds?.map { it.toString() }.orEmpty()
         cancellationPolicyId = item?.cancellationPolicyId?.toString().orEmpty()
         guaranteePolicyId = item?.guaranteePolicyId?.toString().orEmpty()
-        packageIds = item?.packageIds?.map { it.toString() }.orEmpty()
+        selectedPackages = item?.packageIds?.map { it.toString() }.orEmpty()
     }
 
     override fun checked(errors: MutableMap<String, String>): RatePlanInput? {
@@ -348,7 +350,7 @@ class RatePlansState(
             roomTypeIds = selectedRoomTypes,
             cancellationPolicyId = cancellationPolicyId,
             guaranteePolicyId = guaranteePolicyId,
-            packageIds = packageIds,
+            packageIds = selectedPackages,
         )
     }
 

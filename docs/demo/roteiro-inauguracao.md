@@ -55,7 +55,7 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 | Dados do hotel | Gestão → Hotel (dados, logotipo, políticas, parâmetros e taxas) |
 | UHs e tipos | Gestão → UHs (características, áreas, tipos e UHs, nessa ordem) |
 | Temporadas e planos | Gestão → Tarifas (temporadas e planos; a derivação na aba Planos) |
-| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |
+| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Pacotes, Preços e Restrições) |
 | Governança (setores, turnos, checklists, tipos de limpeza e faxinas) | carga inicial (E17), depois das quatro linhas acima |
 | Usuários e roles | Gestão → Perfis de acesso e Gestão → Usuários (perfis primeiro) |
 | Caixas e códigos | Gestão → Financeiro (Caixas e Códigos) |
