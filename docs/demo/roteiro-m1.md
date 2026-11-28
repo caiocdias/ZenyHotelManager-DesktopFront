@@ -337,7 +337,7 @@ Em **Login**, digite `gerente`; em **Senha**, a senha do Gerente (item 2 da folh
   3. Contas e caixa
   4. Hóspedes
   5. Governança
-  6. Gestão (em breve)
+  6. Gestão
 - A diferença para a Recepcionista é a área "Gestão", que só o Gerente vê.
 
 Continue logado como Gerente para os passos 9 e 10.

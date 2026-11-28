@@ -106,6 +106,7 @@ private fun OperationalForm(state: HotelOperationalState) {
 }
 
 /** Um campo de texto com a recusa embaixo; [name] é o nome do campo no contrato. */
+@Suppress("LongParameterList") // o campo, o rótulo, o valor e o que a tela entrega, como os helpers da casca
 @Composable
 private fun OperationalField(
     state: HotelOperationalState,

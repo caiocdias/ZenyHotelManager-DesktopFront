@@ -214,6 +214,7 @@ class HotelDataStateTest {
         }
 
     @Test
+    @Suppress("InjectDispatcher") // o seletor de arquivo do teste roda no Unconfined, sem relógio virtual
     fun refusedLogoShowsTheMessageWithoutCallingTheServer() =
         runTest {
             val dir = Files.createTempDirectory("logo-test")

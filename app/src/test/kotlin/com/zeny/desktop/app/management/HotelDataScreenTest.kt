@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
+@Suppress("InjectDispatcher") // o escopo do teste de tela roda no Unconfined, sem relógio virtual
 class HotelDataScreenTest {
     private fun state(
         source: FakeHotelSettingsSource,
