@@ -14,6 +14,8 @@ import io.ktor.client.engine.java.Java
 import io.ktor.client.plugins.DefaultRequest
 import io.ktor.client.request.header
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
@@ -173,6 +175,38 @@ class HttpsConnectionAtaqueTest {
             plain.stop(0)
         }
         assertEquals(emptyList(), plainHits, "o downgrade https->http foi seguido")
+    }
+
+    @Test
+    fun sseAndSignedDownloadFailuresNeverEchoUrlOrTokenInUserFacingText() {
+        zenyTlsServer(TestPki.selfSigned).use { server ->
+            val port = server.baseUrl.substringAfterLast(':')
+            createCoreHttpClient(Java.create()).use { http ->
+                val items =
+                    run {
+                        StreamConnection(StreamApi(ogenBase(http, server.baseUrl)), setOf("rooms"), null)
+                            .run()
+                            .take(2)
+                            .toList()
+                    }
+                val failure =
+                    run {
+                        runCatching {
+                            com.zeny.desktop.core.facade.downloadSigned(
+                                FilesApi(ogenBase(http, server.baseUrl)),
+                                ApiExecutor(),
+                                Uuid.random(),
+                                MAX_BYTES,
+                            )
+                        }.exceptionOrNull()
+                    }
+                val texts = items.map { it.toString() } + listOf(failure?.message.orEmpty(), failure.toString())
+                texts.forEach { text ->
+                    assertFalse("127.0.0.1" in text || ":$port" in text || "token" in text, "eco de URL/token: $text")
+                    assertFalse("PKIX" in text || "unable to find" in text, "eco da causa do TLS: $text")
+                }
+            }
+        }
     }
 
     @Test
