@@ -63,7 +63,7 @@ Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando 
 
 **Plano B se E05, E07 ou E17 não fecharem.** Se no dia da abertura faltar a tela e também a carga inicial de uma linha da tabela, o hotel abre assim, até a tela ou a carga chegar:
 
-- **Sem usuários e roles** (sem a tela da E05 e sem essa parte da carga): só o administrador inicial entra. O gerente faz as reservas e os check-ins com o login dele, e a equipe anota o resto no papel. Não passe a senha do administrador a outra pessoa.
+- **Sem usuários e roles** (sem a tela da E05 e sem essa parte da carga): antes da abertura, o responsável pelo servidor cria o login de gerente. O gerente entra com o login próprio de gerente, nunca com o do administrador, faz as reservas e os check-ins, e a equipe anota o resto no papel. O login do administrador fica só com o responsável pelo servidor: não passe a senha dele a outra pessoa.
 - **Sem caixas e códigos** (sem a tela da E07 e sem essa parte da carga): não há ponto de caixa para abrir o turno (seção 9) nem código para lançar (seção 8). Anote os consumos e os pagamentos no papel (comanda e recibo, com o código da reserva) e lance-os na conta, com a data operacional do dia, quando a tela ou a carga entrar. Não conclua o check-out de quem tem consumo ou pagamento só no papel antes disso.
 - **Sem a carga inicial (E17)** (tipos de limpeza, modelos de checklist, setores e turnos): a governança automática não gera as tarefas do dia. A governanta distribui as UHs no papel e marca a situação de cada uma no Mapa de UHs, como na seção 5.
 

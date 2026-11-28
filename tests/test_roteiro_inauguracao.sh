@@ -67,6 +67,8 @@ for id in E05 E07; do
 done
 assert_contains "$s" "cada etapa do recorte atualiza a sua linha" "roteiro, cadastros: nota de atualização por etapa"
 assert_contains "$s" "**Plano B se E05, E07 ou E17 não fecharem.**" "roteiro, cadastros: linha própria do plano B"
+assert_contains "$s" "login próprio de gerente, nunca com o do administrador" \
+  "roteiro, cadastros: no plano B, o gerente usa o login próprio, não o do administrador"
 for w in "Sem usuários e roles" "Sem caixas e códigos" "Sem a carga inicial (E17)"; do
   assert_contains "$s" "$w" "roteiro, cadastros: o plano B cobre: $w"
 done
