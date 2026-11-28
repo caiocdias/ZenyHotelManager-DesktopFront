@@ -163,6 +163,22 @@ class AreasTest {
     }
 
     @Test
+    fun groupsPermissionsOpenManagement() {
+        for (permission in listOf(
+            "reservations.blocks.manage",
+            "reservations.blocks.pickup",
+            "reservations.inventory.manage",
+        )) {
+            assertEquals(
+                listOf(Area.MANAGEMENT),
+                ids(visibleAreas(setOf(permission), IMPLEMENTED_AREAS, devMode = false)),
+                permission,
+            )
+            assertTrue(permission in Area.MANAGEMENT.permissions)
+        }
+    }
+
+    @Test
     fun managerSeesManagement() {
         assertTrue(Area.MANAGEMENT in ids(visibleAreas(manager, Area.entries.toSet(), devMode = false)))
         val withoutPlans = manager - "rates.plans.manage"

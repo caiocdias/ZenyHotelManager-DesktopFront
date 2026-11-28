@@ -20,6 +20,7 @@ import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.ChildAgeBand
 import com.zeny.desktop.app.management.FinanceRegistrySource
+import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
@@ -113,6 +114,7 @@ import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
 import com.zeny.desktop.core.facade.OutOfOrderInput
 import com.zeny.desktop.core.facade.OutOfOrderVersion
+import com.zeny.desktop.core.facade.OverbookingLimitInput
 import com.zeny.desktop.core.facade.PackageInput
 import com.zeny.desktop.core.facade.PasswordReset
 import com.zeny.desktop.core.facade.PaymentInput
@@ -190,8 +192,11 @@ import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.HotelResponse
 import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
+import com.zeny.desktop.sdk.model.InventoryRecountResponse
+import com.zeny.desktop.sdk.model.InventoryResponse
 import com.zeny.desktop.sdk.model.OperationalSettingsDto
 import com.zeny.desktop.sdk.model.OutOfOrderResponse
+import com.zeny.desktop.sdk.model.OverbookingLimitResponse
 import com.zeny.desktop.sdk.model.PackageResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
@@ -374,6 +379,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os pontos de caixa e os códigos de lançamento; `null` quando a conexão não os oferece (sem a seção). */
     fun financeRegistrySource(): FinanceRegistrySource? = null
+
+    /** O inventário por tipo de UH (e, depois, os bloqueios de grupo); `null` quando a conexão não o oferece. */
+    fun groupsSource(): GroupsSource? = null
 
     /** O catálogo de permissões e os perfis de acesso; `null` quando a conexão não os oferece (sem a seção). */
     fun accessSource(): AccessSource? = null
@@ -1846,6 +1854,31 @@ class CoreConnection(
 
     /** Os pontos de caixa e os códigos de lançamento sobre `core.financeRegistry`. */
     override fun financeRegistrySource(): FinanceRegistrySource = financeRegistry
+
+    private val groups =
+        object : GroupsSource {
+            private val inventory = core.roomInventory
+
+            override suspend fun roomTypes(): List<RoomTypeResponse> =
+                core.roomRegistry.roomTypes().filter { it.active }
+
+            override suspend fun inventory(
+                roomTypeId: String,
+                from: LocalDate,
+                to: LocalDate,
+            ): InventoryResponse = inventory.inventory(roomTypeId, from, to)
+
+            override suspend fun setOverbookingLimit(input: OverbookingLimitInput): OverbookingLimitResponse =
+                inventory.setOverbookingLimit(input)
+
+            override suspend fun recount(
+                from: LocalDate?,
+                to: LocalDate?,
+            ): InventoryRecountResponse = inventory.recount(from, to)
+        }
+
+    /** O inventário sobre `core.roomInventory`; os tipos de UH, sobre `core.roomRegistry`. */
+    override fun groupsSource(): GroupsSource = groups
 
     private val ratePricing =
         object : RatePricingSource {
