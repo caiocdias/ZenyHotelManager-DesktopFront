@@ -28,9 +28,18 @@ class NoCertificateBypassTest {
         val root = projectRoot()
         val sources = listOf("core", "app", "demo-seed").map { File(root, "$it/src/main") }
         sources.forEach { assertTrue(it.isDirectory, "fonte de produção não encontrada: $it") }
+        val modules = listOf("core", "app", "demo-seed", "design", "sdk")
+        val buildScripts =
+            (listOf(root) + modules.map { File(root, it) })
+                .map { File(it, "build.gradle.kts") }
+                .filter { it.isFile }
+        assertTrue(buildScripts.size > 1, "build.gradle.kts não encontrados")
+        val kotlinSources =
+            sources.flatMap { dir ->
+                dir.walkTopDown().filter { it.isFile && it.extension in sourceExtensions }.toList()
+            }
         val hits =
-            sources
-                .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension in sourceExtensions }.toList() }
+            (kotlinSources + buildScripts)
                 .flatMap { file ->
                     val text = file.readText()
                     forbidden.filter { text.contains(it, ignoreCase = true) }.map { "${file.relativeTo(root)}: $it" }

@@ -20,13 +20,14 @@ class LoginStateTest {
         var probes = 0
         var logins = 0
         var probeGate: CompletableDeferred<ProbeResult>? = null
+        var probeResult: () -> ProbeResult = { ProbeResult.Ok("1.0") }
         var loginGate: CompletableDeferred<LoginOutcome>? = null
         var loginResult: () -> LoginOutcome = { LoginOutcome.Success }
         val passwordsSeen = mutableListOf<String>()
 
         override suspend fun probe(url: ServerUrl): ProbeResult {
             probes++
-            return probeGate?.await() ?: ProbeResult.Ok("1.0")
+            return probeGate?.await() ?: probeResult()
         }
 
         override suspend fun login(
@@ -102,7 +103,7 @@ class LoginStateTest {
             val backend =
                 FakeBackend().apply {
                     loginResult = { throw ApiError.Network(SSLHandshakeException("PKIX path building failed")) }
-                    probeGate = CompletableDeferred(ProbeResult.Failed(certificateMessage))
+                    probeResult = { throw ApiError.Network(SSLHandshakeException("PKIX path building failed")) }
                 }
             val s = state(backend, server = "https://hotel.exemplo.com.br")
             s.testConnection()

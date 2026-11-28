@@ -150,7 +150,8 @@ Confira que as pendências estão resolvidas e clique em **Fechar o dia**. O app
 | O que aparece | O que fazer |
 |---|---|
 | "O certificado do servidor não é válido para este endereço ou não é confiável. Confira o endereço e a data e a hora deste computador." | Confira a data e a hora do Windows (devem estar automáticas e certas) e o endereço digitado: use o nome da VPS, nunca o IP no lugar do nome. Se continuar, avise o responsável pelo servidor: o certificado pode estar vencido ou emitido para outro nome. O app não tem opção de ignorar o certificado, e não deve ter. |
-| `UnsupportedClassVersionError` ao abrir, ou `java` não reconhecido | O JDK 25 não está instalado ou não é o que o Windows usa. Instale o JDK 25, abra um PowerShell novo e confira com `java -version`. |
+| Ao abrir pelo `Zeny.cmd`, aparece o diálogo "Java Virtual Machine Launcher" / "A Java Exception has occurred" (ou, no PowerShell, `java -jar` mostra `UnsupportedClassVersionError`), ou o comando `java` aparece como "não reconhecido" | O JDK 25 não está instalado ou não é o que o Windows usa (o `javaw` do `Zeny.cmd` mostra o diálogo; o `java -jar` no PowerShell mostra `UnsupportedClassVersionError`). Instale o JDK 25, abra um PowerShell novo e confira com `java -version`. |
 | "Não foi possível falar com o servidor. Confira o endereço e a rede." | Confira a rede do computador, o endereço digitado (com `https://`, sem barra nem caminho no fim) e se a VPS está no ar (pergunte ao responsável pelo servidor). |
-| "Endereço inválido. Use https://endereço ou http://endereço:porta." | O endereço tem caminho ou erro de digitação. Digite só `https://<endereço da VPS>`. |
+| "Endereço inválido. Use https://endereço ou http://endereço:porta." | O endereço tem erro de digitação ou não começa com `https://`. Digite só `https://<endereço da VPS>`. |
+| "Informe só o endereço e a porta, sem caminho." | O endereço digitado tem um caminho depois do nome (por exemplo `/api`). Digite só `https://<endereço da VPS>`, sem nada depois. |
 | Esqueci a senha | Peça ao responsável pelo servidor para redefinir; a troca da senha inicial aparece de novo no próximo login. |
