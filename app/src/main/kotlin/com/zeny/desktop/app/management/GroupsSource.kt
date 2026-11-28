@@ -2,12 +2,15 @@ package com.zeny.desktop.app.management
 
 import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.reception.ReceptionSource
+import com.zeny.desktop.core.facade.BlockPickUpInput
 import com.zeny.desktop.core.facade.OverbookingLimitInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.RoomBlockChangeInput
 import com.zeny.desktop.core.facade.RoomBlockInput
+import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.http.Page
+import com.zeny.desktop.sdk.model.BookingResponse
 import com.zeny.desktop.sdk.model.InventoryRecountResponse
 import com.zeny.desktop.sdk.model.InventoryResponse
 import com.zeny.desktop.sdk.model.OverbookingLimitResponse
@@ -25,13 +28,17 @@ internal const val RESERVATIONS_AVAILABILITY_READ = "reservations.availability.r
 /** A permissão de criar e alterar os bloqueios de grupo. */
 internal const val RESERVATIONS_BLOCKS_MANAGE = "reservations.blocks.manage"
 
+/** A permissão de converter unidades do bloqueio em reservas (pick-up e rooming list). */
+internal const val RESERVATIONS_BLOCKS_PICKUP = "reservations.blocks.pickup"
+
 /** A permissão de definir o limite de overbooking e de recontar o inventário. */
 internal const val RESERVATIONS_INVENTORY_MANAGE = "reservations.inventory.manage"
 
 /**
  * O que a seção "Grupos" da "Gestão" usa do servidor: o inventário por tipo de UH (a consulta de um período, o limite
- * de overbooking e a recontagem) e os bloqueios de grupo. [roomTypes] e [ratePlans] trazem só os ativos, para as
- * escolhas; [operationalDate] é a data operacional do hotel. Os erros vêm como `ApiError`.
+ * de overbooking e a recontagem) e os bloqueios de grupo, com o pick-up e a rooming list. [roomTypes] e [ratePlans]
+ * trazem só os ativos, para as escolhas; [operationalDate] é a data operacional do hotel. Os erros vêm como
+ * `ApiError`.
  */
 @Suppress("TooManyFunctions") // o inventário e os bloqueios na mesma porta da seção
 interface GroupsSource {
@@ -71,6 +78,20 @@ interface GroupsSource {
         input: RoomBlockChangeInput,
         etag: String,
     ): RegistryVersion<RoomBlockResponse>
+
+    /** Converte uma reserva do bloqueio; repetir com a mesma [intent] repete a `Idempotency-Key`. */
+    suspend fun pickUp(
+        id: String,
+        input: BlockPickUpInput,
+        intent: Intent,
+    ): BookingResponse
+
+    /** Cria as reservas da rooming list (de 1 a 30) de uma vez, tudo ou nada. */
+    suspend fun roomingList(
+        id: String,
+        input: RoomingListInput,
+        intent: Intent,
+    ): BookingResponse
 
     /** Os planos tarifários ativos, com os tipos de UH de cada um. */
     suspend fun ratePlans(): List<RatePlanResponse>

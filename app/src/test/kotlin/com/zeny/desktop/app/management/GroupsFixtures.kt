@@ -1,12 +1,16 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.facade.BlockPickUpInput
+import com.zeny.desktop.core.facade.BlockReservationInput
 import com.zeny.desktop.core.facade.OverbookingLimitInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.RoomBlockChangeInput
 import com.zeny.desktop.core.facade.RoomBlockInput
+import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.BlockAllocationResponse
+import com.zeny.desktop.sdk.model.BookingResponse
 import com.zeny.desktop.sdk.model.InventoryDayResponse
 import com.zeny.desktop.sdk.model.InventoryRecountResponse
 import com.zeny.desktop.sdk.model.InventoryResponse
@@ -76,6 +80,20 @@ internal fun roomBlockResponse(
     version = version,
 )
 
+/** A reserva agrupadora que o pick-up e a rooming list respondem; só o código importa às telas. */
+internal fun pickUpBooking(code: String = "B-77") =
+    BookingResponse(
+        channel = "DIRECT",
+        code = code,
+        createdAt = "2026-11-12T10:00:00Z",
+        holderGuestId = Uuid.parse(BLOCK_GUEST),
+        id = Uuid.parse("0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e07"),
+        origin = "FRONT_DESK",
+        reservations = emptyList(),
+        restrictionAlerts = emptyList(),
+        version = 1,
+    )
+
 @Suppress("LongParameterList") // um parâmetro por contador do dia
 internal fun inventoryDay(
     date: String,
@@ -112,6 +130,8 @@ internal class FakeGroupsSource : GroupsSource {
     val detailReads = mutableListOf<String>()
     val created = mutableListOf<Pair<RoomBlockInput, String>>()
     val changed = mutableListOf<Triple<String, RoomBlockChangeInput, String>>()
+    val pickedUp = mutableListOf<Triple<String, BlockPickUpInput, String>>()
+    val roomingLists = mutableListOf<Triple<String, RoomingListInput, String>>()
     var gate: CompletableDeferred<Unit>? = null
 
     override suspend fun roomTypes(): List<RoomTypeResponse> = types
@@ -223,6 +243,55 @@ internal class FakeGroupsSource : GroupsSource {
         blocks = blocks.map { if (it.id == old.id) next else it }
         return RegistryVersion(next, "\"${next.version}\"")
     }
+
+    override suspend fun pickUp(
+        id: String,
+        input: BlockPickUpInput,
+        intent: Intent,
+    ): BookingResponse {
+        pickedUp += Triple(id, input, intent.key)
+        gate?.await()
+        failIfAsked()
+        takeUnits(id, listOf(input.reservation))
+        return pickUpBooking()
+    }
+
+    override suspend fun roomingList(
+        id: String,
+        input: RoomingListInput,
+        intent: Intent,
+    ): BookingResponse {
+        roomingLists += Triple(id, input, intent.key)
+        gate?.await()
+        failIfAsked()
+        takeUnits(id, input.reservations)
+        return pickUpBooking()
+    }
+
+    /** Cada noite de cada reserva converte uma unidade do bloqueio, como o servidor. */
+    private fun takeUnits(
+        id: String,
+        stays: List<BlockReservationInput>,
+    ) {
+        blocks =
+            blocks.map { block ->
+                if (block.id.toString() != id) return@map block
+                val taken = stays.flatMap { stay -> nightsOf(stay).map { stay.roomTypeId to it } }
+                val next =
+                    block.allocations.map { night ->
+                        val used =
+                            taken.count { (type, date) ->
+                                type == night.roomTypeId.toString() &&
+                                    date == night.date
+                            }
+                        night.copy(pickedUp = night.pickedUp + used, remaining = night.remaining - used)
+                    }
+                block.copy(allocations = next, totalPickedUp = next.sumOf { it.pickedUp })
+            }
+    }
+
+    private fun nightsOf(stay: BlockReservationInput): List<String> =
+        (0 until ChronoUnit.DAYS.between(stay.arrival, stay.departure)).map { stay.arrival.plusDays(it).toString() }
 
     override suspend fun ratePlans(): List<RatePlanResponse> = plans
 

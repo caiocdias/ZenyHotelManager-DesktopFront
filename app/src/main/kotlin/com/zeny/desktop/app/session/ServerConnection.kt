@@ -59,6 +59,7 @@ import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
+import com.zeny.desktop.core.facade.BlockPickUpInput
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CancellationPolicyInput
@@ -146,6 +147,7 @@ import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.RoomTypeInput
+import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
@@ -173,6 +175,7 @@ import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.AreaResponse
 import com.zeny.desktop.sdk.model.AvailabilityResponse
+import com.zeny.desktop.sdk.model.BookingResponse
 import com.zeny.desktop.sdk.model.CancellationPolicyResponse
 import com.zeny.desktop.sdk.model.CardPreAuthorizationResponse
 import com.zeny.desktop.sdk.model.CashMovementResponse
@@ -1897,6 +1900,18 @@ class CoreConnection(
                 input: RoomBlockChangeInput,
                 etag: String,
             ): RegistryVersion<RoomBlockResponse> = core.roomBlocks.change(id, input, etag)
+
+            override suspend fun pickUp(
+                id: String,
+                input: BlockPickUpInput,
+                intent: Intent,
+            ): BookingResponse = core.roomBlocks.pickUp(id, input, intent)
+
+            override suspend fun roomingList(
+                id: String,
+                input: RoomingListInput,
+                intent: Intent,
+            ): BookingResponse = core.roomBlocks.roomingList(id, input, intent)
 
             override suspend fun ratePlans(): List<RatePlanResponse> =
                 core.rateRegistry.ratePlans().filter { it.active }

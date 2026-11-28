@@ -29,7 +29,8 @@ class HolderPickers(
 
 /**
  * A aba "Bloqueios": a lista com o filtro, o detalhe do bloqueio aberto (a grade por tipo de UH e noite e a conta
- * master) e, com `reservations.blocks.manage`, "Novo bloqueio" e "Editar", que abrem o [RoomBlockFormDialog].
+ * master) e, com `reservations.blocks.manage`, "Novo bloqueio" e "Editar", que abrem o [RoomBlockFormDialog]; com
+ * `reservations.blocks.pickup`, "Converter" e "Rooming list", que abrem o [BlockPickUpDialog].
  */
 @Composable
 fun RoomBlocksScreen(
@@ -51,6 +52,7 @@ fun RoomBlocksScreen(
         }
     }
     state.form?.let { RoomBlockFormDialog(it, pickers, onClose = state::closeForm) }
+    state.pickUp?.let { BlockPickUpDialog(it, pickers, onClose = state::closePickUp) }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.listItems(state: RoomBlocksState) {
@@ -131,6 +133,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.detailItems(
             if (detail.canEdit) {
                 Button(onClick = state::startEdit, modifier = Modifier.testTag("$TAG-edit")) {
                     Text(GroupsText.EDIT_BLOCK)
+                }
+            }
+            if (detail.canPickUp) {
+                Button(onClick = state::startPickUp, modifier = Modifier.testTag("$TAG-pick-up")) {
+                    Text(GroupsText.PICK_UP)
+                }
+                Button(onClick = state::startRoomingList, modifier = Modifier.testTag("$TAG-rooming")) {
+                    Text(GroupsText.ROOMING_LIST)
                 }
             }
         }

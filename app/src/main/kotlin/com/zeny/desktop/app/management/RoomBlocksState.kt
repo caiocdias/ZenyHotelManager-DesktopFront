@@ -52,7 +52,10 @@ data class BlockCell(
     val rate: String,
 )
 
-/** O detalhe do bloqueio aberto; [canEdit] só com `reservations.blocks.manage` e num bloqueio ativo. */
+/**
+ * O detalhe do bloqueio aberto; [canEdit] só com `reservations.blocks.manage` e num bloqueio ativo, [canPickUp] só com
+ * `reservations.blocks.pickup` e num bloqueio ativo.
+ */
 data class BlockDetail(
     val id: String,
     val code: String,
@@ -64,6 +67,7 @@ data class BlockDetail(
     val pickedUp: Int,
     val cells: List<BlockCell>,
     val canEdit: Boolean,
+    val canPickUp: Boolean,
 )
 
 /**
@@ -90,6 +94,7 @@ class RoomBlocksState(
     private var nextCursor: String? = null
     private var roomTypes: List<RoomTypeResponse> = emptyList()
     private var opened: RegistryVersion<RoomBlockResponse>? = null
+    private val canPickUpPermission: Boolean = RESERVATIONS_BLOCKS_PICKUP in permissions
 
     /** Tem `reservations.blocks.manage`; sem ela, a aba só consulta. */
     val canManage: Boolean = RESERVATIONS_BLOCKS_MANAGE in permissions
@@ -109,6 +114,10 @@ class RoomBlocksState(
     var detailLoading by mutableStateOf(false)
         private set
     var form by mutableStateOf<RoomBlockFormState?>(null)
+        private set
+
+    /** O pick-up ou a rooming list aberto sobre o detalhe. */
+    var pickUp by mutableStateOf<BlockPickUpState?>(null)
         private set
 
     init {
@@ -172,6 +181,7 @@ class RoomBlocksState(
         opened = null
         form?.close()
         form = null
+        closePickUp()
     }
 
     /** Abre o formulário de novo bloqueio, só com `reservations.blocks.manage`. */
@@ -187,6 +197,17 @@ class RoomBlocksState(
         openForm(current)
     }
 
+    /** Abre o pick-up de uma reserva, só com `reservations.blocks.pickup` e num bloqueio ativo. */
+    fun startPickUp() = openPickUp(isList = false)
+
+    /** Abre a rooming list, só com `reservations.blocks.pickup` e num bloqueio ativo. */
+    fun startRoomingList() = openPickUp(isList = true)
+
+    fun closePickUp() {
+        pickUp?.close()
+        pickUp = null
+    }
+
     fun closeForm() {
         form?.close()
         form = null
@@ -198,6 +219,31 @@ class RoomBlocksState(
     }
 
     override fun toString(): String = "RoomBlocksState(filter=$filter, rows=${rows.size})"
+
+    private fun openPickUp(isList: Boolean) {
+        val current = opened?.value
+        if (closed || current == null || detail?.canPickUp != true) return
+        val nights =
+            current.allocations
+                .groupBy({ it.roomTypeId.toString() }, { LocalDate.parse(it.date) })
+                .mapValues { it.value.toSet() }
+        closePickUp()
+        pickUp =
+            BlockPickUpState(
+                source,
+                ownScope,
+                current.id.toString(),
+                roomTypes.filter { it.id.toString() in nights },
+                nights,
+                holderRequired = (current.holderCompanyId as? Option.Some)?.value != null,
+                isList = isList,
+                onPickedUp = {
+                    reloadDetail()
+                    refresh()
+                    onBlocksChanged()
+                },
+            )
+    }
 
     private fun openForm(editing: RegistryVersion<RoomBlockResponse>?) {
         ownScope.launch {
@@ -292,6 +338,7 @@ class RoomBlocksState(
                 row.pickedUp,
                 cells,
                 canEdit = canManage && block.status == STATUS_ACTIVE,
+                canPickUp = canPickUpPermission && block.status == STATUS_ACTIVE,
             )
     }
 

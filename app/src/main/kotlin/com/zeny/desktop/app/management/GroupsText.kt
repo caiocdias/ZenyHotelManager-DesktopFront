@@ -103,6 +103,45 @@ object GroupsText {
         "O servidor não confirmou o resultado. Confira a lista de bloqueios antes de tentar de novo."
     const val STALE = "O cadastro mudou; relido. Confira e salve de novo."
 
+    const val PICK_UP = "Converter"
+    const val ROOMING_LIST = "Rooming list"
+    const val PICK_UP_TITLE = "Converter unidade do bloqueio em reserva"
+    const val ROOMING_TITLE = "Rooming list do bloqueio"
+    const val ORIGIN = "Origem"
+    const val PICK_UP_HOLDER = "Titular da reserva agrupadora"
+    const val PICK_UP_HOLDER_HINT = "Sem escolher, vale o hóspede titular do bloqueio."
+    const val PICK_UP_CHOOSE_HOLDER = "Escolher titular"
+    const val RESERVATION = "Reserva"
+    const val ARRIVAL = "Chegada (dd/mm/aaaa)"
+    const val DEPARTURE = "Saída (dd/mm/aaaa)"
+    const val ADULTS = "Adultos"
+    const val CHILD_AGES = "Idades das crianças (separadas por vírgula)"
+    const val SPECIAL_REQUESTS = "Pedidos especiais"
+    const val STAY_GUEST = "Hóspede da reserva (opcional)"
+    const val STAY_GUEST_CHOOSE = "Escolher hóspede"
+    const val STAY_GUEST_CLEAR = "Tirar hóspede"
+    const val ADD_ROW = "Adicionar reserva"
+    const val REMOVE_ROW = "Remover reserva"
+    const val CONVERT = "Converter"
+    const val CREATE_LIST = "Criar reservas"
+    const val CLOSE = "Fechar"
+    const val DEPARTURE_AFTER_ARRIVAL = "A saída deve ser depois da chegada (não há day use)."
+    const val DATES_OUTSIDE_BLOCK = "As noites da reserva devem estar nas noites do bloqueio para este tipo de UH."
+    const val ADULTS_INVALID = "Informe de 1 a 99 adultos."
+    const val CHILD_AGES_INVALID = "Use idades de 0 a 17 anos, separadas por vírgula."
+    const val SPECIAL_REQUESTS_TOO_LONG = "Os pedidos especiais têm no máximo 1000 caracteres."
+    const val HOLDER_REQUIRED_FOR_COMPANY = "Num bloqueio de empresa, escolha o hóspede titular da reserva."
+    const val ROWS_MAX = "A rooming list tem no máximo 30 reservas."
+    const val PICK_UP_UNCONFIRMED =
+        "Não foi possível confirmar o resultado. Converta de novo sem mudar nada; o servidor não duplica a reserva."
+    const val ROOMING_UNCONFIRMED =
+        "Não foi possível confirmar o resultado. Crie de novo sem mudar nada; o servidor não duplica as reservas."
+    const val PICK_UP_UNCONFIRMED_STORED =
+        "O servidor não confirmou o resultado. Confira o detalhe do bloqueio antes de tentar de novo."
+
+    /** O resultado do pick-up e da rooming list: o código da reserva agrupadora. */
+    fun bookingCreated(code: String): String = "Reserva criada: $code."
+
     /** O resultado do limite: as linhas mudadas e as datas atingidas. */
     fun limitResult(
         changedRows: Int,

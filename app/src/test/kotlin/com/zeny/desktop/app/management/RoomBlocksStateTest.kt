@@ -181,4 +181,29 @@ class RoomBlocksStateTest {
             state.closeForm()
             assertNull(state.form)
         }
+
+    @Test
+    fun pickUpActionsNeedPermissionAndActiveBlock() =
+        runTest {
+            val withPickUp = manage + RESERVATIONS_BLOCKS_PICKUP
+            val cases =
+                listOf(
+                    Triple(read, BLOCK_1, false),
+                    Triple(manage, BLOCK_1, false),
+                    Triple(withPickUp, BLOCK_1, true),
+                    Triple(setOf(RESERVATIONS_BLOCKS_READ, RESERVATIONS_BLOCKS_PICKUP), BLOCK_1, true),
+                    Triple(withPickUp, BLOCK_2, false),
+                )
+            cases.forEach { (permissions, id, expected) ->
+                val state = state(source(), permissions)
+                state.openDetail(id)
+                runCurrent()
+                assertEquals(expected, state.detail?.canPickUp, "$permissions $id")
+                state.startPickUp()
+                assertEquals(expected, state.pickUp != null, "$permissions $id")
+                state.closePickUp()
+                state.startRoomingList()
+                assertEquals(expected, state.pickUp != null, "$permissions $id")
+            }
+        }
 }
