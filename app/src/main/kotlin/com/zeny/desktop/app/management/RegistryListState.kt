@@ -13,18 +13,20 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
- * A base das abas do cadastro de UHs: uma lista com ativos e inativos (o filtro "Mostrar inativos" começa desligado),
- * um formulário de criar e editar e a confirmação de desativar e reativar. A edição por substituição lê o item
- * (`GET`) para ter o `ETag`, manda o `If-Match` e adota a resposta como a nova versão. Criar tem um envio por vez
- * (o contrato não tem `Idempotency-Key`) e, depois do sucesso, a lista é relida. A recusa do servidor marca o campo
- * (os `409` de duplicidade em [duplicateFields]); o `412` mostra a mensagem e oferece "Recarregar", que relê e
- * descarta a edição, sem regravar sozinho. Sem `rooms.registry.manage`, nada de escrita acontece. Quem herda chama
- * [reload] ao fim da própria construção e [close] cancela o que voa.
+ * A base das abas dos cadastros da "Gestão" (UHs e tarifas): uma lista com ativos e inativos (o filtro "Mostrar
+ * inativos" começa desligado), um formulário de criar e editar e a confirmação de desativar e reativar. A edição por
+ * substituição lê o item (`GET`) para ter o `ETag`, manda o `If-Match` e adota a resposta como a nova versão. Criar
+ * tem um envio por vez (o contrato não tem `Idempotency-Key`) e, depois do sucesso, a lista é relida. A recusa do
+ * servidor marca o campo (os `409` de duplicidade em [duplicateFields]); o `412` mostra a mensagem e oferece
+ * "Recarregar", que relê e descarta a edição, sem regravar sozinho. Sem a permissão de escrita da aba
+ * ([managePermission]), nada de escrita acontece. Quem herda chama [reload] ao fim da própria construção e [close]
+ * cancela o que voa.
  */
 @Suppress("TooManyFunctions") // ler, abrir o formulário, salvar e confirmar desativar e reativar
 abstract class RegistryListState<R : Any, I : Any>(
     scope: CoroutineScope,
     permissions: Set<String>,
+    managePermission: String,
     private val formFields: Set<String>,
     private val duplicateFields: Map<String, String>,
 ) {
@@ -36,8 +38,8 @@ abstract class RegistryListState<R : Any, I : Any>(
     private var openToken = 0
     private var closed = false
 
-    /** Pode escrever: tem `rooms.registry.manage`. */
-    val canManage = ROOMS_REGISTRY_MANAGE in permissions
+    /** Pode escrever: tem a permissão de escrita da aba ([managePermission]). */
+    val canManage = managePermission in permissions
 
     var items by mutableStateOf<List<R>>(emptyList())
         private set

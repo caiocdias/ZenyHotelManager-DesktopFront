@@ -16,6 +16,7 @@ import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.management.HotelSettingsSource
+import com.zeny.desktop.app.management.RateRegistrySource
 import com.zeny.desktop.app.management.RoomRegistrySource
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
@@ -70,6 +71,7 @@ import com.zeny.desktop.core.facade.DamageRequest
 import com.zeny.desktop.core.facade.DamageReview
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
+import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
@@ -107,6 +109,7 @@ import com.zeny.desktop.core.facade.PlanPublication
 import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.PreferenceChange
+import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ReportPeriod
@@ -122,6 +125,7 @@ import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.RoomTypeInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
+import com.zeny.desktop.core.facade.SeasonInput
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
@@ -142,6 +146,7 @@ import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.AreaResponse
 import com.zeny.desktop.sdk.model.AvailabilityResponse
+import com.zeny.desktop.sdk.model.CancellationPolicyResponse
 import com.zeny.desktop.sdk.model.CardPreAuthorizationResponse
 import com.zeny.desktop.sdk.model.CashMovementResponse
 import com.zeny.desktop.sdk.model.CashPointResponse
@@ -157,18 +162,21 @@ import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
+import com.zeny.desktop.sdk.model.GuaranteePolicyResponse
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.HotelResponse
 import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
 import com.zeny.desktop.sdk.model.OperationalSettingsDto
 import com.zeny.desktop.sdk.model.OutOfOrderResponse
+import com.zeny.desktop.sdk.model.PackageResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
 import com.zeny.desktop.sdk.model.PolicySettingsDto
 import com.zeny.desktop.sdk.model.PostingResponse
 import com.zeny.desktop.sdk.model.PreAuthorizationCaptureResponse
 import com.zeny.desktop.sdk.model.QuoteResponse
+import com.zeny.desktop.sdk.model.RatePlanResponse
 import com.zeny.desktop.sdk.model.ReallocationRequiredResponse
 import com.zeny.desktop.sdk.model.ReservationDetailResponse
 import com.zeny.desktop.sdk.model.ReservationHistoryResponse
@@ -182,6 +190,7 @@ import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
+import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
 import com.zeny.desktop.sdk.model.TraceResponse
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
@@ -317,6 +326,9 @@ interface ServerConnection : AutoCloseable {
 
     /** O cadastro de UHs, tipos, áreas e características; `null` quando a conexão não o oferece (sem a seção). */
     fun roomRegistrySource(): RoomRegistrySource? = null
+
+    /** O cadastro de temporadas, planos, derivação, políticas e pacotes; `null` quando a conexão não o oferece. */
+    fun rateRegistrySource(): RateRegistrySource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -1469,6 +1481,68 @@ class CoreConnection(
 
     /** O cadastro de UHs, tipos, áreas e características sobre `core.roomRegistry`. */
     override fun roomRegistrySource(): RoomRegistrySource = roomRegistry
+
+    private val rateRegistry =
+        object : RateRegistrySource {
+            private val registry = core.rateRegistry
+
+            override suspend fun seasons(): List<SeasonResponse> = registry.seasons()
+
+            override suspend fun season(id: String): RegistryVersion<SeasonResponse> = registry.season(id)
+
+            override suspend fun createSeason(input: SeasonInput): RegistryVersion<SeasonResponse> =
+                registry.createSeason(input)
+
+            override suspend fun updateSeason(
+                id: String,
+                etag: String,
+                input: SeasonInput,
+            ): RegistryVersion<SeasonResponse> = registry.updateSeason(id, etag, input)
+
+            override suspend fun deactivateSeason(id: String): SeasonResponse = registry.deactivateSeason(id)
+
+            override suspend fun reactivateSeason(id: String): SeasonResponse = registry.reactivateSeason(id)
+
+            override suspend fun ratePlans(): List<RatePlanResponse> = registry.ratePlans()
+
+            override suspend fun ratePlan(id: String): RegistryVersion<RatePlanResponse> = registry.ratePlan(id)
+
+            override suspend fun createRatePlan(input: RatePlanInput): RegistryVersion<RatePlanResponse> =
+                registry.createRatePlan(input)
+
+            override suspend fun updateRatePlan(
+                id: String,
+                etag: String,
+                input: RatePlanInput,
+            ): RegistryVersion<RatePlanResponse> = registry.updateRatePlan(id, etag, input)
+
+            override suspend fun deactivateRatePlan(id: String): RatePlanResponse = registry.deactivateRatePlan(id)
+
+            override suspend fun reactivateRatePlan(id: String): RatePlanResponse = registry.reactivateRatePlan(id)
+
+            override fun setDerivation(
+                id: String,
+                etag: String,
+                input: DerivationInput,
+            ): ApprovableAction<RatePlanResponse> = registry.setDerivation(id, etag, input)
+
+            override fun removeDerivation(
+                id: String,
+                etag: String,
+            ): ApprovableAction<RatePlanResponse> = registry.removeDerivation(id, etag)
+
+            override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> =
+                registry.cancellationPolicies()
+
+            override suspend fun guaranteePolicies(): List<GuaranteePolicyResponse> = registry.guaranteePolicies()
+
+            override suspend fun packages(): List<PackageResponse> = registry.packages()
+
+            override suspend fun roomTypes(): List<RoomTypeResponse> = core.roomRegistry.roomTypes()
+        }
+
+    /** O cadastro de tarifas sobre `core.rateRegistry`. */
+    override fun rateRegistrySource(): RateRegistrySource = rateRegistry
 
     override fun close() = core.close()
 }

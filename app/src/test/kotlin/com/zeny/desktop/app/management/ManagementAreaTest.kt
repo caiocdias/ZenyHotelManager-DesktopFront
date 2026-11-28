@@ -24,6 +24,7 @@ class ManagementAreaTest {
     private fun connection(
         hotel: HotelSettingsSource? = FakeHotelSettingsSource(),
         rooms: RoomRegistrySource? = FakeRoomRegistrySource(),
+        rates: RateRegistrySource? = FakeRateRegistrySource(),
     ): ServerConnection {
         val flow = MutableStateFlow<SessionState>(SessionState.Active("u-1", "s-1", false))
         return Proxy.newProxyInstance(
@@ -34,6 +35,7 @@ class ManagementAreaTest {
                 "getState" -> flow
                 "hotelSettingsSource" -> hotel
                 "roomRegistrySource" -> rooms
+                "rateRegistrySource" -> rates
                 "close" -> Unit
                 else -> error("chamada inesperada: ${method.name}")
             }
@@ -218,5 +220,67 @@ class ManagementAreaTest {
             waitForIdle()
             onNodeWithTag("types-create").performClick()
             onNodeWithTag("types-feature-$FEATURE_3").assertExists()
+        }
+
+    @Test
+    fun theRatesSectionAppearsWithRatesPlansReadAndNotWithout() =
+        runComposeUiTest {
+            val rates = FakeRateRegistrySource()
+            setContent { ZenyTheme { ManagementArea(connection(rates = rates), "s-1", setOf(RATES_PLANS_READ), {}) } }
+            onNodeWithTag("management-section-RATES").assertExists()
+            onNodeWithTag("rates-tab-SEASONS").assertExists()
+            onNodeWithTag("rates-tab-PLANS").assertExists()
+            onNodeWithTag("management-section-ROOMS").assertDoesNotExist()
+            waitForIdle()
+            onNodeWithTag("seasons-row-$SEASON_1").assertExists()
+        }
+
+    @Test
+    fun withoutRatesPlansReadTheRatesSectionDoesNotAppearNorReads() =
+        runComposeUiTest {
+            val rates = FakeRateRegistrySource()
+            setContent {
+                ZenyTheme { ManagementArea(connection(rates = rates), "s-1", setOf(ROOMS_REGISTRY_READ), {}) }
+            }
+            onNodeWithTag("management-section-RATES").assertDoesNotExist()
+            assertEquals(0, rates.seasonReads)
+        }
+
+    @Test
+    fun seasonsAreReadOnlyWithoutRatesPricesManage() =
+        runComposeUiTest {
+            setContent {
+                ZenyTheme { ManagementArea(connection(), "s-1", setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE), {}) }
+            }
+            waitForIdle()
+            onNodeWithTag("seasons-read-only").assertExists()
+            onNodeWithTag("seasons-create").assertDoesNotExist()
+            onNodeWithTag("seasons-edit-$SEASON_1").assertDoesNotExist()
+            onNodeWithTag("seasons-toggle-$SEASON_1").assertDoesNotExist()
+        }
+
+    @Test
+    fun creatingASeasonFromTheTabSendsItOnce() =
+        runComposeUiTest {
+            val rates = FakeRateRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rates = rates),
+                        "s-1",
+                        setOf(RATES_PLANS_READ, RATES_PRICES_MANAGE),
+                        {},
+                    )
+                }
+            }
+            waitForIdle()
+            onNodeWithTag("seasons-create").performClick()
+            onNodeWithTag("seasons-name").performTextInput("Réveillon")
+            onNodeWithTag("seasons-startsOn").performTextInput("29/12/2026")
+            onNodeWithTag("seasons-endsOn").performTextInput("02/01/2027")
+            onNodeWithTag("seasons-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rates.seasonCreates.size)
+            onNodeWithTag("seasons-row-$SEASON_3").assertExists()
         }
 }

@@ -129,6 +129,17 @@ class AreasTest {
     }
 
     @Test
+    fun ratesPricesManageOpensManagementButRatesPlansReadAloneDoesNot() {
+        assertEquals(
+            listOf(Area.MANAGEMENT),
+            ids(visibleAreas(setOf("rates.prices.manage"), IMPLEMENTED_AREAS, devMode = false)),
+        )
+        assertEquals(emptyList(), ids(visibleAreas(setOf("rates.plans.read"), IMPLEMENTED_AREAS, devMode = false)))
+        assertTrue("rates.prices.manage" in Area.MANAGEMENT.permissions)
+        assertFalse("rates.plans.read" in Area.MANAGEMENT.permissions)
+    }
+
+    @Test
     fun managerSeesManagement() {
         assertTrue(Area.MANAGEMENT in ids(visibleAreas(manager, Area.entries.toSet(), devMode = false)))
         val withoutPlans = manager - "rates.plans.manage"

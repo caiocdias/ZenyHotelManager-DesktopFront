@@ -40,6 +40,7 @@ class RoomTypesState(
 ) : RegistryListState<RoomTypeResponse, RoomTypeInput>(
         scope,
         permissions,
+        ROOMS_REGISTRY_MANAGE,
         setOf(
             TYPE_CODE,
             TYPE_NAME,
