@@ -29,7 +29,10 @@ class ServerProbeAttackTest {
     private val url = checkNotNull(ServerUrl.parse("http://servidor.teste:8088"))
     private val notZeny = "Esse endereço não é um servidor do Zeny Hotel Manager."
     private val network = "Não foi possível falar com o servidor. Confira o endereço e a rede."
-    private val fixed = setOf(notZeny, network)
+    private val certificate =
+        "O certificado do servidor não é válido para este endereço ou não é confiável. " +
+            "Confira o endereço e a data e a hora deste computador."
+    private val fixed = setOf(notZeny, network, certificate)
 
     private class SpyEngine(
         private val delegate: HttpClientEngine,
@@ -136,8 +139,14 @@ class ServerProbeAttackTest {
     fun ioFailuresOfAnyKindBecomeTheNetworkMessage() =
         runTest {
             assertFixed(network, SpyEngine(MockEngine { throw ConnectException("recusou em servidor.teste:8088") }))
-            assertFixed(network, SpyEngine(MockEngine { throw SSLHandshakeException("certificado de servidor.teste") }))
             assertFixed(network, SpyEngine(MockEngine { throw IOException("Connection reset") }))
+        }
+
+    @Test
+    fun tlsFailureBecomesTheCertificateMessageWithoutEchoingTheCause() =
+        runTest {
+            val tls = MockEngine { throw SSLHandshakeException("certificado de servidor.teste") }
+            assertFixed(certificate, SpyEngine(tls))
         }
 
     @Test

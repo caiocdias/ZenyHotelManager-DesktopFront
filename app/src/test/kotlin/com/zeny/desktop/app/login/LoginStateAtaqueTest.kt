@@ -55,7 +55,7 @@ class LoginStateAtaqueTest {
         password: String = "segredo-1",
     ) = LoginState(backend, server, login, scope).also { it.password = password }
 
-    private val invalid = "Endereço inválido. Use http://endereço:porta."
+    private val invalid = "Endereço inválido. Use https://endereço ou http://endereço:porta."
     private val withPath = "Informe só o endereço e a porta, sem caminho."
 
     // ---------- endereços ----------
