@@ -295,9 +295,12 @@ class HousekeepingTasksState(
                     val names = if (readsSchedule) optional { source.scheduledNames(day) } else null
                     val next = CursorPager(PAGE_LIMIT) { cursor, limit -> source.tasksOf(day, cursor, limit) }
                     var items = next.next()
-                    while (next.hasMore && items.size < wanted) {
+                    // Limite de páginas: um servidor que alterna cursores com tarefas repetidas não prende o laço.
+                    var pages = 1
+                    while (next.hasMore && items.size < wanted && pages < rereadPages(wanted)) {
                         val known = items.map { it.id }.toSet()
                         items = items + next.next().filter { it.id !in known }
+                        pages++
                     }
                     currentCoroutineContext().ensureActive()
                     if (mine != generation) return@launch
@@ -316,6 +319,9 @@ class HousekeepingTasksState(
                 }
             }
     }
+
+    /** As páginas que a releitura lê, no máximo, para cobrir [wanted] tarefas: as que cabem nelas e mais uma. */
+    private fun rereadPages(wanted: Int): Int = (wanted + PAGE_LIMIT - 1) / PAGE_LIMIT + 1
 
     /** A data operacional (e o fuso do hotel), marcada no campo se a geração [mine] ainda for a corrente. */
     private suspend fun businessDate(mine: Int): BusinessDate {

@@ -20,6 +20,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+private const val RUNAWAY_PAGES = 20
+
 /** A aba "Tarefas": a lista da data na ordem do servidor, o detalhe, a troca de data e o tópico `housekeeping`. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass") // um teste por regra da lista, da data, do detalhe e do tópico
@@ -530,6 +532,42 @@ class HousekeepingTasksStateTest {
             assertEquals(listOf<Pair<BusinessDate, String?>>(day(27) to null, day(27) to "c2"), source.listRequests)
             assertEquals(listOf(TASK_A, TASK_C), state.lines().map { it.id })
             assertFalse(state.hasMore)
+        }
+
+    @Test
+    fun refreshEndsWhenTheServerAlternatesCursorsWithRepeatedTasks() =
+        runTest {
+            source.pages[day(27) to null] = page(hkTask(TASK_A), next = "c2")
+            source.pages[day(27) to "c2"] = page(hkTask(TASK_B))
+            // Sem limite de páginas, um laço sem fim: depois de algumas voltas a porta falha, e a falha aparece.
+            val bounded =
+                object : HousekeepingTasksSource by source {
+                    override suspend fun tasksOf(
+                        date: BusinessDate,
+                        cursor: String?,
+                        limit: Int,
+                    ): Page<HousekeepingTask> {
+                        check(source.listRequests.size < RUNAWAY_PAGES) { "laço de páginas sem fim" }
+                        return source.tasksOf(date, cursor, limit)
+                    }
+                }
+            val state = HousekeepingTasksState(bounded, backgroundScope, GOVERNESS).also { runCurrent() }
+            state.loadMore()
+            runCurrent()
+            assertEquals(listOf(TASK_A, TASK_B), state.lines().map { it.id })
+
+            // O servidor passa a alternar dois cursores com a mesma tarefa: a releitura nunca cobre as duas à vista.
+            source.pages[day(27) to null] = page(hkTask(TASK_A), next = "x")
+            source.pages[day(27) to "x"] = page(hkTask(TASK_A), next = "y")
+            source.pages[day(27) to "y"] = page(hkTask(TASK_A), next = "x")
+            source.listRequests.clear()
+            source.emit(RealtimeEvent.Reset)
+            runCurrent()
+
+            assertTrue(source.listRequests.size <= 3, "páginas relidas: ${source.listRequests.size}")
+            assertFalse(state.loading)
+            assertNull(state.error)
+            assertEquals(listOf(TASK_A), state.lines().map { it.id })
         }
 
     @Test
