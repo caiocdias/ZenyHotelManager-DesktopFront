@@ -89,7 +89,8 @@ class LiveLoadCheck {
             val second = mutableListOf<String>()
             assertEquals(0, LoadProgram.run(config, file, secrets, second::add), "2a execução: $second")
             second.forEach { println("2a execução: $it") }
-            assertTrue(second.dropLast(1).all { it.endsWith(": já existia") }, "2a execução: $second")
+            // "já existia", também "(diferente do arquivo, não alterado)": o arquivo não reproduz o nome do CHECKOUT
+            assertTrue(second.dropLast(1).all { it.substringAfter(": ").startsWith("já existia") }, "2a: $second")
             assertEquals(counted, withAdmin(config) { counts(SdkLoadGateway(it.seed)) }, "a 2a execução duplicou")
             withAdmin(config) { closeTheDayAndCheckTheTask(it.seed.core, SdkLoadGateway(it.seed)) }
         }
