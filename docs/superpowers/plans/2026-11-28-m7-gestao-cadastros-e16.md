@@ -10,7 +10,7 @@
 
 **Spec:** `docs/roadmaps/roadmap-m7-gestao-cadastros.md`, seção "E16 — Conexão HTTPS, pacote de produção e roteiro de inauguração" (cópia em `etapa.md` do workspace); design `docs/superpowers/specs/2026-11-10-front-desktop-design.md` §6.2 e §6.3; ADR 0004 (endereço configurável) e ADR 0008 (fronteira `core`/`sdk`). Modelo do pacote: `tools/server-env/package.sh` e `tests/test_package.sh`. Modelo de roteiro: `docs/demo/roteiro-m5.md`.
 
-**Riscos:** autenticação ou autorização (autenticidade do servidor por TLS: a senha e os tokens só saem por canal com certificado válido para o host; nenhum caminho para ignorar a validação); migração ou escrita destrutiva de dados (o `rm -rf` do diretório do pacote de produção no checkout principal).
+**Riscos:** autenticação ou autorização (autenticidade do servidor por TLS: a senha e os tokens só saem por canal com certificado válido para o host; nenhum caminho para ignorar a validação); migração ou escrita destrutiva de dados (o `rm -rf` do diretório do pacote de produção no checkout principal); dado pessoal ou segredo (o pacote distribuído aos PCs do hotel nunca leva `.env` nem segredo, e as mensagens de rede e de certificado nunca ecoam a causa, a URL nem token — acrescentado pela revisão final).
 
 ## Fatos do código, conferidos em 2026-11-28
 
