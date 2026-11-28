@@ -3,8 +3,10 @@ package com.zeny.desktop.app.management
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RegistryVersion
+import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.sdk.model.CancellationPolicyResponse
 import com.zeny.desktop.sdk.model.GuaranteePolicyResponse
 import com.zeny.desktop.sdk.model.PackageResponse
@@ -12,6 +14,9 @@ import com.zeny.desktop.sdk.model.RatePlanResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
+
+/** Como a derivação passa pela aprovação de superior: `null` é aprovação cancelada. */
+typealias RatePlanApprove = suspend (ApprovableAction<RatePlanResponse>) -> ApiResponse<RatePlanResponse>?
 
 private const val PLAN_CODE = "code"
 private const val PLAN_NAME = "name"
@@ -46,8 +51,9 @@ internal val PLAN_MEAL_PLAN_VALUES = listOf("ROOM_ONLY", "BREAKFAST", "HALF_BOAR
 @Suppress("TooManyFunctions") // a base pede o contrato inteiro; o resto é o formulário
 class RatePlansState(
     private val source: RateRegistrySource,
-    scope: CoroutineScope,
-    permissions: Set<String>,
+    private val scope: CoroutineScope,
+    private val permissions: Set<String>,
+    private val approve: RatePlanApprove = { it.run(null) },
 ) : RegistryListState<RatePlanResponse, RatePlanInput>(
         scope,
         permissions,
@@ -83,6 +89,13 @@ class RatePlansState(
     var cancellationPolicyId by mutableStateOf("")
         private set
     var guaranteePolicyId by mutableStateOf("")
+        private set
+
+    /** Pode definir e retirar a derivação (`rates.prices.manage`). */
+    val canDerive = RATES_PRICES_MANAGE in permissions
+
+    /** A derivação em edição (o diálogo aberto), ou `null`. */
+    var derivation by mutableStateOf<RatePlanDerivationState?>(null)
         private set
 
     /** O plano que a edição aberta leu, com o `ETag` (a derivação o usa); `null` fora da edição. */
@@ -189,11 +202,28 @@ class RatePlansState(
     ): RatePlanResponse =
         if (active) source.reactivateRatePlan(item.id.toString()) else source.deactivateRatePlan(item.id.toString())
 
+    /** Abre a derivação do plano em edição; só com `rates.prices.manage` e a versão lida. */
+    fun openDerivation() {
+        val read = selected ?: return
+        if (!canDerive || derivation != null) return
+        derivation =
+            RatePlanDerivationState(source, scope, permissions, read, { items }, approve) { adoptExternal(it) }
+    }
+
+    fun closeDerivation() {
+        derivation?.close()
+        derivation = null
+    }
+
+    /** A regra de derivação do [plan] para a lista, ou `null`. */
+    fun ruleOf(plan: RatePlanResponse): String? = RateRegistryText.derivationRule(plan, items)
+
     override fun onAdopted(read: RegistryVersion<RatePlanResponse>) {
         selected = read
     }
 
     override fun onFormClosed() {
+        closeDerivation()
         selected = null
     }
 

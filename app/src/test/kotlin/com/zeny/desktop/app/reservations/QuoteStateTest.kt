@@ -180,6 +180,20 @@ class QuoteStateTest {
         }
 
     @Test
+    fun derivedPlanFromServerIsShownWithServerTotal() =
+        runTest {
+            val derived = offer("DERIV").copy(ratePlanName = "Derivado de BAR", roomTotal = "180.00", total = "180.00")
+            val fake = FakeAvailabilitySource().apply { quote = answer(listOf(offer("BAR"), derived)) }
+            val state = state(fake)
+            state.fill()
+            state.quote()
+            runCurrent()
+            val shown = state.offers.single { it.ratePlanCode == "DERIV" }
+            assertEquals("Derivado de BAR", shown.ratePlanName)
+            assertEquals("180.00", shown.total, "o valor é o do servidor, sem cálculo local")
+        }
+
+    @Test
     fun undefinedUnavailableIsEmpty() =
         runTest {
             val fake = FakeAvailabilitySource().apply { quote = answer(unavailable = Option.Undefined) }

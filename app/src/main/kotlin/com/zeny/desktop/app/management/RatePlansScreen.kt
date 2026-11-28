@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -27,7 +28,7 @@ fun RatePlansScreen(state: RatePlansState) {
                 RateRegistryText.categoryLabel(plan.category.value),
                 RateRegistryText.mealPlanLabel(plan.mealPlan),
                 plan.channels.joinToString(", ", transform = RateRegistryText::channelLabel),
-            ).joinToString(" · ")
+            ).plus(listOfNotNull(state.ruleOf(plan))).joinToString(" · ")
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -52,9 +53,30 @@ fun RatePlansScreen(state: RatePlansState) {
                 Text(RateRegistryText.PLAN_PACKAGES, style = MaterialTheme.typography.labelLarge)
                 Text(state.packageLabels.joinToString(", "), modifier = Modifier.testTag("$tag-packages"))
             }
+            PlanDerivation(state, editing)
             RegistryFormActions(state, tag)
         }
     }
+    state.derivation?.let { RatePlanDerivationDialog(it, state::closeDerivation) }
+}
+
+@Composable
+private fun PlanDerivation(
+    state: RatePlansState,
+    editing: Boolean,
+) {
+    val selected = state.selected
+    if (!editing || selected == null || !state.canDerive) return
+    Text(RateRegistryText.DERIVATION, style = MaterialTheme.typography.labelLarge)
+    Text(
+        state.ruleOf(selected.value) ?: RateRegistryText.NO_DERIVATION,
+        modifier = Modifier.testTag("${PLAN_TEXTS.tag}-derivation-rule"),
+    )
+    OutlinedButton(
+        onClick = state::openDerivation,
+        enabled = !state.opening && !state.saving,
+        modifier = Modifier.testTag("${PLAN_TEXTS.tag}-derivation-open"),
+    ) { Text(RateRegistryText.DERIVATION_DEFINE) }
 }
 
 @Composable

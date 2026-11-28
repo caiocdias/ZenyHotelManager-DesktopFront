@@ -1,5 +1,11 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.types.Money
+import com.zeny.desktop.design.input.MoneyInput
+import com.zeny.desktop.sdk.model.RatePlanDerivationDto
+import com.zeny.desktop.sdk.model.RatePlanResponse
+import java.math.BigDecimal
+
 /** Os textos de pessoa da área "Gestão", seção "Tarifas". */
 object RateRegistryText {
     const val SECTION_RATES = "Tarifas"
@@ -72,5 +78,73 @@ object RateRegistryText {
             "BREAKFAST" -> "Café da manhã"
             "HALF_BOARD" -> "Meia pensão"
             else -> other(value)
+        }
+
+    const val DERIVATION = "Derivação"
+    const val DERIVATION_DEFINE = "Definir ou retirar derivação"
+    const val NO_DERIVATION = "Sem derivação: o plano tem preços próprios."
+    const val DERIVATION_BASE = "Plano base"
+    const val DERIVATION_TYPE_PERCENT = "Percentual"
+    const val DERIVATION_TYPE_AMOUNT = "Valor"
+    const val DERIVATION_PERCENT = "Percentual (negativo para desconto)"
+    const val DERIVATION_AMOUNT = "Valor em R$ (negativo para desconto)"
+    const val DERIVATION_PER_PERSON = "Por pessoa"
+    const val DERIVATION_PER_ROOM = "Por UH"
+    const val DERIVATION_SAVE = "Salvar derivação"
+    const val DERIVATION_REMOVE = "Retirar derivação"
+    const val DERIVATION_REMOVE_QUESTION = "Retirar a derivação deste plano? Ele passa a ter preços próprios."
+    const val DERIVATION_REMOVE_CONFIRM = "Retirar"
+    const val DERIVATION_RELOAD = "Recarregar"
+    const val DERIVATION_CLOSE = "Fechar"
+    const val DERIVATION_SAVED = "Derivação salva."
+    const val DERIVATION_REMOVED = "Derivação retirada."
+    const val DERIVATION_BASE_REQUIRED = "Escolha o plano base."
+    const val INVALID_PERCENT =
+        "Percentual inválido. Use um número acima de menos 100, com até 4 casas decimais."
+    const val INVALID_AMOUNT =
+        "Valor inválido. Use de menos 1 milhão a 1 milhão de reais, com até 2 casas decimais."
+
+    private const val MINUS = "\u2212"
+
+    /**
+     * A regra de derivação do [plan] em pt-BR ("Deriva de BAR: −10%", "Deriva de BAR: + R$ 20,00 por pessoa"), com o
+     * plano base achado em [all] pelo código; `null` se o plano não deriva.
+     */
+    fun derivationRule(
+        plan: RatePlanResponse,
+        all: List<RatePlanResponse>,
+    ): String? {
+        val derivation = derivationOf(plan) ?: return null
+        val base = all.firstOrNull { it.id == derivation.basePlanId }?.code ?: "outro plano"
+        val rule =
+            if (derivation.type == RatePlanDerivationDto.Type.AMOUNT) {
+                amountRule(derivation)
+            } else {
+                percentRule(derivation)
+            }
+        return "Deriva de $base: $rule"
+    }
+
+    private fun percentRule(derivation: RatePlanDerivationDto): String {
+        val value = BigDecimal(derivation.percent.known() ?: "0").stripTrailingZeros()
+        val digits = value.abs().toPlainString().replace('.', ',')
+        return "${signOf(value, "")}$digits%"
+    }
+
+    private fun amountRule(derivation: RatePlanDerivationDto): String {
+        val value = BigDecimal(derivation.amount.known() ?: "0")
+        val money = MoneyInput.format(Money(value.abs()))
+        val unit = if (derivation.perPerson.known() == false) "por UH" else "por pessoa"
+        return "${signOf(value, " ")}$money $unit"
+    }
+
+    private fun signOf(
+        value: BigDecimal,
+        gap: String,
+    ): String =
+        when {
+            value.signum() < 0 -> "$MINUS$gap"
+            value.signum() > 0 -> "+$gap"
+            else -> ""
         }
 }

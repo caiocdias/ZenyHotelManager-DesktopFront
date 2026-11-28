@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
 
 /** As abas da seção "Tarifas". */
 private enum class RatesTab(
@@ -54,7 +55,13 @@ fun RatesSection(
             }
 
             RatesTab.PLANS -> {
-                val plans = remember(source, sessionId, permissions) { RatePlansState(source, scope, permissions) }
+                val approvals = LocalApprovalCoordinatorOrNull.current
+                val plans =
+                    remember(source, sessionId, permissions, approvals) {
+                        RatePlansState(source, scope, permissions, approve = { action ->
+                            if (approvals == null) action.run(null) else approvals.run(action)
+                        })
+                    }
                 DisposableEffect(plans) { onDispose { plans.close() } }
                 RatePlansScreen(plans)
             }

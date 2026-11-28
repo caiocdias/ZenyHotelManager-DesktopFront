@@ -304,6 +304,19 @@ abstract class RegistryListState<R : Any, I : Any>(
         staleOffered = false
     }
 
+    /**
+     * Adota uma versão nova do item aberto que veio de fora do formulário (a derivação): guarda o `ETag`, troca o item
+     * da lista e avisa [onAdopted], sem refazer o formulário nem descartar o que foi digitado.
+     */
+    protected fun adoptExternal(read: RegistryVersion<R>) {
+        val id = idOf(read.value)
+        if (editingId != id) return
+        etag = read.etag
+        staleOffered = false
+        items = items.map { if (idOf(it) == id) read.value else it }
+        onAdopted(read)
+    }
+
     private fun closeForm() {
         openToken++
         formOpen = false

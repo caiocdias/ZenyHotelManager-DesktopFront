@@ -1,13 +1,16 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.SeasonInput
+import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.sdk.model.CancellationPolicyResponse
 import com.zeny.desktop.sdk.model.GuaranteePolicyResponse
 import com.zeny.desktop.sdk.model.PackageResponse
+import com.zeny.desktop.sdk.model.RatePlanDerivationDto
 import com.zeny.desktop.sdk.model.RatePlanResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
@@ -61,6 +64,7 @@ internal fun ratePlanResponse(
     cancellationPolicyId: String = CANCEL_1,
     guaranteePolicyId: String = GUARANTEE_1,
     packageIds: List<String> = listOf(PACKAGE_1),
+    derivation: RatePlanDerivationDto? = null,
 ) = RatePlanResponse(
     active = active,
     cancellationPolicyId = Uuid.parse(cancellationPolicyId),
@@ -68,6 +72,7 @@ internal fun ratePlanResponse(
     channels = channels,
     code = code,
     createdAt = STAMP,
+    derivation = if (derivation == null) Option.Undefined else Option.Some(derivation),
     description = Option.Some(description),
     guaranteePolicyId = Uuid.parse(guaranteePolicyId),
     id = Uuid.parse(id),
@@ -142,7 +147,7 @@ internal fun packageResponse(
     updatedAt = STAMP,
 )
 
-/** A fonte falsa do cadastro de tarifas: temporadas e planos têm comportamento; a derivação não é usada ainda. */
+/** A fonte falsa do cadastro de tarifas: temporadas e planos têm comportamento; a derivação grava as chamadas. */
 @Suppress("TooManyFunctions") // uma operação por método da interface
 internal class FakeRateRegistrySource : RateRegistrySource {
     val seasons = mutableListOf(seasonResponse(), seasonResponse(SEASON_2, "Baixa", "2027-03-01", "2027-03-31"))
@@ -272,16 +277,69 @@ internal class FakeRateRegistrySource : RateRegistrySource {
         return old.copy(active = active).also { new -> plans.replaceAll { if (it === old) new else it } }
     }
 
+    /** O que a derivação enviou: o plano, o `If-Match`, o pedido (`null` ao retirar) e o token de aprovação. */
+    data class DerivationCall(
+        val id: String,
+        val etag: String,
+        val input: DerivationInput?,
+        val token: String?,
+    )
+
+    val derivationCalls = mutableListOf<DerivationCall>()
+
+    /** Sem token, a derivação responde `APPROVAL_REQUIRED`. */
+    var derivationNeedsApproval = false
+    var derivationFailWith: Exception? = null
+
     override fun setDerivation(
         id: String,
         etag: String,
         input: DerivationInput,
-    ): ApprovableAction<RatePlanResponse> = error("não usado nesta tarefa")
+    ): ApprovableAction<RatePlanResponse> {
+        val dto =
+            when (input) {
+                is DerivationInput.Percent -> {
+                    RatePlanDerivationDto(
+                        basePlanId = Uuid.parse(input.basePlanId),
+                        percent = Option.Some(input.percent),
+                        type = RatePlanDerivationDto.Type.PERCENT,
+                    )
+                }
+
+                is DerivationInput.Amount -> {
+                    RatePlanDerivationDto(
+                        amount = Option.Some(input.amount),
+                        basePlanId = Uuid.parse(input.basePlanId),
+                        perPerson = Option.Some(input.perPerson),
+                        type = RatePlanDerivationDto.Type.AMOUNT,
+                    )
+                }
+            }
+        return derivation(id, etag, input, dto)
+    }
 
     override fun removeDerivation(
         id: String,
         etag: String,
-    ): ApprovableAction<RatePlanResponse> = error("não usado nesta tarefa")
+    ): ApprovableAction<RatePlanResponse> = derivation(id, etag, null, null)
+
+    private fun derivation(
+        id: String,
+        etag: String,
+        input: DerivationInput?,
+        dto: RatePlanDerivationDto?,
+    ) = ApprovableAction<RatePlanResponse> { token ->
+        derivationCalls += DerivationCall(id, etag, input, token)
+        derivationFailWith?.let { throw it }
+        if (derivationNeedsApproval && token == null) {
+            throw ApiError.ApprovalRequired("rates.derivation", "rates.prices.override", id, null, null)
+        }
+        val old = plans.first { it.id.toString() == id }
+        val derived =
+            old.copy(derivation = if (dto == null) Option.Some(null) else Option.Some(dto))
+        plans.replaceAll { if (it.id.toString() == id) derived else it }
+        ApiResponse(derived, "\"d${derivationCalls.size}\"", 200)
+    }
 
     override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> = cancellationPolicies
 
