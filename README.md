@@ -9,6 +9,7 @@ Cliente desktop do Zeny Hotel Manager, em Compose Multiplatform (ADR 0001). O re
 - Roadmaps por marco: [`docs/roadmaps/`](docs/roadmaps/).
 - Pedidos do front ao servidor: [`docs/pedidos-servidor.md`](docs/pedidos-servidor.md).
 - Pacote do Windows (demo): [`tools/server-env/LEIA-ME.md`](tools/server-env/LEIA-ME.md), a referência de operação do servidor no Windows.
+- Pacote de produção (inauguração, contra a VPS por HTTPS): [`tools/prod-package/LEIA-ME.md`](tools/prod-package/LEIA-ME.md), a instalação no Windows. Monte com `tools/prod-package/package.sh` (gere antes o JAR com `./gradlew :app:desktopJar`); o destino é `build/prod-package/`, só com o JAR do app, o `LEIA-ME.md`, o `Zeny.cmd`, o `roteiro-inauguracao.md` e o `VERSAO.txt`, sem seed nem servidor.
 - Roteiro da demo do M1 no Windows: [`docs/demo/roteiro-m1.md`](docs/demo/roteiro-m1.md) (vai no pacote como `roteiro-m1.md`). É o passo a passo da demo, do zero, numa pasta nova, num arquivo só.
 - Roteiro da demo do M2: [`docs/demo/roteiro-m2.md`](docs/demo/roteiro-m2.md) (vai no pacote como `roteiro-m2.md`). Um dia na recepção.
 - Roteiro da demo do M3: [`docs/demo/roteiro-m3.md`](docs/demo/roteiro-m3.md) (vai no pacote como `roteiro-m3.md`). Reservas.
@@ -48,6 +49,7 @@ O ambiente do servidor é da máquina, não do worktree. Por isso tudo isto fica
 - `.server/<commit>.override.yaml`: override do compose renderizado;
 - `.server/zeny-front.env`: o `.env` real, com chaves e senhas (nunca vai para o Git);
 - `build/demo-package/`: o pacote do Windows.
+- `build/prod-package/`: o pacote de produção.
 
 `.server/` e `build/` se autoignoram (cada um tem um `.gitignore` com `*`). **Nunca rode `git clean` no checkout principal**: apagaria o `.env`, cujas chaves estão presas ao volume do banco.
 
@@ -63,6 +65,7 @@ O ambiente usa sempre o projeto compose `zeny-front`, a imagem `zeny-hotel-manag
 | Subir o servidor fixado (`zeny-front`) e esperar o readiness; `--build` força a imagem | `tools/server-env/up.sh [--build]` |
 | Derrubar o `zeny-front`; `-v` remove também os volumes dele | `tools/server-env/down.sh [-v\|--volumes]` |
 | Montar o pacote do Windows em `build/demo-package/`, com os JARs e o roteiro (gere antes os JARs com `./gradlew :app:desktopJar :demo-seed:seedJar`; o script não chama o Gradle e precisa do `python3` para validar os JARs) | `tools/server-env/package.sh` |
+| Montar o pacote de produção em `build/prod-package/` (gere antes o JAR com `./gradlew :app:desktopJar`; o script não chama o Gradle nem o Docker e precisa do `python3`) | `tools/prod-package/package.sh` |
 | Gravar as imagens do servidor num `.tar` (padrão: `build/demo-package/images/zeny-server-images.tar`) | `tools/server-env/save-images.sh [OUT]` |
 | Rodar os testes (`bash -n`, `shellcheck` se existir, e `tests/test_*.sh`) | `bash tests/run.sh [ARQUIVO...]` |
 
