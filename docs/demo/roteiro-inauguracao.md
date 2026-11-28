@@ -138,7 +138,7 @@ No menu, clique em **Recepção**, na aba **Saídas**, na linha da reserva e, no
 
 **Resultado esperado:** abre o diálogo "Check-out", com "Nada pendente nas contas e nas cauções." e a conta sem saldo devido.
 
-**Se você criou a regra de roteamento (seção 6):** a diária da noite foi lançada na conta da empresa, não na do hóspede. Antes de **Concluir check-out**, abra **Contas e caixa → Contas** (ou a conta da empresa no diálogo da reserva) e confira que a diária está na conta da empresa e que a conta do hóspede não a tem. O check-out só conclui com saldo zero em todas as contas da reserva, e até o M10 não há contas a receber: receba também o saldo da conta da empresa (seção 9, **Receber**) antes de concluir. Sem isso, o servidor recusa o check-out.
+**Se você criou a regra de roteamento (seção 6):** a diária da noite da chegada é lançada pelo próprio check-out, já roteada, e o check-out só conclui com saldo zero em todas as contas da reserva. Clique em **Concluir check-out**: o servidor recusa e o diálogo mostra o saldo devido, com o número da conta da empresa e "Falta receber" no valor da diária, e a conta do hóspede sem saldo. É a conferência de que a diária está na conta da empresa, e não na do hóspede. Até o M10 não há contas a receber: receba também o saldo da conta da empresa (abra a conta da empresa no diálogo **Conta** da reserva e use **Receber**, como na seção 9) e volte ao check-out.
 
 Clique em **Concluir check-out**.
 
