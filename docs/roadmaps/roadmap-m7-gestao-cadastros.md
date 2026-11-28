@@ -233,7 +233,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | UHs, tipos, áreas e características | #em-andamento | — | Cadastro completo das UHs e do que as classifica |
+| E01 | UHs, tipos, áreas e características | #concluida | — | Cadastro completo das UHs e do que as classifica |
 | E02 | Temporadas, planos e derivação | #pendente | E01 | Temporadas, planos tarifários e plano derivado |
 | E03 | Preços, restrições, pacotes e políticas | #pendente | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
 | E04 | Grupos, bloqueios e inventário | #pendente | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
@@ -278,7 +278,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E01 — UHs, tipos, áreas e características — #em-andamento
+## E01 — UHs, tipos, áreas e características — #concluida
 
 **Objetivo:** o gerente cadastra, edita, desativa e reativa UHs, tipos de UH, áreas e características. O mapa de UHs reflete os cadastros.
 
@@ -292,9 +292,9 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Critérios de aceite:**
 
-- [ ] Criar um tipo e uma UH nova pelo app faz a UH aparecer no mapa e na disponibilidade (M3).
-- [ ] Número de UH duplicado mostra o erro no campo, em pt-BR.
-- [ ] Desativar uma UH a tira do mapa operacional, e reativar a devolve.
+- [x] Criar um tipo e uma UH nova pelo app faz a UH aparecer no mapa e na disponibilidade (M3).
+- [x] Número de UH duplicado mostra o erro no campo, em pt-BR.
+- [x] Desativar uma UH a tira do mapa operacional, e reativar a devolve.
 
 **Validação obrigatória:**
 
@@ -315,12 +315,50 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28 (lote 3 do M7, orquestrador, não interativo).
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e01.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e01.md), 3 fatias. Revisão de arquitetura **dispensada** (sem ADR contrariado, contrato público, migração, fronteira de módulo nem peça nova de runtime); a revisora conferiu a dispensa contra o diff e a manteve. `Riscos:` autorização e concorrência.
+- Commits: `a249a21..f04c286` na `roadmap/m7-gestao-cadastros`, mais o commit de fechamento.
+  - Fatia 1 (`RoomRegistryFacade` no `core`, seção "UHs" na Gestão, abas Características e Áreas): `4e6024f` e `ed0470c`.
+  - Fatia 2 (aba Tipos): `899488a`.
+  - Fatia 3 (aba UHs, `RoomMapOpeningTest` e o roteiro de inauguração): `f7dcd4f`.
+  - Testador de etapa: `87ef24e`. Correção da revisão final: `f04c286`. Plano e tag: `a249a21`.
+- Revisão final (`revisor-seguranca`, opus, `e13ea9b..f7dcd4f`): **bloqueada / com correções**, com 1 Crítico, 2 Importantes e 7 Menores.
+  - C1: as escolhas de tipo e característica ficavam velhas entre as abas, e no hotel vazio a primeira UH não tinha tipo para escolher sem sair da seção. Corrigido em `f04c286` (`refreshChoices()` ao selecionar as abas UHs e Tipos), provado por `ManagementAreaTest.aTypeCreatedInTheTypesTabIsOfferedByTheRoomsTab` e `aFeatureCreatedInTheFeaturesTabIsOfferedByTheTypeForm`.
+  - I1: "Editar A" seguido de "Novo" podia virar um `PUT` em A. Corrigido com um token de abertura (`RoomFeaturesStateTest.openingACreateFormDiscardsAnEditReadStillInFlight`).
+  - I2: a inspeção manual contra o `zeny-front` não foi feita (ver "Decisões para o usuário").
+  - M1 (releitura que falha depois de salvar mantém a lista), M2 (falha das características não esconde Tipos nem UHs), M3 (`ROOM_OCCUPIED` no `ErrorCatalog`) e M6 (teste de composição) corrigidos em `f04c286`.
+  - Re-revisão escopada (opus, `f7dcd4f..f04c286`, com os ataques do testador): **aprovada com ressalvas**, 0 Críticos, todos os achados pedidos corrigidos, 2 Menores novos (na Dívida).
+  - Integridade (`check_test_integrity.py --base e13ea9b`, HEAD `f04c286`): exit 0, "OK: nenhum apontamento". A mudança em `tests/test_roteiro_inauguracao.sh` (do desenvolvedor) tira só o E01 do laço do texto antigo e fixa a linha nova; a revisora a julgou justificada.
+  - Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Testador de etapa (`87ef24e`, `RoomRegistryAtaqueTest`): 19 ataques, todos verdes, sem defeito de produção.
+  - Autorização: a Gestão abre com `rooms.registry.manage` e não com `read`; só `manage`, sem leitura, não lê nada; `403` ao criar e ao abrir a edição tratados.
+  - Concorrência: o `ETag` velho nunca é reusado depois de "Recarregar" nas quatro abas; duplo clique em salvar e em "Criar" manda uma requisição; desativar em voo ignora a segunda confirmação.
+  - `ROOM_OCCUPIED` (desativar UH ocupada, fora do contrato): a tela mostra o `detail` do servidor em pt-BR, e a UH segue ativa.
+  - Não atacado: o Compose real de cada aba, `412` ao desativar ou reativar, `reload()` com envio em voo e a troca de abas (onde estava o C1).
+- Critérios verificados. Gate em `f04c286`: `./gradlew build` com BUILD SUCCESSFUL em 6m57s, e `bash tests/run.sh` com 80 arquivos e 0 falhas (1 com casos pulados, o `test_gen_env_ataque.sh`, por falta de busybox, como antes).
+  - [x] Tipo e UH novos no mapa e na disponibilidade: `ManagementAreaTest.aTypeCreatedInTheTypesTabIsOfferedByTheRoomsTab` (tipo criado na aba Tipos é oferecido na aba UHs e a UH é criada), `RoomRegistryRoomsStateTest.createSendsEveryFieldAndReloads`, `RoomMapOpeningTest.mapReReadsStatusesWhenOpened` (o mapa relê `/rooms/status` a cada abertura) e `AvailabilityStateTest.reloadShowsNewCounts` (a disponibilidade vem do servidor a cada consulta). Sem inspeção ao vivo.
+  - [x] Número duplicado no campo, em pt-BR: `RoomRegistryRoomsStateTest.duplicateNumberMarksTheNumberField` e o ataque com caixa diferente (`101a` × `101A`).
+  - [x] Desativar tira do mapa, reativar devolve: `RoomRegistryRoomsStateTest.deactivateAndReactivateAskConfirmationAndReload` e `RoomMapOpeningTest` (o servidor só lista as UHs ativas em `/rooms/status`). Sem inspeção ao vivo.
+  - [x] Build, teste e lint oficiais verdes (o gate acima).
+- Dívida:
+  - M4: abrir a seção "UHs" dispara sete leituras paginadas, inclusive das abas não visitadas (states criados por seção, não por aba).
+  - M5: `featureIds` com `maxItems: 50` não é validado localmente; o `400` vira mensagem geral.
+  - M7: `SaveFailure.kt:26` trata `IllegalArgumentException` (id não UUID) como erro de rede.
+  - Menores da re-revisão: `RegistryListState.refreshChoices` engole a falha em silêncio (a aba UHs fica sem opções de tipo e sem aviso) e não cancela o job anterior (corrida estreita entre duas releituras).
+  - Fora do escopo da re-revisão: `reload()` durante um envio em voo deixa o `update` atrasado chamar `adopt` num formulário fechado (preexistente na base da Task 1).
+  - Enum fechado do SDK: um `kind` de área ou uma `key` de característica fora do contrato fixado derruba a lista daquela aba com `IncompatibleResponse` (no contrato são enums fechados, não extensíveis; `unknownAreaKindIsNotDecodedBySdkAndIsIncompatible` fixa o comportamento).
+  - Tempo real: o servidor não publica a criação nem a desativação de UH no tópico `rooms` do SSE (o `RoomRegistryChanged` é só interno); um mapa já aberto em outra estação só reflete o cadastro ao reabrir ou no `Ready`/`Reset`.
+- Decisões para o usuário (já tomadas pela opção recomendada e revisáveis):
+  - **A "Gestão" passa a abrir também com `rooms.registry.manage`.** Continua só com permissões de gestão: `rooms.registry.read` sozinha não a abre. Dentro dela, a seção "UHs" aparece com `rooms.registry.read`, e a escrita exige `rooms.registry.manage`.
+    - A favor: segue a decisão da E06 (leitura não abre a Gestão) e o padrão de permissão por área.
+    - Contra: quem só lê o cadastro não o consulta pela Gestão; vê as UHs pelo mapa.
+    - Para reverter: acrescentar `rooms.registry.read` a `Area.MANAGEMENT` e ajustar `AreasTest` e o `RoomRegistryAtaqueTest`.
+  - **Sem inspeção ao vivo nesta etapa (I2 da revisão final).** O `zeny-front` estava de pé só na rede do Docker (8080/tcp, 8088 fechada, IP do contêiner inalcançável da WSL), e recriá-lo com a porta mexeria no estado de outra sessão. Os critérios ficam provados por teste; a confirmação contra o servidor fica com o usuário, na seção 4 do `roteiro-inauguracao.md` (cadastrar características, áreas, tipos e UHs, nessa ordem, e conferir o mapa).
+- Notas para a próxima etapa:
+  - A Gestão tem agora a escolha de seção ("Hotel" e "UHs"). A E02 e a E03 (tarifas), a E05 (usuários) e a E07 (financeiro) acrescentam as suas seções em `ManagementArea.kt`.
+  - Para reaproveitar: a base `RegistryListState<R, I>` com `RegistryListScreen` (lista com inativos, criar, editar com `If-Match` e `412`, desativar e reativar com confirmação, `409` de duplicidade no campo, um envio por vez, token de abertura e `refreshChoices()` para listas de escolha de outra aba), o padrão `RegistryVersion<T>` da `RoomRegistryFacade` (a criação também devolve o `ETag`) e o fake `RoomRegistryFixtures.kt` dos testes.
+  - A linha "UHs e tipos" do `roteiro-inauguracao.md` já aponta "Gestão → UHs (características, áreas, tipos e UHs, nessa ordem)".
+  - Pré-voo deste lote: aditivo (código 11), pin `c942a356df5f` × `main` do servidor `e252453f2df3`; pin mantido.
 
 ---
 
@@ -1336,3 +1374,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-27 — **recorte de inauguração** (um hotel real começa a usar o sistema em 2026-12-03, com o servidor na VPS por HTTPS; decisão de prazo do usuário, aplicada pela skill `development-roadmap` no modo atualização). Seção nova "Recorte de inauguração (03/12/2026)": ordem E16, E06, E01, E02, E03, E17, E05, E07, com a linha de corte na noite de 2026-12-01 (o que de E05 e E07 não estiver concluído vira carga na E17), exceção ao pré-requisito (vale o recorte do M6), exceção à regra 3 (a rodada 6 do M0 fica para depois; o front segue em `c942a356df5f`, com o pré-voo valendo) e "Escolha" pela ordem do recorte. Etapas novas, no bloco "Inauguração": **E16** (conexão HTTPS, pacote de produção e roteiro de inauguração) e **E17** (carga inicial de implantação); o gate E11 passa a depender delas, e o marco tem agora 17 etapas. As etapas do recorte (E06, E01, E02, E03, E05, E07) ganharam a nota do recorte em "Notas para o plano", sem mudar o escopo. Protocolo e prompt alinhados ao novo ciclo das souls (sem revisão por fatia, revisão de arquitetura numa rodada só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime, testador só com `Riscos:`, uma rodada de correção no fim, uma etapa por sessão). Nenhuma etapa renumerada; nenhuma tag existente mudou.
 - 2026-11-27 — **prazo da build** (correção do usuário no mesmo dia): a implantação na VPS começa em qui 03/12, com a build entregue até as 12:00. A execução vai até qua 02/12, e a linha de corte passa para a noite de qua 02/12. A manhã de 03/12 fica só para integrar o lote em andamento e gerar a build. A implantação, o smoke test, o cadastro dos dados reais, a validação no Windows e o ensaio geral ficam com o usuário, a partir das 12:00 de 03/12. Tags inalteradas.
 - 2026-11-28 — **lote 1 do M7** (orquestrador): a E16 (conexão HTTPS, pacote de produção e roteiro de inauguração), a primeira do recorte, fechou `#concluida`. A revisão final saiu com 0 Críticos. Pré-voo: aditivo (código 11, alvo `8b8917d5089d`), sem trocar o pin. A próxima do recorte é a E06.
+- 2026-11-28 — **lote 3 do M7** (orquestrador, não interativo): a E01 (UHs, tipos, áreas e características) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (escolhas velhas entre as abas), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `e252453f2df3`), sem trocar o pin. A próxima do recorte é a E02.
