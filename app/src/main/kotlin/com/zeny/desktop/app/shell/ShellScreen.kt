@@ -31,7 +31,8 @@ private val LOGO_HEIGHT = 32.dp
 /**
  * Casca do app: menu das áreas que o usuário vê (as sem tela com "(em breve)", só no modo de desenvolvimento da
  * casca) e topo com hotel, data operacional, turno de caixa (quando o conjunto opera o caixa), usuário, as
- * [notifications] (o sino, quando a conexão o oferece) e "Sair". "Sair" fica disponível também no erro.
+ * [notifications] (o sino, quando a conexão o oferece), "Minhas sessões" (quando há [onMySessions]; vale para
+ * qualquer sessão ativa, sem permissão) e "Sair". "Sair" fica disponível também no erro.
  * [areaContent] desenha a área escolhida com as permissões que o `me` desta sessão deu (ADR 0013), e só depois que
  * o `ShellState` as leu; sem ele, só o nome da área.
  */
@@ -40,6 +41,7 @@ fun ShellScreen(
     state: ShellState,
     onLogout: () -> Unit,
     notifications: @Composable () -> Unit = {},
+    onMySessions: (() -> Unit)? = null,
     areaContent: @Composable (Area, Set<String>) -> Unit = { area, _ -> EmptyState(area.label) },
 ) {
     val items =
@@ -50,7 +52,7 @@ fun ShellScreen(
         items = items,
         selected = state.selected?.id,
         onSelect = { id -> Area.entries.firstOrNull { it.id == id }?.let(state::select) },
-        topBar = { TopBar(state, onLogout, notifications) },
+        topBar = { TopBar(state, onLogout, notifications, onMySessions) },
     ) {
         val error = state.error
         val selected = state.selected
@@ -70,6 +72,7 @@ private fun TopBar(
     state: ShellState,
     onLogout: () -> Unit,
     notifications: @Composable () -> Unit,
+    onMySessions: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().background(ZenyColors.Surface).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -104,6 +107,7 @@ private fun TopBar(
             overflow = TextOverflow.Ellipsis,
         )
         notifications()
+        onMySessions?.let { OutlinedButton(onClick = it) { Text("Minhas sessões") } }
         OutlinedButton(onClick = onLogout) { Text("Sair") }
     }
 }

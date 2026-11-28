@@ -28,6 +28,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import com.zeny.desktop.app.account.MySessionsDialog
+import com.zeny.desktop.app.account.MySessionsState
 import com.zeny.desktop.app.approval.ApprovalCoordinator
 import com.zeny.desktop.app.approval.LocalApprovalCoordinator
 import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
@@ -242,13 +244,16 @@ private fun SessionShell(
     val approvals = remember(sessionId) { sessionApprovals(controller, scope) }
     // "Fechar o dia" e "Retomar" vivem com a sessão: a troca de área não os cancela.
     val endOfDay = remember(sessionId) { connection.endOfDaySource()?.let { EndOfDaySession(it, scope, approvals) } }
-    // Sair da casca (logout, sessão encerrada) cancela a carga em voo, a aprovação pendente e o fechamento do dia
-    // em voo.
-    DisposableEffect(state, approvals, endOfDay) {
+    // "Minhas sessões" vale para qualquer sessão ativa; outra sessão tem estado novo e sem a lista da anterior.
+    val mySessions = remember(sessionId) { connection.mySessionsSource()?.let { MySessionsState(it, scope) } }
+    // Sair da casca (logout, sessão encerrada) cancela a carga em voo, a aprovação pendente, o fechamento do dia
+    // em voo e as sessões em leitura.
+    DisposableEffect(state, approvals, endOfDay, mySessions) {
         onDispose {
             state.close()
             approvals.close()
             endOfDay?.close()
+            mySessions?.close()
         }
     }
     CompositionLocalProvider(
@@ -262,9 +267,11 @@ private fun SessionShell(
             state,
             onLogout = { scope.launch { controller.logout() } },
             notifications = rememberSessionBell(connection, sessionId, scope),
+            onMySessions = mySessions?.let { it::open },
         ) { area, permissions ->
             ShellArea(area, connection, sessionId, permissions, state)
         }
+        mySessions?.let { MySessionsDialog(it) }
         insideShell()
         ApprovalHost(approvals)
     }

@@ -136,5 +136,5 @@ private fun RatesTab.offered(
     }
 
 /** A aprovação de superior pelo coordenador da sessão; sem ele, a ação roda sem token. */
-private fun <T : Any> approverOf(approvals: ApprovalCoordinator?): suspend (ApprovableAction<T>) -> ApiResponse<T>? =
+internal fun <T : Any> approverOf(approvals: ApprovalCoordinator?): suspend (ApprovableAction<T>) -> ApiResponse<T>? =
     { action -> if (approvals == null) action.run(null) else approvals.run(action) }

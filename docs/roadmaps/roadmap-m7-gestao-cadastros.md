@@ -136,7 +136,7 @@ Ao fim, o front cobre todo o contrato do commit fixado, exceto o que é do mobil
 
 | # | Hipótese ou decisão | Impacto se errada / sem decisão | Etapa afetada |
 |---|---|---|---|
-| H1 | O catálogo `GET /api/v1/permissions` traz descrição, escopos suportados e chaves de limite suficientes para montar o editor de roles sem tabela fixa no front | O editor precisa de rótulos em pt-BR mantidos no front, com risco de defasagem no M0 | E05 |
+| H1 | O catálogo `GET /api/v1/permissions` traz descrição, escopos suportados e chaves de limite suficientes para montar o editor de roles sem tabela fixa no front. **Confirmada na E05:** a descrição vem em pt-BR; só o módulo precisa de rótulo no front (`RolesText.kt`) | O editor precisa de rótulos em pt-BR mantidos no front, com risco de defasagem no M0 | E05 |
 | H2 | A configuração da FNRH pode ser editada e testada sem credencial real do Serpro, mostrando o status "não configurada" (Q-12 do servidor em aberto) | A tela fica só com a leitura do status até a credencial existir | E10 |
 | H3 | Sem um agente de impressão real, a fila se demonstra com um agente e uma impressora cadastrados pelo app: o job fica pendente e aparece na lista de jobs | O roteiro mostra só o cadastro, e o envio fica para quando houver agente | E12 |
 | H4 | Ruling da rodada 5 do M0: o `zeny-front` não liga o `FAKE_PSP` nem cria um mock do provedor Pix, pelo mesmo critério do `fnrh-mock` (nota da E10). Hipótese: na rodada do M0 antes deste marco, o servidor já terá o mock do provedor no gate dele (M7 E12 do servidor), e o `zeny-front` pode adotá-lo. Adotar é peça nova de runtime: decisão do usuário, por entrevista, nessa rodada | Sem o provedor, a E14 mostra o status "não encontrado" ou "não configurado", e a E15 só demonstra a recusa `PAYMENT_PIX_NOT_CONFIGURED`. O caminho feliz fica provado por teste com repositório falso | E14, E15 |
@@ -244,7 +244,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E05 | Usuários, roles e sessões | #pendente | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
+| E05 | Usuários, roles e sessões | #concluida | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
 | E06 | Dados e parâmetros do hotel | #concluida | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
 | E07 | Financeiro: caixas, códigos e roteamento | #pendente | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
 
@@ -592,7 +592,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E05 — Usuários, roles e sessões — #pendente
+## E05 — Usuários, roles e sessões — #concluida
 
 **Objetivo:** o administrador gerencia o acesso:
 
@@ -646,12 +646,47 @@ Todo usuário vê e revoga as próprias sessões.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28. **Revisão humana pendente:** a inspeção manual contra o `zeny-front` com duas sessões (abaixo) fica com o usuário, e o lote parou para ela.
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e05.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e05.md). A revisão de arquitetura foi dispensada: a etapa não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo. A revisora confirmou a dispensa contra o diff.
+- Commits: `a888317..9979c1f` na `roadmap/m7-gestao-cadastros`.
+  - Task 1, a `AccessFacade` no `core` e "Minhas sessões" na casca: `dba5ba6..39c07c1`.
+  - Task 2, "Perfis de acesso" e o editor de concessões (fatia crítica, opus): `39c07c1..32cbb30`.
+  - Task 3, "Usuários", senha, PIN, sessões do usuário e o roteiro: `32cbb30..7f123b4`.
+  - Correção do gate (`detektMain`): `a912f54`.
+  - Testador de etapa: `8fbc41c`, `34d620b` e `9979c1f`.
+  - Rodada de correção: `4f7c9c8`.
+- Revisão final (`revisor-seguranca`, opus, `a888317..a912f54`): **aprovado com ressalvas, 0 Críticos**, 2 Importantes e 3 Menores. O testador de etapa (opus/high) escreveu 25 testes, dos quais 2 ficaram vermelhos de propósito, pelo mesmo defeito: a aprovação cancelada deixava senha e PIN nos campos. Uma rodada de correção tratou tudo:
+  - I1: uma concessão lida sem uma chave de limite declarada ganhava `max "0"` no `PUT`. O servidor compara as concessões por igualdade estrutural, então passava a vê-la como "mudada" e recusava com `403 GRANT_EXCEEDS_OWN_PERMISSIONS` o gerente que só renomeava o perfil. Agora a concessão não editada vai exatamente como foi lida, e a chave ausente só entra, em "0", quando o usuário edita escopo ou limite. O teste do testador que fixava o comportamento antigo foi corrigido por ele.
+  - I2: o teste de segredos em log e preferências passou a usar a conexão real (`CoreConnection` e `ZenyCore` contra um servidor HTTP local), com `PreferencesSettings` sobre um nó temporário.
+  - O defeito do testador (a aprovação cancelada agora esvazia senha e PIN) e os Menores M3 (`SecretInput` mascarado), M4 (ordem das sessões e diálogo sem fechar durante o envio) e M5 (documentado no `draftOf`).
+  - Sem Crítico, não houve re-revisão: o orquestrador conferiu no diff da correção cada Importante.
+- Critérios verificados:
+  - Perfil criado, atribuído e menu do login novo: `RoleEditorStateTest`, `UserFormStateTest` (criar com perfis) e `ShellStateTest.menuFollowsTheSessionPermissions` (o menu vem do `me()`, ADR 0013). A prova ao vivo fica na inspeção manual.
+  - Gerente concedendo o que não tem: a permissão fora das efetivas não pode ser marcada (`permissionOutsideOwnIsNotGrantable`). O `403 GRANT_EXCEEDS_OWN_PERMISSIONS` aparece em pt-BR e o formulário fica (`grantExceedingOwnShowsTheRefusal`, `roleExceedingOwnShowsTheRefusal`).
+  - Último administrador: `409 LAST_ADMINISTRATOR` aparece em pt-BR e o usuário continua ativo (`deactivatingTheLastAdministratorShowsTheRefusal`).
+  - Sessão revogada leva ao login no próximo refresh: `RevokedSessionChainAtaqueTest` (testador) prova a cadeia inteira no `core`. O refresh `401 REFRESH_TOKEN_INVALID` leva a `SessionState.Ended`, e depois disso nenhum token é enviado. `AppControllerTest.endedSessionReturnsToLoginWithNotice` cobre a volta ao login.
+  - Senha e PIN fora de log e de preferências: `UsersStateTest.secretsNeverReachLogsOrPreferences`, pela conexão real e com `java.util.prefs` real, e `UserFormStateAtaqueTest` (testador).
+  - Gate: verde no HEAD do fechamento. O resultado vai na mensagem do merge na `main`. Integridade `--base a888317`: exit 0, nenhum apontamento. Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+  - Inspeção manual com duas sessões (validação obrigatória): **pendente, com o usuário**. O `zeny-front` estava de pé, mas é compartilhado com outras sessões, e a etapa pede inspeção humana. Roteiro sugerido:
+    1. entrar como administrador numa janela e criar um perfil;
+    2. criar um usuário com esse perfil, entrar com ele na outra janela e conferir o menu;
+    3. como gerente, tentar conceder uma permissão que ele não tem;
+    4. tentar desativar o último administrador;
+    5. revogar a sessão da outra janela e conferir que ela vai ao login no próximo refresh, em até 15 min ou ao vencer o access.
+
+    Cada janela usa um usuário diferente: o servidor mantém uma sessão por usuário e dispositivo.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - A sessão corrente não tem "Revogar" em "Minhas sessões"; para encerrá-la, "Sair".
+  - Uma concessão nova nasce com `max "0"` em cada chave de limite declarada (o teto que o servidor dá à chave omitida), explícito (ADR 0014). Na concessão lida, a chave ausente só é enviada quando a concessão é editada.
+  - A aprovação cancelada esvazia senha e PIN digitados, e o resto do formulário fica.
+  - Os rótulos em pt-BR dos 19 módulos do catálogo ficam no front (`RolesText.kt`, H1). Por exemplo, `iam` aparece como "Usuários e acesso". Vale uma conferência de texto.
+  - As sessões de um usuário abrem num diálogo, pelo botão "Sessões" na linha da lista, e não numa aba.
+  - O perfil do sistema (Administrador) pode ser duplicado; o servidor decide.
+- Notas para a próxima etapa:
+  - A E07 acrescenta a sua seção em `ManagementArea.kt`, como fizeram "Perfis de acesso" e "Usuários".
+  - A carga inicial (E17) aceita concessões que omitem chaves de limite. O editor agora as reenvia como lidas, mas vale a carga passar a exigir todas as chaves declaradas (ADR 0014).
+  - A verificação da tarefa do `app` precisa de `:app:detektMain :app:detektTest`: o `:app:detekt` não faz a análise com tipos, e o gate caiu nisso uma vez nesta etapa.
+  - Sem ataque do testador: as telas Compose, o PIN do aprovador no diálogo do M1 e o critério 1 ao vivo.
 
 ---
 
@@ -1566,3 +1601,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-28 — **segunda leva do recorte de inauguração** (decisões do usuário): etapa nova **E18** (correções da verificação de 28/11), logo depois da E03 na ordem do recorte; a **E04** entra no fim do recorte (captação de grupos); os pacotes deixados pela E03 entram na E07; a build de 03/12 sai da tag `inauguracao-2026-12-03`; depois do recorte, antes de 03/12, seguem E10, E13, E08, E09, E12, E14 e E15, que vão à VPS numa atualização posterior. Tags inalteradas.
 - 2026-11-28 — **lote 6 do M7** (orquestrador, não interativo): a E18 (correções da verificação de 28/11) fechou `#concluida`. A revisão final aprovou com ressalvas (0 Críticos, 2 Importantes de teste e 7 Menores); os Importantes e três Menores foram corrigidos na rodada única. `http://` passa a valer só para a rede local no app; o `demo-seed` fica fora (decisão revisável no handoff). Pedido PF-09 ao servidor (limpar o banco da VPS depois do ensaio). Pré-voo: aditivo (código 11, alvo `e87166751a7e`), sem trocar o pin. A próxima do recorte é a E17.
 - 2026-11-28 — **lote 7 do M7** (orquestrador, não interativo): a E17 (carga inicial de implantação) fechou `#concluida`, retomada duas vezes depois de sessões encerradas no meio da rodada de correção. A revisão final aprovou com ressalvas (0 Críticos), e a rodada única corrigiu os 3 defeitos do testador, os 3 Importantes e 5 Menores. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E05.
+- 2026-11-28 — **lote 8 do M7** (orquestrador, não interativo): a E05 (usuários, roles e sessões) fechou `#concluida`, com a revisão humana pendente: a inspeção com duas sessões fica com o usuário. A revisão final aprovou com ressalvas (0 Críticos), e a rodada única corrigiu os 2 Importantes, os 3 Menores e o defeito do testador. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E07.

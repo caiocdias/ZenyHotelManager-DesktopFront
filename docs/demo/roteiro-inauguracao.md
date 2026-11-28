@@ -57,7 +57,7 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 | Temporadas e planos | Gestão → Tarifas (temporadas e planos; a derivação na aba Planos) |
 | Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |
 | Governança (setores, turnos, checklists, tipos de limpeza e faxinas) | carga inicial (E17), depois das quatro linhas acima |
-| Usuários e roles | tela da etapa E05 do recorte (quando concluída) ou carga inicial (E17) |
+| Usuários e roles | Gestão → Perfis de acesso e Gestão → Usuários (perfis primeiro) |
 | Caixas e códigos | tela da etapa E07 do recorte (quando concluída) ou carga inicial (E17) |
 
 Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando a carga inicial pela tela dela.
@@ -66,7 +66,7 @@ Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando 
 
 **Plano B se E05, E07 ou E17 não fecharem.** Se no dia da abertura faltar a tela e também a carga inicial de uma linha da tabela, o hotel abre assim, até a tela ou a carga chegar:
 
-- **Sem usuários e roles** (sem a tela da E05 e sem essa parte da carga): antes da abertura, o responsável pelo servidor cria o login de gerente. O gerente entra com o login próprio de gerente, nunca com o do administrador, faz as reservas e os check-ins, e a equipe anota o resto no papel. O login do administrador fica só com o responsável pelo servidor: não passe a senha dele a outra pessoa.
+- **Sem usuários e roles** (se a tela Gestão → Usuários não estiver disponível e sem essa parte da carga): antes da abertura, o responsável pelo servidor cria o login de gerente. O gerente entra com o login próprio de gerente, nunca com o do administrador, faz as reservas e os check-ins, e a equipe anota o resto no papel. O login do administrador fica só com o responsável pelo servidor: não passe a senha dele a outra pessoa.
 - **Sem caixas e códigos** (sem a tela da E07 e sem essa parte da carga): não há ponto de caixa para abrir o turno (seção 9) nem código para lançar (seção 8). Anote os consumos e os pagamentos no papel (comanda e recibo, com o código da reserva) e lance-os na conta, com a data operacional do dia, quando a tela ou a carga entrar. Não conclua o check-out de quem tem consumo ou pagamento só no papel antes disso.
 - **Sem a carga inicial (E17)** (tipos de limpeza, modelos de checklist, setores e turnos): a governança automática não gera as tarefas do dia. A governanta distribui as UHs no papel e marca a situação de cada uma no Mapa de UHs, como na seção 5.
 

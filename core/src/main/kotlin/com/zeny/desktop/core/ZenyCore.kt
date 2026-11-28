@@ -2,6 +2,7 @@ package com.zeny.desktop.core
 
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
+import com.zeny.desktop.core.facade.AccessFacade
 import com.zeny.desktop.core.facade.AccountFacade
 import com.zeny.desktop.core.facade.ApprovalFacade
 import com.zeny.desktop.core.facade.BookingsFacade
@@ -116,6 +117,7 @@ class ZenyCore internal constructor(
     val session: SessionManager = SessionManager(sdkApis.iam, sdkExecutor, store, auth, settings)
 
     val account: AccountFacade = AccountFacade(sdkApis.iam, sdkExecutor)
+    val access: AccessFacade = AccessFacade(sdkApis.iam, sdkExecutor)
     val hotel: HotelFacade = HotelFacade(sdkApis.hotel, sdkExecutor)
     val hotelSettings: HotelSettingsFacade =
         HotelSettingsFacade(sdkApis.hotel, sdkApis.files, sdkExecutor, storageHttp)
