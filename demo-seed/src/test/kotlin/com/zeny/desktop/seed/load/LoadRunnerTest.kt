@@ -178,6 +178,20 @@ class LoadRunnerTest {
             )
         }
 
+    /** O guia (carga-inicial.md) diz que o modelo existente só tem o `context` comparado, não o conteúdo. */
+    @Test
+    fun existingTemplateWithOtherContentIsComparedOnlyByContextAndLeftAlone() =
+        runTest {
+            val gateway = FakeLoadGateway()
+            val other = TemplateWrite("Saída padrão", "HOUSEKEEPING", emptyList(), emptyList())
+            gateway.templates +=
+                FakeTemplate("tpl-1", "Saída padrão", "HOUSEKEEPING", active = true, published = true, body = other)
+            val json = only(""""checklistTemplates": [ ${template("Saída padrão")} ]""")
+            val report = statuses(load(gateway, json))
+            assertEquals(emptyList(), gateway.writes)
+            assertEquals(mapOf("$.checklistTemplates[0]" to "já existia"), report)
+        }
+
     @Test
     fun templateApplicabilityReachesANewCleaningTypeCreatedBeforeIt() =
         runTest {

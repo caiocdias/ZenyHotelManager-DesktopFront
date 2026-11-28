@@ -49,7 +49,7 @@ Troque os exemplos pelos dados do hotel e apague as seções que não vai usar (
 | `ZENY_LOAD_ADMIN_LOGIN` | o login do administrador, ou use `--admin-login` |
 | `ZENY_LOAD_ADMIN_PASSWORD` | a senha do administrador do `.env` do servidor (ou a que a substituiu). Só por esta variável: a ferramenta não aceita senha na linha de comando |
 | `ZENY_LOAD_ADMIN_NEW_PASSWORD` | a senha nova do administrador, só se o servidor exigir a troca no primeiro login; omita se não for o caso |
-| `ZENY_LOAD_USER_*` | a senha provisória (de 12 a 128 caracteres) e o PIN (de 4 a 8 dígitos) de cada usuário, nos nomes que o arquivo dá |
+| `ZENY_LOAD_USER_*` | a senha provisória (de 12 a 128 caracteres) e o PIN (de 4 a 8 dígitos) de cada usuário, nos nomes que o arquivo dá. Só são exigidas para o usuário que ainda não existe no servidor: ao rodar de novo, o usuário já criado não precisa delas |
 
 Defina as variáveis sem deixar o valor no histórico do terminal. No bash, por exemplo:
 
@@ -80,11 +80,27 @@ Repita para cada variável `ZENY_LOAD_USER_*`. Nunca escreva a senha no próprio
 java -jar zeny-load.jar --file carga.json --check --server https://<endereço da VPS> --admin-login <login>
 ```
 
-O `--check` valida o arquivo inteiro e confere as referências no servidor, sem gravar nada. Se houver erros, a ferramenta lista todos, cada um com o caminho no arquivo (como `$.users[0].roles[1]`), e nada é gravado. Corrija o arquivo e repita até sair `Arquivo de carga válido`.
+O `--check` valida o arquivo inteiro e confere as referências no servidor, sem gravar nada: entre outras, que cada concessão cita uma permissão do catálogo do servidor (`GET /permissions`) com as chaves de limite que ela aceita, e que o usuário novo não recebe role desativada. Se houver erros, a ferramenta lista todos, cada um com o caminho no arquivo (como `$.users[0].roles[1]`), e nada é gravado. Corrija o arquivo e repita até sair `Arquivo de carga válido`.
 
 ## 5. Carregar
 
 Rode o mesmo comando sem `--check`. O relatório traz uma linha por item, pelo caminho no arquivo: `criado`, `já existia`, `já existia (inativo)`, `já existia (diferente do arquivo, não alterado)`, `atualizado` ou `publicado`. O relatório não cita nome de pessoa, login nem senha.
+
+O "diferente do arquivo" compara só estes campos do item que já existia; o que não está na lista não é comparado, e o item aparece como `já existia` mesmo que o campo divirja. Confira esses campos no app.
+
+| Item | Campos comparados | Não comparados |
+|---|---|---|
+| turno | `start` e `end` | |
+| modelo de checklist | `context` | as seções, os itens e a aplicabilidade (a listagem do servidor não traz o conteúdo) |
+| tipo de limpeza | `name`, `defaultPriority`, `requiresInspection` e `linenChangeEveryNights` (citados no relatório); os créditos e o modelo são mesclados | |
+| faxina programada | `frequencyDays` | `lastDoneOn`, que é só o ponto de partida: o servidor o avança a cada faxina feita |
+| role | as concessões e os limites, sem contar a ordem | `description` |
+| usuário | nada | o nome, a senha, o PIN e as roles |
+| colaborador | o usuário vinculado (`userLogin`) | `position`, `email` e `phone` |
+| ponto de caixa | `blindClose` | |
+| código de lançamento | todos os campos do arquivo | |
+
+O setor só é procurado pelo nome; não há outro campo a comparar.
 
 **Se falhar no meio,** o relatório mostra o que já foi gravado e a linha `Falha em <caminho>: …`. Corrija a causa e rode de novo com o mesmo arquivo: a carga completa o que faltou sem duplicar nada. Se o servidor recusar uma concessão (por exemplo, acima das permissões do administrador), a linha cita o caminho da role: ajuste as concessões no arquivo, porque quem decide a delegação é o servidor.
 

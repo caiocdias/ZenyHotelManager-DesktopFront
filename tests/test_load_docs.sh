@@ -31,6 +31,12 @@ for w in "--template" "--check" "https://" "zeny-load.jar" "demo-seed.jar" "dado
   assert_contains "$text" "$w" "guia cita: $w"
 done
 
+# O guia diz quais campos o "diferente do arquivo" compara, inclusive os que não compara.
+for w in "Campos comparados" "Não comparados" "lastDoneOn" "as seções, os itens e a aplicabilidade" \
+  "\`position\`, \`email\` e \`phone\`" "GET /permissions"; do
+  assert_contains "$text" "$w" "guia, comparação no relatório: $w"
+done
+
 # literal ARQUIVO: as linhas que atribuem valor a uma senha ou PIN da carga ou passam segredo como argumento.
 # O valor lido sem eco no PowerShell (Read-Host ou a conversão do SecureString) não é literal.
 literal() {
