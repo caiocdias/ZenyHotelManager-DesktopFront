@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.config.ServerUrl
+import com.zeny.desktop.core.config.ServerUrlProblem
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ProbeResult
 import kotlinx.coroutines.CancellationException
@@ -13,10 +14,22 @@ import kotlinx.coroutines.launch
 import java.net.URI
 
 private const val INVALID_SERVER = "Endereço inválido. Use https://endereço ou http://endereço:porta."
+private const val PLAIN_HTTP_SERVER = "Endereço sem criptografia fora da rede local. Use https://endereço."
 private const val SERVER_WITH_PATH = "Informe só o endereço e a porta, sem caminho."
 private const val BLANK_LOGIN = "Informe o login."
 private const val BLANK_PASSWORD = "Informe a senha."
 private const val GENERIC_FAILURE = "Não foi possível concluir o login."
+
+/**
+ * A mensagem para um endereço que vai levar a senha, ou `null` quando ele serve: `http://` fora da rede local e
+ * endereço malformado são recusados ([ServerUrl.check]).
+ */
+internal fun credentialAddressProblem(url: ServerUrl): String? =
+    when (ServerUrl.check(url.value)) {
+        null -> null
+        ServerUrlProblem.PLAIN_HTTP_OUTSIDE_LAN -> PLAIN_HTTP_SERVER
+        ServerUrlProblem.MALFORMED -> INVALID_SERVER
+    }
 
 /** O que a tela de login precisa do restante do app (a implementação real fica na fiação). */
 interface LoginBackend {
@@ -131,7 +144,7 @@ class LoginState(
         when {
             url == null -> INVALID_SERVER
             hasPath(url) -> SERVER_WITH_PATH
-            else -> null
+            else -> credentialAddressProblem(url)
         }
 
     private fun credentialsProblem(

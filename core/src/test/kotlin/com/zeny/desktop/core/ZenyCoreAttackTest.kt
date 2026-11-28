@@ -387,8 +387,8 @@ class ZenyCoreAttackTest {
         runTest(timeout = 5.seconds) {
             val server = FakeZenyServer()
             val settings = settings()
-            settings.serverUrl = "http://salvo.teste:9000"
-            val env = mapOf("ZENY_SERVER_URL" to "http://ambiente.teste")
+            settings.serverUrl = "http://salvo.local:9000"
+            val env = mapOf("ZENY_SERVER_URL" to "http://ambiente.local")
             val url = ServerUrlResolver(settings, env = { env[it] }, envFileDir = null).resolve()
             val core = ZenyCore(url, settings, server.engine).also { cores += it }
 
@@ -396,7 +396,7 @@ class ZenyCoreAttackTest {
             core.me()
 
             assertTrue(server.requests.isNotEmpty())
-            assertTrue(server.requests.all { it.url.host == "salvo.teste" && it.url.port == 9000 })
+            assertTrue(server.requests.all { it.url.host == "salvo.local" && it.url.port == 9000 })
         }
 
     @Test

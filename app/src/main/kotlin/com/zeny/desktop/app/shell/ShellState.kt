@@ -60,7 +60,9 @@ sealed interface ShiftIndicator {
  * à parte como o nome do hotel, e só com `billing.cashier.operate` no conjunto: a falha dele não vira `error`.
  * Com `endofday.runs.read` no conjunto e a porta do fechamento na conexão, a casca assina o tópico `end-of-day` (a
  * assinatura nasce com o conjunto e termina no `reload` e no `close`) e, no primeiro `ready` da assinatura, a cada
- * `endofday.run` e a cada `reset`, relê só a data operacional do topo, em qualquer área ([refreshBusinessDate]).
+ * `endofday.run` e a cada `reset`, relê só a data operacional do topo, em qualquer área ([refreshBusinessDate]). Com
+ * qualquer conjunto, a data também é relida ao abrir uma área ([select]) e quando a área pede (a governança, ao ver
+ * tarefa de data mais nova); só a releitura mais recente vale.
  */
 @Suppress("TooManyFunctions") // as leituras da casca: me, data, hotel (nome e logotipo), turno e o fechamento do dia
 class ShellState(
@@ -222,9 +224,14 @@ class ShellState(
             }
     }
 
-    /** Só áreas com tela podem ser abertas; as "(em breve)" ficam só no menu. */
+    /**
+     * Só áreas com tela podem ser abertas; as "(em breve)" ficam só no menu. Abrir uma área relê a data operacional do
+     * topo ([refreshBusinessDate]), com qualquer conjunto: sem `endofday.runs.read`, é por aqui que a virada aparece.
+     */
     fun select(area: Area) {
-        if (area in openableAreas()) selected = area
+        if (area !in openableAreas()) return
+        selected = area
+        refreshBusinessDate()
     }
 
     private fun openableAreas() = areas.filter { (_, implemented) -> implemented }.map { it.first }

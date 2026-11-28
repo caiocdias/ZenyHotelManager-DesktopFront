@@ -40,46 +40,46 @@ class ServerUrlResolverAttackTest {
 
     @Test
     fun tabsAroundNameEqualsAndValue() {
-        dotEnv("\tZENY_SERVER_URL\t=\thttp://tab:1\t\n")
-        assertEquals("http://tab:1", resolve())
+        dotEnv("\tZENY_SERVER_URL\t=\thttp://tab.local:1\t\n")
+        assertEquals("http://tab.local:1", resolve())
     }
 
     @Test
     fun bomWithCrlfOnFirstLineKey() {
-        dotEnv("﻿ZENY_SERVER_URL=http://bom:1\r\nOUTRA=x\r\n")
-        assertEquals("http://bom:1", resolve())
+        dotEnv("﻿ZENY_SERVER_URL=http://bom.local:1\r\nOUTRA=x\r\n")
+        assertEquals("http://bom.local:1", resolve())
     }
 
     @Test
     fun similarKeysAreNotMatched() {
         dotEnv(
-            "ZENY_SERVER_URL_X=http://x:1\nXZENY_SERVER_URL=http://y:1\n" +
-                "exportZENY_SERVER_URL=http://z:1\nzeny_server_url=http://w:1\n",
+            "ZENY_SERVER_URL_X=http://x.local:1\nXZENY_SERVER_URL=http://y.local:1\n" +
+                "exportZENY_SERVER_URL=http://z.local:1\nzeny_server_url=http://w.local:1\n",
         )
         assertEquals(default, resolve())
     }
 
     @Test
     fun lineWithoutEqualsIsIgnoredAndNextLineStillRead() {
-        dotEnv("ZENY_SERVER_URL\nZENY_SERVER_URL=http://ok:1\n")
-        assertEquals("http://ok:1", resolve())
+        dotEnv("ZENY_SERVER_URL\nZENY_SERVER_URL=http://ok.local:1\n")
+        assertEquals("http://ok.local:1", resolve())
     }
 
     @Test
     fun linesWithoutEqualsAloneFallToDefault() {
-        dotEnv("ZENY_SERVER_URL http://nope:1\nZENY_SERVER_URL\n")
+        dotEnv("ZENY_SERVER_URL http://nope.local:1\nZENY_SERVER_URL\n")
         assertEquals(default, resolve())
     }
 
     @Test
     fun indentedCommentIsIgnored() {
-        dotEnv("   # ZENY_SERVER_URL=http://comentado:1\n")
+        dotEnv("   # ZENY_SERVER_URL=http://comentado.local:1\n")
         assertEquals(default, resolve())
     }
 
     @Test
     fun unbalancedOrMismatchedQuotesFallThroughWithoutException() {
-        listOf("\"http://h:1", "http://h:1\"", "\"http://h:1'", "'http://h:1").forEach {
+        listOf("\"http://h.local:1", "http://h.local:1\"", "\"http://h.local:1'", "'http://h.local:1").forEach {
             dotEnv("ZENY_SERVER_URL=$it\n")
             assertEquals(default, resolve(), it)
         }
@@ -87,15 +87,15 @@ class ServerUrlResolverAttackTest {
 
     @Test
     fun inlineCommentAfterValueNeverProducesGarbageUrl() {
-        dotEnv("ZENY_SERVER_URL=http://h:1 # servidor\n")
+        dotEnv("ZENY_SERVER_URL=http://h.local:1 # servidor\n")
         val result = resolve()
-        assertEquals(true, result == "http://h:1" || result == default, result)
+        assertEquals(true, result == "http://h.local:1" || result == default, result)
     }
 
     @Test
     fun spacesInsideQuotesAreTrimmedByUrlParsing() {
-        dotEnv("ZENY_SERVER_URL=' http://q:1/ '\n")
-        assertEquals("http://q:1", resolve())
+        dotEnv("ZENY_SERVER_URL=' http://q.local:1/ '\n")
+        assertEquals("http://q.local:1", resolve())
     }
 
     @Test
@@ -106,20 +106,20 @@ class ServerUrlResolverAttackTest {
 
     @Test
     fun emptyEnvVariableFallsThroughToDotEnv() {
-        dotEnv("ZENY_SERVER_URL=http://dotenv:1\n")
-        assertEquals("http://dotenv:1", resolve(env = ""))
+        dotEnv("ZENY_SERVER_URL=http://dotenv.local:1\n")
+        assertEquals("http://dotenv.local:1", resolve(env = ""))
     }
 
     @Test
     fun invalidSavedFallsToEnvEvenWhenDotEnvPresent() {
-        dotEnv("ZENY_SERVER_URL=http://dotenv:1\n")
-        assertEquals("http://env:2", resolve(saved = "ftp://x", env = "http://env:2"))
+        dotEnv("ZENY_SERVER_URL=http://dotenv.local:1\n")
+        assertEquals("http://env.local:2", resolve(saved = "ftp://x", env = "http://env.local:2"))
     }
 
     @Test
     fun dangerousSchemesInEveryLayerFallToDefault() {
         dotEnv("ZENY_SERVER_URL=file:///etc/passwd\n")
-        assertEquals(default, resolve(saved = "javascript:alert(1)", env = "http://u:p@h"))
+        assertEquals(default, resolve(saved = "javascript:alert(1)", env = "http://u:p@h.local"))
     }
 
     @Test
@@ -131,15 +131,15 @@ class ServerUrlResolverAttackTest {
     @Test
     fun invalidUtf8BeforeKeyDoesNotBreakLaterLines() {
         val bad = byteArrayOf(0xFF.toByte(), 0xFE.toByte(), '\n'.code.toByte())
-        Files.write(dir.resolve(".env"), bad + "ZENY_SERVER_URL=http://ok:1\n".toByteArray())
-        assertEquals("http://ok:1", resolve())
+        Files.write(dir.resolve(".env"), bad + "ZENY_SERVER_URL=http://ok.local:1\n".toByteArray())
+        assertEquals("http://ok.local:1", resolve())
     }
 
     @Test
     fun hugeDotEnvStillFindsKeyAtTheEnd() {
         val filler = "# " + "x".repeat(200) + "\n"
-        dotEnv(filler.repeat(25_000) + "ZENY_SERVER_URL=http://late:1\n")
-        assertEquals("http://late:1", resolve())
+        dotEnv(filler.repeat(25_000) + "ZENY_SERVER_URL=http://late.local:1\n")
+        assertEquals("http://late.local:1", resolve())
     }
 
     @Test

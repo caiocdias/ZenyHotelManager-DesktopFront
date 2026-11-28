@@ -67,8 +67,10 @@ data class TaskDetailView(
  * Só com `housekeeping.tasks.read` nas [permissions] ela lê e assina o tópico `housekeeping`:
  * - `housekeeping.task` relê a tarefa por id e a aplica na linha (e no detalhe aberto) se a versão for maior que a
  *   conhecida (a linha da lista tem versão nula: aplica); a tarefa de outra data é ignorada, e a da data fora da lista
- *   entra pela recarga da primeira página, que preserva a ordem do servidor; a falha da releitura só perde a
- *   atualização ("Atualizar" relê);
+ *   entra pela recarga ([refresh]), que preserva a ordem do servidor; a falha da releitura só perde a atualização
+ *   ("Atualizar" relê);
+ * - a tarefa de data mais nova que a mostrada e que a data operacional avisa a casca ([onNewerBusinessDate]) e relê a
+ *   data operacional: sem `endofday.runs.read`, é assim que a virada do dia chega à lista;
  * - `housekeeping.assignment-plan`, o `reset` e o primeiro `ready` recarregam a lista; outro `type` é ignorado.
  *
  * Os nomes vêm com a leitura de cada um, lidos uma vez com sucesso (a falha tenta de novo na próxima recarga): o tipo
@@ -84,6 +86,7 @@ class HousekeepingTasksState(
     private val source: HousekeepingTasksSource,
     scope: CoroutineScope,
     permissions: Set<String>,
+    private val onNewerBusinessDate: () -> Unit = {},
 ) {
     private val reads = TASKS_READ in permissions
     private val readsTypes = CONFIG_READ in permissions
@@ -102,6 +105,13 @@ class HousekeepingTasksState(
     private var housekeeperNames: Map<String, String> = emptyMap()
     private var zone: ZoneId? = null
     private var closed = false
+
+    /** A data operacional lida por último (por [today] ou pela tarefa de data mais nova). */
+    private var operatingDate: BusinessDate? = null
+
+    /** A data de tarefa mais nova que já levou a reler a data operacional: outra tarefa dela não relê de novo. */
+    private var probedDate: BusinessDate? = null
+    private var followJob: Job? = null
 
     /** A data mostrada; nula até a data operacional chegar. */
     var date by mutableStateOf<BusinessDate?>(null)
@@ -208,7 +218,10 @@ class HousekeepingTasksState(
         }
     }
 
-    /** "Atualizar": relê a primeira página da data mostrada (sem ela, a data operacional); a lista fica à vista. */
+    /**
+     * "Atualizar": relê a data mostrada (sem ela, a data operacional) desde a primeira página, até cobrir as tarefas à
+     * vista; a lista fica à vista até a nova chegar.
+     */
     fun refresh() {
         val shownDate = date
         if (shownDate == null) today() else read(shownDate, keep = true)
@@ -255,7 +268,8 @@ class HousekeepingTasksState(
 
     /**
      * Uma geração nova: lê a primeira página de [target] (nula: a data operacional). Com [keep], a lista à vista fica
-     * até a nova chegar; sem ele (outra data), some na hora.
+     * até a nova chegar, e as páginas são relidas até cobrir as tarefas que estavam à vista (ou até acabarem); sem ele
+     * (outra data), a lista some na hora.
      */
     private fun read(
         target: BusinessDate?,
@@ -264,6 +278,7 @@ class HousekeepingTasksState(
         if (closed || !reads) return
         listJob?.cancel()
         val mine = ++generation
+        val wanted = if (keep) shown.size else 0
         pager = null
         hasMore = false
         loading = true
@@ -279,7 +294,14 @@ class HousekeepingTasksState(
                     loadNames()
                     val names = if (readsSchedule) optional { source.scheduledNames(day) } else null
                     val next = CursorPager(PAGE_LIMIT) { cursor, limit -> source.tasksOf(day, cursor, limit) }
-                    val items = next.next()
+                    var items = next.next()
+                    // Limite de páginas: um servidor que alterna cursores com tarefas repetidas não prende o laço.
+                    var pages = 1
+                    while (next.hasMore && items.size < wanted && pages < rereadPages(wanted)) {
+                        val known = items.map { it.id }.toSet()
+                        items = items + next.next().filter { it.id !in known }
+                        pages++
+                    }
                     currentCoroutineContext().ensureActive()
                     if (mine != generation) return@launch
                     housekeeperNames = names.orEmpty()
@@ -298,12 +320,18 @@ class HousekeepingTasksState(
             }
     }
 
+    /** As páginas que a releitura lê, no máximo, para cobrir [wanted] tarefas: as que cabem nelas e mais uma. */
+    private fun rereadPages(wanted: Int): Int = (wanted + PAGE_LIMIT - 1) / PAGE_LIMIT + 1
+
     /** A data operacional (e o fuso do hotel), marcada no campo se a geração [mine] ainda for a corrente. */
     private suspend fun businessDate(mine: Int): BusinessDate {
         val day = source.businessDay()
         currentCoroutineContext().ensureActive()
         day.zone?.let { zone = it }
-        if (mine == generation) mark(day.date)
+        if (mine == generation) {
+            operatingDate = day.date
+            mark(day.date)
+        }
         return day.date
     }
 
@@ -376,7 +404,9 @@ class HousekeepingTasksState(
                     currentCoroutineContext().ensureActive()
                     return@launch
                 }
-            if (closed || mine != generation || task.date != day) return@launch
+            if (closed) return@launch
+            if (task.date.value > day.value) followNewerDate(task.date)
+            if (mine != generation || task.date != day) return@launch
             val index = shown.indexOfFirst { it.id == task.id }
             when {
                 index < 0 -> {
@@ -389,6 +419,34 @@ class HousekeepingTasksState(
                 }
             }
         }
+    }
+
+    /**
+     * A tarefa de [taskDate], mais nova que a mostrada e que a data operacional: a virada pode ter passado sem aviso
+     * (quem não tem `endofday.runs.read` não assina o fechamento). Avisa a casca ([onNewerBusinessDate]) e relê a data
+     * operacional; se ela avançou e a lista mostrava a anterior, a lista passa à nova. Uma vez por data de tarefa (a
+     * leitura que falha deixa a próxima tentar); a resposta que não passa da data operacional conhecida não muda nada.
+     */
+    private fun followNewerDate(taskDate: BusinessDate) {
+        val known = listOfNotNull(date, operatingDate, probedDate).maxOfOrNull { it.value }
+        if (known != null && taskDate.value <= known) return
+        probedDate = taskDate
+        onNewerBusinessDate()
+        followJob?.cancel()
+        followJob =
+            ownScope.launch {
+                val day = optional { source.businessDay() }
+                currentCoroutineContext().ensureActive()
+                if (closed) return@launch
+                // Sem a leitura, a próxima tarefa dessa data tenta de novo.
+                if (day == null) probedDate = null
+                val current = operatingDate
+                if (day == null || (current != null && day.date.value <= current.value)) return@launch
+                day.zone?.let { zone = it }
+                val following = date == current
+                operatingDate = day.date
+                if (following) show(day.date)
+            }
     }
 
     private fun publish() {

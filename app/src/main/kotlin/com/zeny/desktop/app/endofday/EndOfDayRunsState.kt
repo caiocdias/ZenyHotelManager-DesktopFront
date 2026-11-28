@@ -77,7 +77,8 @@ data class RunDetailView(
  *
  * "Fechar o dia" ([askStart], [confirmStart], [cancelStart]) e "Retomar" ([resume], só na execução aberta `FAILED`)
  * ficam no [EndOfDayWrites], com o [approval] da sessão (nulo fora da casca); a execução disparada abre no detalhe e
- * segue pelo tópico.
+ * segue pelo tópico. Na casca, as escritas são as da [session]: sair da área não cancela a que voa, e a aba que nasce
+ * na volta mostra o resultado dela (ou segue ocupada até ele); sem a [session], são da aba e fecham com ela.
  *
  * Os instantes vão no fuso do hotel, lido uma vez com sucesso (sem ele, "—"). As mutações correm no escopo da UI.
  * [close] cancela a assinatura e o que voa.
@@ -88,6 +89,7 @@ class EndOfDayRunsState(
     private val scope: CoroutineScope,
     permissions: Set<String>,
     approval: ApprovalCoordinator? = null,
+    session: EndOfDaySession? = null,
 ) {
     private val reads = RUNS_READ in permissions
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -125,7 +127,10 @@ class EndOfDayRunsState(
     /** A falha da última leitura da lista ou, sem ela, a do detalhe aberto. */
     val error: ApiError? get() = listError ?: detailError
 
-    private val writes = EndOfDayWrites(source, ownScope, approval, WritesHost())
+    private val writesHost = WritesHost()
+
+    /** As da [session], que sobrevivem a esta aba, ou, sem ela (fora da casca), as da própria aba. */
+    private val writes = session?.writes ?: EndOfDayWrites(source, ownScope, approval)
 
     /** O texto da confirmação de "Fechar o dia", com a data que vai ao servidor; nulo com o diálogo fechado. */
     val confirmation: String? get() = writes.confirming?.let(EndOfDayText::confirmStart)
@@ -144,6 +149,8 @@ class EndOfDayRunsState(
             ownScope.launch { listen() }
             reloadList()
         }
+        // Depois da primeira leitura: o que uma escrita terminada sem aba pediu vale sobre ela.
+        writes.attach(writesHost)
     }
 
     /** Abre a execução [runId]; a leitura da que estava aberta é cancelada. */
@@ -241,6 +248,7 @@ class EndOfDayRunsState(
     fun close() {
         closed = true
         jobs.cancel()
+        writes.detach(writesHost)
     }
 
     override fun toString(): String =

@@ -40,6 +40,8 @@ import com.zeny.desktop.app.checklists.ChecklistText
 import com.zeny.desktop.app.checklists.ChecklistsScreen
 import com.zeny.desktop.app.checklists.photoPortOf
 import com.zeny.desktop.app.endofday.EndOfDayArea
+import com.zeny.desktop.app.endofday.EndOfDaySession
+import com.zeny.desktop.app.endofday.LocalEndOfDaySession
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsScreen
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsState
 import com.zeny.desktop.app.folio.FolioAccounts
@@ -209,43 +211,62 @@ internal fun AppRoot(
             }
 
             Screen.Shell -> {
-                val connection = remember { controller.requireConnection() }
-                // A casca e a aprovação são da sessão vigente: outra sessão, mesmo sem passar pelo login, as recria
-                // e nunca mostra o nome nem o menu do usuário anterior. A área aberta segue só se o menu novo a tem.
-                val sessionId by remember(connection) { connection.activeSessionIds() }
-                    .collectAsState(connection.state.value.activeSessionId())
-                val previous = remember { PreviousShell() }
-                val state =
-                    remember(sessionId) {
-                        ShellState(connection, devMode, scope, restoreArea = previous.shell?.selected)
-                            .also { previous.shell = it }
-                    }
-                val approvals = remember(sessionId) { sessionApprovals(controller, scope) }
-                // Sair da casca (logout, sessão encerrada) cancela a carga em voo e a aprovação pendente.
-                DisposableEffect(state, approvals) {
-                    onDispose {
-                        state.close()
-                        approvals.close()
-                    }
-                }
-                CompositionLocalProvider(
-                    LocalApprovalCoordinator provides approvals,
-                    LocalApprovalCoordinatorOrNull provides approvals,
-                ) {
-                    // A área recebe o conjunto lido por esta casca e o `sessionId` dela (ADR 0013); a de caixa relê o
-                    // turno do topo depois de abrir ou fechar um turno.
-                    ShellScreen(
-                        state,
-                        onLogout = { scope.launch { controller.logout() } },
-                        notifications = rememberSessionBell(connection, sessionId, scope),
-                    ) { area, permissions ->
-                        ShellArea(area, connection, sessionId, permissions, state)
-                    }
-                    insideShell()
-                    ApprovalHost(approvals)
-                }
+                SessionShell(controller, devMode, scope, insideShell)
             }
         }
+    }
+}
+
+/**
+ * A casca da sessão vigente, com o que vive enquanto ela vive: o estado da casca, o coordenador de aprovação e as
+ * escritas do fechamento do dia, recriados por outra sessão e fechados ao sair da casca.
+ */
+@Composable
+private fun SessionShell(
+    controller: AppController,
+    devMode: Boolean,
+    scope: CoroutineScope,
+    insideShell: @Composable () -> Unit,
+) {
+    val connection = remember { controller.requireConnection() }
+    // A casca e a aprovação são da sessão vigente: outra sessão, mesmo sem passar pelo login, as recria
+    // e nunca mostra o nome nem o menu do usuário anterior. A área aberta segue só se o menu novo a tem.
+    val sessionId by remember(connection) { connection.activeSessionIds() }
+        .collectAsState(connection.state.value.activeSessionId())
+    val previous = remember { PreviousShell() }
+    val state =
+        remember(sessionId) {
+            ShellState(connection, devMode, scope, restoreArea = previous.shell?.selected)
+                .also { previous.shell = it }
+        }
+    val approvals = remember(sessionId) { sessionApprovals(controller, scope) }
+    // "Fechar o dia" e "Retomar" vivem com a sessão: a troca de área não os cancela.
+    val endOfDay = remember(sessionId) { connection.endOfDaySource()?.let { EndOfDaySession(it, scope, approvals) } }
+    // Sair da casca (logout, sessão encerrada) cancela a carga em voo, a aprovação pendente e o fechamento do dia
+    // em voo.
+    DisposableEffect(state, approvals, endOfDay) {
+        onDispose {
+            state.close()
+            approvals.close()
+            endOfDay?.close()
+        }
+    }
+    CompositionLocalProvider(
+        LocalApprovalCoordinator provides approvals,
+        LocalApprovalCoordinatorOrNull provides approvals,
+        LocalEndOfDaySession provides endOfDay,
+    ) {
+        // A área recebe o conjunto lido por esta casca e o `sessionId` dela (ADR 0013); a de caixa relê o
+        // turno do topo depois de abrir ou fechar um turno.
+        ShellScreen(
+            state,
+            onLogout = { scope.launch { controller.logout() } },
+            notifications = rememberSessionBell(connection, sessionId, scope),
+        ) { area, permissions ->
+            ShellArea(area, connection, sessionId, permissions, state)
+        }
+        insideShell()
+        ApprovalHost(approvals)
     }
 }
 
@@ -270,6 +291,7 @@ private fun ShellArea(
         onOpenShift = { state.select(Area.ACCOUNTS) },
         user = state.user,
         onHotelChanged = state::refreshHotel,
+        onNewerBusinessDate = state::refreshBusinessDate,
     )
 }
 
@@ -337,7 +359,8 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
  * quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas
  * Reservas e "Ir para o caixa" no Fechamento do dia (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o
  * atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem leitura),
- * que a Governança, os Checklists e o Fechamento do dia recebem.
+ * que a Governança, os Checklists e o Fechamento do dia recebem. [onNewerBusinessDate] é o que a Governança chama ao
+ * ver tarefa de data mais nova (a casca relê a data operacional do topo).
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -350,13 +373,14 @@ internal fun AreaContent(
     onOpenShift: () -> Unit = {},
     user: SessionUser? = null,
     onHotelChanged: () -> Unit = {},
+    onNewerBusinessDate: () -> Unit = {},
 ) {
     when (area) {
         Area.RECEPTION -> ReceptionArea(connection, sessionId, permissions, onOpenShift)
         Area.RESERVATIONS -> ReservationsArea(connection, sessionId, permissions, onOpenShift)
         Area.ACCOUNTS -> CashierArea(connection, sessionId, permissions, onShiftChanged)
         Area.GUESTS -> GuestsArea(connection, sessionId, permissions)
-        Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
+        Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user, onNewerBusinessDate)
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
         Area.END_OF_DAY -> EndOfDayArea(connection, sessionId, permissions, onOpenShift, user)
@@ -1104,6 +1128,7 @@ private fun HousekeepingArea(
     sessionId: String?,
     permissions: Set<String>,
     user: SessionUser?,
+    onNewerBusinessDate: () -> Unit,
 ) {
     val source = remember(connection) { connection.roomsSource() }
     val tasksSource = remember(connection) { connection.housekeepingTasksSource() }
@@ -1124,7 +1149,7 @@ private fun HousekeepingArea(
             val rooms = roomsSource?.let { rememberHousekeepingRooms(it, sessionId, permissions, user, scope) }
             val tasks =
                 remember(tasksPort, sessionId, permissions) {
-                    tasksPort?.let { HousekeepingTasksState(it, scope, permissions) }
+                    tasksPort?.let { HousekeepingTasksState(it, scope, permissions, onNewerBusinessDate) }
                 }
             val request =
                 remember(tasks) {

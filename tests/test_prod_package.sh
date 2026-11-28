@@ -58,6 +58,27 @@ assert_eq "" "$(git -C "$front" status --porcelain -- build)" "git status do fro
 assert_eq "0" "$(grep -vc $'\r$' "$pkg/Zeny.cmd")" "Zeny.cmd com CRLF em toda linha"
 assert_contains "$(cat "$pkg/Zeny.cmd")" 'javaw' "Zeny.cmd usa javaw"
 assert_contains "$(cat "$pkg/Zeny.cmd")" '%~dp0app\zeny-desktop.jar' "Zeny.cmd aponta o JAR relativo ao .cmd"
+# ordem da busca do javaw: o JDK 25 do Temurin, o JAVA_HOME e, por último, o PATH
+cmd_text="$(tr -d '\r' <"$pkg/Zeny.cmd")"
+# linha_de TEXTO : número da primeira linha do Zeny.cmd que contém TEXTO (vazio se nenhuma).
+linha_de() { grep -nF -- "$1" <<<"$cmd_text" | head -1 | cut -d: -f1; }
+temurin="$(linha_de '%ProgramFiles%\Eclipse Adoptium\jdk-25*')"
+java_home="$(linha_de '%JAVA_HOME%\bin\javaw.exe')"
+no_path="$(linha_de 'where javaw')"
+for v in temurin java_home no_path; do
+  [[ -n "${!v}" ]] || _assert_fail "Zeny.cmd procura o javaw em $v"
+done
+if [[ -n "$temurin" && -n "$java_home" ]] && ((temurin >= java_home)); then
+  _assert_fail "Zeny.cmd procura o Temurin 25 antes do JAVA_HOME"
+fi
+if [[ -n "$java_home" && -n "$no_path" ]] && ((java_home >= no_path)); then
+  _assert_fail "Zeny.cmd procura o JAVA_HOME antes do PATH"
+fi
+assert_contains "$cmd_text" \
+  "Java não encontrado. Instale o JDK 25 (Eclipse Temurin 25) conforme o LEIA-ME.md e abra o Zeny de novo." \
+  "Zeny.cmd explica em pt-BR quando falta o Java"
+assert_contains "$cmd_text" $'\npause\n' "Zeny.cmd espera uma tecla sem o Java"
+assert_contains "$cmd_text" 'start "" "%JAVAW%" -jar "%~dp0app\zeny-desktop.jar"' "Zeny.cmd abre o JAR com o javaw achado"
 # nenhuma propriedade da JVM (-D) nem trustStore: só a cadeia de confiança padrão do JDK
 assert_eq "0" "$(grep -ciE -- '(^|[[:space:]])-D|trustStore' "$pkg/Zeny.cmd" || true)" "Zeny.cmd sem -D nem trustStore"
 

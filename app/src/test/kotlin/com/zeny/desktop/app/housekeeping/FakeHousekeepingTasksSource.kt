@@ -359,8 +359,12 @@ internal class FakeHousekeepingTasksSource : HousekeepingTasksSource {
         return schedules[date].orEmpty().associate { it.employeeId to it.employeeName }
     }
 
+    /** Cada leitura da data operacional espera pelo próximo, quando há (e devolve o que ele traz). */
+    val heldBusinessDays = ArrayDeque<CompletableDeferred<BusinessDay>>()
+
     override suspend fun businessDay(): BusinessDay {
         businessDayRequests++
+        heldBusinessDays.removeFirstOrNull()?.let { return it.await() }
         businessDayFailure?.let { throw it }
         return BusinessDay(businessDate, zone)
     }

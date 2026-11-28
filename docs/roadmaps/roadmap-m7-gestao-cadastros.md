@@ -270,7 +270,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #concluida | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
-| E18 | Correções da verificação de 28/11 | #pendente | — | Fechamento do dia sem cancelamento silencioso, `http://` só na rede local, virada do dia sem permissão de fechamento, roteiro e `Zeny.cmd` completos |
+| E18 | Correções da verificação de 28/11 | #concluida | — | Fechamento do dia sem cancelamento silencioso, `http://` só na rede local, virada do dia sem permissão de fechamento, roteiro e `Zeny.cmd` completos |
 | E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
 
 **Gate**
@@ -1331,7 +1331,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E18 — Correções da verificação de 28/11 — #pendente
+## E18 — Correções da verificação de 28/11 — #concluida
 
 **Objetivo:** corrigir os três defeitos Importantes e as lacunas do roteiro e do pacote achados na verificação independente de 2026-11-28 (sobre a `main` em `34ed598`, intervalo `e042c89..34ed598`), antes da tag de inauguração.
 
@@ -1359,12 +1359,12 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Critérios de aceite:**
 
-- [ ] Teste: trocar de área durante o fechar não perde o resultado; a tela mostra o resultado, ou o resultado desconhecido, ao voltar.
-- [ ] Teste: `http://192.168.0.10:8088` e `http://localhost:8088` são aceitos, `http://hotel.exemplo.com` é recusado com a mensagem, e `https://` continua aceito.
-- [ ] Teste: usuário sem `endofday.runs.read` vê a data nova depois da virada, ao entrar na área ou ao chegar tarefa de data mais nova.
-- [ ] Teste: `0.500` não vira 500 na derivação.
-- [ ] O roteiro e o `Zeny.cmd` trazem cada item do escopo (inspeção do diff).
-- [ ] Gate do projeto verde.
+- [x] Teste: trocar de área durante o fechar não perde o resultado; a tela mostra o resultado, ou o resultado desconhecido, ao voltar.
+- [x] Teste: `http://192.168.0.10:8088` e `http://localhost:8088` são aceitos, `http://hotel.exemplo.com` é recusado com a mensagem, e `https://` continua aceito.
+- [x] Teste: usuário sem `endofday.runs.read` vê a data nova depois da virada, ao entrar na área ou ao chegar tarefa de data mais nova.
+- [x] Teste: `0.500` não vira 500 na derivação.
+- [x] O roteiro e o `Zeny.cmd` trazem cada item do escopo (inspeção do diff).
+- [x] Gate do projeto verde.
 
 **Validação obrigatória:**
 
@@ -1382,12 +1382,34 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e18.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e18.md). Revisão de arquitetura dispensada (sem ADR, contrato, migração, fronteira nem peça de runtime; a §6.3 do design já previa `http://` só na rede local); a revisão final confirmou a dispensa contra o diff.
+- Commits: `bb62196..` (MERGE_BASE `bb62196`, depois do plano), na `roadmap/m7-gestao-cadastros`:
+  - Task 1 (conexão): `f727bce` (`Zeny.cmd`), `35613a0` (roteiro e PF-09), `399ee60` (`ServerUrl.check` no login e no resolvedor), `f50b04a` (nome `PLAIN_HTTP_OUTSIDE_LAN`, para o teste-trava contra bypass de certificado); testador `9431d20` (hosts `.local` nos testes de ataque que esperavam `http://` público aceito).
+  - Task 2 (fechamento na sessão): `b17748a`.
+  - Task 3 (data, derivação, páginas): `0946cd5`, `2844981`, `ec25a82`.
+  - Testador de etapa: `957cc04` (25 casos em 5 arquivos e `tests/test_zeny_cmd_ataque.sh`, todos verdes, nenhum defeito).
+  - Correção da revisão final: `54f512a`, `72a5ade`, `fe236ba`, `070c4eb` (desenvolvedor); `d0dc1e0`, `d7f44bc` (testador).
+- Revisão final (`revisor-seguranca`, opus, sobre `bb62196..20784a2`): 0 Críticos, 2 Importantes, 7 Menores. Corrigidos na rodada única: I1 (seis ataques ao `.env` que passavam sem testar o parser, agora com hosts `.local`), I2 (a ligação casca ← governança ganhou teste de UI, `HousekeepingNewerDateShellAtaqueTest`, confirmado por mutação), M1 (o login trata o resultado inteiro do `check`, e o `AppController.login` recusa `http://` fora da rede local sem conectar), M2 (a recarga das páginas tem limite) e M4 (plano B com o login próprio do gerente). Sem Crítico, sem re-revisão; o orquestrador conferiu no diff que cada Importante foi tratado.
+- Gate: `./gradlew build` + `bash tests/run.sh` verde no HEAD integrado (linhas-chave no relatório do lote). Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found"; nenhuma dependência mudou. Integridade (`--base bb62196`): exit 1, só `ASSERCAO_REMOVIDA` de troca de host para `.local` (mudança deliberada de contrato) e do teste próprio do "Atualizar" (asserções mais fortes), todos justificados pela revisora.
+- Critérios verificados:
+  - [x] Trocar de área durante o fechar não perde o resultado nem o desconhecido: `EndOfDayShellTest` (`leavingTheAreaKeepsTheStartResult`, `leavingTheAreaKeepsTheUnknownOutcome`, `leavingTheAreaKeepsTheResumeResult`, `returningWhileInFlightDoesNotResend`, `sessionEndDropsThePendingWrite`) e `EndOfDaySessionAtaqueTest`.
+  - [x] `http://192.168.0.10:8088` e `http://localhost:8088` aceitos, `http://hotel.exemplo.com` recusado com "Endereço sem criptografia fora da rede local. Use https://endereço.", `https://` aceito: `ServerUrlTest`, `LoginStateTest`, `ServerUrlPlainHttpAttackTest`, `LoginPlainHttpAtaqueTest`, `AppControllerTest::plainHttpOutsideLanIsRefusedWithoutConnecting`.
+  - [x] Sem `endofday.runs.read`, a data nova aparece ao entrar na área ou ao chegar tarefa de data mais nova: `ShellStateTest::selectingAnAreaRereadsTheBusinessDate`, `staleBusinessDateReadDoesNotWin`, `HousekeepingTasksStateTest::newerTaskDateRereadsTheBusinessDate`, `planOfAClosedDayIsNotPublished`, `HousekeepingNewerDateShellAtaqueTest`.
+  - [x] `0.500` não vira 500: `RatePlanDerivationStateTest::leadingZeroThousandsIsRefused`, `DerivationAmountAtaqueTest`.
+  - [x] Roteiro e `Zeny.cmd` com cada item do escopo: inspeção do diff pela revisora; `tests/test_roteiro_inauguracao.sh`, `tests/test_prod_package.sh`, `tests/test_zeny_cmd_ataque.sh`.
+  - [x] Gate do projeto verde.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - **`http://` público recusado só no app, não no `demo-seed`** (R3): a regra fica em `ServerUrl.check`, aplicada no login, no `AppController.login` e no endereço inicial; o `ServerUrl.parse` segue estrutural, e o `demo-seed` e o `smokeTest` (ferramentas de desenvolvimento, fora do pacote de produção) ainda aceitam `http://` para qualquer host. Contra: um ponto de entrada novo de endereço precisa lembrar do `check` (a defesa no `AppController` cobre o login).
+  - **`http://[::1]` aceito como loopback** (R4), além da lista da spec. Nomes de rótulo único (`http://RECEPCAO-PC:8088`), CGNAT/Tailscale (`100.64.0.0/10`) e IPv6 ULA ficam recusados pela lista fechada; se o hotel usar um deles sem TLS, a lista precisa crescer.
+  - **"Atualizar" manual também mantém as páginas carregadas** (R6), como a recarga automática.
+  - **Plano B do roteiro com o login próprio do gerente** (R8), nunca o do administrador. O roteiro não diz como esse login é criado sem a E05 e sem a carga: depende de E05 ou E17.
+  - **PF-09** registrado (limpar o banco da VPS depois do ensaio e a data operacional da abertura); a captura está na Inbox do brain. Até a resposta, o responsável pelo servidor decide como limpar.
+- Dívida (Menores abertos, não bloqueiam):
+  - M3 `tools/prod-package/Zeny.cmd`: não testado em Windows real (`chcp 65001`, ordem do `for /d` entre `jdk-25.*`, `where javaw` na pasta atual). Testar no PC do hotel antes de 03/12 nos três cenários (Temurin, só `JAVA_HOME`, sem Java).
+  - M5 janela de um GET no "Publicar" do plano da governança; o servidor recusa com `422 ASSIGNMENT_PLAN_DATE_INVALID`. Observação do testador: sem evento de tarefa, a virada só aparece ao trocar de área.
+  - M6 a confirmação aberta de "Fechar o dia" reaparece ao voltar à área (segura: a data é relida antes do envio).
+  - M7 valor fixo da derivação aceita `0001` (observação do testador).
+- Notas para a próxima etapa: a escrita do fechamento vive em `EndOfDaySession` (criada no `SessionShell` de `AppRoot.kt`, junto da aprovação), e a governança avisa a casca da data nova por `onNewerBusinessDate`. Testes que usam `http://<host>` no login ou no resolvedor precisam de host da rede local (`*.local`). O gate roda `detektTest`: o trio da verificação rápida (`detekt`) não o cobre.
 
 ---
 
@@ -1522,3 +1544,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-28 — **lote 4 do M7** (orquestrador, não interativo): a E02 (temporadas, planos e derivação) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (o "Recarregar" do `412` da derivação adiantava o `ETag` do formulário do plano e permitia desfazer a alteração de outro usuário), corrigido na rodada única com os 2 Importantes; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E03.
 - 2026-11-28 — **lote 5 do M7** (orquestrador, não interativo): a E03 (preços, restrições e políticas) fechou `#concluida`, com os pacotes como resíduo (dependem dos códigos de lançamento da E07). A revisão final bloqueou com 1 Crítico (faixa de criança vazia ia com `amount` nulo, que o servidor recusa), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `ab320503d1fa`), sem trocar o pin. A próxima do recorte é a E17.
 - 2026-11-28 — **segunda leva do recorte de inauguração** (decisões do usuário): etapa nova **E18** (correções da verificação de 28/11), logo depois da E03 na ordem do recorte; a **E04** entra no fim do recorte (captação de grupos); os pacotes deixados pela E03 entram na E07; a build de 03/12 sai da tag `inauguracao-2026-12-03`; depois do recorte, antes de 03/12, seguem E10, E13, E08, E09, E12, E14 e E15, que vão à VPS numa atualização posterior. Tags inalteradas.
+- 2026-11-28 — **lote 6 do M7** (orquestrador, não interativo): a E18 (correções da verificação de 28/11) fechou `#concluida`. A revisão final aprovou com ressalvas (0 Críticos, 2 Importantes de teste e 7 Menores); os Importantes e três Menores foram corrigidos na rodada única. `http://` passa a valer só para a rede local no app; o `demo-seed` fica fora (decisão revisável no handoff). Pedido PF-09 ao servidor (limpar o banco da VPS depois do ensaio). Pré-voo: aditivo (código 11, alvo `e87166751a7e`), sem trocar o pin. A próxima do recorte é a E17.

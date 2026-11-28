@@ -130,7 +130,7 @@ class AppControllerAtaqueTest {
     }
 
     private val serverA = ServerUrl.parse("http://localhost:8088")!!
-    private val serverB = ServerUrl.parse("http://outro:9090")!!
+    private val serverB = ServerUrl.parse("http://outro.local:9090")!!
 
     private class Rig(
         scope: CoroutineScope,
@@ -514,7 +514,11 @@ class AppControllerAtaqueTest {
             runCurrent()
             val outcomeA = slowA.await()
 
-            assertEquals("http://outro:9090", r.settings.serverUrl, "o login velho de A sobrescreveu o servidor salvo")
+            assertEquals(
+                "http://outro.local:9090",
+                r.settings.serverUrl,
+                "o login velho de A sobrescreveu o servidor salvo",
+            )
             assertEquals("bia", r.settings.lastLogin)
             assertTrue(outcomeA !is LoginOutcome.Success, "o login de A não vale: a conexão já foi substituída")
             assertEquals(Screen.Shell, r.controller.screen.value)
@@ -676,7 +680,7 @@ class AppControllerAtaqueTest {
                 assertEquals(Screen.Login, reopened.screen.value)
                 assertNull(reopened.connection)
                 assertEquals(1, created.size, "reabrir não cria conexão")
-                assertEquals("http://outro:9090", reopenedSettings.serverUrl)
+                assertEquals("http://outro.local:9090", reopenedSettings.serverUrl)
                 assertEquals("ana", reopenedSettings.lastLogin)
                 val keys = node.keys().toSet()
                 assertTrue(setOf("serverUrl", "lastLogin", "deviceId").containsAll(keys), "$keys")

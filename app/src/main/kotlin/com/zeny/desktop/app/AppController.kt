@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.login.LoginBackend
 import com.zeny.desktop.app.login.LoginOutcome
+import com.zeny.desktop.app.login.credentialAddressProblem
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
@@ -83,6 +84,8 @@ class AppController(
         login: String,
         password: String,
     ): LoginOutcome {
+        // Em profundidade: a tela já recusa, mas nenhum caminho leva a senha a um endereço que o check recusa.
+        credentialAddressProblem(url)?.let { return LoginOutcome.Failed(it) }
         val conn = connectionFor(url)
         return try {
             conn.login(login, password)

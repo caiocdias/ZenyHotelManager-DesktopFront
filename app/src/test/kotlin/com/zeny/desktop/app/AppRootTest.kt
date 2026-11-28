@@ -100,7 +100,7 @@ class AppRootTest {
     @Test
     fun startsOnLoginWithSavedServerAndLastLogin() =
         runComposeUiTest {
-            val settings = MemorySettings(serverUrl = "http://salvo:9000", lastLogin = "ana")
+            val settings = MemorySettings(serverUrl = "http://salvo.local:9000", lastLogin = "ana")
             setContent {
                 val scope = rememberCoroutineScope()
                 val controller =
@@ -109,7 +109,7 @@ class AppRootTest {
                     }
                 ZenyTheme { AppRoot(controller, devMode = false) }
             }
-            onNodeWithTag("login-server").assertTextContains("http://salvo:9000")
+            onNodeWithTag("login-server").assertTextContains("http://salvo.local:9000")
             onNodeWithTag("login-user").assertTextContains("ana")
             onNodeWithText("Entrar").assertExists()
         }

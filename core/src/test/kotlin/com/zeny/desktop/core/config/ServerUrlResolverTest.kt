@@ -34,20 +34,20 @@ class ServerUrlResolverTest {
 
     @Test
     fun savedWins() {
-        writeEnv("ZENY_SERVER_URL=http://dotenv:1")
-        assertEquals("http://saved:1", resolve(saved = "http://saved:1", env = "http://env:1"))
+        writeEnv("ZENY_SERVER_URL=http://dotenv.local:1")
+        assertEquals("http://saved.local:1", resolve(saved = "http://saved.local:1", env = "http://env.local:1"))
     }
 
     @Test
     fun envSecond() {
-        writeEnv("ZENY_SERVER_URL=http://dotenv:1")
-        assertEquals("http://env:1", resolve(env = "http://env:1"))
+        writeEnv("ZENY_SERVER_URL=http://dotenv.local:1")
+        assertEquals("http://env.local:1", resolve(env = "http://env.local:1"))
     }
 
     @Test
     fun dotEnvThird() {
-        writeEnv("ZENY_SERVER_URL=http://dotenv:1")
-        assertEquals("http://dotenv:1", resolve())
+        writeEnv("ZENY_SERVER_URL=http://dotenv.local:1")
+        assertEquals("http://dotenv.local:1", resolve())
     }
 
     @Test
@@ -64,14 +64,14 @@ class ServerUrlResolverTest {
 
     @Test
     fun dotEnvSingleQuotesAndComments() {
-        writeEnv("#ZENY_SERVER_URL=http://comentado:1\nZENY_SERVER_URL='http://single:2'\n")
-        assertEquals("http://single:2", resolve())
+        writeEnv("#ZENY_SERVER_URL=http://comentado.local:1\nZENY_SERVER_URL='http://single.local:2'\n")
+        assertEquals("http://single.local:2", resolve())
     }
 
     @Test
     fun blankOrInvalidSourceFallsThrough() {
-        writeEnv("ZENY_SERVER_URL=http://dotenv:1")
-        assertEquals("http://dotenv:1", resolve(saved = "  ", env = "nao-e-url"))
+        writeEnv("ZENY_SERVER_URL=http://dotenv.local:1")
+        assertEquals("http://dotenv.local:1", resolve(saved = "  ", env = "nao-e-url"))
     }
 
     @Test
@@ -84,6 +84,16 @@ class ServerUrlResolverTest {
     fun unreadableDotEnvIsIgnored() {
         Files.createDirectory(dir.resolve(".env"))
         assertEquals("http://localhost:8088", resolve())
+    }
+
+    @Test
+    fun savedPublicHttpIsNotUsed() {
+        writeEnv("ZENY_SERVER_URL=http://hotel.exemplo.com\n")
+        assertEquals(
+            "https://env.exemplo.com",
+            resolve(saved = "http://hotel.exemplo.com", env = "https://env.exemplo.com"),
+        )
+        assertEquals("http://localhost:8088", resolve(saved = "http://hotel.exemplo.com:8088"))
     }
 
     @Test
