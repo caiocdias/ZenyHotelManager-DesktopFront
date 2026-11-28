@@ -8,14 +8,16 @@
 
 Decisão de prazo do usuário em 2026-11-27: um hotel real começa a usar o sistema em **2026-12-03 (quinta)**, com o servidor na VPS por HTTPS (D2 do servidor). Este marco chega a essa data só com a conexão de produção e o que o hotel usa no cadastro inicial; as demais etapas ficam para depois da inauguração, com as tags inalteradas.
 
-- **Ordem do recorte:** E16, E06, E01, E02, E03, E17, E05, E07.
+- **Ordem do recorte:** E16, E06, E01, E02, E03, E18, E17, E05, E07, E04. A E18 corrige o que a verificação de 28/11 achou no código já integrado, por isso vem primeiro. A E04 (grupos, bloqueios e inventário) entrou em 2026-11-28: captação de grupos é aquisição de clientes; depende só da E01, concluída. A E07 inclui o cadastro de pacotes que a E03 deixou para depois dela, porque um pacote exige código de lançamento.
 - **Calendário:** de sáb 28/11 a qua 02/12, execução das etapas do recorte, uma por sessão, em paralelo com o servidor; qui 03/12 até as 12:00, entrega da build (ver abaixo), sem etapa nova; a partir das 12:00 de qui 03/12, o usuário implanta na VPS, cadastra os dados reais pelas telas, valida no Windows com o roteiro de inauguração do front e faz o ensaio geral. O ritmo medido é de cerca de 3 h por etapa, e os lotes param por cota: o recorte é conservador de propósito.
 - **Linha de corte:** o que não estiver `#concluida` até a noite de qua 02/12 sai do recorte. O que de E05 e E07 não estiver concluído vira carga na E17.
 - **Entrega da build (qui 03/12, até as 12:00):** o pacote de produção da E16 gerado da `main` com o gate verde, com o `VERSAO.txt` (commit do front e servidor fixado). Nenhuma etapa começa depois da linha de corte. Na manhã de 03/12, só se fecha e integra o lote em andamento e se gera o pacote.
 - **Exceção ao pré-requisito (gate do M6):** por decisão de prazo do usuário em 2026-11-27, vale o recorte do M6 (`docs/roadmaps/roadmap-m6-governanca-operacao.md`, seção "Recorte de inauguração (03/12/2026)"): o M6 encerra para a inauguração com E01 a E06, E08, E09 e E11 concluídas e a branch dele integrada na `main`. As etapas do recorte começam assim, sem o gate E07 do M6.
 - **Exceção à regra 3 do `docs/roadmaps/README.md` (rodada do M0):** a rodada 6 fica para depois da inauguração. O front segue fixado em `c942a356df5f`. A `main` do servidor só avança com acréscimos, porque o `.github/scripts/check-api-breaking.sh` do servidor barra breaking change em `/api/v1`, e o pré-voo da regra 2 continua valendo: se acusar breaking change em operação usada pelo front, o lote para.
 - **Escolha:** enquanto o recorte tiver etapa não concluída, o passo "Escolha" do protocolo pega a primeira etapa elegível na ordem do recorte, não na do documento.
-- **Fica para depois da inauguração:** E04, E08, E09, E10, E12, E13, E14, E15 e o gate E11.
+- **Depois do recorte, antes de 03/12:** E10, E13, E08, E09, E12, E14 e E15, nessa ordem, com a mesma exceção ao pré-requisito. Entram na `main` depois da tag de inauguração e vão à VPS numa atualização posterior. Com o recorte concluído, a "Escolha" segue esta ordem.
+- **Tag de inauguração:** a build de 03/12 sai da tag anotada local `inauguracao-2026-12-03`, não da `main` (decisão do usuário em 2026-11-28). O orquestrador que fechar a última etapa pendente do conjunto formado pelo recorte do M7 e pela segunda leva do M6 cria a tag no merge dela na `main` (`git tag -a inauguracao-2026-12-03 -m ...`, sem push) e a registra no handoff. O que entra na `main` depois da tag vai à VPS numa atualização posterior. Correção para a build depois da tag vai numa branch `hotfix/inauguracao` criada da tag, com a tag movida para o merge dela e merge de volta na `main`.
+- **Fica para depois da inauguração:** o gate E11 e as telas que dependem da rodada 6 do M0 (fiscal, caução integrada, restaurante).
 
 ## Como usar
 
@@ -268,13 +270,14 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #concluida | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
+| E18 | Correções da verificação de 28/11 | #pendente | — | Fechamento do dia sem cancelamento silencioso, `http://` só na rede local, virada do dia sem permissão de fechamento, roteiro e `Zeny.cmd` completos |
 | E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
 
 **Gate**
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E11 | Gate do marco M7 | #pendente | E03, E04, E06, E07, E08, E09, E10, E12, E13, E15, E16, E17 | Roteiro do M7, cobertura do contrato e definição de pronto verificada |
+| E11 | Gate do marco M7 | #pendente | E03, E04, E06, E07, E08, E09, E10, E12, E13, E15, E16, E17, E18 | Roteiro do M7, cobertura do contrato e definição de pronto verificada |
 
 ---
 
@@ -1328,6 +1331,66 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
+## E18 — Correções da verificação de 28/11 — #pendente
+
+**Objetivo:** corrigir os três defeitos Importantes e as lacunas do roteiro e do pacote achados na verificação independente de 2026-11-28 (sobre a `main` em `34ed598`, intervalo `e042c89..34ed598`), antes da tag de inauguração.
+
+**Por que agora:** o código está na `main` e vai para o hotel em 03/12. Um defeito pode mandar a senha sem criptografia, e os outros escondem a virada do dia.
+
+**Dependências:** nenhuma.
+
+**Escopo:**
+
+- Fechamento do dia: trocar de área durante a chamada de fechar não pode cancelá-la sem aviso. A chamada roda no escopo da sessão ou, se cancelada, registra resultado desconhecido, e a tela avisa ao voltar. A verificação apontou `endofday/EndOfDayWrites.kt:106`, com o escopo da área de `EndOfDayScreen.kt:87`.
+- Endereço do servidor: `http://` é aceito só para endereço privado (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` e nomes `.local`). Para outro host, a tela recusa e pede `https://`. A verificação apontou `core/config/ServerUrl.kt:17`.
+- Virada do dia sem `endofday.runs.read`: a data operacional é relida ao entrar na área e quando chega tarefa de data mais nova. Assim, a Governanta não publica o plano de um dia já fechado. A verificação apontou `shell/ShellState.kt:256` e `HousekeepingTasksState.kt:212,379`.
+- Menores:
+  - a derivação de plano não aceita `0.500` como R$ 500 (`RatePlanDerivationState.kt:25`);
+  - a lista de tarefas não volta às primeiras 50 ao recarregar sozinha (`HousekeepingTasksState.kt:287`).
+- `docs/demo/roteiro-inauguracao.md`:
+  - plano B se E05, E07 ou E17 não fecharem;
+  - como limpar ou recriar o banco da VPS depois do ensaio geral e qual data operacional ela deve ter na abertura real, remetendo ao procedimento do servidor (`docs/operacao/implantacao.md` do servidor; se ele não cobrir, registrar o pedido `PF-NN`);
+  - em "Problemas comuns": o mapa que não atualiza (SSE no proxy) e a troca do JAR numa versão nova;
+  - como outra pessoa muda o status da UH na seção 5;
+  - o que fazer com pendência da FNRH que não se resolve na seção 11.
+- `Zeny.cmd`: mensagem clara quando falta `javaw`, e preferência pelo JDK 25 sobre um Java antigo no `PATH`.
+
+**Fora de escopo:** os Menores da "Dívida" de E16, E06, E01 e E02 que a verificação não citou; mudar o ambiente `zeny-front`.
+
+**Critérios de aceite:**
+
+- [ ] Teste: trocar de área durante o fechar não perde o resultado; a tela mostra o resultado, ou o resultado desconhecido, ao voltar.
+- [ ] Teste: `http://192.168.0.10:8088` e `http://localhost:8088` são aceitos, `http://hotel.exemplo.com` é recusado com a mensagem, e `https://` continua aceito.
+- [ ] Teste: usuário sem `endofday.runs.read` vê a data nova depois da virada, ao entrar na área ou ao chegar tarefa de data mais nova.
+- [ ] Teste: `0.500` não vira 500 na derivação.
+- [ ] O roteiro e o `Zeny.cmd` trazem cada item do escopo (inspeção do diff).
+- [ ] Gate do projeto verde.
+
+**Validação obrigatória:**
+
+- Gate do projeto (linha "gate do projeto" do `CLAUDE.md`) → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:** `Riscos:` inclui autenticação ou autorização, porque o `http://` leva a senha. Os achados e as linhas vêm do relatório da verificação de 2026-11-28; confira as linhas no código atual antes de planejar.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- Recusar `http://` fora da rede local pode quebrar quem testa com IP público sem TLS: a mensagem explica e o roteiro cita.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
 ## E17 — Carga inicial de implantação — #pendente
 
 **Objetivo:** carregar pela API, a partir de um arquivo que o usuário preenche (modelo gerado pela etapa), a configuração que ainda não tem tela no recorte de inauguração: tipos de limpeza, modelos de checklist mínimos, setores, departamentos e turnos mínimos e o que mais a governança automática precisar para funcionar. Na linha de corte, também usuários e roles (se a E05 não estiver concluída) e pontos de caixa e códigos de lançamento (se a E07 não estiver concluída).
@@ -1388,7 +1451,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Por que agora:** fecha a cobertura do servidor fixado.
 
-**Dependências:** E03, E04, E06, E07, E08, E09, E10, E12, E13, E15, E16, E17.
+**Dependências:** E03, E04, E06, E07, E08, E09, E10, E12, E13, E15, E16, E17, E18.
 
 **Escopo:**
 
@@ -1458,3 +1521,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-28 — **lote 3 do M7** (orquestrador, não interativo): a E01 (UHs, tipos, áreas e características) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (escolhas velhas entre as abas), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `e252453f2df3`), sem trocar o pin. A próxima do recorte é a E02.
 - 2026-11-28 — **lote 4 do M7** (orquestrador, não interativo): a E02 (temporadas, planos e derivação) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (o "Recarregar" do `412` da derivação adiantava o `ETag` do formulário do plano e permitia desfazer a alteração de outro usuário), corrigido na rodada única com os 2 Importantes; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E03.
 - 2026-11-28 — **lote 5 do M7** (orquestrador, não interativo): a E03 (preços, restrições e políticas) fechou `#concluida`, com os pacotes como resíduo (dependem dos códigos de lançamento da E07). A revisão final bloqueou com 1 Crítico (faixa de criança vazia ia com `amount` nulo, que o servidor recusa), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `ab320503d1fa`), sem trocar o pin. A próxima do recorte é a E17.
+- 2026-11-28 — **segunda leva do recorte de inauguração** (decisões do usuário): etapa nova **E18** (correções da verificação de 28/11), logo depois da E03 na ordem do recorte; a **E04** entra no fim do recorte (captação de grupos); os pacotes deixados pela E03 entram na E07; a build de 03/12 sai da tag `inauguracao-2026-12-03`; depois do recorte, antes de 03/12, seguem E10, E13, E08, E09, E12, E14 e E15, que vão à VPS numa atualização posterior. Tags inalteradas.
