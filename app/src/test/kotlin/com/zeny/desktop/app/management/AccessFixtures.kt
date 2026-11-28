@@ -76,14 +76,13 @@ private fun permission(
     description: String,
     scopes: List<PermissionResponse.ScopesItem> = listOf(PermissionResponse.ScopesItem.ALL),
     limits: List<LimitDefinitionResponse> = emptyList(),
-    sensitive: Boolean = false,
 ) = PermissionResponse(
     code = code,
     description = description,
     limits = limits,
     module = module,
     scopes = scopes,
-    sensitive = sensitive,
+    sensitive = false,
 )
 
 /** O catálogo, com os módulos intercalados de propósito: o agrupamento segue a primeira aparição de cada um. */
@@ -96,16 +95,14 @@ internal fun accessCatalog(): List<PermissionResponse> =
             "billing",
             "Estornar um lançamento",
             limits = listOf(limitDef("max_amount", LimitDefinitionResponse.Unit.MONEY, "Valor máximo do estorno")),
-            sensitive = true,
-        ),
+        ).copy(sensitive = true),
         permission(
             P_POSTINGS_ADJUST,
             "billing",
             "Ajustar um lançamento",
             limits = listOf(limitDef("max_amount", LimitDefinitionResponse.Unit.MONEY, "Valor máximo do ajuste")),
-            sensitive = true,
-        ),
-        permission(P_ROLES_MANAGE, "iam", "Criar e alterar perfis de acesso", sensitive = true),
+        ).copy(sensitive = true),
+        permission(P_ROLES_MANAGE, "iam", "Criar e alterar perfis de acesso").copy(sensitive = true),
         permission(
             P_DISCOUNT,
             "rates",
@@ -438,7 +435,7 @@ internal class FakeAccessSource(
         calls += call.copy(token = token)
         gate?.await()
         if (needsApproval && token == null) {
-            throw ApiError.ApprovalRequired("iam.roles", P_ROLES_MANAGE, call.id ?: "", null, null)
+            throw ApiError.ApprovalRequired("iam.roles", P_ROLES_MANAGE, call.id.orEmpty(), null, null)
         }
         failWith?.let {
             failWith = null
@@ -463,7 +460,7 @@ internal class FakeAccessSource(
         userCalls += call.copy(token = token)
         gate?.await()
         if (needsApproval && token == null) {
-            throw ApiError.ApprovalRequired("iam.users", P_USERS_MANAGE, call.id ?: "", null, null)
+            throw ApiError.ApprovalRequired("iam.users", P_USERS_MANAGE, call.id.orEmpty(), null, null)
         }
         failWith?.let {
             failWith = null

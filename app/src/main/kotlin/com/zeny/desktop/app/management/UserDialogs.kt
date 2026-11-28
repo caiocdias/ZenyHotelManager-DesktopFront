@@ -29,27 +29,31 @@ private const val RESET_TAG = "user-reset"
 private const val SESSIONS_TAG = "user-sessions"
 private val DIALOG_WIDTH = 640.dp
 
+/** O conteúdo de um campo mascarado: o rótulo, o valor digitado e a recusa (que nunca repete o valor). */
+private data class SecretInput(
+    val label: String,
+    val value: String,
+    val error: String?,
+)
+
 /** Um campo mascarado (senha e PIN): o texto nunca aparece e a recusa vem sem o valor. */
 @Composable
 private fun SecretField(
     tag: String,
-    name: String,
-    label: String,
-    value: String,
-    error: String?,
+    input: SecretInput,
     enabled: Boolean,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
-        value = value,
+        value = input.value,
         onValueChange = onValueChange,
-        label = { Text(label) },
+        label = { Text(input.label) },
         readOnly = !enabled,
         singleLine = true,
-        isError = error != null,
+        isError = input.error != null,
         visualTransformation = PasswordVisualTransformation(),
-        supportingText = error?.let { message -> { Text(message, modifier = Modifier.testTag("$tag-error-$name")) } },
-        modifier = Modifier.fillMaxWidth().testTag("$tag-$name"),
+        supportingText = input.error?.let { message -> { Text(message, modifier = Modifier.testTag("$tag-error")) } },
+        modifier = Modifier.fillMaxWidth().testTag(tag),
     )
 }
 
@@ -119,14 +123,17 @@ private fun SecretFields(
     state: UserFormState,
     enabled: Boolean,
 ) {
-    SecretField(FORM_TAG, "password", UsersText.PASSWORD, state.password, state.fieldErrors["password"], enabled) {
+    val errors = state.fieldErrors
+    SecretField("$FORM_TAG-password", SecretInput(UsersText.PASSWORD, state.password, errors["password"]), enabled) {
         state.password = it
     }
-    SecretField(FORM_TAG, "password-confirm", UsersText.PASSWORD_CONFIRM, state.passwordConfirm, null, enabled) {
-        state.passwordConfirm = it
-    }
-    SecretField(FORM_TAG, "pin", UsersText.PIN, state.pin, state.fieldErrors["pin"], enabled) { state.pin = it }
-    SecretField(FORM_TAG, "pin-confirm", UsersText.PIN_CONFIRM, state.pinConfirm, null, enabled) {
+    SecretField(
+        "$FORM_TAG-password-confirm",
+        SecretInput(UsersText.PASSWORD_CONFIRM, state.passwordConfirm, null),
+        enabled,
+    ) { state.passwordConfirm = it }
+    SecretField("$FORM_TAG-pin", SecretInput(UsersText.PIN, state.pin, errors["pin"]), enabled) { state.pin = it }
+    SecretField("$FORM_TAG-pin-confirm", SecretInput(UsersText.PIN_CONFIRM, state.pinConfirm, null), enabled) {
         state.pinConfirm = it
     }
 }
@@ -201,20 +208,14 @@ internal fun SecretResetDialog(
         title = { Text(UsersText.resetTitle(state.kind, state.userName)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val secretLabel = if (isPassword) UsersText.NEW_PASSWORD else UsersText.NEW_PIN
+                val confirmLabel = if (isPassword) UsersText.PASSWORD_CONFIRM else UsersText.PIN_CONFIRM
+                SecretField("$RESET_TAG-secret", SecretInput(secretLabel, state.secret, state.error), !state.saving) {
+                    state.secret = it
+                }
                 SecretField(
-                    RESET_TAG,
-                    "secret",
-                    if (isPassword) UsersText.NEW_PASSWORD else UsersText.NEW_PIN,
-                    state.secret,
-                    state.error,
-                    !state.saving,
-                ) { state.secret = it }
-                SecretField(
-                    RESET_TAG,
-                    "confirmation",
-                    if (isPassword) UsersText.PASSWORD_CONFIRM else UsersText.PIN_CONFIRM,
-                    state.confirmation,
-                    null,
+                    "$RESET_TAG-confirmation",
+                    SecretInput(confirmLabel, state.confirmation, null),
                     !state.saving,
                 ) { state.confirmation = it }
                 state.message?.let { Text(it, modifier = Modifier.testTag("$RESET_TAG-message")) }

@@ -336,6 +336,13 @@ class UserFormState(
 /** Qual segredo a redefinição troca. */
 enum class SecretKind { PASSWORD, PIN }
 
+/** Quem tem o segredo redefinido e qual: o [kind], o [userId] e o [userName] (para o título). */
+data class ResetTarget(
+    val kind: SecretKind,
+    val userId: String,
+    val userName: String,
+)
+
 /**
  * A redefinição da senha ou do PIN de um usuário: o valor novo e a confirmação, mascarados, validados antes da rede sem
  * repetir o valor e esvaziados no sucesso, na recusa do servidor e em [close]. Um envio por vez; passa por [approve].
@@ -343,9 +350,7 @@ enum class SecretKind { PASSWORD, PIN }
 class SecretResetState(
     private val source: AccessSource,
     scope: CoroutineScope,
-    val kind: SecretKind,
-    val userId: String,
-    val userName: String,
+    private val target: ResetTarget,
     permissions: Set<String>,
     private val approve: ResetApprove = { it.run(null) },
     private val onDone: (SecretKind) -> Unit = {},
@@ -355,6 +360,8 @@ class SecretResetState(
     private var closed = false
 
     val canManage = IAM_USERS_MANAGE in permissions
+    val kind: SecretKind get() = target.kind
+    val userName: String get() = target.userName
 
     var secret by mutableStateOf("")
     var confirmation by mutableStateOf("")
@@ -376,8 +383,8 @@ class SecretResetState(
         if (error != null) return
         val action =
             when (kind) {
-                SecretKind.PASSWORD -> source.resetPassword(userId, PasswordReset(secret))
-                SecretKind.PIN -> source.resetPin(userId, PinReset(secret))
+                SecretKind.PASSWORD -> source.resetPassword(target.userId, PasswordReset(secret))
+                SecretKind.PIN -> source.resetPin(target.userId, PinReset(secret))
             }
         message = null
         saving = true

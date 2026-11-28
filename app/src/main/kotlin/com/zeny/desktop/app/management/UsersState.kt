@@ -136,9 +136,7 @@ class UsersState(
             SecretResetState(
                 source,
                 ownScope,
-                kind,
-                user.id.toString(),
-                user.name,
+                ResetTarget(kind, user.id.toString(), user.name),
                 permissions,
                 approveReset,
             ) { done ->
