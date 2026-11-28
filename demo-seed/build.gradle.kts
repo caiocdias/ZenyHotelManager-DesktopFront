@@ -25,6 +25,8 @@ tasks.test {
     inputs.property("zenySeedLiveAvailability", providers.environmentVariable("ZENY_SEED_LIVE_AVAILABILITY").orElse(""))
     inputs.property("zenySeedLiveReservations", providers.environmentVariable("ZENY_SEED_LIVE_RESERVATIONS").orElse(""))
     inputs.property("zenySeedServer", providers.environmentVariable("ZENY_SEED_SERVER").orElse(""))
+    inputs.property("zenyLoadLive", providers.environmentVariable("ZENY_LOAD_LIVE").orElse(""))
+    inputs.property("zenyLoadServer", providers.environmentVariable("ZENY_LOAD_SERVER").orElse(""))
 }
 
 // Teste de fumaça contra um servidor de verdade (`./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088`, com os
