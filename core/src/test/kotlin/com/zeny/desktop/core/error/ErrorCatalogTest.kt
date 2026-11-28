@@ -186,4 +186,12 @@ class ErrorCatalogTest {
             ApiError.Problem(401, "INVALID_CREDENTIALS", null, emptyList()).userMessage,
         )
     }
+
+    @Test
+    fun roomOccupiedOnDeactivationHasItsOwnMessage() {
+        assertEquals(
+            "A UH está ocupada e não pode ser desativada.",
+            ErrorCatalog.userMessage(422, "ROOM_OCCUPIED", "detalhe do servidor"),
+        )
+    }
 }

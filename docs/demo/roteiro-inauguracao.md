@@ -53,7 +53,7 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 | O que cadastrar | Como |
 |---|---|
 | Dados do hotel | Gestão → Hotel (dados, logotipo, políticas, parâmetros e taxas) |
-| UHs e tipos | tela da etapa E01 do recorte (quando concluída) ou carga inicial (E17) |
+| UHs e tipos | Gestão → UHs (características, áreas, tipos e UHs, nessa ordem) |
 | Temporadas e planos | tela da etapa E02 do recorte (quando concluída) ou carga inicial (E17) |
 | Preços | tela da etapa E03 do recorte (quando concluída) ou carga inicial (E17) |
 | Usuários e roles | tela da etapa E05 do recorte (quando concluída) ou carga inicial (E17) |

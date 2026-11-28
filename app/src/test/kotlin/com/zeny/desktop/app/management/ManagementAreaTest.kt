@@ -1,0 +1,222 @@
+package com.zeny.desktop.app.management
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.v2.runComposeUiTest
+import com.zeny.desktop.app.session.ServerConnection
+import com.zeny.desktop.core.session.SessionState
+import com.zeny.desktop.design.theme.ZenyTheme
+import com.zeny.desktop.sdk.model.AreaResponse
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.lang.reflect.Proxy
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** A escolha de seção da "Gestão" e a seção "UHs" (abas "Áreas" e "Características"). */
+@OptIn(ExperimentalTestApi::class)
+class ManagementAreaTest {
+    private val hotelRead = "hotel.settings.read"
+
+    private fun connection(
+        hotel: HotelSettingsSource? = FakeHotelSettingsSource(),
+        rooms: RoomRegistrySource? = FakeRoomRegistrySource(),
+    ): ServerConnection {
+        val flow = MutableStateFlow<SessionState>(SessionState.Active("u-1", "s-1", false))
+        return Proxy.newProxyInstance(
+            ServerConnection::class.java.classLoader,
+            arrayOf(ServerConnection::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "getState" -> flow
+                "hotelSettingsSource" -> hotel
+                "roomRegistrySource" -> rooms
+                "close" -> Unit
+                else -> error("chamada inesperada: ${method.name}")
+            }
+        } as ServerConnection
+    }
+
+    @Test
+    fun withOnlyRoomsReadOnlyTheRoomsSectionAppears() =
+        runComposeUiTest {
+            val hotel = FakeHotelSettingsSource()
+            setContent { ZenyTheme { ManagementArea(connection(hotel), "s-1", setOf(ROOMS_REGISTRY_READ), {}) } }
+            onNodeWithTag("management-section-ROOMS").assertExists()
+            onNodeWithTag("management-section-HOTEL").assertDoesNotExist()
+            onNodeWithTag("rooms-tab-FEATURES").assertExists()
+            onNodeWithTag("management-tab-DATA").assertDoesNotExist()
+            assertEquals(0, hotel.reads)
+        }
+
+    @Test
+    fun withOnlyHotelSettingsReadOnlyTheHotelSectionAppears() =
+        runComposeUiTest {
+            val rooms = FakeRoomRegistrySource()
+            setContent { ZenyTheme { ManagementArea(connection(rooms = rooms), "s-1", setOf(hotelRead), {}) } }
+            onNodeWithTag("management-section-HOTEL").assertExists()
+            onNodeWithTag("management-section-ROOMS").assertDoesNotExist()
+            onNodeWithTag("management-tab-DATA").assertExists()
+            onNodeWithTag("rooms-tab-FEATURES").assertDoesNotExist()
+            assertEquals(0, rooms.featureReads + rooms.areaReads)
+        }
+
+    @Test
+    fun withBothReadsTheChoiceOffersBothSections() =
+        runComposeUiTest {
+            setContent {
+                ZenyTheme { ManagementArea(connection(), "s-1", setOf(hotelRead, ROOMS_REGISTRY_READ), {}) }
+            }
+            onNodeWithTag("management-section-HOTEL").assertExists()
+            onNodeWithTag("management-section-ROOMS").assertExists()
+            onNodeWithTag("management-tab-DATA").assertExists()
+            onNodeWithTag("management-section-ROOMS").performClick()
+            waitForIdle()
+            onNodeWithTag("rooms-tab-FEATURES").assertExists()
+            onNodeWithTag("management-tab-DATA").assertDoesNotExist()
+        }
+
+    @Test
+    fun withoutAnyReadTheNoSectionNoticeAppears() =
+        runComposeUiTest {
+            setContent { ZenyTheme { ManagementArea(connection(), "s-1", setOf("iam.users.manage"), {}) } }
+            onNodeWithText(HotelSettingsText.NO_SECTION).assertExists()
+            onNodeWithTag("management-section-ROOMS").assertDoesNotExist()
+            onNodeWithTag("management-section-HOTEL").assertDoesNotExist()
+        }
+
+    @Test
+    fun roomsTabsAreReadOnlyWithoutManagePermission() =
+        runComposeUiTest {
+            setContent { ZenyTheme { ManagementArea(connection(), "s-1", setOf(ROOMS_REGISTRY_READ), {}) } }
+            onNodeWithTag("rooms-tab-FEATURES").performClick()
+            waitForIdle()
+            onNodeWithTag("features-read-only").assertExists()
+            onNodeWithTag("features-create").assertDoesNotExist()
+            onNodeWithTag("features-edit-$FEATURE_1").assertDoesNotExist()
+            onNodeWithTag("features-toggle-$FEATURE_1").assertDoesNotExist()
+            onNodeWithTag("rooms-tab-AREAS").performClick()
+            waitForIdle()
+            onNodeWithTag("areas-read-only").assertExists()
+            onNodeWithTag("areas-create").assertDoesNotExist()
+            onNodeWithTag("areas-edit-$AREA_1").assertDoesNotExist()
+            onNodeWithTag("areas-toggle-$AREA_1").assertDoesNotExist()
+        }
+
+    @Test
+    fun creatingAFeatureFromTheTabSendsItOnce() =
+        runComposeUiTest {
+            val rooms = FakeRoomRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rooms = rooms),
+                        "s-1",
+                        setOf(ROOMS_REGISTRY_READ, ROOMS_REGISTRY_MANAGE),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("rooms-tab-FEATURES").performClick()
+            waitForIdle()
+            onNodeWithTag("features-create").performClick()
+            onNodeWithTag("features-code").performTextInput("WIFI")
+            onNodeWithTag("features-name").performTextInput("Wi-Fi")
+            onNodeWithTag("features-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rooms.featureCreates.size)
+            onNodeWithTag("features-row-$FEATURE_3").assertExists()
+        }
+
+    @Test
+    fun theAreasTabListsTheKindInPortugueseAndTheInactiveOnDemand() =
+        runComposeUiTest {
+            val rooms = FakeRoomRegistrySource()
+            rooms.areas +=
+                areaResponse(AREA_3, "Salão antigo", AreaResponse.Kind.HALL, active = false)
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rooms = rooms),
+                        "s-1",
+                        setOf(ROOMS_REGISTRY_READ),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("rooms-tab-AREAS").performClick()
+            waitForIdle()
+            onNodeWithTag("areas-row-$AREA_1").assertExists()
+            onNodeWithTag("areas-row-$AREA_3").assertDoesNotExist()
+            onNodeWithTag("areas-show-inactive").performClick()
+            waitForIdle()
+            onNodeWithTag("areas-row-$AREA_3").assertExists()
+            onNodeWithTag("areas-inactive-$AREA_3").assertExists()
+            onNodeWithText("Salão").assertExists()
+        }
+
+    @Test
+    fun aTypeCreatedInTheTypesTabIsOfferedByTheRoomsTab() =
+        runComposeUiTest {
+            val rooms = FakeRoomRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rooms = rooms),
+                        "s-1",
+                        setOf(ROOMS_REGISTRY_READ, ROOMS_REGISTRY_MANAGE),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("rooms-tab-TYPES").performClick()
+            waitForIdle()
+            onNodeWithTag("types-create").performClick()
+            onNodeWithTag("types-code").performTextInput("SUITE")
+            onNodeWithTag("types-name").performTextInput("Suíte")
+            onNodeWithTag("types-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rooms.typeCreates.size)
+
+            onNodeWithTag("rooms-tab-ROOMS").performClick()
+            waitForIdle()
+            onNodeWithTag("rooms-create").performClick()
+            onNodeWithTag("rooms-number").performTextInput("301")
+            onNodeWithTag("rooms-type-$TYPE_3").performScrollTo().performClick()
+            onNodeWithTag("rooms-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rooms.roomCreates.size)
+            assertEquals(TYPE_3, rooms.roomCreates.single().roomTypeId)
+        }
+
+    @Test
+    fun aFeatureCreatedInTheFeaturesTabIsOfferedByTheTypeForm() =
+        runComposeUiTest {
+            val rooms = FakeRoomRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rooms = rooms),
+                        "s-1",
+                        setOf(ROOMS_REGISTRY_READ, ROOMS_REGISTRY_MANAGE),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("rooms-tab-FEATURES").performClick()
+            waitForIdle()
+            onNodeWithTag("features-create").performClick()
+            onNodeWithTag("features-code").performTextInput("SPA")
+            onNodeWithTag("features-name").performTextInput("Spa")
+            onNodeWithTag("features-save").performScrollTo().performClick()
+            waitForIdle()
+
+            onNodeWithTag("rooms-tab-TYPES").performClick()
+            waitForIdle()
+            onNodeWithTag("types-create").performClick()
+            onNodeWithTag("types-feature-$FEATURE_3").assertExists()
+        }
+}
