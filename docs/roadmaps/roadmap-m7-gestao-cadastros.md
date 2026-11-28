@@ -246,7 +246,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E05 | Usuários, roles e sessões | #concluida | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
 | E06 | Dados e parâmetros do hotel | #concluida | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
-| E07 | Financeiro: caixas, códigos e roteamento | #em-andamento | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
+| E07 | Financeiro: caixas, códigos e roteamento | #concluida | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
 
 **Bloco C — Operação, pessoal e conformidade**
 
@@ -783,7 +783,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E07 — Financeiro: caixas, códigos e roteamento — #em-andamento
+## E07 — Financeiro: caixas, códigos e roteamento — #concluida
 
 **Objetivo:** o gerente cadastra pontos de caixa, códigos de lançamento e regras de roteamento (que lançamento vai para qual conta). Pode desativar e reativar cada um.
 
@@ -819,12 +819,43 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28 (lote 9 do M7, orquestrador, não interativo), com dívida. Inclui os pacotes que a E03 deixou (resíduo pago).
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e07.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e07.md), 3 fatias. Revisão de arquitetura **dispensada** (sem ADR criado ou contrariado, contrato, migração, fronteira de módulo nem runtime novo); a revisora conferiu a dispensa contra o diff e a manteve. `Riscos:` concorrência.
+- Commits: `5b44c6d..544fab6` na `roadmap/m7-gestao-cadastros`, mais o commit de fechamento.
+  - Fatia 1 (`FinanceRegistryFacade` no `core`; "Gestão → Financeiro", abas Caixas e Códigos; `billing.cashpoints.manage` e `billing.codes.manage` abrem a Gestão): `e40666c` e `9673384`.
+  - Fatia 2 (pacotes na `RateCatalogFacade`, aba "Pacotes" em Tarifas, escolha de `packageIds` no plano): `39917a9` e `a5219c8`.
+  - Fatia 3 (`FolioRoutingFacade`: regras de roteamento e abertura da conta da empresa; diálogo "Roteamento" no painel da conta da reserva): `d2a74fa` e `04e100c`.
+  - Testador de etapa: `7a8e46d`. Rodada de correção: `4cc352e` e `544fab6` (texto do roteiro). Plano e tag: `5b44c6d`.
+- Revisão final (`revisor-seguranca`, opus, `5b44c6d..04e100c`): **aprovado com ressalvas, 0 Críticos**, 1 Importante e 7 Menores.
+  - I1: o roteiro de inauguração mandava conferir a diária roteada depois do fechamento, numa reserva que já tinha saído, e o check-out da seção 10 seria recusado com a conta da empresa em aberto. Corrigido: a seção 10 explica que o check-out lança a diária da noite já roteada, que a recusa com o saldo devido da conta da empresa é a conferência e que é preciso receber também o saldo da conta da empresa (sem contas a receber até o M10). O orquestrador ajustou o texto da correção em `544fab6`: a diária nasce dentro da transação do check-out (contrato `checkOutReservation`, tudo ou nada), então não aparece na conta antes de concluir.
+  - M1 a M5 e M7 corrigidos em `4cc352e`: só a empresa original vira "Tentar de novo" na abertura em resultado desconhecido; abrir a conta não troca o destino de uma regra em desconhecido; depois de aberta, "Conta C-… aberta para <empresa>." e a abertura desligada; falha ao ler as contas da reserva mostra o erro e "Tentar de novo"; `pricing`/`postingRhythm` desconhecidos do pacote mostram "Outro (valor)" e recusam salvar; KDoc das permissões de caixas. M6(b): testes de `403` no roteamento, e o `403` do desativar, que a releitura apagava, passou a aparecer.
+  - Sem Crítico, não houve re-revisão: o orquestrador conferiu no diff da correção o Importante.
+  - Integridade (`check_test_integrity.py --base 5b44c6d`, HEAD `544fab6`): exit 1, três `ASSERCAO_REMOVIDA` julgados justificados pela revisora (`packageLabels` virou a escolha `packageChoices`; duas linhas do roteiro trocadas pela tela real). Os dois commits da fatia 1 saíram sem trailer `Soul:` e foram reescritos com o mesmo conteúdo.
+  - Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Testador de etapa (`7a8e46d`: `RoutingFormAtaqueTest`, `FinanceAtaqueTest`, `PackagesAtaqueTest`, `FinanceScreensAtaqueTest`): 39 ataques, 39 verdes, nenhum defeito. Cobriu `412` nos `PUT`, duplo clique e `Idempotency-Key` reusada no desconhecido (regra e conta), ADR 0014/0016 nos `PUT`, critério exclusivo, período, 50 códigos e a taxa de serviço. Não atacado: as telas de Caixas e de Roteamento (`RoutingDialog`), o wiring do `ServerConnection` e o servidor real.
+- Critérios verificados (sem inspeção ao vivo):
+  - [x] Código de lançamento criado pelo app aparece ao lançar numa conta: `PostingFormStateTest.codeCreatedInManagementIsOfferedWhenPosting` (o "Lançar" relê os códigos ativos a cada abertura).
+  - [x] Regra de roteamento manda as diárias para a conta da empresa pagadora numa reserva nova: `FolioRoutingFacadeTest.createRuleSendsSourceTargetGroupAndStartExactly` (grupo `ROOM`, início, sem fim, origem e destino exatos, com `Idempotency-Key`), `FolioRoutingFacadeTest.openCompanyFolioSendsReservationOwnerAndPayer` e `RoutingStateTest.dailyRatesToTheCompanyFolioCreatesTheRuleWithRoomGroup`. O servidor aplica a regra no lançamento (nota do brain do `billing`). A prova ao vivo fica com o usuário, nas seções 6 e 10 do `roteiro-inauguracao.md`.
+  - [x] Build, teste e lint oficiais verdes: gate em `544fab6` (linhas-chave na mensagem do merge na `main`).
+  - Inspeção manual contra o `zeny-front` (validação obrigatória): **pendente, com o usuário**. O `zeny-front` respondia (`401` em `127.0.0.1:8088`), mas a sessão não interativa não tem as credenciais `ZENY_*`.
+- Dívida:
+  - Dois testes do testador em `RoutingFormAtaqueTest` fixam a semântica do estado (abrir outra conta depois do sucesso é uma intenção nova; no desconhecido, repete a empresa original). M2 e M3 ficaram travados só na tela (`canOpenFor`), não no método do estado.
+  - Sem teste Compose da `PackagesScreen` inteira (a marca "(inativo)" do pacote no plano, o ritmo desligado em `PER_STAY`) e do `RoutingDialog`; o testador cobriu parte das telas de Pacotes e Códigos.
+  - Na lista de regras, a regra por códigos mostra só a quantidade de códigos (os nomes exigiriam `billing.codes.read`).
+  - O aviso `TOO_MANY_CODES` fica na mensagem até o próximo envio (observação do testador).
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - **O roteamento fica no painel da conta da reserva, não na "Gestão".** O contrato liga a regra a duas contas (`sourceFolioId`, `targetFolioId`); não é um cadastro do hotel. Contra: o gerente não vê todas as regras do hotel numa lista só. Para reverter: uma lista em "Contas e caixa" sobre `GET /routing-rules`.
+  - **A conta da empresa é uma segunda conta da reserva** (`POST /folios` com dono `RESERVATION` e `payerCompanyId`), aberta no próprio diálogo de roteamento; a reserva nasce com uma conta só. A alternativa, uma conta de dono `COMPANY` (a conta corrente da empresa), não é encerrada no check-out da reserva e fica para quando houver contas a receber (M10). Contra: até o M10, a conta da empresa precisa ser quitada no check-out.
+  - **`Riscos:` só concorrência**, com o testador em sonnet: o preço do pacote e a taxa de serviço usam os parsers já existentes, sem cálculo de valor no front. Contra: menos ataque no valor digitado do que um testador opus/high.
+  - **"Incluso na diária" nasce desmarcado** na criação do pacote (o ADR 0014 só exige o valor explícito).
+  - **`billing.codes.manage` sem `billing.codes.read` abre a "Gestão" sem seção**, como o plano pede.
+  - **`endsOn` vai `null` explícito** na regra sem fim, em vez de omitido.
+  - **Sem inspeção ao vivo nesta etapa** (sem credenciais na sessão não interativa); a confirmação fica no `roteiro-inauguracao.md`, seções 6 e 10.
+- Notas para a próxima etapa:
+  - A E04 (grupos e bloqueios) é a próxima do recorte. O bloqueio abre conta de dono `GROUP`, com a empresa titular como pagadora (servidor); o roteamento da E07 serve só a contas de reserva.
+  - `FinanceRegistryFacade.transactionCodes(activeOnly)` e `FinanceText.kind`/`revenueGroup` servem a qualquer tela que escolha código ou grupo de receita. `CompanyList` agora depende de `CompanyPageSource`, que `FolioAccountSource` e `RoutingSource` estendem.
+  - A carga inicial (E17) ainda aceita `cashPoints` e `transactionCodes`; com a E07 concluída, eles têm tela, e o `docs/implantacao/carga-inicial.md` pode dizer isso.
+  - Pré-voo deste lote: aditivo (código 11, alvo `ac3b30835d9e`), pin `c942a356df5f` mantido.
 
 ---
 
@@ -1602,3 +1633,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-28 — **lote 6 do M7** (orquestrador, não interativo): a E18 (correções da verificação de 28/11) fechou `#concluida`. A revisão final aprovou com ressalvas (0 Críticos, 2 Importantes de teste e 7 Menores); os Importantes e três Menores foram corrigidos na rodada única. `http://` passa a valer só para a rede local no app; o `demo-seed` fica fora (decisão revisável no handoff). Pedido PF-09 ao servidor (limpar o banco da VPS depois do ensaio). Pré-voo: aditivo (código 11, alvo `e87166751a7e`), sem trocar o pin. A próxima do recorte é a E17.
 - 2026-11-28 — **lote 7 do M7** (orquestrador, não interativo): a E17 (carga inicial de implantação) fechou `#concluida`, retomada duas vezes depois de sessões encerradas no meio da rodada de correção. A revisão final aprovou com ressalvas (0 Críticos), e a rodada única corrigiu os 3 defeitos do testador, os 3 Importantes e 5 Menores. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E05.
 - 2026-11-28 — **lote 8 do M7** (orquestrador, não interativo): a E05 (usuários, roles e sessões) fechou `#concluida`, com a revisão humana pendente: a inspeção com duas sessões fica com o usuário. A revisão final aprovou com ressalvas (0 Críticos), e a rodada única corrigiu os 2 Importantes, os 3 Menores e o defeito do testador. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E07.
+- 2026-11-28 — **lote 9 do M7** (orquestrador, não interativo): a E07 (financeiro: caixas, códigos, pacotes e roteamento) fechou `#concluida`, com os pacotes que a E03 deixou. A revisão final aprovou com ressalvas (0 Críticos); a rodada única corrigiu o Importante (roteiro do check-out com a conta da empresa) e 6 Menores; o testador de etapa não achou defeito. A inspeção ao vivo fica com o usuário, no roteiro de inauguração. Pré-voo: aditivo (código 11, alvo `ac3b30835d9e`), sem trocar o pin. A próxima do recorte é a E04.
