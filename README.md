@@ -10,6 +10,7 @@ Cliente desktop do Zeny Hotel Manager, em Compose Multiplatform (ADR 0001). O re
 - Pedidos do front ao servidor: [`docs/pedidos-servidor.md`](docs/pedidos-servidor.md).
 - Pacote do Windows (demo): [`tools/server-env/LEIA-ME.md`](tools/server-env/LEIA-ME.md), a referência de operação do servidor no Windows.
 - Pacote de produção (inauguração, contra a VPS por HTTPS): [`tools/prod-package/LEIA-ME.md`](tools/prod-package/LEIA-ME.md), a instalação no Windows. Monte com `tools/prod-package/package.sh` (gere antes o JAR com `./gradlew :app:desktopJar`); o destino é `build/prod-package/`, só com o JAR do app, o `LEIA-ME.md`, o `Zeny.cmd`, o `roteiro-inauguracao.md` e o `VERSAO.txt`, sem seed nem servidor.
+- Carga inicial de implantação (configuração sem tela no recorte, contra a VPS): [`docs/implantacao/carga-inicial.md`](docs/implantacao/carga-inicial.md). Roda do notebook com o `zeny-load.jar` e não vai no pacote de produção.
 - Roteiro da demo do M1 no Windows: [`docs/demo/roteiro-m1.md`](docs/demo/roteiro-m1.md) (vai no pacote como `roteiro-m1.md`). É o passo a passo da demo, do zero, numa pasta nova, num arquivo só.
 - Roteiro da demo do M2: [`docs/demo/roteiro-m2.md`](docs/demo/roteiro-m2.md) (vai no pacote como `roteiro-m2.md`). Um dia na recepção.
 - Roteiro da demo do M3: [`docs/demo/roteiro-m3.md`](docs/demo/roteiro-m3.md) (vai no pacote como `roteiro-m3.md`). Reservas.
@@ -27,6 +28,8 @@ Cliente desktop do Zeny Hotel Manager, em Compose Multiplatform (ADR 0001). O re
 | JAR | `./gradlew :app:desktopJar` → `app/build/libs/zeny-desktop.jar` |
 | seed | `./gradlew :demo-seed:run --args="--server http://localhost:8088 --admin-login <login>"`, com os segredos por variáveis de ambiente (veja `--help` e `tools/server-env/LEIA-ME.md`) |
 | JAR do seed | `./gradlew :demo-seed:seedJar` → `demo-seed/build/libs/demo-seed.jar` |
+| load | `./gradlew :demo-seed:load --args="--file carga.json --check --server https://<endereço da VPS> --admin-login <login>"` (sem `--check` para gravar), com as senhas por variáveis de ambiente (veja `--help` e `docs/implantacao/carga-inicial.md`) |
+| loadJar | `./gradlew :demo-seed:loadJar` → `demo-seed/build/libs/zeny-load.jar` (não confunda com o `demo-seed.jar`) |
 | smokeTest | `./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088`, com os segredos pelas variáveis de ambiente do seed (veja `--help`); fora de `check` e de `build` |
 | travas | `./gradlew resolveAndLockAll --write-locks` |
 | gate do projeto | `./gradlew build` + `bash tests/run.sh` |

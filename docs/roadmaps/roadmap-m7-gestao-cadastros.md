@@ -271,7 +271,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #concluida | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
 | E18 | Correções da verificação de 28/11 | #concluida | — | Fechamento do dia sem cancelamento silencioso, `http://` só na rede local, virada do dia sem permissão de fechamento, roteiro e `Zeny.cmd` completos |
-| E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
+| E17 | Carga inicial de implantação | #concluida | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
 
 **Gate**
 
@@ -1413,7 +1413,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E17 — Carga inicial de implantação — #pendente
+## E17 — Carga inicial de implantação — #concluida
 
 **Objetivo:** carregar pela API, a partir de um arquivo que o usuário preenche (modelo gerado pela etapa), a configuração que ainda não tem tela no recorte de inauguração: tipos de limpeza, modelos de checklist mínimos, setores, departamentos e turnos mínimos e o que mais a governança automática precisar para funcionar. Na linha de corte, também usuários e roles (se a E05 não estiver concluída) e pontos de caixa e códigos de lançamento (se a E07 não estiver concluída).
 
@@ -1432,11 +1432,11 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Critérios de aceite:**
 
-- [ ] A carga é idempotente: rodar duas vezes com o mesmo arquivo não duplica nada (teste).
-- [ ] O arquivo inválido é recusado, com os erros listados, antes de qualquer escrita (teste).
-- [ ] A carga roda contra a VPS com o admin do `.env`; na sessão, isso se prova contra o `zeny-front` sem o `demo-seed`, e a senha do admin não vai para log nem para o arquivo de carga.
-- [ ] Depois da carga num ambiente sem o `demo-seed`, o fechamento do dia gera as tarefas de governança da nova data (teste ou execução registrada no handoff).
-- [ ] Comandos oficiais de build, teste e lint verdes.
+- [x] A carga é idempotente: rodar duas vezes com o mesmo arquivo não duplica nada (teste).
+- [x] O arquivo inválido é recusado, com os erros listados, antes de qualquer escrita (teste).
+- [x] A carga roda contra a VPS com o admin do `.env`; na sessão, isso se prova contra o `zeny-front` sem o `demo-seed`, e a senha do admin não vai para log nem para o arquivo de carga.
+- [x] Depois da carga num ambiente sem o `demo-seed`, o fechamento do dia gera as tarefas de governança da nova data (teste ou execução registrada no handoff).
+- [x] Comandos oficiais de build, teste e lint verdes.
 
 **Validação obrigatória:**
 
@@ -1458,12 +1458,32 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e17.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e17.md). Revisão de arquitetura obrigatória (ferramenta real de produção dentro do `demo-seed` e formato de arquivo novo): aprovado com notas, 0 C, 9 I e 12 M, todos aplicados no plano.
+- Commits: `a29c500..ef743d6` na `roadmap/m7-gestao-cadastros`. Task 1 (arquivo, leitura estrita, modelo e linha de comando) `a29c500..0738c69`; Task 2 (execução, idempotência e governança, com a verificação ao vivo) `0738c69..b4e6f15`; Task 3 (acesso, pessoal, financeiro e o guia `docs/implantacao/carga-inicial.md`) `b4e6f15..51deb1f`; gate e documentos `51deb1f..c1d784c`; testador de etapa `c1d784c..80405c2`; rodada de correção `80405c2..ef743d6`.
+- Revisão final (`revisor-seguranca`, opus, `a29c500..c1d784c`): **aprovado com ressalvas, 0 Críticos**, 3 Importantes e 7 Menores. O testador de etapa (opus/high) deixou 5 testes vermelhos de propósito (3 defeitos: controle cru aceito em texto, chave desconhecida gigante ecoada no erro, taxa de serviço fora de `CHARGE` recusada só na fase 3). Uma rodada de correção tratou os 3 defeitos, os 3 Importantes e M1–M5:
+  - I1: as regras da taxa de serviço na fase 1; na fase 2, a leitura de `GET /permissions`, com a recusa, sem escrita, de permissão ou chave de limite fora do catálogo.
+  - I2: o guia ensina `Read-Host -MaskInput` (PS 7.1+) ou `-AsSecureString` com `NetworkCredential` (PS 5.1), e o `tests/test_load_docs.sh` recusa literal atribuído a `$env:ZENY_LOAD_*`.
+  - I3: pela via do guia, com uma tabela por item dos campos comparados e não comparados. O código continua sem comparar o conteúdo do modelo, o `lastDoneOn` da faxina e o cargo, o e-mail e o telefone do colaborador: o `lastDoneOn` avança com o uso e daria "diferente" falso.
+  - M6 (o `zeny-load.jar` leva o seed inteiro) e M7 (o tipo novo é criado antes do modelo) ficaram como nota.
+  - Sem Crítico, não houve re-revisão: o orquestrador conferiu no diff da correção cada Importante.
+- Critérios verificados:
+  - Idempotência: testes do `LoadRunner*` e, ao vivo (Task 2, `zeny-front` recriado sem o seed), a 2ª carga deu "já existia" em todos os itens.
+  - Arquivo inválido recusado antes de escrever: `LoadFileReader*Test`, `LoadRunnerAccessTest` (zero escritas) e, ao vivo em `ef743d6`, o `--check` recusou a concessão `nao.existe.read` com `$.roles[0].grants[1].permission`, exit 1, e aceitou o modelo gerado, exit 0.
+  - Contra o servidor sem o seed: `LiveLoadCheck` verde (Task 2). A senha do admin não aparece na saída nem no arquivo: testes de redação, e o valor real não apareceu na saída do `--check`.
+  - Fechamento do dia: completou num ambiente sem o seed e gerou 1 tarefa `SCHEDULED` em 2026-11-29, a da faxina carregada. O ambiente foi restaurado com o `demo-seed` (7,5 s).
+  - Gate: verde no HEAD do fechamento, com o resultado na mensagem do merge na `main`. Integridade `--base a29c500`: exit 0 (`SEM_SOUL` em `09660dd` e `c1d784c`, documentos do orquestrador, justificados). Scanner: `osv-scanner` 2.7.1, 6 lockfiles e 1429 pacotes, "No issues found".
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - A carga vive como segundo ponto de entrada do `demo-seed` (`zeny-load.jar`, tarefas `load` e `loadJar`), separada do catálogo fictício pela trava `tests/test_load_fence.sh`. Descartados: um módulo novo `deploy-load` e um módulo de infraestrutura comum. O jar leva também o seed, executável por `-cp` (M6).
+  - O arquivo é JSON estrito (`version: 1`, chave desconhecida recusada, parser próprio que recusa chave repetida e controle cru). Os campos com padrão são obrigatórios no arquivo (ADR 0014).
+  - As senhas provisórias e os PINs dos usuários vêm de variáveis `ZENY_LOAD_USER_*` nomeadas no arquivo, exigidas só para o usuário novo.
+  - Atualização de existentes: só os tipos de limpeza (créditos mesclados, nunca removidos, e vínculo de modelo). O `PUT` vale também em tipo inativo, sem reativá-lo ("atualizado (inativo)"). Os outros itens existentes ficam como estão.
+  - O `--check` exige sessão (confere as referências e o catálogo de permissões) e precisa de `iam.permissions.read` no administrador quando o arquivo tem roles.
+  - O gate rodou mais de duas vezes nesta etapa: duas falhas só de lint e de documentação foram corrigidas em vez de bloquear a etapa antes da linha de corte.
+- Notas para a próxima etapa:
+  - A E05 e a E07 (próximas do recorte) podem reaproveitar as regras locais já escritas: a taxa de serviço em `AccessFinanceSections` e as concessões contra `GET /permissions` em `AccessFinanceResolution`.
+  - O que não ficar pronto delas na linha de corte vai pelas seções `roles`, `users`, `cashPoints` e `transactionCodes` do arquivo de carga.
+  - A verificação da tarefa do `demo-seed` precisa de `:demo-seed:detektMain :demo-seed:detektTest`, porque o `:demo-seed:detekt` não faz a análise com tipos que o `build` faz.
+  - Sem ataque do testador: a senha do admin igual à de um usuário e o `SdkLoadGateway` contra o SDK real além do `SdkLoadGatewayTest`.
 
 ---
 
@@ -1545,3 +1565,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-28 — **lote 5 do M7** (orquestrador, não interativo): a E03 (preços, restrições e políticas) fechou `#concluida`, com os pacotes como resíduo (dependem dos códigos de lançamento da E07). A revisão final bloqueou com 1 Crítico (faixa de criança vazia ia com `amount` nulo, que o servidor recusa), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `ab320503d1fa`), sem trocar o pin. A próxima do recorte é a E17.
 - 2026-11-28 — **segunda leva do recorte de inauguração** (decisões do usuário): etapa nova **E18** (correções da verificação de 28/11), logo depois da E03 na ordem do recorte; a **E04** entra no fim do recorte (captação de grupos); os pacotes deixados pela E03 entram na E07; a build de 03/12 sai da tag `inauguracao-2026-12-03`; depois do recorte, antes de 03/12, seguem E10, E13, E08, E09, E12, E14 e E15, que vão à VPS numa atualização posterior. Tags inalteradas.
 - 2026-11-28 — **lote 6 do M7** (orquestrador, não interativo): a E18 (correções da verificação de 28/11) fechou `#concluida`. A revisão final aprovou com ressalvas (0 Críticos, 2 Importantes de teste e 7 Menores); os Importantes e três Menores foram corrigidos na rodada única. `http://` passa a valer só para a rede local no app; o `demo-seed` fica fora (decisão revisável no handoff). Pedido PF-09 ao servidor (limpar o banco da VPS depois do ensaio). Pré-voo: aditivo (código 11, alvo `e87166751a7e`), sem trocar o pin. A próxima do recorte é a E17.
+- 2026-11-28 — **lote 7 do M7** (orquestrador, não interativo): a E17 (carga inicial de implantação) fechou `#concluida`, retomada duas vezes depois de sessões encerradas no meio da rodada de correção. A revisão final aprovou com ressalvas (0 Críticos), e a rodada única corrigiu os 3 defeitos do testador, os 3 Importantes e 5 Menores. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E05.

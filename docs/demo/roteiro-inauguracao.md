@@ -56,10 +56,13 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 | UHs e tipos | Gestão → UHs (características, áreas, tipos e UHs, nessa ordem) |
 | Temporadas e planos | Gestão → Tarifas (temporadas e planos; a derivação na aba Planos) |
 | Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |
+| Governança (setores, turnos, checklists, tipos de limpeza e faxinas) | carga inicial (E17), depois das quatro linhas acima |
 | Usuários e roles | tela da etapa E05 do recorte (quando concluída) ou carga inicial (E17) |
 | Caixas e códigos | tela da etapa E07 do recorte (quando concluída) ou carga inicial (E17) |
 
 Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando a carga inicial pela tela dela.
+
+**Carga inicial (E17).** Depois de cadastrar hotel, UHs e tarifas pelas telas, o responsável pelo servidor roda a carga do notebook dele, contra `https://<endereço da VPS>`. O `zeny-load.jar` não vem neste pacote. Ele gera o modelo com `--template`, preenche o arquivo, confere com `--check` (nada é gravado) e carrega. O passo a passo, as variáveis com as senhas e onde guardar o arquivo estão em `docs/implantacao/carga-inicial.md`, no repositório do front.
 
 **Plano B se E05, E07 ou E17 não fecharem.** Se no dia da abertura faltar a tela e também a carga inicial de uma linha da tabela, o hotel abre assim, até a tela ou a carga chegar:
 

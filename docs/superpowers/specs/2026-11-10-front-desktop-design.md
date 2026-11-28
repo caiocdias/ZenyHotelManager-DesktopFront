@@ -124,7 +124,7 @@ flowchart TB
   - diálogos de confirmação e de aprovação;
   - estados vazio, carregando e erro.
 - **`app`**: janela, menu lateral filtrado pelas permissões de `/auth/me` e uma pasta por feature (`features/rooms`, `features/reservations`…). Cada feature tem telas e um *state holder* testável sem UI.
-- **`demo-seed`**: CLI (`./gradlew :demo-seed:run --args="--server … --admin-login …"`) que popula o servidor pela API usando o `core`. É idempotente: confere antes de criar e roda de novo sem duplicar nada (§7.2).
+- **`demo-seed`**: CLI (`./gradlew :demo-seed:run --args="--server … --admin-login …"`) que popula o servidor pela API usando o `core`, e a carga inicial de implantação (`seed.load`), sem dado fictício. É idempotente: confere antes de criar e roda de novo sem duplicar nada (§7.2).
 
 ### 6.2 Regras transversais do cliente
 

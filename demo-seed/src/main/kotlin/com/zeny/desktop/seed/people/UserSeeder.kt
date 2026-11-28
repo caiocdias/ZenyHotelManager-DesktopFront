@@ -48,15 +48,26 @@ internal suspend fun SessionPort.shutDown() {
     }
 }
 
-/** Abre a sessão do administrador: re-execução entra com a nova senha, a primeira troca a inicial por ela. */
+/**
+ * Abre a sessão do administrador: re-execução entra com a nova senha, a primeira troca a inicial por ela. Sem a nova
+ * senha quando o servidor exige a troca, a falha cita [newPasswordHint] (de onde o programa a lê).
+ */
 class AdminSignIn<S : SessionPort>(
     private val sessions: SessionFactory<S>,
 ) {
-    suspend fun open(config: SeedConfig): S {
+    suspend fun open(config: SeedConfig): S =
+        open(config.adminLogin, config.adminPassword, config.adminNewPassword, SEED_NEW_PASSWORD_HINT)
+
+    suspend fun open(
+        login: String,
+        password: Secret,
+        newPassword: Secret?,
+        newPasswordHint: String,
+    ): S {
         val session = sessions.open()
         var handedOver = false
         try {
-            signInOrChange(session, config)
+            signInOrChange(session, Credentials(login, password, newPassword, newPasswordHint))
             handedOver = true
             return session
         } finally {
@@ -64,15 +75,22 @@ class AdminSignIn<S : SessionPort>(
         }
     }
 
+    private class Credentials(
+        val login: String,
+        val password: Secret,
+        val newPassword: Secret?,
+        val newPasswordHint: String,
+    )
+
     private suspend fun signInOrChange(
         session: S,
-        config: SeedConfig,
+        credentials: Credentials,
     ) {
-        val new = config.adminNewPassword
-        if (new != null && enteredWithNew(session, config.adminLogin, new)) return
-        when (session.signIn(config.adminLogin, config.adminPassword)) {
+        val new = credentials.newPassword
+        if (new != null && enteredWithNew(session, credentials.login, new)) return
+        when (session.signIn(credentials.login, credentials.password)) {
             SignIn.Active -> Unit
-            SignIn.MustChangePassword -> changeInitial(session, config, new)
+            SignIn.MustChangePassword -> changeInitial(session, credentials)
             SignIn.InvalidCredentials -> throw SeedFailure(REJECTED)
             SignIn.Locked -> throw SeedFailure(LOCKED)
         }
@@ -92,17 +110,16 @@ class AdminSignIn<S : SessionPort>(
 
     private suspend fun changeInitial(
         session: S,
-        config: SeedConfig,
-        new: Secret?,
+        credentials: Credentials,
     ) {
-        if (new == null) throw SeedFailure(MUST_CHANGE)
-        session.changePassword(config.adminPassword, new)
+        val new =
+            credentials.newPassword
+                ?: throw SeedFailure("O administrador precisa trocar a senha: informe ${credentials.newPasswordHint}.")
+        session.changePassword(credentials.password, new)
     }
 
     private companion object {
-        const val MUST_CHANGE =
-            "O administrador precisa trocar a senha: informe --admin-new-password " +
-                "(ou ZENY_SEED_ADMIN_NEW_PASSWORD)."
+        const val SEED_NEW_PASSWORD_HINT = "--admin-new-password (ou ZENY_SEED_ADMIN_NEW_PASSWORD)"
         const val NEW_STILL_PROVISIONAL =
             "A senha nova do administrador ainda é provisória no servidor; " +
                 "troque-a pelo app ou redefina-a e rode de novo."
