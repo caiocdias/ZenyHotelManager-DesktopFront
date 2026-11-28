@@ -234,7 +234,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E01 | UHs, tipos, áreas e características | #concluida | — | Cadastro completo das UHs e do que as classifica |
-| E02 | Temporadas, planos e derivação | #pendente | E01 | Temporadas, planos tarifários e plano derivado |
+| E02 | Temporadas, planos e derivação | #concluida | E01 | Temporadas, planos tarifários e plano derivado |
 | E03 | Preços, restrições, pacotes e políticas | #pendente | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
 | E04 | Grupos, bloqueios e inventário | #pendente | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
 
@@ -362,7 +362,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E02 — Temporadas, planos e derivação — #pendente
+## E02 — Temporadas, planos e derivação — #concluida
 
 **Objetivo:** o gerente cadastra temporadas e planos tarifários e define um plano derivado de outro, por exemplo um percentual sobre o base, ou remove a derivação. Desativa e reativa planos.
 
@@ -380,9 +380,9 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Critérios de aceite:**
 
-- [ ] Um plano derivado criado pelo app aparece na cotação (M3) com o valor calculado pelo servidor.
-- [ ] Alterar um plano publicado que exige aprovação abre o diálogo de aprovação.
-- [ ] A edição concorrente trata o `412`.
+- [x] Um plano derivado criado pelo app aparece na cotação (M3) com o valor calculado pelo servidor.
+- [x] Alterar um plano publicado que exige aprovação abre o diálogo de aprovação.
+- [x] A edição concorrente trata o `412`.
 
 **Validação obrigatória:**
 
@@ -403,12 +403,51 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28 (lote 4 do M7, orquestrador, não interativo).
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e02.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e02.md), 3 fatias. Revisão de arquitetura **dispensada** (sem ADR contrariado, contrato público, migração, fronteira de módulo nem peça nova de runtime); a revisora conferiu a dispensa contra o diff e a manteve. `Riscos:` autorização, concorrência e valor monetário.
+- Commits: `68e863d..9f68238` na `roadmap/m7-gestao-cadastros`, mais o commit de fechamento.
+  - Fatia 1 (`RateRegistryFacade` no `core`, seção "Tarifas" na Gestão, aba Temporadas, `RegistryListState` com a permissão de escrita no construtor): `516c64a` e `18c0659`.
+  - Fatia 2 (aba Planos): `905acff`.
+  - Fatia 3 (derivação com aprovação, regra na lista, cotação e roteiro de inauguração): `c4b0a11` e `1e72b9f`.
+  - Testador de etapa: `0d22a17`. Correção da revisão final: `9f68238`. Plano e tag: `68e863d`.
+- Revisão final (`revisor-seguranca`, opus, `775649f..1e72b9f`): **bloqueada / com correções**, com 1 Crítico, 2 Importantes e 6 Menores.
+  - C1: depois do `412` da derivação, "Recarregar" adiantava o `ETag` do formulário do plano sem repreenchê-lo, e o `PUT` seguinte desfazia em silêncio a alteração de outro usuário. Corrigido em `9f68238`: versão vinda de releitura deixa o formulário em "Recarregar" (`staleOffered`) sem trocar o `ETag`, e a derivação não abre com o formulário velho (`RatePlanRevisionTest.reloadAfterDerivation412LeavesThePlanFormStaleAndSaveSendsNothing`, `responseWithoutEtagRereadsAndLeavesTheFormStale`, `derivationCannotOpenWhilePlanFormIsStale`).
+  - I1: quem tinha `rates.prices.manage` sem `rates.plans.manage` não chegava à derivação. Corrigido: abre o plano só leitura e deriva (`pricesManagerWithoutPlansManageOpensThePlanReadOnlyAndDerives`).
+  - I2: sem `rooms.registry.read`, o `403` dos tipos de UH sumia e levava as políticas junto. Corrigido: as quatro listas de escolha são lidas de forma independente, com aviso em pt-BR; sem a permissão, os tipos não são lidos.
+  - M1 (valor desconhecido de canal ou regime travado), M2 (regra malformada vira "regra não reconhecida"), M3 (estado de Planos içado; o fechamento fecha a derivação), M4, M5 (testes do ramo sem `ETag` e do `PUT` com `description` nula) e M6 (gate com a saída inteira) corrigidos.
+  - Re-revisão escopada (opus, `1e72b9f..9f68238`, com os ataques do testador): **aprovada com ressalvas**, 0 Críticos, 0 Importantes, todos os achados corrigidos, 5 Menores novos (na Dívida).
+  - Integridade (`check_test_integrity.py --base 775649f`, HEAD `9f68238`): exit 0, "OK: nenhum apontamento". As mudanças em testes próprios do desenvolvedor (perfis de `ManagementAreaTest`, `RatePlansStateTest`, `RatePlanDerivationStateTest`) e em `tests/test_roteiro_inauguracao.sh` foram julgadas justificadas.
+  - Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Testador de etapa (`0d22a17`, `RateRegistryAtaqueTest`): 15 ataques, todos verdes, sem defeito de produção.
+  - Valor monetário: conversão pt-BR do percentual e do valor (limites `-100` e ±1.000.000,00, sinal, milhar, "1,2,3", "--5", "1e3", espaços, U+2212) e exatidão do decimal enviado.
+  - Concorrência: `412` da derivação sem reuso do `ETag` velho; duplo envio, recarregar em voo e duplo confirmar a retirada mandam uma requisição; temporada A × B em voo.
+  - Temporadas de 366 dias (bissexto), de 1 dia, de 367 (recusada) e 29/02 inválido; 4 testes de composição do diálogo da derivação.
+  - Não atacado: `403` na tela, a fachada no `core`, plano com valor fora do contrato além do teste existente e criar plano duas vezes.
+- Critérios verificados. Gate em `9f68238`: `./gradlew build` com BUILD SUCCESSFUL em 6m51s, e `bash tests/run.sh` com 80 arquivos e 0 falhas (1 com casos pulados, o `test_gen_env_ataque.sh`, por falta de busybox, como antes).
+  - [x] Plano derivado na cotação com o valor do servidor: `QuoteStateTest.derivedPlanFromServerIsShownWithServerTotal` (o painel mostra o plano e o total que `quoteStay` devolve, sem lista local de planos) e `RatePlanDerivationStateTest` (a derivação definida pelo app vai ao servidor, que calcula o preço na leitura). Sem inspeção ao vivo.
+  - [x] Plano publicado com aprovação: `RatePlanDerivationStateTest.approvalRequiredRetriesWithTokenAndSameEtag` (o `APPROVAL_REQUIRED` abre o diálogo do M1 pelo `ApprovalCoordinator` real e a repetição leva o token e o mesmo `If-Match`) e `cancellingApprovalSendsNothing`. No contrato, só a derivação de plano publicado é ação sensível; o `PUT` do plano não pede aprovação.
+  - [x] `412` tratado: `SeasonsStateTest.preconditionFailedOffersReloadAndDoesNotRewrite`, `RatePlansStateTest.preconditionFailedOffersReloadAndDoesNotRewrite`, `RatePlanDerivationStateTest.staleVersionOffersReloadAndReloadAdoptsTheFreshRead`, `RatePlanRevisionTest` e os ataques `staleDerivationNeverReusesTheOldEtagAndReloadGivesTheFreshOne` e `dialogOn412ReplacesSaveWithReloadAndLocksTheForm`.
+  - [x] Build, teste e lint oficiais verdes (o gate acima).
+- Dívida:
+  - Menores da re-revisão: `openDerivation` só se guarda por `staleOffered` no estado (o `saving`/`opening` é barrado só pelo botão); `ManagementAreaTest` não prova em UI os campos desligados de quem só deriva nem os avisos `plans-warning-*`; com o estado içado, as 5 leituras da aba Planos rodam ao entrar em "Tarifas", mesmo sem abrir a aba.
+  - Testes do testador: o nome `dialogShowsPerPersonChipsOnlyForAmountAndHidesWritesWithoutPermission` promete um caso de permissão que o teste seguinte é quem cobre; `dialogState` usa um `CoroutineScope(Dispatchers.Unconfined)` nunca cancelado.
+  - Observação do testador: a lista mostra o negativo com U+2212, mas o campo só aceita o hífen.
+  - Herdada da E01: `RegistryListState.refreshChoices` engole a falha em silêncio nas abas de UHs (nos Planos, o I2 trocou isso por avisos).
+- Decisões para o usuário (já tomadas pela opção recomendada e revisáveis):
+  - **A "Gestão" passa a abrir também com `rates.prices.manage`.** Temporadas e derivação exigem essa permissão no contrato. Dentro dela, "Tarifas" aparece com `rates.plans.read`; temporadas e derivação escrevem com `rates.prices.manage`, e planos com `rates.plans.manage`. Quem só deriva abre o plano só leitura.
+    - A favor: segue o padrão da E06 e da E01 (permissão de gestão abre a Gestão; leitura não abre).
+    - Contra: um papel só de preços passa a ver a Gestão.
+    - Para reverter: tirar `rates.prices.manage` de `Area.MANAGEMENT` e ajustar `AreasTest`.
+  - **Plano com canal ou regime fora do contrato fixado não é editado pelo app.** O request fecha esses enums, e reenviar sem o valor o apagaria (ADR 0016). O formulário mostra "Outro (<valor>)", trava o campo e recusa salvar com "Este plano tem um valor que esta versão do app não conhece; atualize o app para editá-lo.".
+    - Contra: o gerente não edita esse plano até atualizar o app (só acontece se o servidor ganhar um canal ou regime novo antes de uma rodada do M0).
+  - **Sem inspeção ao vivo nesta etapa.** O `zeny-front` estava de pé só na rede do Docker (sem a 8088 publicada; `curl` em `127.0.0.1:8088` deu `000`), e recriá-lo mexeria no ambiente de outra sessão. Os critérios ficam provados por teste; a confirmação contra o servidor fica com o usuário, na seção 4 do `roteiro-inauguracao.md` (temporadas e planos em "Gestão → Tarifas").
+- Notas para a próxima etapa:
+  - A E03 (preços, restrições, pacotes e políticas) acrescenta abas à seção "Tarifas" (`RatesSection.kt`) e reaproveita a `RateRegistryFacade` (já lê políticas de cancelamento, de garantia e pacotes). Num hotel sem políticas cadastradas, o plano não pode ser criado: o formulário diz qual política falta, e a E03 (ou a carga da E17) as cria.
+  - O plano reenvia no `PUT` o `packageIds` lido (pacotes não são editáveis na E02); a E03 passa a editá-los.
+  - `DerivationNumbers` (`RatePlanDerivationState.kt`) é o parser pt-BR de decimal com sinal (o `MoneyInput` do `design` fixa escala 2 e não aceita negativo); a grade de preços da E03 pode reaproveitá-lo ou o `MoneyInput`.
+  - `RegistryListState` recebe agora `managePermission`, ganchos `onAdopted`/`onFormClosed`, `adoptExternal` e `offerReloadFor` (versão vinda de releitura deixa o formulário em "Recarregar").
+  - A linha "Temporadas e planos" do `roteiro-inauguracao.md` aponta "Gestão → Tarifas (temporadas e planos; a derivação na aba Planos)".
+  - Pré-voo deste lote: aditivo (código 11), pin `c942a356df5f` mantido.
 
 ---
 
@@ -1375,3 +1414,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-27 — **prazo da build** (correção do usuário no mesmo dia): a implantação na VPS começa em qui 03/12, com a build entregue até as 12:00. A execução vai até qua 02/12, e a linha de corte passa para a noite de qua 02/12. A manhã de 03/12 fica só para integrar o lote em andamento e gerar a build. A implantação, o smoke test, o cadastro dos dados reais, a validação no Windows e o ensaio geral ficam com o usuário, a partir das 12:00 de 03/12. Tags inalteradas.
 - 2026-11-28 — **lote 1 do M7** (orquestrador): a E16 (conexão HTTPS, pacote de produção e roteiro de inauguração), a primeira do recorte, fechou `#concluida`. A revisão final saiu com 0 Críticos. Pré-voo: aditivo (código 11, alvo `8b8917d5089d`), sem trocar o pin. A próxima do recorte é a E06.
 - 2026-11-28 — **lote 3 do M7** (orquestrador, não interativo): a E01 (UHs, tipos, áreas e características) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (escolhas velhas entre as abas), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `e252453f2df3`), sem trocar o pin. A próxima do recorte é a E02.
+- 2026-11-28 — **lote 4 do M7** (orquestrador, não interativo): a E02 (temporadas, planos e derivação) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (o "Recarregar" do `412` da derivação adiantava o `ETag` do formulário do plano e permitia desfazer a alteração de outro usuário), corrigido na rodada única com os 2 Importantes; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E03.

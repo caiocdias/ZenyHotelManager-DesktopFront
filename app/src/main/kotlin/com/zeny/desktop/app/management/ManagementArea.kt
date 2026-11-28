@@ -45,12 +45,14 @@ private enum class ManagementSection(
 ) {
     HOTEL(HotelSettingsText.SECTION_HOTEL),
     ROOMS(RoomRegistryText.SECTION_ROOMS),
+    RATES(RateRegistryText.SECTION_RATES),
 }
 
 /**
  * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados", "Políticas", "Parâmetros" e
- * "Taxas"), e a seção "UHs", com `rooms.registry.read`, em quatro abas ("UHs", "Tipos", "Áreas" e "Características");
- * a escolha da seção mostra só as que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das
+ * "Taxas"), a seção "UHs", com `rooms.registry.read`, em quatro abas ("UHs", "Tipos", "Áreas" e "Características"), e
+ * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"); a escolha da seção mostra só as
+ * que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das
  * [permissions] da casca e fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a
  * [sessionId] da casca, o quadro fica vazio; sem nenhuma porta, só o aviso; sem nenhuma leitura, `NO_SECTION`.
  * [onHotelChanged] é o que a aba "Dados" chama depois de salvar (a casca relê o nome e o logotipo do topo).
@@ -65,15 +67,18 @@ fun ManagementArea(
     val hotelSource = remember(connection) { connection.hotelSettingsSource() }
     val readsRooms = ROOMS_REGISTRY_READ in permissions
     val roomsSource = remember(connection, readsRooms) { if (readsRooms) connection.roomRegistrySource() else null }
+    val readsRates = RATES_PLANS_READ in permissions
+    val ratesSource = remember(connection, readsRates) { if (readsRates) connection.rateRegistrySource() else null }
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val offered =
         listOfNotNull(
             ManagementSection.HOTEL.takeIf { hotelSource != null && HOTEL_SETTINGS_READ in permissions },
             ManagementSection.ROOMS.takeIf { roomsSource != null },
+            ManagementSection.RATES.takeIf { ratesSource != null },
         )
     when {
-        hotelSource == null && roomsSource == null -> {
+        hotelSource == null && roomsSource == null && ratesSource == null -> {
             Notice(HotelSettingsText.UNAVAILABLE)
         }
 
@@ -86,17 +91,22 @@ fun ManagementArea(
         }
 
         else -> {
-            Sections(offered, hotelSource, roomsSource, sessionId, permissions, onHotelChanged)
+            Sections(offered, Sources(hotelSource, roomsSource, ratesSource), sessionId, permissions, onHotelChanged)
         }
     }
 }
 
+/** As portas de cada seção; `null` onde a conexão não a oferece. */
+private class Sources(
+    val hotel: HotelSettingsSource?,
+    val rooms: RoomRegistrySource?,
+    val rates: RateRegistrySource?,
+)
+
 @Composable
-@Suppress("LongParameterList") // as seções oferecidas, as duas portas e o que a casca entrega
 private fun Sections(
     offered: List<ManagementSection>,
-    hotelSource: HotelSettingsSource?,
-    roomsSource: RoomRegistrySource?,
+    sources: Sources,
     sessionId: String,
     permissions: Set<String>,
     onHotelChanged: () -> Unit,
@@ -120,12 +130,16 @@ private fun Sections(
             }
         }
         when {
-            section == ManagementSection.HOTEL && hotelSource != null -> {
-                HotelSection(hotelSource, sessionId, permissions, onHotelChanged)
+            section == ManagementSection.HOTEL && sources.hotel != null -> {
+                HotelSection(sources.hotel, sessionId, permissions, onHotelChanged)
             }
 
-            roomsSource != null -> {
-                RoomsSection(roomsSource, sessionId, permissions)
+            section == ManagementSection.ROOMS && sources.rooms != null -> {
+                RoomsSection(sources.rooms, sessionId, permissions)
+            }
+
+            section == ManagementSection.RATES && sources.rates != null -> {
+                RatesSection(sources.rates, sessionId, permissions)
             }
         }
     }

@@ -13,18 +13,20 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
- * A base das abas do cadastro de UHs: uma lista com ativos e inativos (o filtro "Mostrar inativos" começa desligado),
- * um formulário de criar e editar e a confirmação de desativar e reativar. A edição por substituição lê o item
- * (`GET`) para ter o `ETag`, manda o `If-Match` e adota a resposta como a nova versão. Criar tem um envio por vez
- * (o contrato não tem `Idempotency-Key`) e, depois do sucesso, a lista é relida. A recusa do servidor marca o campo
- * (os `409` de duplicidade em [duplicateFields]); o `412` mostra a mensagem e oferece "Recarregar", que relê e
- * descarta a edição, sem regravar sozinho. Sem `rooms.registry.manage`, nada de escrita acontece. Quem herda chama
- * [reload] ao fim da própria construção e [close] cancela o que voa.
+ * A base das abas dos cadastros da "Gestão" (UHs e tarifas): uma lista com ativos e inativos (o filtro "Mostrar
+ * inativos" começa desligado), um formulário de criar e editar e a confirmação de desativar e reativar. A edição por
+ * substituição lê o item (`GET`) para ter o `ETag`, manda o `If-Match` e adota a resposta como a nova versão. Criar
+ * tem um envio por vez (o contrato não tem `Idempotency-Key`) e, depois do sucesso, a lista é relida. A recusa do
+ * servidor marca o campo (os `409` de duplicidade em [duplicateFields]); o `412` mostra a mensagem e oferece
+ * "Recarregar", que relê e descarta a edição, sem regravar sozinho. Sem a permissão de escrita da aba
+ * ([managePermission]), nada de escrita acontece. Quem herda chama [reload] ao fim da própria construção e [close]
+ * cancela o que voa.
  */
 @Suppress("TooManyFunctions") // ler, abrir o formulário, salvar e confirmar desativar e reativar
 abstract class RegistryListState<R : Any, I : Any>(
     scope: CoroutineScope,
     permissions: Set<String>,
+    managePermission: String,
     private val formFields: Set<String>,
     private val duplicateFields: Map<String, String>,
 ) {
@@ -36,8 +38,8 @@ abstract class RegistryListState<R : Any, I : Any>(
     private var openToken = 0
     private var closed = false
 
-    /** Pode escrever: tem `rooms.registry.manage`. */
-    val canManage = ROOMS_REGISTRY_MANAGE in permissions
+    /** Pode escrever: tem a permissão de escrita da aba ([managePermission]). */
+    val canManage = managePermission in permissions
 
     var items by mutableStateOf<List<R>>(emptyList())
         private set
@@ -77,6 +79,10 @@ abstract class RegistryListState<R : Any, I : Any>(
     open val visible: List<R>
         get() = if (showInactive) items else items.filter(::isActive)
 
+    /** Pode abrir um item (ler a versão); por padrão, quem escreve. Quem herda amplia para quem só age sobre o item. */
+    open val canOpen: Boolean
+        get() = canManage
+
     /** Aberto, fora de leitura, envio e `412`, e com permissão. */
     val canSave: Boolean
         get() = canManage && formOpen && !opening && !saving && !staleOffered
@@ -109,6 +115,12 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /** O que a tela mandaria, ou `null` com a recusa de cada campo em [errors], sem ir à rede. */
     protected abstract fun checked(errors: MutableMap<String, String>): I?
+
+    /** A versão (valor e `ETag`) que o formulário de edição adotou; quem herda a guarda se precisar dela. */
+    protected open fun onAdopted(read: RegistryVersion<R>) = Unit
+
+    /** O formulário fechou (ou a lista foi relida): a versão adotada não vale mais. */
+    protected open fun onFormClosed() = Unit
 
     protected abstract val createdText: String
     protected abstract val savedText: String
@@ -167,7 +179,7 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /** Abre a edição de [item]: lê o item para ter a versão (`ETag`) e preenche o formulário. */
     fun edit(item: R) {
-        if (closed || !canManage || saving) return
+        if (closed || !canOpen || saving) return
         closeForm()
         formOpen = true
         opening = true
@@ -269,7 +281,7 @@ abstract class RegistryListState<R : Any, I : Any>(
         }
     }
 
-    fun close() {
+    open fun close() {
         closed = true
         jobs.cancel()
     }
@@ -291,8 +303,34 @@ abstract class RegistryListState<R : Any, I : Any>(
     private fun adopt(read: RegistryVersion<R>) {
         etag = read.etag
         fill(read.value)
+        onAdopted(read)
         fieldErrors = emptyMap()
         staleOffered = false
+    }
+
+    /**
+     * Adota uma versão nova do item aberto que veio de fora do formulário (a derivação): guarda o `ETag`, troca o item
+     * da lista e avisa [onAdopted], sem refazer o formulário nem descartar o que foi digitado.
+     */
+    protected fun adoptExternal(read: RegistryVersion<R>) {
+        val id = idOf(read.value)
+        if (editingId != id) return
+        etag = read.etag
+        staleOffered = false
+        items = items.map { if (idOf(it) == id) read.value else it }
+        onAdopted(read)
+    }
+
+    /**
+     * Uma releitura de fora do formulário (a derivação) trouxe uma versão que o formulário não adotou: troca o item da
+     * lista e oferece "Recarregar", sem avançar o `ETag` nem regravar com campos da versão antiga.
+     */
+    protected fun offerReloadFor(read: RegistryVersion<R>) {
+        val id = idOf(read.value)
+        if (editingId != id) return
+        items = items.map { if (idOf(it) == id) read.value else it }
+        staleOffered = true
+        message = ApiError.PreconditionFailed(null).userMessage
     }
 
     private fun closeForm() {
@@ -305,6 +343,7 @@ abstract class RegistryListState<R : Any, I : Any>(
         staleOffered = false
         message = null
         pendingToggle = null
+        onFormClosed()
     }
 
     private fun fail(failure: ApiError) {

@@ -26,6 +26,7 @@ class AreasState(
 ) : RegistryListState<AreaResponse, AreaInput>(
         scope,
         permissions,
+        ROOMS_REGISTRY_MANAGE,
         setOf(AREA_NAME, AREA_KIND, AREA_DESCRIPTION),
         mapOf("AREA_NAME_ALREADY_IN_USE" to AREA_NAME),
     ) {

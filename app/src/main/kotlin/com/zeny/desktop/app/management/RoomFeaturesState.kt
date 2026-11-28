@@ -29,6 +29,7 @@ class RoomFeaturesState(
 ) : RegistryListState<RoomFeatureResponse, RoomFeatureInput>(
         scope,
         permissions,
+        ROOMS_REGISTRY_MANAGE,
         setOf(FEATURE_CODE, FEATURE_NAME),
         mapOf("ROOM_FEATURE_CODE_ALREADY_IN_USE" to FEATURE_CODE),
     ) {

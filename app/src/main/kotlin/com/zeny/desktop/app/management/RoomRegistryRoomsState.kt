@@ -36,6 +36,7 @@ class RoomRegistryRoomsState(
 ) : RegistryListState<RoomResponse, RoomInput>(
         scope,
         permissions,
+        ROOMS_REGISTRY_MANAGE,
         setOf(ROOM_NUMBER, ROOM_TYPE, ROOM_FLOOR, ROOM_NOTES),
         mapOf("ROOM_NUMBER_ALREADY_IN_USE" to ROOM_NUMBER),
     ) {
