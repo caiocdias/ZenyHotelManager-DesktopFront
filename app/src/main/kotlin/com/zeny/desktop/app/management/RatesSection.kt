@@ -14,7 +14,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.zeny.desktop.app.approval.ApprovalCoordinator
 import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
+import com.zeny.desktop.core.facade.ApprovableAction
+import com.zeny.desktop.core.http.ApiResponse
 
 /** As abas da seção "Tarifas". */
 private enum class RatesTab(
@@ -24,17 +27,19 @@ private enum class RatesTab(
     PLANS(RateRegistryText.TAB_PLANS),
     CANCELLATION(RateRegistryText.TAB_CANCELLATION),
     GUARANTEE(RateRegistryText.TAB_GUARANTEE),
+    PRICES(RateRegistryText.TAB_PRICES),
 }
 
 /**
- * A seção "Tarifas" da "Gestão": as abas "Temporadas", "Planos", "Cancelamento" e "Garantia" (as duas últimas só
- * quando a conexão oferece o [catalog]). As abas nascem com a chave das portas, do [sessionId] e das [permissions] e
- * fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura.
+ * A seção "Tarifas" da "Gestão": as abas "Temporadas", "Planos", "Cancelamento", "Garantia" e "Preços" (as três
+ * últimas só quando a conexão oferece o [catalog] e o [pricing]). As abas nascem com a chave das portas, do
+ * [sessionId] e das [permissions] e fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura.
  */
 @Composable
 fun RatesSection(
     source: RateRegistrySource,
     catalog: RateCatalogSource?,
+    pricing: RatePricingSource?,
     sessionId: String,
     permissions: Set<String>,
 ) {
@@ -44,9 +49,7 @@ fun RatesSection(
     val approvals = LocalApprovalCoordinatorOrNull.current
     val plans =
         remember(source, sessionId, permissions, approvals) {
-            RatePlansState(source, scope, permissions, approve = { action ->
-                if (approvals == null) action.run(null) else approvals.run(action)
-            })
+            RatePlansState(source, scope, permissions, approve = approverOf(approvals))
         }
     DisposableEffect(plans) { onDispose { plans.close() } }
     val cancellation =
@@ -55,7 +58,12 @@ fun RatesSection(
     val guarantee =
         remember(catalog, sessionId, permissions) { catalog?.let { GuaranteePoliciesState(it, scope, permissions) } }
     DisposableEffect(guarantee) { onDispose { guarantee?.close() } }
-    val tabs = RatesTab.entries.filter { catalog != null || it.ordinal < RatesTab.CANCELLATION.ordinal }
+    val prices =
+        remember(source, pricing, sessionId, permissions, approvals) {
+            pricing?.let { PriceGridState(source, it, scope, permissions, approve = approverOf(approvals)) }
+        }
+    DisposableEffect(prices) { onDispose { prices?.close() } }
+    val tabs = RatesTab.entries.filter { it.offered(catalog != null, pricing != null) }
     var tab by remember(sessionId) { mutableStateOf(RatesTab.SEASONS) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
@@ -84,6 +92,25 @@ fun RatesSection(
             RatesTab.GUARANTEE -> {
                 guarantee?.let { GuaranteePoliciesScreen(it) }
             }
+
+            RatesTab.PRICES -> {
+                prices?.let { PriceGridScreen(it) }
+            }
         }
     }
 }
+
+/** As abas de políticas só existem com o catálogo; a de preços, com a porta dos preços. */
+private fun RatesTab.offered(
+    hasCatalog: Boolean,
+    hasPricing: Boolean,
+): Boolean =
+    when (this) {
+        RatesTab.CANCELLATION, RatesTab.GUARANTEE -> hasCatalog
+        RatesTab.PRICES -> hasPricing
+        else -> true
+    }
+
+/** A aprovação de superior pelo coordenador da sessão; sem ele, a ação roda sem token. */
+private fun <T : Any> approverOf(approvals: ApprovalCoordinator?): suspend (ApprovableAction<T>) -> ApiResponse<T>? =
+    { action -> if (approvals == null) action.run(null) else approvals.run(action) }

@@ -37,6 +37,7 @@ class ManagementAreaTest {
                 "roomRegistrySource" -> rooms
                 "rateRegistrySource" -> rates
                 "rateCatalogSource" -> rates as? RateCatalogSource
+                "ratePricingSource" -> FakeRatePricingSource()
                 "close" -> Unit
                 else -> error("chamada inesperada: ${method.name}")
             }
@@ -231,9 +232,23 @@ class ManagementAreaTest {
             onNodeWithTag("management-section-RATES").assertExists()
             onNodeWithTag("rates-tab-SEASONS").assertExists()
             onNodeWithTag("rates-tab-PLANS").assertExists()
+            onNodeWithTag("rates-tab-PRICES").assertExists()
             onNodeWithTag("management-section-ROOMS").assertDoesNotExist()
             waitForIdle()
             onNodeWithTag("seasons-row-$SEASON_1").assertExists()
+        }
+
+    @Test
+    fun thePricesTabShowsThePlanGridAndTheBulkActionOnlyWithPricesManage() =
+        runComposeUiTest {
+            val rates = FakeRateRegistrySource()
+            val permissions = setOf(RATES_PLANS_READ)
+            setContent { ZenyTheme { ManagementArea(connection(rates = rates), "s-1", permissions, {}) } }
+            onNodeWithTag("rates-tab-PRICES").performClick()
+            waitForIdle()
+            onNodeWithTag("prices-grid").assertExists()
+            onNodeWithTag("prices-read-only").assertExists()
+            onNodeWithTag("prices-bulk-open").assertDoesNotExist()
         }
 
     @Test
