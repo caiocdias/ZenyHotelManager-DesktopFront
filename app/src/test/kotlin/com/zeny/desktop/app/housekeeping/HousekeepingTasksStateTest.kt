@@ -485,11 +485,143 @@ class HousekeepingTasksStateTest {
             runCurrent()
             assertEquals(listOf<Pair<BusinessDate, String?>>(day(27) to null, day(27) to "c2"), source.listRequests)
 
+            // "Atualizar" relê desde a primeira página, até cobrir as tarefas à vista.
+            source.listRequests.clear()
             state.refresh()
             runCurrent()
-            assertEquals<Pair<BusinessDate, String?>>(day(27) to null, source.listRequests.last())
-            assertEquals(listOf(TASK_A), state.lines().map { it.id })
+            assertEquals(listOf<Pair<BusinessDate, String?>>(day(27) to null, day(27) to "c2"), source.listRequests)
+            assertEquals(listOf(TASK_A, TASK_B), state.lines().map { it.id })
             assertTrue(source.limits.all { it in 1..200 })
+        }
+
+    @Test
+    fun autoRefreshKeepsTheLoadedPages() =
+        runTest {
+            source.pages[day(27) to null] = page(hkTask(TASK_A), next = "c2")
+            source.pages[day(27) to "c2"] = page(hkTask(TASK_B), next = "c3")
+            source.pages[day(27) to "c3"] = page(hkTask(TASK_C))
+            val state = tasksState()
+            state.loadMore()
+            runCurrent()
+            assertEquals(listOf(TASK_A, TASK_B), state.lines().map { it.id })
+
+            // O plano publicado recarrega sozinho: relê as páginas até cobrir as duas tarefas à vista.
+            source.pages[day(27) to "c2"] = page(hkTask(TASK_B, status = "ASSIGNED"), next = "c3")
+            source.listRequests.clear()
+            source.emit(RealtimeEvent.Message(HK_TOPIC, PLAN_EVENT, PLAN_ID, 1))
+            runCurrent()
+            assertEquals(listOf<Pair<BusinessDate, String?>>(day(27) to null, day(27) to "c2"), source.listRequests)
+            assertEquals(listOf(TASK_A, TASK_B), state.lines().map { it.id }, "voltou à primeira página")
+            assertEquals(listOf("Pendente", "Atribuída"), state.statuses())
+            assertTrue(state.hasMore)
+
+            // "Carregar mais" segue do cursor relido.
+            state.loadMore()
+            runCurrent()
+            assertEquals(listOf(TASK_A, TASK_B, TASK_C), state.lines().map { it.id })
+            assertFalse(state.hasMore)
+
+            // A lista encolheu no servidor: relê até acabar, sem pedir além do último cursor.
+            source.pages[day(27) to null] = page(hkTask(TASK_A), next = "c2")
+            source.pages[day(27) to "c2"] = page(hkTask(TASK_C))
+            source.listRequests.clear()
+            source.emit(RealtimeEvent.Reset)
+            runCurrent()
+            assertEquals(listOf<Pair<BusinessDate, String?>>(day(27) to null, day(27) to "c2"), source.listRequests)
+            assertEquals(listOf(TASK_A, TASK_C), state.lines().map { it.id })
+            assertFalse(state.hasMore)
+        }
+
+    @Test
+    fun newerTaskDateRereadsTheBusinessDate() =
+        runTest {
+            source.pages[day(27) to null] = page(hkTask(TASK_A))
+            var shellRereads = 0
+            val state = HousekeepingTasksState(source, backgroundScope, GOVERNESS) { shellRereads++ }
+            runCurrent()
+            assertEquals(day(27), state.date)
+            val dayReads = source.businessDayRequests
+
+            // A virada: o servidor já está no dia 28 e as tarefas do dia novo chegam pelo tópico.
+            source.businessDate = day(28)
+            source.pages[day(28) to null] = page(hkTask(TASK_B, date = day(28)))
+            source.byId[TASK_B] = hkTask(TASK_B, date = day(28), version = 1)
+            source.emit(taskEvent(TASK_B, 1))
+            runCurrent()
+            assertEquals(1, shellRereads, "a casca não releu a data")
+            assertEquals(dayReads + 1, source.businessDayRequests)
+            assertEquals(day(28), state.date)
+            assertEquals("28/11/2026", state.dateText)
+            assertEquals(listOf(TASK_B), state.lines().map { it.id })
+
+            // Outra tarefa do dia novo, e uma do dia fechado: nenhuma relê a data de novo.
+            source.byId[TASK_C] = hkTask(TASK_C, date = day(28), version = 1)
+            source.pages[day(28) to null] = page(hkTask(TASK_B, date = day(28)), hkTask(TASK_C, date = day(28)))
+            source.emit(taskEvent(TASK_C, 1))
+            source.byId[TASK_A] = hkTask(TASK_A, status = "DONE", version = 2)
+            source.emit(taskEvent(TASK_A, 2))
+            runCurrent()
+            assertEquals(1, shellRereads)
+            assertEquals(dayReads + 1, source.businessDayRequests)
+            assertEquals(listOf(TASK_B, TASK_C), state.lines().map { it.id })
+
+            // Tarefa marcada para um dia à frente da data operacional: relê uma vez e a lista fica no dia 28.
+            source.byId[REQUESTED] = hkTask(REQUESTED, date = day(29), version = 1)
+            source.emit(taskEvent(REQUESTED, 1))
+            source.emit(taskEvent(REQUESTED, 1))
+            runCurrent()
+            assertEquals(2, shellRereads)
+            assertEquals(dayReads + 2, source.businessDayRequests)
+            assertEquals(day(28), state.date)
+            assertEquals(listOf(TASK_B, TASK_C), state.lines().map { it.id })
+
+            // A releitura da data que falha deixa a próxima tarefa da mesma data tentar de novo.
+            source.businessDayFailure = ApiError.Network(IOException("fora"))
+            source.byId[REQUESTED] = hkTask(REQUESTED, date = day(30), version = 2)
+            source.emit(taskEvent(REQUESTED, 2))
+            runCurrent()
+            assertEquals(day(28), state.date)
+            assertNull(state.error, "a falha da releitura da data virou erro da lista")
+            source.businessDayFailure = null
+            source.businessDate = day(30)
+            source.pages[day(30) to null] = page(hkTask(REQUESTED, date = day(30)))
+            source.emit(taskEvent(REQUESTED, 2))
+            runCurrent()
+            assertEquals(4, shellRereads)
+            assertEquals(day(30), state.date)
+            assertEquals(listOf(REQUESTED), state.lines().map { it.id })
+        }
+
+    @Test
+    fun planOfAClosedDayIsNotPublished() =
+        runTest {
+            source.pages[day(27) to null] = page(hkTask(TASK_A))
+            source.plans[day(27)] = hkPlan(unassigned = listOf(TASK_A))
+            val tasks = HousekeepingTasksState(source, backgroundScope, PLANNER)
+            runCurrent()
+            val plan = HousekeepingPlanState(source, backgroundScope, PLANNER) { tasks.date }
+            runCurrent()
+            assertNotNull(plan.view)
+
+            // A virada sem `endofday.runs.read`: só a tarefa do dia novo avisa.
+            source.businessDate = day(28)
+            source.pages[day(28) to null] = page(hkTask(TASK_B, date = day(28)))
+            source.plans[day(28)] = hkPlan(unassigned = listOf(TASK_B), date = day(28))
+            source.byId[TASK_B] = hkTask(TASK_B, date = day(28), version = 1)
+            source.emit(taskEvent(TASK_B, 1))
+            runCurrent()
+            assertEquals(day(28), tasks.date)
+
+            // A Governanta publica antes de a tela trocar o plano: o do dia fechado não sai.
+            plan.publish()
+            runCurrent()
+            assertTrue(source.writes.none { it.startsWith("publish 2026-11-27") }, source.writes.toString())
+            assertEquals(HousekeepingText.STALE_PLAN, plan.notice)
+            assertEquals(day(28), source.planReads.last())
+
+            plan.publish()
+            runCurrent()
+            assertEquals(listOf("publish 2026-11-28 v=1"), source.writes)
         }
 
     @Test

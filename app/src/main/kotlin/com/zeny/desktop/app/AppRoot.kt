@@ -291,6 +291,7 @@ private fun ShellArea(
         onOpenShift = { state.select(Area.ACCOUNTS) },
         user = state.user,
         onHotelChanged = state::refreshHotel,
+        onNewerBusinessDate = state::refreshBusinessDate,
     )
 }
 
@@ -358,7 +359,8 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
  * quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas
  * Reservas e "Ir para o caixa" no Fechamento do dia (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o
  * atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem leitura),
- * que a Governança, os Checklists e o Fechamento do dia recebem.
+ * que a Governança, os Checklists e o Fechamento do dia recebem. [onNewerBusinessDate] é o que a Governança chama ao
+ * ver tarefa de data mais nova (a casca relê a data operacional do topo).
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -371,13 +373,14 @@ internal fun AreaContent(
     onOpenShift: () -> Unit = {},
     user: SessionUser? = null,
     onHotelChanged: () -> Unit = {},
+    onNewerBusinessDate: () -> Unit = {},
 ) {
     when (area) {
         Area.RECEPTION -> ReceptionArea(connection, sessionId, permissions, onOpenShift)
         Area.RESERVATIONS -> ReservationsArea(connection, sessionId, permissions, onOpenShift)
         Area.ACCOUNTS -> CashierArea(connection, sessionId, permissions, onShiftChanged)
         Area.GUESTS -> GuestsArea(connection, sessionId, permissions)
-        Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
+        Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user, onNewerBusinessDate)
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
         Area.END_OF_DAY -> EndOfDayArea(connection, sessionId, permissions, onOpenShift, user)
@@ -1125,6 +1128,7 @@ private fun HousekeepingArea(
     sessionId: String?,
     permissions: Set<String>,
     user: SessionUser?,
+    onNewerBusinessDate: () -> Unit,
 ) {
     val source = remember(connection) { connection.roomsSource() }
     val tasksSource = remember(connection) { connection.housekeepingTasksSource() }
@@ -1145,7 +1149,7 @@ private fun HousekeepingArea(
             val rooms = roomsSource?.let { rememberHousekeepingRooms(it, sessionId, permissions, user, scope) }
             val tasks =
                 remember(tasksPort, sessionId, permissions) {
-                    tasksPort?.let { HousekeepingTasksState(it, scope, permissions) }
+                    tasksPort?.let { HousekeepingTasksState(it, scope, permissions, onNewerBusinessDate) }
                 }
             val request =
                 remember(tasks) {

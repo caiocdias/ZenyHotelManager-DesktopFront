@@ -50,8 +50,10 @@ private class PlanRead(
  *
  * Cada leitura (o plano, todas as páginas das tarefas da data, por id as do plano que não vieram — as de outra data,
  * "De dd/MM"; o `404` vira "Tarefa indisponível" — e as camareiras da escala) é uma geração, e a resposta de uma
- * geração superada é descartada; [sync] relê quando a data da aba mudou. As camareiras exigem `staff.schedule.read` e
- * `staff.employees.read` (a chave do setor); sem elas, [scheduleNotice] e o seletor sem camareiras.
+ * geração superada é descartada; [sync] relê quando a data da aba mudou, e nenhuma escrita sai para a data anterior
+ * (a virada do dia vista pela aba "Tarefas": relê a data nova e avisa, [notice]). As camareiras exigem
+ * `staff.schedule.read` e `staff.employees.read` (a chave do setor); sem elas, [scheduleNotice] e o seletor sem
+ * camareiras.
  *
  * Toda escrita leva o `If-Match` da versão lida (a sugestão, só com o plano existente), uma por vez ([writing]); o
  * plano depois dela vem da resposta (a publicação relê as tarefas). O `412`, e o `428` da sugestão que outra sessão
@@ -207,6 +209,17 @@ class HousekeepingPlanState(
         "HousekeepingPlanState(date=${loadedDate?.toApi()}, view=$view, loading=$loading, writing=$writing, " +
             "error=${error != null}, notice=${notice != null})"
 
+    /**
+     * A data da aba "Tarefas" mudou desde a leitura (a virada do dia, por exemplo, antes de a tela trocar o plano): o
+     * plano da data nova é lido e avisado, e a escrita não sai.
+     */
+    private fun dateMoved(): Boolean {
+        if (dateOf() == loadedDate) return false
+        sync()
+        notice = HousekeepingText.STALE_PLAN
+        return true
+    }
+
     /** Um ajuste do plano mostrado: só a mudança, com a versão dele. */
     private fun change(changeOf: (AssignmentPlan) -> PlanChange) {
         if (read?.plan == null) return
@@ -228,9 +241,13 @@ class HousekeepingPlanState(
         return others + 1
     }
 
-    /** Começa uma escrita: uma por vez, com a aba oferecida; limpa a mensagem e as marcas da anterior. */
+    /**
+     * Começa uma escrita: uma por vez, com a aba oferecida e na data da aba "Tarefas" ([dateMoved]); limpa a mensagem
+     * e as marcas da anterior.
+     */
     private fun start(): Unit? {
-        if (closed || !offered || writing) return null
+        val idle = !closed && offered && !writing
+        if (!idle || dateMoved()) return null
         writing = true
         notice = null
         targetError = null
