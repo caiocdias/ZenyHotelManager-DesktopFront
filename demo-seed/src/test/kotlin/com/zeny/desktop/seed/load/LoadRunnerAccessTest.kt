@@ -162,6 +162,23 @@ class LoadRunnerAccessTest {
         }
 
     @Test
+    fun missingSecretOfANewUserIsRefusedBeforeWritingAndOfAnExistingUserIsNotNeeded() =
+        runTest {
+            val file = file(access)
+            val withoutPin = secrets(file, LoadRunnerFixtures.accessEnv - "ZENY_LOAD_USER_CAM_PIN")
+            val gateway = gateway()
+            val errors = assertIs<LoadOutcome.Refused>(LoadRunner(gateway, LoadReport()).run(file, withoutPin, false))
+            assertEquals(
+                listOf(LoadError("$.users[0].pinEnv", "A variável ZENY_LOAD_USER_CAM_PIN não está definida.")),
+                errors.errors,
+            )
+            assertTrue(gateway.writes.isEmpty(), "${gateway.writes}")
+            val existing = gateway.apply { users += UserFound("user-1", "camareira.exemplo", true) }
+            val none = secrets(file, emptyMap())
+            assertIs<LoadOutcome.Done>(LoadRunner(existing, LoadReport()).run(file, none, false))
+        }
+
+    @Test
     fun permissionOrLimitKeyOutsideTheCatalogIsRefusedWithThePathBeforeWriting() =
         runTest {
             val gateway =

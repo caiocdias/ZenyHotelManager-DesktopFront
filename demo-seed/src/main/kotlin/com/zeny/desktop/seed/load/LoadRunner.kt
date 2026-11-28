@@ -56,7 +56,8 @@ class LoadRunner(
         val server = ServerSnapshot.read(gateway)
         val access = AccessSnapshot.read(gateway, file)
         val errors =
-            HousekeepingResolution(file, server).errors() + AccessFinanceResolution(file, server, access).errors()
+            HousekeepingResolution(file, server).errors() +
+                AccessFinanceResolution(file, server, access, secrets).errors()
         return when {
             errors.isNotEmpty() -> {
                 LoadOutcome.Refused(errors)

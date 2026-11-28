@@ -67,19 +67,37 @@ class LoadSecretsTest {
         ).forEach { assertTrue(it !in ok.toString(), ok.toString()) }
     }
 
+    /** A variável ausente ou vazia só é erro para o usuário novo, o que a fase 2 decide: aqui fica pendente. */
+    private fun missing(env: Map<String, String>) =
+        assertIs<LoadSecretsResult.Ok>(LoadSecrets.resolve(file, env)).missing
+
     @Test
-    fun missingVariableIsAnErrorWithItsName() {
-        val errors = invalid(env - "ZENY_LOAD_USER_BIA_PASSWORD")
+    fun missingVariableIsPendingWithItsName() {
         assertEquals(
-            listOf(LoadError("$.users[1].passwordEnv", "A variável ZENY_LOAD_USER_BIA_PASSWORD não está definida.")),
-            errors,
+            mapOf(
+                "bia.exemplo" to
+                    listOf(
+                        LoadError(
+                            "$.users[1].passwordEnv",
+                            "A variável ZENY_LOAD_USER_BIA_PASSWORD não está definida.",
+                        ),
+                    ),
+            ),
+            missing(env - "ZENY_LOAD_USER_BIA_PASSWORD"),
         )
     }
 
     @Test
-    fun emptyVariableIsAnErrorWithItsName() {
-        val errors = invalid(env + ("ZENY_LOAD_USER_ANA_PIN" to ""))
-        assertEquals(listOf(LoadError("$.users[0].pinEnv", "A variável ZENY_LOAD_USER_ANA_PIN está vazia.")), errors)
+    fun emptyVariableIsPendingWithItsName() {
+        assertEquals(
+            mapOf(
+                "ana.exemplo" to
+                    listOf(
+                        LoadError("$.users[0].pinEnv", "A variável ZENY_LOAD_USER_ANA_PIN está vazia."),
+                    ),
+            ),
+            missing(env + ("ZENY_LOAD_USER_ANA_PIN" to "")),
+        )
     }
 
     @Test
@@ -126,7 +144,7 @@ class LoadSecretsTest {
 
     @Test
     fun allUsersAreCheckedAndNoMessageCarriesLoginOrName() {
-        val errors = invalid(emptyMap())
+        val errors = missing(emptyMap()).values.flatten()
         assertEquals(
             listOf("$.users[0].passwordEnv", "$.users[0].pinEnv", "$.users[1].passwordEnv"),
             errors.map { it.path },

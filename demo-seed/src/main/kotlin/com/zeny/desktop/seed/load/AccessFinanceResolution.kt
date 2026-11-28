@@ -58,16 +58,18 @@ internal class AccessSnapshot(
 
 /**
  * A fase 2 das seções de acesso, pessoal e caixa: a role citada por um usuário, o setor e o usuário de um colaborador
- * existem no próprio arquivo ou no servidor, sem ambiguidade; o usuário novo não recebe role desativada (não
- * concederia nada) e o colaborador novo não se vincula a um usuário desativado (o servidor responderia 422); cada
- * concessão cita uma permissão do catálogo (`GET /permissions`) e só as chaves de limite que ela aceita. Roles,
- * usuários, pontos de caixa e códigos têm a chave única no servidor; a delegação (conceder o que o administrador não
- * tem) quem decide é o servidor. As mensagens citam o caminho, nunca o valor.
+ * existem no próprio arquivo ou no servidor, sem ambiguidade; o usuário novo tem as variáveis da senha e do PIN
+ * definidas e não recebe role desativada (não concederia nada); o colaborador novo não se vincula a um usuário
+ * desativado (o servidor responderia 422); cada concessão cita uma permissão do catálogo (`GET /permissions`) e só as
+ * chaves de limite que ela aceita. Roles, usuários, pontos de caixa e códigos têm a chave única no servidor; a
+ * delegação (conceder o que o administrador não tem) quem decide é o servidor. As mensagens citam o caminho, nunca o
+ * valor.
  */
 internal class AccessFinanceResolution(
     private val file: LoadFile,
     private val server: ServerSnapshot,
     private val access: AccessSnapshot,
+    private val secrets: LoadSecretsResult.Ok,
 ) {
     private val errors = LoadErrors()
     private val fileRoles = file.roles.map { LoadRules.normalized(it.name) }.toSet()
@@ -78,6 +80,8 @@ internal class AccessFinanceResolution(
         file.roles.forEach(::grants)
         file.users.forEach { u ->
             val created = access.users(u.login).isEmpty()
+            val pending = if (created) secrets.missing[LoadRules.normalized(u.login)].orEmpty() else emptyList()
+            pending.forEach { errors.add(it.path, it.message) }
             u.roles.forEachIndexed { i, role ->
                 val at = "${u.path}.roles[$i]"
                 val inFile = LoadRules.normalized(role) in fileRoles

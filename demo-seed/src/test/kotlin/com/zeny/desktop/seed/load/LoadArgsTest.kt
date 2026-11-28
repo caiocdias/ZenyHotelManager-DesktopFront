@@ -251,12 +251,17 @@ class LoadArgsTest {
     }
 
     @Test
-    fun missingUserSecretsAreRefusedBeforeTheLoad() {
+    fun missingUserSecretsGoToTheLoadAsPendingForTheSecondPhase() {
         val file = write("carga.json", LoadSamples.full)
         val r = run(listOf("--file", file.toString()) + connection, env)
-        assertEquals(1, r.code)
-        assertTrue(r.calls.isEmpty())
-        assertTrue("ZENY_LOAD_USER_GOV_PASSWORD não está definida" in r.err, r.err)
+        val (_, _, secrets) = r.calls.single()
+        assertEquals(
+            listOf("$.users[0].passwordEnv", "$.users[0].pinEnv"),
+            secrets.missing.values
+                .flatten()
+                .map { it.path },
+        )
+        assertTrue("ZENY_LOAD_USER_GOV_PASSWORD" !in r.err, r.err)
     }
 
     @Test
