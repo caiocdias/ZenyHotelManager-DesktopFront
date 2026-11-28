@@ -22,7 +22,7 @@ Em Configurações, Hora e idioma, Data e hora, deixe ligados **Definir a hora a
 
 1. Crie a pasta `C:\Zeny` e copie para dentro dela todo o conteúdo desta pasta.
 2. Dê um clique com o botão direito em `Zeny.cmd`, escolha **Enviar para > Área de trabalho (criar atalho)**.
-3. Dê um duplo clique no atalho. O app abre sem janela preta.
+3. Dê um duplo clique no atalho. O app abre sem janela preta. O `Zeny.cmd` usa o JDK 25 do Temurin instalado no passo 1 mesmo que outro Java venha antes no `PATH`; sem nenhum Java, ele mostra "Java não encontrado." e espera uma tecla.
 
 ## 4. Primeiro login
 
