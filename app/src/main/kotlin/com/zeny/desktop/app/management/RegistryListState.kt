@@ -112,6 +112,12 @@ abstract class RegistryListState<R : Any, I : Any>(
     /** O que a tela mandaria, ou `null` com a recusa de cada campo em [errors], sem ir à rede. */
     protected abstract fun checked(errors: MutableMap<String, String>): I?
 
+    /** A versão (valor e `ETag`) que o formulário de edição adotou; quem herda a guarda se precisar dela. */
+    protected open fun onAdopted(read: RegistryVersion<R>) = Unit
+
+    /** O formulário fechou (ou a lista foi relida): a versão adotada não vale mais. */
+    protected open fun onFormClosed() = Unit
+
     protected abstract val createdText: String
     protected abstract val savedText: String
     protected abstract val deactivatedText: String
@@ -293,6 +299,7 @@ abstract class RegistryListState<R : Any, I : Any>(
     private fun adopt(read: RegistryVersion<R>) {
         etag = read.etag
         fill(read.value)
+        onAdopted(read)
         fieldErrors = emptyMap()
         staleOffered = false
     }
@@ -307,6 +314,7 @@ abstract class RegistryListState<R : Any, I : Any>(
         staleOffered = false
         message = null
         pendingToggle = null
+        onFormClosed()
     }
 
     private fun fail(failure: ApiError) {

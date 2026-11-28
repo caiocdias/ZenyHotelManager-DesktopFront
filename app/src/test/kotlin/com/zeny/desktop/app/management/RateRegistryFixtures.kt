@@ -11,12 +11,24 @@ import com.zeny.desktop.sdk.model.PackageResponse
 import com.zeny.desktop.sdk.model.RatePlanResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.uuid.Uuid
 
 internal const val SEASON_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b01"
 internal const val SEASON_2 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b02"
 internal const val SEASON_3 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b03"
+internal const val PLAN_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c01"
+internal const val PLAN_2 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c02"
+internal const val PLAN_3 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c03"
+internal const val TYPE_A = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d01"
+internal const val TYPE_B = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d02"
+internal const val TYPE_OLD = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d03"
+internal const val CANCEL_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e01"
+internal const val CANCEL_OLD = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e02"
+internal const val GUARANTEE_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f01"
+internal const val PACKAGE_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
+internal const val PACKAGE_OLD = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a02"
 private const val STAMP = "2026-11-12T10:00:00Z"
 
 internal fun seasonResponse(
@@ -35,7 +47,102 @@ internal fun seasonResponse(
     updatedAt = STAMP,
 )
 
-/** A fonte falsa do cadastro de tarifas; por ora só as temporadas têm comportamento, o resto responde vazio. */
+@Suppress("LongParameterList") // o plano lido, campo a campo
+internal fun ratePlanResponse(
+    id: String = PLAN_1,
+    code: String = "BAR",
+    name: String = "Tarifa balcão",
+    active: Boolean = true,
+    category: RatePlanResponse.Category = RatePlanResponse.Category.NORMAL,
+    channels: List<String> = listOf("DIRECT"),
+    mealPlan: String = "BREAKFAST",
+    description: String? = "Plano base",
+    roomTypeIds: List<String> = listOf(TYPE_A),
+    cancellationPolicyId: String = CANCEL_1,
+    guaranteePolicyId: String = GUARANTEE_1,
+    packageIds: List<String> = listOf(PACKAGE_1),
+) = RatePlanResponse(
+    active = active,
+    cancellationPolicyId = Uuid.parse(cancellationPolicyId),
+    category = category,
+    channels = channels,
+    code = code,
+    createdAt = STAMP,
+    description = Option.Some(description),
+    guaranteePolicyId = Uuid.parse(guaranteePolicyId),
+    id = Uuid.parse(id),
+    mealPlan = mealPlan,
+    name = name,
+    packageIds = packageIds.map(Uuid::parse),
+    roomTypeIds = roomTypeIds.map(Uuid::parse),
+    updatedAt = STAMP,
+)
+
+internal fun roomTypeResponse(
+    id: String,
+    name: String,
+    active: Boolean = true,
+) = RoomTypeResponse(
+    active = active,
+    code = name.take(3).uppercase(),
+    createdAt = STAMP,
+    displayOrder = 0,
+    featureIds = emptyList(),
+    id = Uuid.parse(id),
+    maxAdults = 2,
+    maxChildren = 0,
+    name = name,
+    standardAdults = 2,
+    standardChildren = 0,
+    updatedAt = STAMP,
+)
+
+internal fun cancellationPolicyResponse(
+    id: String,
+    name: String,
+    active: Boolean = true,
+) = CancellationPolicyResponse(
+    active = active,
+    createdAt = STAMP,
+    deadlineHours = 48,
+    id = Uuid.parse(id),
+    name = name,
+    penaltyType = CancellationPolicyResponse.PenaltyType.NIGHTS,
+    updatedAt = STAMP,
+)
+
+internal fun guaranteePolicyResponse(
+    id: String,
+    name: String,
+    active: Boolean = true,
+) = GuaranteePolicyResponse(
+    active = active,
+    createdAt = STAMP,
+    id = Uuid.parse(id),
+    name = name,
+    type = "NONE",
+    updatedAt = STAMP,
+)
+
+internal fun packageResponse(
+    id: String,
+    name: String,
+    active: Boolean = true,
+) = PackageResponse(
+    active = active,
+    code = name.take(3).uppercase(),
+    createdAt = STAMP,
+    id = Uuid.parse(id),
+    includedInRate = true,
+    name = name,
+    postingRhythm = PackageResponse.PostingRhythm.DAILY,
+    price = "0.00",
+    pricing = PackageResponse.Pricing.PER_NIGHT,
+    transactionCodeId = Uuid.parse(PACKAGE_1),
+    updatedAt = STAMP,
+)
+
+/** A fonte falsa do cadastro de tarifas: temporadas e planos têm comportamento; a derivação não é usada ainda. */
 @Suppress("TooManyFunctions") // uma operação por método da interface
 internal class FakeRateRegistrySource : RateRegistrySource {
     val seasons = mutableListOf(seasonResponse(), seasonResponse(SEASON_2, "Baixa", "2027-03-01", "2027-03-31"))
@@ -94,22 +201,76 @@ internal class FakeRateRegistrySource : RateRegistrySource {
         return old.copy(active = active).also { new -> seasons.replaceAll { if (it === old) new else it } }
     }
 
-    override suspend fun ratePlans(): List<RatePlanResponse> = emptyList()
+    val plans =
+        mutableListOf(ratePlanResponse(), ratePlanResponse(PLAN_2, "PROMO", "Promocional", channels = listOf("OTA")))
+    var planReads = 0
+    val planOneReads = mutableListOf<String>()
+    val planCreates = mutableListOf<RatePlanInput>()
+    val planUpdates = mutableListOf<Triple<String, String, RatePlanInput>>()
+    val planToggles = mutableListOf<String>()
+    var planFailWith: Exception? = null
 
-    override suspend fun ratePlan(id: String): RegistryVersion<RatePlanResponse> = error("não usado nesta tarefa")
+    /** Com valor, a leitura de um plano devolve este, no lugar do da lista. */
+    var planRead: RatePlanResponse? = null
+    var roomTypes =
+        listOf(
+            roomTypeResponse(TYPE_A, "Standard"),
+            roomTypeResponse(TYPE_B, "Luxo"),
+            roomTypeResponse(TYPE_OLD, "Antigo", false),
+        )
+    var cancellationPolicies =
+        listOf(
+            cancellationPolicyResponse(CANCEL_1, "Flexível"),
+            cancellationPolicyResponse(CANCEL_OLD, "Antiga", false),
+        )
+    var guaranteePolicies = listOf(guaranteePolicyResponse(GUARANTEE_1, "Sem garantia"))
+    var packages = listOf(packageResponse(PACKAGE_1, "Café"), packageResponse(PACKAGE_OLD, "Spa", false))
 
-    override suspend fun createRatePlan(input: RatePlanInput): RegistryVersion<RatePlanResponse> =
-        error("não usado nesta tarefa")
+    override suspend fun ratePlans(): List<RatePlanResponse> {
+        planReads++
+        return plans.toList()
+    }
+
+    override suspend fun ratePlan(id: String): RegistryVersion<RatePlanResponse> {
+        planOneReads += id
+        val plan = planRead ?: plans.first { it.id.toString() == id }
+        return RegistryVersion(plan, "\"p${planOneReads.size}\"")
+    }
+
+    override suspend fun createRatePlan(input: RatePlanInput): RegistryVersion<RatePlanResponse> {
+        planCreates += input
+        createGate?.await()
+        planFailWith?.let { throw it }
+        val created = ratePlanResponse(PLAN_3, input.code, input.name)
+        plans += created
+        return RegistryVersion(created, "\"pc1\"")
+    }
 
     override suspend fun updateRatePlan(
         id: String,
         etag: String,
         input: RatePlanInput,
-    ): RegistryVersion<RatePlanResponse> = error("não usado nesta tarefa")
+    ): RegistryVersion<RatePlanResponse> {
+        planUpdates += Triple(id, etag, input)
+        planFailWith?.let { throw it }
+        val saved = ratePlanResponse(id, input.code, input.name)
+        plans.replaceAll { if (it.id.toString() == id) saved else it }
+        return RegistryVersion(saved, "\"pu${planUpdates.size}\"")
+    }
 
-    override suspend fun deactivateRatePlan(id: String): RatePlanResponse = error("não usado nesta tarefa")
+    override suspend fun deactivateRatePlan(id: String): RatePlanResponse = togglePlan(id, false)
 
-    override suspend fun reactivateRatePlan(id: String): RatePlanResponse = error("não usado nesta tarefa")
+    override suspend fun reactivateRatePlan(id: String): RatePlanResponse = togglePlan(id, true)
+
+    private fun togglePlan(
+        id: String,
+        active: Boolean,
+    ): RatePlanResponse {
+        planToggles += "${if (active) "reactivate" else "deactivate"}:$id"
+        planFailWith?.let { throw it }
+        val old = plans.first { it.id.toString() == id }
+        return old.copy(active = active).also { new -> plans.replaceAll { if (it === old) new else it } }
+    }
 
     override fun setDerivation(
         id: String,
@@ -122,11 +283,11 @@ internal class FakeRateRegistrySource : RateRegistrySource {
         etag: String,
     ): ApprovableAction<RatePlanResponse> = error("não usado nesta tarefa")
 
-    override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> = emptyList()
+    override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> = cancellationPolicies
 
-    override suspend fun guaranteePolicies(): List<GuaranteePolicyResponse> = emptyList()
+    override suspend fun guaranteePolicies(): List<GuaranteePolicyResponse> = guaranteePolicies
 
-    override suspend fun packages(): List<PackageResponse> = emptyList()
+    override suspend fun packages(): List<PackageResponse> = packages
 
-    override suspend fun roomTypes(): List<RoomTypeResponse> = emptyList()
+    override suspend fun roomTypes(): List<RoomTypeResponse> = roomTypes
 }

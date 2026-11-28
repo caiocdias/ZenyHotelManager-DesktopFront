@@ -283,4 +283,50 @@ class ManagementAreaTest {
             assertEquals(1, rates.seasonCreates.size)
             onNodeWithTag("seasons-row-$SEASON_3").assertExists()
         }
+
+    @Test
+    fun plansAreReadOnlyWithoutRatesPlansManage() =
+        runComposeUiTest {
+            setContent {
+                ZenyTheme { ManagementArea(connection(), "s-1", setOf(RATES_PLANS_READ, RATES_PRICES_MANAGE), {}) }
+            }
+            waitForIdle()
+            onNodeWithTag("rates-tab-PLANS").performClick()
+            waitForIdle()
+            onNodeWithTag("plans-row-$PLAN_1").assertExists()
+            onNodeWithTag("plans-read-only").assertExists()
+            onNodeWithTag("plans-create").assertDoesNotExist()
+            onNodeWithTag("plans-edit-$PLAN_1").assertDoesNotExist()
+            onNodeWithTag("plans-toggle-$PLAN_1").assertDoesNotExist()
+        }
+
+    @Test
+    fun creatingAPlanFromTheTabSendsItOnce() =
+        runComposeUiTest {
+            val rates = FakeRateRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rates = rates),
+                        "s-1",
+                        setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE),
+                        {},
+                    )
+                }
+            }
+            waitForIdle()
+            onNodeWithTag("rates-tab-PLANS").performClick()
+            waitForIdle()
+            onNodeWithTag("plans-create").performClick()
+            onNodeWithTag("plans-code").performTextInput("NOVO")
+            onNodeWithTag("plans-name").performTextInput("Plano novo")
+            onNodeWithTag("plans-channel-DIRECT").performScrollTo().performClick()
+            onNodeWithTag("plans-roomType-$TYPE_A").performScrollTo().performClick()
+            onNodeWithTag("plans-cancellation-$CANCEL_1").performScrollTo().performClick()
+            onNodeWithTag("plans-guarantee-$GUARANTEE_1").performScrollTo().performClick()
+            onNodeWithTag("plans-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rates.planCreates.size)
+            onNodeWithTag("plans-row-$PLAN_3").assertExists()
+        }
 }
