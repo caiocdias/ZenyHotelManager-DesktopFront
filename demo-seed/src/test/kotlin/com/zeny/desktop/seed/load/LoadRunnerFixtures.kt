@@ -52,5 +52,70 @@ object LoadRunnerFixtures {
         }
         """
 
+    /** Acesso e pessoal: uma role nova, um usuário com ela e com uma role do servidor, dois colaboradores. */
+    val access: String =
+        """
+        {
+          "version": 1,
+          "departments": [ { "name": "Lavanderia" } ],
+          "roles": [
+            {
+              "name": "Governança", "description": "Equipe de governança",
+              "grants": [
+                { "permission": "housekeeping.tasks.read", "scope": "ALL", "limits": [] },
+                {
+                  "permission": "folio.discount", "scope": "OWN",
+                  "limits": [ { "key": "maxPercent", "max": "10.5" }, { "key": "maxAmount", "unlimited": true } ]
+                }
+              ]
+            }
+          ],
+          "users": [
+            {
+              "login": "camareira.exemplo", "name": "Pessoa Exemplo Um", "roles": ["Governança", "recepção"],
+              "passwordEnv": "ZENY_LOAD_USER_CAM_PASSWORD", "pinEnv": "ZENY_LOAD_USER_CAM_PIN"
+            }
+          ],
+          "employees": [
+            {
+              "department": "HOUSEKEEPING", "name": "Pessoa Exemplo Um", "position": "Camareira",
+              "email": "um@exemplo.invalid", "userLogin": "camareira.exemplo"
+            },
+            { "department": "Lavanderia", "name": "Pessoa Exemplo Dois", "position": "Lavadeira" }
+          ]
+        }
+        """.trimIndent()
+
+    /** Valores de teste, fictícios, das variáveis que o [access] nomeia. */
+    const val TEST_PASSWORD = "provisoria-de-teste-1"
+    const val TEST_PIN = "4321"
+
+    val accessEnv =
+        mapOf("ZENY_LOAD_USER_CAM_PASSWORD" to TEST_PASSWORD, "ZENY_LOAD_USER_CAM_PIN" to TEST_PIN)
+
+    fun secrets(
+        file: LoadFile,
+        env: Map<String, String> = accessEnv,
+    ) = assertIs<LoadSecretsResult.Ok>(LoadSecrets.resolve(file, env))
+
+    /** As seções de caixa: um ponto de caixa e dois códigos de lançamento, um com taxa de serviço própria. */
+    val finance: String =
+        """
+        {
+          "version": 1,
+          "cashPoints": [ { "name": "Recepção", "blindClose": false } ],
+          "transactionCodes": [
+            {
+              "code": "FRIGOBAR", "name": "Frigobar", "kind": "CHARGE", "revenueGroup": "FOOD_BEVERAGE",
+              "serviceChargeApplies": true, "serviceChargeRate": "12.5", "fiscalClassification": "Consumo"
+            },
+            {
+              "code": "MULTA", "name": "Multa", "kind": "PENALTY", "revenueGroup": "FEES",
+              "serviceChargeApplies": false
+            }
+          ]
+        }
+        """.trimIndent()
+
     fun only(vararg sections: String) = sections.joinToString(",\n", prefix = "{\n\"version\": 1,\n", postfix = "\n}")
 }

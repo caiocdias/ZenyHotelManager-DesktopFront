@@ -1,6 +1,7 @@
 package com.zeny.desktop.seed.load
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.seed.cli.Secret
 import java.time.LocalTime
 
 /** Um modelo de checklist em memória, com a versão que sobe a cada escrita (o `ETag` é `"v<versão>"`). */
@@ -19,6 +20,17 @@ class FakeCleaningType(
     var type: CleaningTypeFound,
     var version: Int = 1,
 )
+
+/** O usuário criado pela carga, com os segredos recebidos; o `toString` não cita login, nome nem segredo. */
+class FakeUserCreate(
+    val login: String,
+    val name: String,
+    val password: Secret,
+    val pin: Secret?,
+    val roleIds: List<String>,
+) {
+    override fun toString() = "FakeUserCreate(roleIds=$roleIds)"
+}
 
 /**
  * O servidor da carga em memória: as leituras veem o que as escritas gravaram, então a segunda execução enxerga a
@@ -50,6 +62,16 @@ class FakeLoadGateway : LoadGateway {
             FakeCleaningType(systemType("ct-turndown", "TURNDOWN", "Abertura de cama").copy(active = false)),
         )
     val schedules = mutableListOf<ScheduledCleaningFound>()
+    val roles = mutableListOf<RoleFound>()
+    val users = mutableListOf<UserFound>()
+    val employees = mutableListOf<EmployeeFound>()
+    val cashPoints = mutableListOf<CashPointFound>()
+    val transactionCodes = mutableListOf<TransactionCodeFound>()
+    val createdRoles = mutableListOf<RoleLoad>()
+    val createdUsers = mutableListOf<FakeUserCreate>()
+    val createdEmployees = mutableListOf<EmployeeWrite>()
+    val createdCashPoints = mutableListOf<CashPointLoad>()
+    val createdTransactionCodes = mutableListOf<TransactionCodeLoad>()
 
     val writes = mutableListOf<String>()
     val updates = mutableListOf<Triple<String, String, CleaningTypeWrite>>()
@@ -178,6 +200,63 @@ class FakeLoadGateway : LoadGateway {
                 )
         }
 
+    override suspend fun roles() = roles.toList()
+
+    override suspend fun users() = users.toList()
+
+    override suspend fun employees() = employees.toList()
+
+    override suspend fun cashPoints() = cashPoints.toList()
+
+    override suspend fun transactionCodes() = transactionCodes.toList()
+
+    override suspend fun createRole(role: RoleLoad): String =
+        create("createRole").also {
+            createdRoles += role
+            roles += RoleFound(it, role.name, role.grants.map(::grantFound), active = true)
+        }
+
+    override suspend fun createUser(
+        login: String,
+        name: String,
+        password: Secret,
+        pin: Secret?,
+        roleIds: List<String>,
+    ): String =
+        create("createUser").also {
+            createdUsers += FakeUserCreate(login, name, password, pin, roleIds)
+            users += UserFound(it, login, active = true)
+        }
+
+    override suspend fun createEmployee(employee: EmployeeWrite): String =
+        create("createEmployee").also {
+            createdEmployees += employee
+            employees += EmployeeFound(it, employee.departmentId, employee.name, employee.userId, active = true)
+        }
+
+    override suspend fun createCashPoint(cashPoint: CashPointLoad): String =
+        create("createCashPoint").also {
+            createdCashPoints += cashPoint
+            cashPoints += CashPointFound(it, cashPoint.name, cashPoint.blindClose, active = true)
+        }
+
+    override suspend fun createTransactionCode(code: TransactionCodeLoad): String =
+        create("createTransactionCode").also {
+            createdTransactionCodes += code
+            transactionCodes +=
+                TransactionCodeFound(
+                    it,
+                    code.code,
+                    code.name,
+                    code.kind,
+                    code.revenueGroup,
+                    code.serviceChargeApplies,
+                    code.serviceChargeRate,
+                    code.fiscalClassification,
+                    active = true,
+                )
+        }
+
     /** As escritas são a criação, a publicação e o `PUT`; a leitura do `ETag` do modelo não conta. */
     fun writeCount() = writes.count { it != "checklistTemplateEtag" }
 
@@ -190,6 +269,9 @@ class FakeLoadGateway : LoadGateway {
 
     private companion object {
         const val SERVICE_UNAVAILABLE = 503
+
+        fun grantFound(grant: GrantLoad) =
+            GrantFound(grant.permission, grant.scope, grant.limits.map { LimitFound(it.key, it.max, it.unlimited) })
 
         fun systemType(
             id: String,

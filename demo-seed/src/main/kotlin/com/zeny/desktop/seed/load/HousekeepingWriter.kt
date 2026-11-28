@@ -34,17 +34,6 @@ internal class HousekeepingWriter(
         file.scheduledCleanings.forEach { at(it.path) { scheduledCleaning(it) } }
     }
 
-    private suspend inline fun at(
-        path: String,
-        block: () -> Unit,
-    ) {
-        try {
-            block()
-        } catch (e: ApiError) {
-            throw LoadWriteFailure(path, e)
-        }
-    }
-
     private suspend fun department(d: DepartmentLoad) {
         val found = server.departments(d.name).singleOrNull()
         departmentIds[key(d.name)] =
@@ -55,8 +44,11 @@ internal class HousekeepingWriter(
             }
     }
 
+    /** O id do setor [ref] (nome do arquivo, nome ou `key` do servidor), inclusive o criado nesta execução. */
+    fun departmentId(ref: String): String = departmentIds[key(ref)] ?: server.departments(ref).single().id
+
     private suspend fun shift(s: ShiftLoad) {
-        val departmentId = departmentIds[key(s.department)] ?: server.departments(s.department).single().id
+        val departmentId = departmentId(s.department)
         val found = server.shifts(departmentId, s.name).singleOrNull()
         when {
             found == null -> {

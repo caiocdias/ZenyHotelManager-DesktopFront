@@ -1,5 +1,7 @@
 package com.zeny.desktop.seed.load
 
+import com.zeny.desktop.seed.cli.Secret
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -117,6 +119,78 @@ data class ScheduledCleaningWrite(
     val lastDoneOn: LocalDate?,
 )
 
+/** O limite lido de uma concessão: um teto ([max]) ou sem teto ([unlimited]). */
+data class LimitFound(
+    val key: String,
+    val max: BigDecimal?,
+    val unlimited: Boolean,
+)
+
+data class GrantFound(
+    val permission: String,
+    val scope: String,
+    val limits: List<LimitFound>,
+)
+
+data class RoleFound(
+    val id: String,
+    val name: String,
+    val grants: List<GrantFound>,
+    val active: Boolean,
+)
+
+/** Um usuário lido; o `toString` não cita o login. */
+data class UserFound(
+    val id: String,
+    val login: String,
+    val active: Boolean,
+) {
+    override fun toString() = "UserFound(id=$id, active=$active)"
+}
+
+/** Um colaborador lido, com o usuário vinculado ([userId]); o `toString` não cita o nome. */
+data class EmployeeFound(
+    val id: String,
+    val departmentId: String,
+    val name: String,
+    val userId: String?,
+    val active: Boolean,
+) {
+    override fun toString() = "EmployeeFound(id=$id, active=$active)"
+}
+
+data class CashPointFound(
+    val id: String,
+    val name: String,
+    val blindClose: Boolean,
+    val active: Boolean,
+)
+
+/** Um código de lançamento lido; [serviceChargeRate] em pontos percentuais. */
+data class TransactionCodeFound(
+    val id: String,
+    val code: String,
+    val name: String,
+    val kind: String,
+    val revenueGroup: String,
+    val serviceChargeApplies: Boolean,
+    val serviceChargeRate: BigDecimal?,
+    val fiscalClassification: String?,
+    val active: Boolean,
+)
+
+/** O colaborador a criar, com o setor e o usuário vinculado já em ids; o `toString` não cita dado pessoal. */
+data class EmployeeWrite(
+    val departmentId: String,
+    val name: String,
+    val position: String,
+    val email: String?,
+    val phone: String?,
+    val userId: String?,
+) {
+    override fun toString() = "EmployeeWrite(departmentId=$departmentId, userId=$userId)"
+}
+
 /**
  * O que a carga lê e grava no servidor. As leituras trazem ativos e inativos (a chave natural continua tomada por um
  * item desativado); as escritas devolvem o id criado. Nenhuma destas operações leva `Idempotency-Key` no contrato.
@@ -174,4 +248,34 @@ interface LoadGateway {
     )
 
     suspend fun createScheduledCleaning(cleaning: ScheduledCleaningWrite): String
+
+    /** Todas as roles, ativas e inativas. */
+    suspend fun roles(): List<RoleFound>
+
+    /** Todos os usuários, ativos e inativos. */
+    suspend fun users(): List<UserFound>
+
+    suspend fun employees(): List<EmployeeFound>
+
+    suspend fun cashPoints(): List<CashPointFound>
+
+    suspend fun transactionCodes(): List<TransactionCodeFound>
+
+    /** Cria a role com exatamente as concessões e os limites de [role], sempre explícitos. */
+    suspend fun createRole(role: RoleLoad): String
+
+    /** Cria o usuário com a senha provisória e o PIN só no corpo da requisição, nunca em log nem em erro. */
+    suspend fun createUser(
+        login: String,
+        name: String,
+        password: Secret,
+        pin: Secret?,
+        roleIds: List<String>,
+    ): String
+
+    suspend fun createEmployee(employee: EmployeeWrite): String
+
+    suspend fun createCashPoint(cashPoint: CashPointLoad): String
+
+    suspend fun createTransactionCode(code: TransactionCodeLoad): String
 }

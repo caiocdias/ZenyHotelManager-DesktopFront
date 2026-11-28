@@ -8,6 +8,7 @@ import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.CursorPager
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.ApplicabilityRuleDto
+import com.zeny.desktop.sdk.model.CashPointRequest
 import com.zeny.desktop.sdk.model.ChecklistItemDto
 import com.zeny.desktop.sdk.model.ChecklistSectionDto
 import com.zeny.desktop.sdk.model.ChoiceOptionDto
@@ -17,15 +18,29 @@ import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.CreateChecklistTemplateRequest
 import com.zeny.desktop.sdk.model.CreateShiftRequest
 import com.zeny.desktop.sdk.model.DepartmentRequest
+import com.zeny.desktop.sdk.model.EmployeeRequest
+import com.zeny.desktop.sdk.model.LimitRequest
+import com.zeny.desktop.sdk.model.RoleGrantRequest
+import com.zeny.desktop.sdk.model.RoleRequest
 import com.zeny.desktop.sdk.model.ScheduledCleaningRequest
+import com.zeny.desktop.sdk.model.TransactionCodeCreateRequest
+import com.zeny.desktop.seed.cli.Secret
 import com.zeny.desktop.seed.load.AreaFound
+import com.zeny.desktop.seed.load.CashPointFound
+import com.zeny.desktop.seed.load.CashPointLoad
 import com.zeny.desktop.seed.load.ChecklistItemLoad
 import com.zeny.desktop.seed.load.CleaningTypeFound
 import com.zeny.desktop.seed.load.CleaningTypeRead
 import com.zeny.desktop.seed.load.CleaningTypeWrite
 import com.zeny.desktop.seed.load.CreditFound
 import com.zeny.desktop.seed.load.DepartmentFound
+import com.zeny.desktop.seed.load.EmployeeFound
+import com.zeny.desktop.seed.load.EmployeeWrite
+import com.zeny.desktop.seed.load.GrantFound
+import com.zeny.desktop.seed.load.LimitFound
 import com.zeny.desktop.seed.load.LoadGateway
+import com.zeny.desktop.seed.load.RoleFound
+import com.zeny.desktop.seed.load.RoleLoad
 import com.zeny.desktop.seed.load.RoomFound
 import com.zeny.desktop.seed.load.RoomTypeFound
 import com.zeny.desktop.seed.load.ScheduledCleaningFound
@@ -34,6 +49,9 @@ import com.zeny.desktop.seed.load.ShiftFound
 import com.zeny.desktop.seed.load.TemplateDraft
 import com.zeny.desktop.seed.load.TemplateFound
 import com.zeny.desktop.seed.load.TemplateWrite
+import com.zeny.desktop.seed.load.TransactionCodeFound
+import com.zeny.desktop.seed.load.TransactionCodeLoad
+import com.zeny.desktop.seed.load.UserFound
 import de.quati.kotlin.util.Option
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -58,6 +76,8 @@ class SdkLoadGateway(
     private val staffApi get() = seed.apis.staff
     private val checklistsApi get() = seed.apis.checklists
     private val housekeepingApi get() = seed.apis.housekeeping
+    private val iamApi get() = seed.apis.iam
+    private val billingApi get() = seed.apis.billing
 
     override suspend fun roomTypes() =
         allPages { cursor, limit ->
@@ -227,6 +247,150 @@ class SdkLoadGateway(
             )
         return executor
             .execute { housekeepingApi.createScheduledCleaning(request, it.headers) }
+            .value.id
+            .toString()
+    }
+
+    override suspend fun roles() =
+        allPages { cursor, limit ->
+            val page = executor.execute { iamApi.listRoles(cursor, limit, it.headers) }.value
+            Page(page.items, page.nextCursor.valueOrNull())
+        }.map { role ->
+            RoleFound(
+                id = role.id.toString(),
+                name = role.name,
+                grants =
+                    role.grants.map { grant ->
+                        GrantFound(
+                            grant.permission,
+                            grant.scope.value,
+                            grant.limits.map { LimitFound(it.key, it.max.valueOrNull()?.toBigDecimal(), it.unlimited) },
+                        )
+                    },
+                active = role.active,
+            )
+        }
+
+    override suspend fun users() =
+        allPages { cursor, limit ->
+            val page = executor.execute { iamApi.listUsers(cursor, limit, it.headers) }.value
+            Page(page.items, page.nextCursor.valueOrNull())
+        }.map { UserFound(it.id.toString(), it.login, it.active) }
+
+    override suspend fun employees() =
+        allPages { cursor, limit ->
+            val page = executor.execute { staffApi.listEmployees(null, null, cursor, limit, it.headers) }.value
+            Page(page.items, page.nextCursor.valueOrNull())
+        }.map {
+            EmployeeFound(
+                id = it.id.toString(),
+                departmentId = it.departmentId.toString(),
+                name = it.name,
+                userId = it.userId.valueOrNull()?.toString(),
+                active = it.active,
+            )
+        }
+
+    override suspend fun cashPoints() =
+        allPages { cursor, limit ->
+            val page = executor.execute { billingApi.listCashPoints(null, cursor, limit, it.headers) }.value
+            Page(page.items, page.nextCursor.valueOrNull())
+        }.map { CashPointFound(it.id.toString(), it.name, it.blindClose, it.active) }
+
+    override suspend fun transactionCodes() =
+        allPages { cursor, limit ->
+            val page = executor.execute { billingApi.listTransactionCodes(null, null, cursor, limit, it.headers) }.value
+            Page(page.items, page.nextCursor.valueOrNull())
+        }.map {
+            TransactionCodeFound(
+                id = it.id.toString(),
+                code = it.code,
+                name = it.name,
+                kind = it.kind.value,
+                revenueGroup = it.revenueGroup.value,
+                serviceChargeApplies = it.serviceChargeApplies,
+                serviceChargeRate = it.serviceChargeRate.valueOrNull()?.toBigDecimal(),
+                fiscalClassification = it.fiscalClassification.valueOrNull(),
+                active = it.active,
+            )
+        }
+
+    /** As concessões e os limites vão sempre explícitos: a lista vazia, o teto nulo e o `unlimited` falso. */
+    override suspend fun createRole(role: RoleLoad): String {
+        val request =
+            RoleRequest(
+                description = role.description,
+                grants =
+                    role.grants.map { grant ->
+                        RoleGrantRequest(
+                            limits =
+                                grant.limits.map {
+                                    LimitRequest(
+                                        key = it.key,
+                                        max = Option.Some(it.max?.toPlainString()),
+                                        unlimited = Option.Some(it.unlimited),
+                                    )
+                                },
+                            permission = grant.permission,
+                            scope = RoleGrantRequest.Scope.fromSerial(grant.scope),
+                        )
+                    },
+                name = role.name,
+            )
+        return executor
+            .execute { iamApi.createRole(null, request, it.headers) }
+            .value.id
+            .toString()
+    }
+
+    /** Pelo `createUser` do seed, que tira a senha e o PIN de qualquer erro do servidor. */
+    override suspend fun createUser(
+        login: String,
+        name: String,
+        password: Secret,
+        pin: Secret?,
+        roleIds: List<String>,
+    ): String = SdkUserGateway(seed).createUser(login, name, password, roleIds, pin)
+
+    override suspend fun createEmployee(employee: EmployeeWrite): String {
+        val request =
+            EmployeeRequest(
+                departmentId = Uuid.parse(employee.departmentId),
+                email = Option.Some(employee.email),
+                name = employee.name,
+                phone = Option.Some(employee.phone),
+                position = employee.position,
+                userId = Option.Some(employee.userId?.let(Uuid::parse)),
+            )
+        return executor
+            .execute { staffApi.createEmployee(request, it.headers) }
+            .value.id
+            .toString()
+    }
+
+    override suspend fun createCashPoint(cashPoint: CashPointLoad): String =
+        executor
+            .execute {
+                billingApi.createCashPoint(
+                    CashPointRequest(Option.Some(cashPoint.blindClose), cashPoint.name),
+                    it.headers,
+                )
+            }.value.id
+            .toString()
+
+    override suspend fun createTransactionCode(code: TransactionCodeLoad): String {
+        val request =
+            TransactionCodeCreateRequest(
+                code = code.code,
+                fiscalClassification = Option.Some(code.fiscalClassification),
+                kind = TransactionCodeCreateRequest.Kind.fromSerial(code.kind),
+                name = code.name,
+                revenueGroup = TransactionCodeCreateRequest.RevenueGroup.fromSerial(code.revenueGroup),
+                serviceChargeApplies = Option.Some(code.serviceChargeApplies),
+                serviceChargeRate = Option.Some(code.serviceChargeRate?.toPlainString()),
+            )
+        return executor
+            .execute { billingApi.createTransactionCode(request, it.headers) }
             .value.id
             .toString()
     }

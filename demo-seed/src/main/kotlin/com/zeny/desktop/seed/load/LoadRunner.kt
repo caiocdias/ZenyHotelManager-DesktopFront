@@ -25,24 +25,38 @@ class LoadWriteFailure(
     override val message: String get() = "Falha na escrita de $path"
 }
 
+/** Roda a escrita do item em [path]; a falha do servidor sobe como [LoadWriteFailure], com o caminho. */
+internal suspend inline fun at(
+    path: String,
+    block: () -> Unit,
+) {
+    try {
+        block()
+    } catch (e: ApiError) {
+        throw LoadWriteFailure(path, e)
+    }
+}
+
 /**
  * A carga do arquivo já validado (fase 1): a fase 2 lê o servidor (ativos e inativos) e resolve todas as referências
  * do arquivo, sem escrever; com algum erro, recusa o arquivo inteiro. Sem erro, e fora do `--check`, a fase 3 grava
- * na ordem das dependências o que ainda não existe. As seções de acesso, pessoal e financeiro entram como mais uma
- * resolução e mais um escritor (os segredos dos usuários vêm em [run]).
+ * na ordem das dependências o que ainda não existe: governança (setores, turnos, modelos, tipos de limpeza, faxinas),
+ * depois acesso, pessoal e caixa (roles, usuários com os segredos de [run], colaboradores, pontos de caixa, códigos de
+ * lançamento).
  */
 class LoadRunner(
     private val gateway: LoadGateway,
     private val report: LoadReport,
 ) {
-    @Suppress("UnusedParameter") // os segredos são das seções de usuários, que entram na próxima fatia
     suspend fun run(
         file: LoadFile,
         secrets: LoadSecretsResult.Ok,
         checkOnly: Boolean,
     ): LoadOutcome {
         val server = ServerSnapshot.read(gateway)
-        val errors = HousekeepingResolution(file, server).errors()
+        val access = AccessSnapshot.read(gateway, file)
+        val errors =
+            HousekeepingResolution(file, server).errors() + AccessFinanceResolution(file, server, access).errors()
         return when {
             errors.isNotEmpty() -> {
                 LoadOutcome.Refused(errors)
@@ -53,7 +67,9 @@ class LoadRunner(
             }
 
             else -> {
-                HousekeepingWriter(gateway, server, report).write(file)
+                val housekeeping = HousekeepingWriter(gateway, server, report)
+                housekeeping.write(file)
+                AccessFinanceWriter(gateway, access, report, secrets, housekeeping::departmentId).write(file)
                 LoadOutcome.Done(report)
             }
         }
