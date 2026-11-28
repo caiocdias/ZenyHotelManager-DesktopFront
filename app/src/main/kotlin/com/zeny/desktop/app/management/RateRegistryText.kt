@@ -80,6 +80,12 @@ object RateRegistryText {
             else -> other(value)
         }
 
+    const val NO_ROOM_TYPES_PERMISSION =
+        "Sem permissão para ver os tipos de UH; peça a quem administra os acessos."
+    const val ROOM_TYPES_FAILED = "Não foi possível ler os tipos de UH. Recarregue a aba."
+    const val CANCELLATION_FAILED = "Não foi possível ler as políticas de cancelamento. Recarregue a aba."
+    const val GUARANTEE_FAILED = "Não foi possível ler as políticas de garantia. Recarregue a aba."
+    const val PACKAGES_FAILED = "Não foi possível ler os pacotes. Recarregue a aba."
     const val DERIVATION = "Derivação"
     const val DERIVATION_DEFINE = "Definir ou retirar derivação"
     const val NO_DERIVATION = "Sem derivação: o plano tem preços próprios."
@@ -122,17 +128,18 @@ object RateRegistryText {
             } else {
                 percentRule(derivation)
             }
-        return "Deriva de $base: $rule"
+        return "Deriva de $base: ${rule ?: "regra não reconhecida"}"
     }
 
-    private fun percentRule(derivation: RatePlanDerivationDto): String {
-        val value = BigDecimal(derivation.percent.known() ?: "0").stripTrailingZeros()
+    private fun percentRule(derivation: RatePlanDerivationDto): String? {
+        val parsed = derivation.percent.known()?.toBigDecimalOrNull() ?: return null
+        val value = parsed.stripTrailingZeros()
         val digits = value.abs().toPlainString().replace('.', ',')
         return "${signOf(value, "")}$digits%"
     }
 
-    private fun amountRule(derivation: RatePlanDerivationDto): String {
-        val value = BigDecimal(derivation.amount.known() ?: "0")
+    private fun amountRule(derivation: RatePlanDerivationDto): String? {
+        val value = derivation.amount.known()?.toBigDecimalOrNull() ?: return null
         val money = MoneyInput.format(Money(value.abs()))
         val unit = if (derivation.perPerson.known() == false) "por UH" else "por pessoa"
         return "${signOf(value, " ")}$money $unit"

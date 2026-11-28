@@ -80,6 +80,12 @@ class RatePlanDerivationState(
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private var closed = false
 
+    /** Depois de uma releitura a versão daqui já não é a do formulário do plano: as escritas não a adotam mais. */
+    private var detached = false
+
+    /** Recebe a versão vinda de releitura (recarregar ou resposta sem `ETag`), que o formulário não adota. */
+    var onReread: (RegistryVersion<RatePlanResponse>) -> Unit = {}
+
     val canManage = RATES_PRICES_MANAGE in permissions
 
     /** A versão do plano que a derivação usa: o `ETag` dela vai no `If-Match`. */
@@ -155,7 +161,7 @@ class RatePlanDerivationState(
         val id = version.value.id.toString()
         ownScope.launch {
             try {
-                adopt(source.ratePlan(id))
+                adopt(source.ratePlan(id), reread = true)
                 message = null
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -197,8 +203,9 @@ class RatePlanDerivationState(
     private suspend fun adoptResponse(response: ApiResponse<RatePlanResponse>) {
         val saved = response.value
         // Sem `ETag` na resposta não há versão para a próxima escrita: relê o plano.
-        val next = response.etag?.let { RegistryVersion(saved, it) } ?: source.ratePlan(saved.id.toString())
-        adopt(next)
+        val sent = response.etag?.let { RegistryVersion(saved, it) }
+        val next = sent ?: source.ratePlan(saved.id.toString())
+        adopt(next, reread = sent == null || detached)
         message =
             if (derivationOf(next.value) == null) {
                 RateRegistryText.DERIVATION_REMOVED
@@ -207,12 +214,20 @@ class RatePlanDerivationState(
             }
     }
 
-    private fun adopt(read: RegistryVersion<RatePlanResponse>) {
+    private fun adopt(
+        read: RegistryVersion<RatePlanResponse>,
+        reread: Boolean = false,
+    ) {
         version = read
         fill(read.value)
         fieldErrors = emptyMap()
         staleOffered = false
-        onAdopted(read)
+        if (reread) {
+            detached = true
+            onReread(read)
+        } else {
+            onAdopted(read)
+        }
     }
 
     private fun fail(failure: ApiError) {

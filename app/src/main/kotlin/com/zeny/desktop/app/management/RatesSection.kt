@@ -37,6 +37,14 @@ fun RatesSection(
     val scope = rememberCoroutineScope()
     val seasons = remember(source, sessionId, permissions) { SeasonsState(source, scope, permissions) }
     DisposableEffect(seasons) { onDispose { seasons.close() } }
+    val approvals = LocalApprovalCoordinatorOrNull.current
+    val plans =
+        remember(source, sessionId, permissions, approvals) {
+            RatePlansState(source, scope, permissions, approve = { action ->
+                if (approvals == null) action.run(null) else approvals.run(action)
+            })
+        }
+    DisposableEffect(plans) { onDispose { plans.close() } }
     var tab by remember(sessionId) { mutableStateOf(RatesTab.SEASONS) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
@@ -55,14 +63,6 @@ fun RatesSection(
             }
 
             RatesTab.PLANS -> {
-                val approvals = LocalApprovalCoordinatorOrNull.current
-                val plans =
-                    remember(source, sessionId, permissions, approvals) {
-                        RatePlansState(source, scope, permissions, approve = { action ->
-                            if (approvals == null) action.run(null) else approvals.run(action)
-                        })
-                    }
-                DisposableEffect(plans) { onDispose { plans.close() } }
                 RatePlansScreen(plans)
             }
         }

@@ -296,8 +296,35 @@ class ManagementAreaTest {
             onNodeWithTag("plans-row-$PLAN_1").assertExists()
             onNodeWithTag("plans-read-only").assertExists()
             onNodeWithTag("plans-create").assertDoesNotExist()
-            onNodeWithTag("plans-edit-$PLAN_1").assertDoesNotExist()
             onNodeWithTag("plans-toggle-$PLAN_1").assertDoesNotExist()
+        }
+
+    @Test
+    fun switchingTabsKeepsThePlanEditionOpen() =
+        runComposeUiTest {
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(),
+                        "s-1",
+                        setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE, ROOMS_REGISTRY_READ),
+                        {},
+                    )
+                }
+            }
+            waitForIdle()
+            onNodeWithTag("management-section-RATES").performClick()
+            waitForIdle()
+            onNodeWithTag("rates-tab-PLANS").performClick()
+            waitForIdle()
+            onNodeWithTag("plans-edit-$PLAN_1").performClick()
+            waitForIdle()
+            onNodeWithTag("plans-name").assertExists()
+            onNodeWithTag("rates-tab-SEASONS").performClick()
+            waitForIdle()
+            onNodeWithTag("rates-tab-PLANS").performClick()
+            waitForIdle()
+            onNodeWithTag("plans-name").assertExists()
         }
 
     @Test
@@ -309,11 +336,13 @@ class ManagementAreaTest {
                     ManagementArea(
                         connection(rates = rates),
                         "s-1",
-                        setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE),
+                        setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE, ROOMS_REGISTRY_READ),
                         {},
                     )
                 }
             }
+            waitForIdle()
+            onNodeWithTag("management-section-RATES").performClick()
             waitForIdle()
             onNodeWithTag("rates-tab-PLANS").performClick()
             waitForIdle()

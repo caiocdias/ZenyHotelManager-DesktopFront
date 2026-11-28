@@ -14,6 +14,8 @@ import com.zeny.desktop.sdk.model.RatePlanResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Como a derivação passa pela aprovação de superior: `null` é aprovação cancelada. */
 typealias RatePlanApprove = suspend (ApprovableAction<RatePlanResponse>) -> ApiResponse<RatePlanResponse>?
@@ -109,6 +111,10 @@ class RatePlansState(
     private var allPackages by mutableStateOf<List<PackageResponse>>(emptyList())
     private var choicesReady by mutableStateOf(false)
 
+    /** Os avisos das listas que não puderam ser lidas (`roomTypes`, `cancellation`, `guarantee`, `packages`). */
+    var choiceWarnings by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
     /** Os planos ativos, para a escolha do plano base da derivação. */
     val activePlans: List<RatePlanResponse>
         get() = items.filter { it.active }
@@ -124,11 +130,11 @@ class RatePlansState(
 
     /** Não há política de cancelamento para escolher (nenhuma ativa e nenhuma atribuída). */
     val cancellationMissing: Boolean
-        get() = choicesReady && cancellationChoices.isEmpty()
+        get() = choicesReady && "cancellation" !in choiceWarnings && cancellationChoices.isEmpty()
 
     /** Não há política de garantia para escolher (nenhuma ativa e nenhuma atribuída). */
     val guaranteeMissing: Boolean
-        get() = choicesReady && guaranteeChoices.isEmpty()
+        get() = choicesReady && "guarantee" !in choiceWarnings && guaranteeChoices.isEmpty()
 
     /** Os canais lidos fora do contrato, como "Outro (valor)". */
     val unknownChannelLabels: List<String>
@@ -156,7 +162,16 @@ class RatePlansState(
         reload()
     }
 
+    /** O canal ou o regime lido fora do contrato trava esses campos: o valor não se troca nem se descarta. */
+    val fieldsLocked: Boolean
+        get() = unknownChannelLabels.isNotEmpty() || unknownMealPlanLabel != null
+
+    fun chooseMealPlan(value: String) {
+        if (!fieldsLocked) mealPlan = value
+    }
+
     fun toggleChannel(value: String) {
+        if (fieldsLocked) return
         channels = if (value in channels) channels - value else channels + value
     }
 
@@ -173,16 +188,47 @@ class RatePlansState(
     }
 
     override suspend fun loadChoices() {
-        val types = source.roomTypes()
-        val cancellation = source.cancellationPolicies()
-        val guarantee = source.guaranteePolicies()
-        val packages = source.packages()
-        allRoomTypes = types
-        allCancellation = cancellation
-        allGuarantee = guarantee
-        allPackages = packages
+        val warnings = mutableMapOf<String, String>()
+        allRoomTypes =
+            if (ROOMS_REGISTRY_READ in permissions) {
+                readChoice(warnings, "roomTypes", RateRegistryText.ROOM_TYPES_FAILED, allRoomTypes) {
+                    source.roomTypes()
+                }
+            } else {
+                warnings["roomTypes"] = RateRegistryText.NO_ROOM_TYPES_PERMISSION
+                emptyList()
+            }
+        allCancellation =
+            readChoice(warnings, "cancellation", RateRegistryText.CANCELLATION_FAILED, allCancellation) {
+                source.cancellationPolicies()
+            }
+        allGuarantee =
+            readChoice(warnings, "guarantee", RateRegistryText.GUARANTEE_FAILED, allGuarantee) {
+                source.guaranteePolicies()
+            }
+        allPackages =
+            readChoice(warnings, "packages", RateRegistryText.PACKAGES_FAILED, allPackages) { source.packages() }
+        choiceWarnings = warnings
         choicesReady = true
     }
+
+    /** Lê uma lista sem que a falha dela esconda as outras: a falha vira aviso e mantém o que já se sabia. */
+    private suspend fun <T> readChoice(
+        warnings: MutableMap<String, String>,
+        key: String,
+        failure: String,
+        previous: List<T>,
+        read: suspend () -> List<T>,
+    ): List<T> =
+        try {
+            read()
+        } catch (
+            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            warnings[key] = failure
+            previous
+        }
 
     override suspend fun fetchAll(): List<RatePlanResponse> = source.ratePlans().sortedBy { it.name.lowercase() }
 
@@ -205,9 +251,19 @@ class RatePlansState(
     /** Abre a derivação do plano em edição; só com `rates.prices.manage` e a versão lida. */
     fun openDerivation() {
         val read = selected ?: return
-        if (!canDerive || derivation != null) return
+        if (!canDerive || derivation != null || staleOffered) return
         derivation =
             RatePlanDerivationState(source, scope, permissions, read, { items }, approve) { adoptExternal(it) }
+                .also { it.onReread = ::offerReloadFor }
+    }
+
+    /** Quem só deriva (sem `rates.plans.manage`) também abre o plano, para ver a versão e derivar. */
+    override val canOpen: Boolean
+        get() = canManage || canDerive
+
+    override fun close() {
+        closeDerivation()
+        super.close()
     }
 
     fun closeDerivation() {

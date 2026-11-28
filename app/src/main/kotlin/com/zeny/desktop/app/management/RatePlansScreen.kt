@@ -33,7 +33,7 @@ fun RatePlansScreen(state: RatePlansState) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val tag = PLAN_TEXTS.tag
-            val enabled = !state.opening && !state.saving
+            val enabled = !state.opening && !state.saving && state.canManage
             val errors = state.fieldErrors
             val editing = state.selected != null
             RegistryField(tag, "code", RoomRegistryText.CODE, state.code, errors["code"], enabled) { state.code = it }
@@ -49,6 +49,7 @@ fun RatePlansScreen(state: RatePlansState) {
             PlanCategory(state, editing, enabled)
             PlanChoices(state, enabled)
             PlanPolicies(state, enabled)
+            Warning(PLAN_TEXTS.tag, "packages", state)
             if (state.packageLabels.isNotEmpty()) {
                 Text(RateRegistryText.PLAN_PACKAGES, style = MaterialTheme.typography.labelLarge)
                 Text(state.packageLabels.joinToString(", "), modifier = Modifier.testTag("$tag-packages"))
@@ -74,7 +75,7 @@ private fun PlanDerivation(
     )
     OutlinedButton(
         onClick = state::openDerivation,
-        enabled = !state.opening && !state.saving,
+        enabled = !state.opening && !state.saving && !state.staleOffered,
         modifier = Modifier.testTag("${PLAN_TEXTS.tag}-derivation-open"),
     ) { Text(RateRegistryText.DERIVATION_DEFINE) }
 }
@@ -119,7 +120,7 @@ private fun PlanChoices(
                 selected = value in state.channels,
                 onClick = { state.toggleChannel(value) },
                 label = { Text(RateRegistryText.channelLabel(value)) },
-                enabled = enabled,
+                enabled = enabled && !state.fieldsLocked,
                 modifier = Modifier.testTag("$tag-channel-$value"),
             )
         }
@@ -130,15 +131,16 @@ private fun PlanChoices(
         (PLAN_MEAL_PLAN_VALUES + listOfNotNull(state.mealPlan.takeIf { it !in PLAN_MEAL_PLAN_VALUES })).forEach {
             FilterChip(
                 selected = state.mealPlan == it,
-                onClick = { state.mealPlan = it },
+                onClick = { state.chooseMealPlan(it) },
                 label = { Text(RateRegistryText.mealPlanLabel(it)) },
-                enabled = enabled,
+                enabled = enabled && !state.fieldsLocked,
                 modifier = Modifier.testTag("$tag-meal-$it"),
             )
         }
     }
     FieldError(tag, "mealPlan", errors["mealPlan"])
     Text(RateRegistryText.PLAN_ROOM_TYPES, style = MaterialTheme.typography.labelLarge)
+    Warning(tag, "roomTypes", state)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.roomTypeChoices.forEach { type ->
             val id = type.id.toString()
@@ -162,6 +164,7 @@ private fun PlanPolicies(
     val tag = PLAN_TEXTS.tag
     val errors = state.fieldErrors
     Text(RateRegistryText.PLAN_CANCELLATION_POLICY, style = MaterialTheme.typography.labelLarge)
+    Warning(tag, "cancellation", state)
     if (state.cancellationMissing) Text(RateRegistryText.NO_CANCELLATION_POLICY)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.cancellationChoices.forEach { policy ->
@@ -177,6 +180,7 @@ private fun PlanPolicies(
     }
     FieldError(tag, "cancellationPolicyId", errors["cancellationPolicyId"])
     Text(RateRegistryText.PLAN_GUARANTEE_POLICY, style = MaterialTheme.typography.labelLarge)
+    Warning(tag, "guarantee", state)
     if (state.guaranteeMissing) Text(RateRegistryText.NO_GUARANTEE_POLICY)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.guaranteeChoices.forEach { policy ->
@@ -210,5 +214,16 @@ private fun FieldError(
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.testTag("$tag-error-$field"),
         )
+    }
+}
+
+@Composable
+private fun Warning(
+    tag: String,
+    key: String,
+    state: RatePlansState,
+) {
+    state.choiceWarnings[key]?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("$tag-warning-$key"))
     }
 }

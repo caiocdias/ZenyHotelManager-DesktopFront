@@ -79,6 +79,10 @@ abstract class RegistryListState<R : Any, I : Any>(
     open val visible: List<R>
         get() = if (showInactive) items else items.filter(::isActive)
 
+    /** Pode abrir um item (ler a versão); por padrão, quem escreve. Quem herda amplia para quem só age sobre o item. */
+    open val canOpen: Boolean
+        get() = canManage
+
     /** Aberto, fora de leitura, envio e `412`, e com permissão. */
     val canSave: Boolean
         get() = canManage && formOpen && !opening && !saving && !staleOffered
@@ -175,7 +179,7 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /** Abre a edição de [item]: lê o item para ter a versão (`ETag`) e preenche o formulário. */
     fun edit(item: R) {
-        if (closed || !canManage || saving) return
+        if (closed || !canOpen || saving) return
         closeForm()
         formOpen = true
         opening = true
@@ -277,7 +281,7 @@ abstract class RegistryListState<R : Any, I : Any>(
         }
     }
 
-    fun close() {
+    open fun close() {
         closed = true
         jobs.cancel()
     }
@@ -315,6 +319,18 @@ abstract class RegistryListState<R : Any, I : Any>(
         staleOffered = false
         items = items.map { if (idOf(it) == id) read.value else it }
         onAdopted(read)
+    }
+
+    /**
+     * Uma releitura de fora do formulário (a derivação) trouxe uma versão que o formulário não adotou: troca o item da
+     * lista e oferece "Recarregar", sem avançar o `ETag` nem regravar com campos da versão antiga.
+     */
+    protected fun offerReloadFor(read: RegistryVersion<R>) {
+        val id = idOf(read.value)
+        if (editingId != id) return
+        items = items.map { if (idOf(it) == id) read.value else it }
+        staleOffered = true
+        message = ApiError.PreconditionFailed(null).userMessage
     }
 
     private fun closeForm() {

@@ -26,6 +26,7 @@ import kotlin.uuid.Uuid
 class RatePlanDerivationStateTest {
     private val manage = setOf(RATES_PLANS_READ, RATES_PRICES_MANAGE)
     private val adopted = mutableListOf<RegistryVersion<RatePlanResponse>>()
+    private val rereads = mutableListOf<RegistryVersion<RatePlanResponse>>()
 
     private fun TestScope.state(
         source: FakeRateRegistrySource,
@@ -40,7 +41,10 @@ class RatePlanDerivationStateTest {
         { source.plans },
         approve,
         { adopted += it },
-    ).also { runCurrent() }
+    ).also {
+        it.onReread = { read -> rereads += read }
+        runCurrent()
+    }
 
     private fun RatePlanDerivationState.percent(
         text: String,
@@ -283,7 +287,8 @@ class RatePlanDerivationStateTest {
             assertFalse(state.staleOffered)
             assertEquals(listOf(PLAN_2), source.planOneReads)
             assertEquals("\"p1\"", state.version.etag)
-            assertEquals(1, adopted.size)
+            assertEquals(1, rereads.size, "a releitura não adianta o ETag do formulário")
+            assertTrue(adopted.isEmpty())
         }
 
     @Test
@@ -351,8 +356,11 @@ class RatePlanDerivationStateTest {
         runTest {
             val source = FakeRateRegistrySource()
             val plans =
-                RatePlansState(source, backgroundScope, setOf(RATES_PLANS_MANAGE, RATES_PRICES_MANAGE))
-                    .also { runCurrent() }
+                RatePlansState(
+                    source,
+                    backgroundScope,
+                    setOf(RATES_PLANS_MANAGE, RATES_PRICES_MANAGE, ROOMS_REGISTRY_READ),
+                ).also { runCurrent() }
             plans.edit(source.plans[1])
             runCurrent()
             plans.openDerivation()

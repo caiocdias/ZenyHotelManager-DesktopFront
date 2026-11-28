@@ -143,12 +143,14 @@ private fun <R : Any, I : Any> List(
             if (!state.isActive(item)) {
                 Text(RoomRegistryText.INACTIVE, modifier = Modifier.testTag("${texts.tag}-inactive-$id"))
             }
-            if (state.canManage) {
+            if (state.canOpen) {
                 OutlinedButton(
                     onClick = { state.edit(item) },
                     enabled = !state.saving,
                     modifier = Modifier.testTag("${texts.tag}-edit-$id"),
                 ) { Text(RoomRegistryText.EDIT) }
+            }
+            if (state.canManage) {
                 OutlinedButton(
                     onClick = { state.askToggle(item) },
                     enabled = !state.saving,

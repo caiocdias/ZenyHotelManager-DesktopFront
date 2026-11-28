@@ -262,6 +262,17 @@ class RateRegistryFacadeTest {
         }
 
     @Test
+    fun updateRatePlanWithNullDescriptionSendsExplicitNull() =
+        runTest {
+            core { versioned(plan(), etag = "\"8\"") }.use { core ->
+                core.rateRegistry.updateRatePlan(ID_1, ETAG, planInput(description = null))
+            }
+            val body = lastBody()
+            assertTrue("description" in body.keys, "o campo vai, não é omitido")
+            assertEquals(JsonNull, body.getValue("description"))
+        }
+
+    @Test
     fun setDerivationSendsPercentWithIfMatchAndTheTokenOnRepeat() =
         runTest {
             val problem =

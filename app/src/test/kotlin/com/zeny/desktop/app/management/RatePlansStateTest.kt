@@ -14,7 +14,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RatePlansStateTest {
-    private val manage = setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE)
+    private val manage = setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE, ROOMS_REGISTRY_READ)
 
     private fun TestScope.state(
         source: FakeRateRegistrySource,
@@ -259,8 +259,9 @@ class RatePlansStateTest {
             state.askToggle(source.plans.first())
             runCurrent()
             assertNull(state.pendingToggle)
-            assertTrue(source.planOneReads.isEmpty())
+            assertEquals(listOf(PLAN_1), source.planOneReads, "quem deriva abre o plano, só leitura")
             assertTrue(source.planCreates.isEmpty())
+            assertTrue(source.planToggles.isEmpty())
         }
 
     @Test

@@ -338,14 +338,33 @@ internal class FakeRateRegistrySource : RateRegistrySource {
         val derived =
             old.copy(derivation = if (dto == null) Option.Some(null) else Option.Some(dto))
         plans.replaceAll { if (it.id.toString() == id) derived else it }
-        ApiResponse(derived, "\"d${derivationCalls.size}\"", 200)
+        ApiResponse(derived, if (derivationNoEtag) null else "\"d${derivationCalls.size}\"", 200)
     }
 
-    override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> = cancellationPolicies
+    /** Quantas vezes os tipos de UH foram lidos (sem `rooms.registry.read` não devem ser). */
+    var roomTypeReads = 0
+    var roomTypesFailWith: Exception? = null
+    var cancellationFailWith: Exception? = null
+    var guaranteeFailWith: Exception? = null
 
-    override suspend fun guaranteePolicies(): List<GuaranteePolicyResponse> = guaranteePolicies
+    /** A resposta da derivação vem sem `ETag`. */
+    var derivationNoEtag = false
+
+    override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> {
+        cancellationFailWith?.let { throw it }
+        return cancellationPolicies
+    }
+
+    override suspend fun guaranteePolicies(): List<GuaranteePolicyResponse> {
+        guaranteeFailWith?.let { throw it }
+        return guaranteePolicies
+    }
 
     override suspend fun packages(): List<PackageResponse> = packages
 
-    override suspend fun roomTypes(): List<RoomTypeResponse> = roomTypes
+    override suspend fun roomTypes(): List<RoomTypeResponse> {
+        roomTypeReads++
+        roomTypesFailWith?.let { throw it }
+        return roomTypes
+    }
 }
