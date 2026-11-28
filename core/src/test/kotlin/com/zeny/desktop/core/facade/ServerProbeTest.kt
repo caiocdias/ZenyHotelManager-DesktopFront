@@ -1,6 +1,8 @@
 package com.zeny.desktop.core.facade
 
 import com.zeny.desktop.core.config.ServerUrl
+import com.zeny.desktop.core.http.TestPki
+import com.zeny.desktop.core.http.zenyTlsServer
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -42,6 +44,18 @@ class ServerProbeTest {
         application: String = "zeny-hotel-manager",
         apiVersion: String = "v1",
     ) = """{"apiVersion":"$apiVersion","application":"$application","version":"1.4.2"}"""
+
+    @Test
+    fun probeReportsTheCertificateMessage() =
+        runTest {
+            val certificate =
+                "O certificado do servidor não é válido para este endereço ou não é confiável. " +
+                    "Confira o endereço e a data e a hora deste computador."
+            zenyTlsServer(TestPki.selfSigned).use { server ->
+                val tls = checkNotNull(ServerUrl.parse(server.baseUrl))
+                assertEquals(ProbeResult.Failed(certificate), ServerProbe.check(tls))
+            }
+        }
 
     @Test
     fun probeOk() =
