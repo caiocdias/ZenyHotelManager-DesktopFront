@@ -19,6 +19,7 @@ import kotlin.test.assertTrue
 /** O programa da carga: códigos de saída, falha no meio e retomada, e nenhuma senha na saída. */
 class LoadProgramTest {
     private val output = mutableListOf<String>()
+    private val errors = mutableListOf<String>()
     private var closed = 0
 
     private fun config(checkOnly: Boolean = false) =
@@ -37,12 +38,14 @@ class LoadProgramTest {
         checkOnly: Boolean = false,
     ): Int {
         output.clear()
+        errors.clear()
         return LoadProgram.run(
             config(checkOnly),
             file(json),
             noSecrets,
             { LoadAdmin(gateway) { closed++ } },
             output::add,
+            errors::add,
         )
     }
 
@@ -100,8 +103,9 @@ class LoadProgramTest {
         runTest {
             val json = only(""""shifts": [ { "department": "X", "name": "M", "start": "07:00", "end": "15:00" } ]""")
             assertEquals(1, run(FakeLoadGateway(), json))
-            assertEquals("Arquivo de carga recusado; nada foi gravado (1 erro):", output.first())
-            assertTrue(output[1].startsWith("  $.shifts[0].department: "), output[1])
+            assertEquals(emptyList(), output, "a recusa vai ao err, como a da fase 1")
+            assertEquals("Arquivo de carga recusado; nada foi gravado (1 erro):", errors.first())
+            assertTrue(errors[1].startsWith("  $.shifts[0].department: "), errors[1])
         }
 
     @Test
@@ -146,6 +150,7 @@ class LoadProgramTest {
                     noSecrets,
                     { throw SeedFailure("Login ou senha do administrador recusados.") },
                     output::add,
+                    errors::add,
                 )
             assertEquals(1, code)
             assertEquals(listOf("Login ou senha do administrador recusados."), output)
@@ -158,7 +163,10 @@ class LoadProgramTest {
             val gateway = FakeLoadGateway().apply { failOnCreate = 1 }
             gateway.failure = IllegalStateException("detalhe com $MARKED")
             assertEquals(1, run(gateway))
-            assertEquals("Falha inesperada (IllegalStateException).", output.last())
+            assertEquals(
+                "Falha inesperada (IllegalStateException). Rode de novo com o mesmo arquivo para completar.",
+                output.last(),
+            )
             assertNoPassword()
         }
 

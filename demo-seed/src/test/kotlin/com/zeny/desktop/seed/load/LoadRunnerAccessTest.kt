@@ -88,7 +88,15 @@ class LoadRunnerAccessTest {
                     }
                 val output = mutableListOf<String>()
                 val file = file(access)
-                val exit = LoadProgram.run(config(), file, secrets(file), { LoadAdmin(gateway) {} }, output::add)
+                val exit =
+                    LoadProgram.run(
+                        config(),
+                        file,
+                        secrets(file),
+                        { LoadAdmin(gateway) {} },
+                        output::add,
+                        output::add,
+                    )
                 assertEquals(1, exit)
                 val last = output.last()
                 assertTrue(last.startsWith("Falha em $.roles[0]: "), last)

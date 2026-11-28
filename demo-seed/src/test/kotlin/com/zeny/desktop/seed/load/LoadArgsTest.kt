@@ -183,9 +183,15 @@ class LoadArgsTest {
         val err = ByteArrayOutputStream()
         val calls = mutableListOf<Triple<LoadConfig, LoadFile, LoadSecretsResult.Ok>>()
         val code =
-            runLoadCli(args, env, PrintStream(out, true, "UTF-8"), PrintStream(err, true, "UTF-8")) { c, f, s, report ->
+            runLoadCli(
+                args,
+                env,
+                PrintStream(out, true, "UTF-8"),
+                PrintStream(err, true, "UTF-8"),
+            ) { c, f, s, report, refuse ->
                 calls += Triple(c, f, s)
                 report("carga simulada")
+                refuse("recusa simulada")
                 result
             }
         return Run(code, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8), calls)
@@ -229,6 +235,7 @@ class LoadArgsTest {
         assertEquals("CHECKOUT", loaded.cleaningTypes.single().code)
         assertEquals(Secret("FAKE-USUARIO-SENHA-1"), secrets.passwords["governanta.exemplo"])
         assertTrue("carga simulada" in r.out, r.out)
+        assertTrue("recusa simulada" in r.err && "recusa simulada" !in r.out, r.err)
         assertEquals(1, run(listOf("--file", file.toString(), "--check") + connection, userEnv, result = 1).code)
     }
 

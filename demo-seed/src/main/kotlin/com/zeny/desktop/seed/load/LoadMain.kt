@@ -15,14 +15,15 @@ private const val USAGE_ERROR = 2
 /**
  * A casca da carga inicial de implantação. Códigos: 0 concluído, ajuda ou modelo gravado; 1 falha da carga ou arquivo
  * recusado (os erros no `err`, nada gravado); 2 uso inválido (mensagem e uso no `err`). [load] recebe o arquivo já
- * validado (fase 1) e os segredos dos usuários já lidos, e faz as fases 2 e 3, relatando cada linha pelo callback.
+ * validado (fase 1) e os segredos dos usuários já lidos, e faz as fases 2 e 3, relatando cada linha pelo primeiro
+ * callback (`out`) e a recusa da fase 2 pelo segundo (`err`).
  */
 fun runLoadCli(
     args: List<String>,
     env: Map<String, String>,
     out: PrintStream,
     err: PrintStream,
-    load: suspend (LoadConfig, LoadFile, LoadSecretsResult.Ok, (String) -> Unit) -> Int,
+    load: suspend (LoadConfig, LoadFile, LoadSecretsResult.Ok, (String) -> Unit, (String) -> Unit) -> Int,
 ): Int =
     when (val parsed = LoadArgs.parse(args, env)) {
         LoadParse.Help -> {
@@ -49,7 +50,7 @@ fun runLoadCli(
             ) {
                 FAILURE
             } else {
-                runBlocking { load(parsed.config, file, secrets, out::println) }
+                runBlocking { load(parsed.config, file, secrets, out::println, err::println) }
             }
         }
     }
@@ -120,7 +121,7 @@ internal fun refusalLines(errors: List<LoadError>): List<String> {
 }
 
 fun main(args: Array<String>) {
-    val load: suspend (LoadConfig, LoadFile, LoadSecretsResult.Ok, (String) -> Unit) -> Int =
-        { config, file, secrets, out -> LoadProgram.run(config, file, secrets, out) }
+    val load: suspend (LoadConfig, LoadFile, LoadSecretsResult.Ok, (String) -> Unit, (String) -> Unit) -> Int =
+        { config, file, secrets, out, err -> LoadProgram.run(config, file, secrets, out, err) }
     exitProcess(runLoadCli(args.toList(), System.getenv(), System.out, System.err, load))
 }

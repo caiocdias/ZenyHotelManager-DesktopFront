@@ -17,7 +17,8 @@ class LoadAdmin(
 
 /**
  * O programa da carga (fases 2 e 3): abre o administrador, roda o [LoadRunner] e imprime o relatório. Códigos: 0
- * concluído ou conferido (`--check`); 1 arquivo recusado ou falha. A falha vira uma linha em pt-BR, sem pilha, sem o
+ * concluído ou conferido (`--check`); 1 arquivo recusado ou falha. A recusa do arquivo vai ao `err`, como a da fase 1;
+ * o relatório e a falha, ao `out`. A falha vira uma linha em pt-BR, sem pilha, sem o
  * `detail` do servidor (que pode ecoar o que recebeu) e sem segredo; depois de uma falha no meio, o relatório mostra o
  * que já foi gravado e a re-execução com o mesmo arquivo completa o resto.
  */
@@ -32,7 +33,8 @@ object LoadProgram {
         file: LoadFile,
         secrets: LoadSecretsResult.Ok,
         out: (String) -> Unit,
-    ): Int = run(config, file, secrets, ::openSdkAdmin, out)
+        err: (String) -> Unit,
+    ): Int = run(config, file, secrets, ::openSdkAdmin, out, err)
 
     private suspend fun openSdkAdmin(config: LoadConfig): LoadAdmin {
         val session =
@@ -48,6 +50,7 @@ object LoadProgram {
         secrets: LoadSecretsResult.Ok,
         openAdmin: suspend (LoadConfig) -> LoadAdmin,
         out: (String) -> Unit,
+        err: (String) -> Unit,
     ): Int {
         val report = LoadReport()
         return try {
@@ -58,7 +61,7 @@ object LoadProgram {
                 } finally {
                     admin.close()
                 }
-            printed(outcome, out)
+            printed(outcome, out, err)
         } catch (e: CancellationException) {
             throw e
         } catch (e: SeedFailure) {
@@ -74,7 +77,7 @@ object LoadProgram {
         } catch (e: Throwable) {
             // sem a mensagem: pode ecoar segredo ou o que o servidor recebeu
             report.lines().forEach(out)
-            out("Falha inesperada (${e::class.simpleName}).")
+            out("Falha inesperada (${e::class.simpleName}). $RERUN")
             FAILURE
         }
     }
@@ -82,6 +85,7 @@ object LoadProgram {
     private fun printed(
         outcome: LoadOutcome,
         out: (String) -> Unit,
+        err: (String) -> Unit,
     ): Int =
         when (outcome) {
             is LoadOutcome.Done -> {
@@ -96,7 +100,7 @@ object LoadProgram {
             }
 
             is LoadOutcome.Refused -> {
-                refusalLines(outcome.errors).forEach(out)
+                refusalLines(outcome.errors).forEach(err)
                 FAILURE
             }
         }

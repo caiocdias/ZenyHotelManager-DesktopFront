@@ -81,13 +81,13 @@ class LiveLoadCheck {
         runBlocking {
             withAdmin(config) { preconditions(SdkConfigGateway(it.seed)) }
             val first = mutableListOf<String>()
-            assertEquals(0, LoadProgram.run(config, file, secrets, first::add), "1a execução: $first")
+            assertEquals(0, LoadProgram.run(config, file, secrets, first::add, first::add), "1a execução: $first")
             first.forEach { println("1a execução: $it") }
             val counted = withAdmin(config) { counts(SdkLoadGateway(it.seed)) }
             println("contagem depois da 1a: $counted")
             assertTrue(counted.values.all { it == 1 }, "contagem: $counted")
             val second = mutableListOf<String>()
-            assertEquals(0, LoadProgram.run(config, file, secrets, second::add), "2a execução: $second")
+            assertEquals(0, LoadProgram.run(config, file, secrets, second::add, second::add), "2a execução: $second")
             second.forEach { println("2a execução: $it") }
             // "já existia", também "(diferente do arquivo, não alterado)": o arquivo não reproduz o nome do CHECKOUT
             assertTrue(second.dropLast(1).all { it.substringAfter(": ").startsWith("já existia") }, "2a: $second")
