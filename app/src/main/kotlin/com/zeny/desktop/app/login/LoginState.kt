@@ -20,6 +20,17 @@ private const val BLANK_LOGIN = "Informe o login."
 private const val BLANK_PASSWORD = "Informe a senha."
 private const val GENERIC_FAILURE = "Não foi possível concluir o login."
 
+/**
+ * A mensagem para um endereço que vai levar a senha, ou `null` quando ele serve: `http://` fora da rede local e
+ * endereço malformado são recusados ([ServerUrl.check]).
+ */
+internal fun credentialAddressProblem(url: ServerUrl): String? =
+    when (ServerUrl.check(url.value)) {
+        null -> null
+        ServerUrlProblem.PLAIN_HTTP_OUTSIDE_LAN -> PLAIN_HTTP_SERVER
+        ServerUrlProblem.MALFORMED -> INVALID_SERVER
+    }
+
 /** O que a tela de login precisa do restante do app (a implementação real fica na fiação). */
 interface LoginBackend {
     suspend fun probe(url: ServerUrl): ProbeResult
@@ -133,8 +144,7 @@ class LoginState(
         when {
             url == null -> INVALID_SERVER
             hasPath(url) -> SERVER_WITH_PATH
-            ServerUrl.check(url.value) == ServerUrlProblem.PLAIN_HTTP_OUTSIDE_LAN -> PLAIN_HTTP_SERVER
-            else -> null
+            else -> credentialAddressProblem(url)
         }
 
     private fun credentialsProblem(
