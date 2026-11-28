@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.session
 
+import com.zeny.desktop.app.account.MySessionsSource
 import com.zeny.desktop.app.cashier.CashierSource
 import com.zeny.desktop.app.checklists.ChecklistsSource
 import com.zeny.desktop.app.checklists.RoomChoice
@@ -204,6 +205,7 @@ import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
+import com.zeny.desktop.sdk.model.SessionResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
 import com.zeny.desktop.sdk.model.TraceResponse
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
@@ -328,6 +330,9 @@ interface ServerConnection : AutoCloseable {
 
     /** O sino e o painel de notificações; `null` quando a conexão não os oferece (o sino não aparece). */
     fun notificationsSource(): NotificationsSource? = null
+
+    /** "Minhas sessões" da casca; `null` quando a conexão não as oferece (o botão não aparece). */
+    fun mySessionsSource(): MySessionsSource? = null
 
     /** As tarefas de governança; `null` quando a conexão não as oferece (a aba "Tarefas" não existe). */
     fun housekeepingTasksSource(): HousekeepingTasksSource? = null
@@ -1238,6 +1243,18 @@ class CoreConnection(
 
     /** O sino e o painel sobre `core.notifications`, `core.hotel` (o fuso) e `core.realtime`. */
     override fun notificationsSource(): NotificationsSource = notifications
+
+    private val mySessions =
+        object : MySessionsSource {
+            override suspend fun mySessions(): List<SessionResponse> = core.access.mySessions()
+
+            override suspend fun revokeMySession(sessionId: String) = core.access.revokeMySession(sessionId)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** "Minhas sessões" sobre `core.access` e `core.hotel` (o fuso). */
+    override fun mySessionsSource(): MySessionsSource = mySessions
 
     private val housekeepingTasks =
         object : HousekeepingTasksSource {

@@ -69,11 +69,12 @@ class ShellScreenUiTest {
         connection: FakeConnection,
         devMode: Boolean,
         onLogout: () -> Unit = {},
+        onMySessions: (() -> Unit)? = null,
     ) {
         setContent {
             val scope = rememberCoroutineScope()
             val state = remember { ShellState(connection, devMode, scope) }
-            ZenyTheme { ShellScreen(state, onLogout) }
+            ZenyTheme { ShellScreen(state, onLogout, onMySessions = onMySessions) }
         }
         waitForIdle()
     }
@@ -89,6 +90,27 @@ class ShellScreenUiTest {
             onNodeWithText("Ana Souza").assertExists()
             onNodeWithText("Sair").performClick()
             assertEquals(1, logouts)
+        }
+
+    @Test
+    fun mySessionsAppearsForAnyActiveSessionWithoutPermission() =
+        runComposeUiTest {
+            var opened = 0
+            val noPermissions = Me("u-1", "ana", "Ana Souza", emptySet())
+            shell(FakeConnection(me = { noPermissions }), devMode = false, onMySessions = { opened++ })
+
+            onNodeWithText("Minhas sessões").assertExists()
+            onNodeWithText("Sair").assertExists()
+            onNodeWithText("Minhas sessões").performClick()
+            assertEquals(1, opened)
+        }
+
+    @Test
+    fun withoutThePortMySessionsDoesNotAppear() =
+        runComposeUiTest {
+            shell(FakeConnection(), devMode = false)
+
+            onNodeWithText("Minhas sessões").assertDoesNotExist()
         }
 
     @Test
