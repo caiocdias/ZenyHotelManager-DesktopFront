@@ -51,6 +51,28 @@ object HotelSettingsText {
     const val INVALID_STATE = "Informe a sigla de um estado, como RS."
     const val PICK_TAX_REGIME = "Escolha o regime tributário."
 
+    const val POLICIES_SAVED = "Políticas do hotel salvas."
+    const val INVALID_TIME = "Use o horário no formato HH:mm, como 14:00."
+    const val INVALID_NUMBER = "Digite um número inteiro, sem sinal."
+    const val NEGATIVE_FEE = "O preço não pode ser negativo."
+    const val CHECK_IN_TIME = "Horário de check-in"
+    const val CHECK_OUT_TIME = "Horário de check-out"
+    const val CLEANING_WINDOW = "Janela de arrumação (minutos)"
+    const val EARLY_CHECK_IN = "Check-in antecipado (early)"
+    const val LATE_CHECK_OUT = "Check-out tardio (late)"
+    const val LIMIT_TIME = "Horário limite"
+    const val FEE = "Preço (R$)"
+    const val CHILD_MAX_AGE = "Idade limite de criança"
+    const val CHILD_AGE_BANDS = "Faixas etárias de criança"
+    const val BAND_LABEL = "Nome da faixa"
+    const val BAND_MIN = "Idade mínima"
+    const val BAND_MAX = "Idade máxima"
+    const val ADD_BAND = "Acrescentar faixa"
+    const val REMOVE_BAND = "Remover"
+    const val STAY_TEXT = "Texto da estadia"
+    const val ADDITIONAL_TEXT = "Texto adicional das confirmações"
+    const val POLICIES_READ_ONLY = "Você pode ver as políticas do hotel, mas não alterá-las."
+
     fun taxRegime(regime: HotelRequest.TaxRegime): String =
         when (regime) {
             HotelRequest.TaxRegime.SIMPLES_NACIONAL -> "Simples Nacional"

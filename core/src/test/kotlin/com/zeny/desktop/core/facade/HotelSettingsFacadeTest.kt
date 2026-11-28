@@ -6,7 +6,11 @@ import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.json
 import com.zeny.desktop.sdk.model.AddressDto
+import com.zeny.desktop.sdk.model.ChildAgeBandDto
+import com.zeny.desktop.sdk.model.EarlyLateDto
 import com.zeny.desktop.sdk.model.HotelRequest
+import com.zeny.desktop.sdk.model.PolicySettingsDto
+import de.quati.kotlin.util.Option
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -21,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.CopyOnWriteArrayList
@@ -170,6 +175,60 @@ class HotelSettingsFacadeTest {
                 json("""{"code":"PRECONDITION_FAILED","detail":"x"}""", HttpStatusCode.PreconditionFailed)
             }.use { core ->
                 assertFailsWith<ApiError.PreconditionFailed> { core.hotelSettings.updateHotel(input(), "\"4\"") }
+            }
+        }
+
+    @Test
+    fun updatePoliciesSendsIfMatchAndTheWholePolicy() =
+        runTest {
+            val policyJson =
+                """{"checkInTime":"13:00","checkOutTime":"12:00","childAgeBands":[
+                {"label":"Bebê","maxAge":2,"minAge":0},{"label":"Criança","maxAge":11,"minAge":3}],
+                "childMaxAge":11,"cleaningWindowMinutes":90,"stayPolicyText":"Silêncio após as 22h."}"""
+            val policy =
+                PolicySettingsDto(
+                    additionalPolicyText = Option.Some(null),
+                    checkInTime = "13:00",
+                    checkOutTime = "12:00",
+                    childAgeBands =
+                        listOf(
+                            ChildAgeBandDto(label = "Bebê", maxAge = 2, minAge = 0),
+                            ChildAgeBandDto(label = "Criança", maxAge = 11, minAge = 3),
+                        ),
+                    childMaxAge = 11,
+                    cleaningWindowMinutes = 90,
+                    earlyCheckIn = Option.Some(null),
+                    lateCheckOut = Option.Some(EarlyLateDto(fee = "80.00", limitTime = "18:00")),
+                    stayPolicyText = "Silêncio após as 22h.",
+                )
+            core { versioned(policyJson, "\"6\"") }.use { core ->
+                assertEquals("\"6\"", core.hotelSettings.updatePolicies(policy, "\"5\"").etag)
+            }
+            val request = requests.single()
+            assertEquals(HttpMethod.Put, request.method)
+            assertEquals("/api/v1/hotel/policies", request.url.encodedPath)
+            assertEquals("\"5\"", request.headers[HttpHeaders.IfMatch])
+            val sent = body(0)
+            assertEquals(JsonNull, sent["earlyCheckIn"], "early desligado vai null explícito")
+            assertEquals(JsonNull, sent["additionalPolicyText"])
+            assertEquals(
+                "80.00",
+                sent["lateCheckOut"]
+                    ?.jsonObject
+                    ?.get("fee")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertEquals("13:00", sent["checkInTime"]?.jsonPrimitive?.content)
+            assertEquals(2, sent["childAgeBands"]?.jsonArray?.size)
+            assertEquals("90", sent["cleaningWindowMinutes"]?.jsonPrimitive?.content)
+            assertEquals("11", sent["childMaxAge"]?.jsonPrimitive?.content)
+            assertEquals("Silêncio após as 22h.", sent["stayPolicyText"]?.jsonPrimitive?.content)
+
+            core {
+                json("""{"code":"PRECONDITION_FAILED","detail":"x"}""", HttpStatusCode.PreconditionFailed)
+            }.use { core ->
+                assertFailsWith<ApiError.PreconditionFailed> { core.hotelSettings.updatePolicies(policy, "\"5\"") }
             }
         }
 

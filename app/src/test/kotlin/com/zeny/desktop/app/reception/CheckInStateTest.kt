@@ -304,6 +304,21 @@ class CheckInStateTest {
         }
 
     @Test
+    fun earlyQuoteIsReadOnEveryOpening() =
+        runTest {
+            val source = source()
+            val first = started(source)
+            assertEquals(ciQuote(), first.quote)
+            first.close()
+
+            source.quotes[id] = ciQuote(fee = "95.00")
+            val second = started(source)
+
+            assertEquals(listOf(id, id), source.quoteCalls, "cada abertura pede a cotação ao servidor")
+            assertEquals(ciQuote(fee = "95.00"), second.quote, "sem cache da política anterior")
+        }
+
+    @Test
     fun quoteFailureMeansNoEarlyAndNoError() =
         runTest {
             val source = source().apply { quoteError = ciNetwork() }

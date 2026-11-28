@@ -4,6 +4,8 @@ import com.zeny.desktop.core.facade.HotelInput
 import com.zeny.desktop.core.facade.HotelVersion
 import com.zeny.desktop.core.facade.LogoUpload
 import com.zeny.desktop.sdk.model.AddressDto
+import com.zeny.desktop.sdk.model.ChildAgeBandDto
+import com.zeny.desktop.sdk.model.EarlyLateDto
 import com.zeny.desktop.sdk.model.HotelResponse
 import com.zeny.desktop.sdk.model.OperationalSettingsDto
 import com.zeny.desktop.sdk.model.PolicySettingsDto
@@ -53,6 +55,24 @@ internal fun unconfiguredHotel() =
         updatedAt = "2026-11-27T10:00:00Z",
     )
 
+/** As políticas lidas: early e late ligados, duas faixas de criança e os dois textos. */
+internal fun policySettings() =
+    PolicySettingsDto(
+        additionalPolicyText = Option.Some("Confirmação por e-mail."),
+        checkInTime = "14:00",
+        checkOutTime = "12:00",
+        childAgeBands =
+            listOf(
+                ChildAgeBandDto(label = "Bebê", maxAge = 2, minAge = 0),
+                ChildAgeBandDto(label = "Criança", maxAge = 11, minAge = 3),
+            ),
+        childMaxAge = 11,
+        cleaningWindowMinutes = 90,
+        earlyCheckIn = Option.Some(EarlyLateDto(fee = "50.00", limitTime = "08:00")),
+        lateCheckOut = Option.Some(EarlyLateDto(fee = "80.00", limitTime = "18:00")),
+        stayPolicyText = "Silêncio após as 22h.",
+    )
+
 /** A fonte falsa dos dados do hotel; as leituras e as escritas são trocáveis e ficam registradas. */
 internal class FakeHotelSettingsSource : HotelSettingsSource {
     var hotel: () -> HotelVersion<HotelResponse> = { HotelVersion(configuredHotel(), "\"1\"") }
@@ -64,6 +84,11 @@ internal class FakeHotelSettingsSource : HotelSettingsSource {
     val uploads = mutableListOf<Pair<LogoUpload, String>>()
     val downloads = mutableListOf<String>()
     var reads = 0
+    var readPolicies: () -> HotelVersion<PolicySettingsDto> = { HotelVersion(policySettings(), "\"p1\"") }
+    var updatePolicies: (PolicySettingsDto, String) -> HotelVersion<PolicySettingsDto> =
+        { value, _ -> HotelVersion(value, "\"p2\"") }
+    val policyUpdates = mutableListOf<Pair<PolicySettingsDto, String>>()
+    var policyReads = 0
 
     override suspend fun hotel(): HotelVersion<HotelResponse> {
         reads++
@@ -98,12 +123,18 @@ internal class FakeHotelSettingsSource : HotelSettingsSource {
         etag: String,
     ): HotelVersion<OperationalSettingsDto> = error("não usado")
 
-    override suspend fun policies(): HotelVersion<PolicySettingsDto> = error("não usado")
+    override suspend fun policies(): HotelVersion<PolicySettingsDto> {
+        policyReads++
+        return readPolicies()
+    }
 
     override suspend fun updatePolicies(
         value: PolicySettingsDto,
         etag: String,
-    ): HotelVersion<PolicySettingsDto> = error("não usado")
+    ): HotelVersion<PolicySettingsDto> {
+        policyUpdates += value to etag
+        return updatePolicies.invoke(value, etag)
+    }
 
     override suspend fun taxSettings(): HotelVersion<TaxSettingsDto> = error("não usado")
 
