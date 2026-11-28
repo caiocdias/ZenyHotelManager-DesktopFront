@@ -235,7 +235,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E01 | UHs, tipos, áreas e características | #concluida | — | Cadastro completo das UHs e do que as classifica |
 | E02 | Temporadas, planos e derivação | #concluida | E01 | Temporadas, planos tarifários e plano derivado |
-| E03 | Preços, restrições, pacotes e políticas | #pendente | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
+| E03 | Preços, restrições, pacotes e políticas | #em-andamento | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
 | E04 | Grupos, bloqueios e inventário | #pendente | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
 
 **Bloco B — Acesso e hotel**
@@ -451,7 +451,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E03 — Preços, restrições, pacotes e políticas — #pendente
+## E03 — Preços, restrições, pacotes e políticas — #em-andamento
 
 **Objetivo:** o gerente edita a grade de preços por plano, tipo e data, com atualização e remoção em massa, e as restrições, também em massa. Cadastra pacotes e as políticas de cancelamento e de garantia.
 
