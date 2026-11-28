@@ -58,7 +58,21 @@ read -rs ZENY_LOAD_ADMIN_PASSWORD && export ZENY_LOAD_ADMIN_PASSWORD
 read -rs ZENY_LOAD_USER_GOVERNANTA_PASSWORD && export ZENY_LOAD_USER_GOVERNANTA_PASSWORD
 ```
 
-No PowerShell, use `$env:ZENY_LOAD_ADMIN_PASSWORD = "<senha>"` e feche a janela ao terminar. A ferramenta nunca mostra esses valores, nem nas mensagens de erro.
+No PowerShell, leia o valor com `Read-Host`, que não o mostra na tela nem o grava no histórico. No PowerShell 7.1 ou mais novo:
+
+```
+$env:ZENY_LOAD_ADMIN_PASSWORD = Read-Host -MaskInput "Senha do administrador"
+```
+
+No Windows PowerShell 5.1, que não tem `-MaskInput`, use `Read-Host -AsSecureString` e converta com `NetworkCredential`:
+
+```
+$s = Read-Host -AsSecureString "Senha do administrador"
+$env:ZENY_LOAD_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $s).Password
+Remove-Variable s
+```
+
+Repita para cada variável `ZENY_LOAD_USER_*`. Nunca escreva a senha no próprio comando: o PowerShell grava cada comando digitado no histórico do PSReadLine, num arquivo em disco, e fechar a janela não apaga esse histórico. A ferramenta nunca mostra esses valores, nem nas mensagens de erro.
 
 ## 4. Conferir com `--check`
 
@@ -82,4 +96,4 @@ Rode o mesmo comando sem `--check`. O relatório traz uma linha por item, pelo c
 
 ## Onde guardar e quando apagar o arquivo
 
-O arquivo traz nomes de colaboradores e logins, que são dados pessoais. Guarde-o só no notebook, fora de pasta sincronizada e fora do repositório, e não o envie por e-mail nem por mensagem. Quando a carga terminar e você conferir os cadastros no app, apague o arquivo. Feche também o terminal, para descartar as variáveis com as senhas.
+O arquivo traz nomes de colaboradores e logins, que são dados pessoais. Guarde-o só no notebook, fora de pasta sincronizada e fora do repositório, e não o envie por e-mail nem por mensagem. Quando a carga terminar e você conferir os cadastros no app, apague o arquivo. Apague também as variáveis com as senhas (`Remove-Item Env:ZENY_LOAD_*` no PowerShell; `unset` de cada uma no bash) e feche o terminal.

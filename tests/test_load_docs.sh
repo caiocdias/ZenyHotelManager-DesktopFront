@@ -32,15 +32,30 @@ for w in "--template" "--check" "https://" "zeny-load.jar" "demo-seed.jar" "dado
 done
 
 # literal ARQUIVO: as linhas que atribuem valor a uma senha ou PIN da carga ou passam segredo como argumento.
+# O valor lido sem eco no PowerShell (Read-Host ou a conversão do SecureString) não é literal.
 literal() {
   grep -nE -e 'ZENY_LOAD_[A-Z0-9_]*(PASSWORD|PIN)[A-Z0-9_]*\s*=\s*"?[^<"[:space:]]' \
-    -e '--(admin-|admin-new-)?(password|pin)[ =]+[^<[:space:]`"]' "$1"
+    -e '--(admin-|admin-new-)?(password|pin)[ =]+[^<[:space:]`"]' "$1" |
+    grep -vE 'ZENY_LOAD_[A-Z0-9_]*\s*=\s*(Read-Host |\[(System\.)?Net\.NetworkCredential\])'
+}
+# ps_literal ARQUIVO: as linhas do PowerShell que atribuem texto literal (mesmo o marcador) a uma ZENY_LOAD_*; o
+# valor digitado no comando fica no histórico do PSReadLine, que fechar a janela não apaga.
+ps_literal() {
+  grep -nE '\$env:ZENY_LOAD_[A-Z0-9_]*\s*=\s*["'"'"']' "$1"
 }
 for d in "$guide" "$ROOT/README.md" "$ROOT/CLAUDE.md"; do
   nome="${d#"$ROOT"/}"
   achado="$(literal "$d")"
   [[ -z "$achado" ]] || _assert_fail "$nome atribui valor literal a senha ou PIN da carga" "$achado"
+  achado="$(ps_literal "$d")"
+  [[ -z "$achado" ]] || _assert_fail "$nome atribui texto literal a \$env:ZENY_LOAD_* no PowerShell" "$achado"
 done
+
+# O PowerShell lê o segredo sem eco e sem histórico; fechar a janela não é a garantia.
+for w in "Read-Host -MaskInput" "Read-Host -AsSecureString" "NetworkCredential"; do
+  assert_contains "$text" "$w" "guia ensina no PowerShell: $w"
+done
+assert_not_contains "$text" "feche a janela ao terminar" "guia não promete que fechar a janela basta"
 
 # A busca acha o valor plantado e deixa passar o marcador <senha>.
 tmp="$(mktemp -d)"
@@ -51,8 +66,14 @@ printf 'zeny-load --admin-password segredo\n' >"$tmp/arg.md"
 for f in pin ps arg; do
   [[ -n "$(literal "$tmp/$f.md")" ]] || _assert_fail "a busca não achou o valor plantado em $f.md"
 done
-printf '$env:ZENY_LOAD_ADMIN_PASSWORD = "<senha>"\nread -rs ZENY_LOAD_USER_GOV_PASSWORD\n' >"$tmp/ok.md"
-assert_eq "" "$(literal "$tmp/ok.md")" "marcador <senha> e read -rs não contam como valor"
+printf '$env:ZENY_LOAD_ADMIN_PASSWORD = "<senha>"\n' >"$tmp/ps-marker.md"
+printf "\$env:ZENY_LOAD_USER_GOV_PIN='1234'\n" >"$tmp/ps-single.md"
+for f in ps ps-marker ps-single; do
+  [[ -n "$(ps_literal "$tmp/$f.md")" ]] || _assert_fail "a busca do PowerShell não achou o literal em $f.md"
+done
+printf '$env:ZENY_LOAD_ADMIN_PASSWORD = Read-Host -MaskInput\nread -rs ZENY_LOAD_USER_GOV_PASSWORD\n' >"$tmp/ok.md"
+assert_eq "" "$(literal "$tmp/ok.md")" "Read-Host e read -rs não contam como valor"
+assert_eq "" "$(ps_literal "$tmp/ok.md")" "Read-Host não conta como literal do PowerShell"
 
 # README, design e roteiro apontam a carga.
 readme="$(cat "$ROOT/README.md")"
