@@ -9,7 +9,9 @@ import com.zeny.desktop.sdk.model.AddressDto
 import com.zeny.desktop.sdk.model.ChildAgeBandDto
 import com.zeny.desktop.sdk.model.EarlyLateDto
 import com.zeny.desktop.sdk.model.HotelRequest
+import com.zeny.desktop.sdk.model.OperationalSettingsDto
 import com.zeny.desktop.sdk.model.PolicySettingsDto
+import com.zeny.desktop.sdk.model.TaxSettingsDto
 import de.quati.kotlin.util.Option
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -229,6 +231,56 @@ class HotelSettingsFacadeTest {
                 json("""{"code":"PRECONDITION_FAILED","detail":"x"}""", HttpStatusCode.PreconditionFailed)
             }.use { core ->
                 assertFailsWith<ApiError.PreconditionFailed> { core.hotelSettings.updatePolicies(policy, "\"5\"") }
+            }
+        }
+
+    @Test
+    fun updateOperationalSettingsAndTaxesSendIfMatch() =
+        runTest {
+            val operational =
+                OperationalSettingsDto(
+                    endOfDayTime = "03:00",
+                    lostAndFoundRetentionDays = 90,
+                    preReservationAlertLeadHours = 12,
+                    preReservationExpiryHours = 48,
+                )
+            val operationalJson =
+                """{"endOfDayTime":"03:00:00","lostAndFoundRetentionDays":90,
+                "preReservationAlertLeadHours":12,"preReservationExpiryHours":48}"""
+            val taxJson = """{"issRate":"5.0000","serviceChargeRate":"10.0000"}"""
+            val taxes =
+                TaxSettingsDto(
+                    issRate = "5.0000",
+                    serviceChargeRate = "10.0000",
+                    tourismFeePerPersonNight = Option.Some(null),
+                )
+            core { versioned(operationalJson, "\"8\"") }.use { core ->
+                assertEquals("\"8\"", core.hotelSettings.updateOperationalSettings(operational, "\"7\"").etag)
+            }
+            core { versioned(taxJson, "\"10\"") }.use { core ->
+                assertEquals("\"10\"", core.hotelSettings.updateTaxSettings(taxes, "\"9\"").etag)
+            }
+            assertEquals("/api/v1/hotel/operational-settings", requests[0].url.encodedPath)
+            assertEquals(HttpMethod.Put, requests[0].method)
+            assertEquals("\"7\"", requests[0].headers[HttpHeaders.IfMatch])
+            val sentOperational = body(0)
+            assertEquals("03:00", sentOperational["endOfDayTime"]?.jsonPrimitive?.content)
+            assertEquals("90", sentOperational["lostAndFoundRetentionDays"]?.jsonPrimitive?.content)
+            assertEquals("12", sentOperational["preReservationAlertLeadHours"]?.jsonPrimitive?.content)
+            assertEquals("48", sentOperational["preReservationExpiryHours"]?.jsonPrimitive?.content)
+            assertEquals("/api/v1/hotel/tax-settings", requests[1].url.encodedPath)
+            assertEquals("\"9\"", requests[1].headers[HttpHeaders.IfMatch])
+            val sentTaxes = body(1)
+            assertEquals("5.0000", sentTaxes["issRate"]?.jsonPrimitive?.content)
+            assertEquals("10.0000", sentTaxes["serviceChargeRate"]?.jsonPrimitive?.content)
+            assertEquals(JsonNull, sentTaxes["tourismFeePerPersonNight"], "taxa de turismo vazia vai null explícito")
+            for (call in listOf<suspend (ZenyCore) -> Unit>(
+                { it.hotelSettings.updateOperationalSettings(operational, "\"7\"") },
+                { it.hotelSettings.updateTaxSettings(taxes, "\"9\"") },
+            )) {
+                core {
+                    json("""{"code":"PRECONDITION_FAILED","detail":"x"}""", HttpStatusCode.PreconditionFailed)
+                }.use { core -> assertFailsWith<ApiError.PreconditionFailed> { call(core) } }
             }
         }
 
