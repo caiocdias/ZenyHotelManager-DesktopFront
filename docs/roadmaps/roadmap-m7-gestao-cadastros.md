@@ -234,7 +234,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E01 | UHs, tipos, áreas e características | #concluida | — | Cadastro completo das UHs e do que as classifica |
-| E02 | Temporadas, planos e derivação | #pendente | E01 | Temporadas, planos tarifários e plano derivado |
+| E02 | Temporadas, planos e derivação | #em-andamento | E01 | Temporadas, planos tarifários e plano derivado |
 | E03 | Preços, restrições, pacotes e políticas | #pendente | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
 | E04 | Grupos, bloqueios e inventário | #pendente | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
 
@@ -362,7 +362,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E02 — Temporadas, planos e derivação — #pendente
+## E02 — Temporadas, planos e derivação — #em-andamento
 
 **Objetivo:** o gerente cadastra temporadas e planos tarifários e define um plano derivado de outro, por exemplo um percentual sobre o base, ou remove a derivação. Desativa e reativa planos.
 
@@ -403,7 +403,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e02.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e02.md)
 - Commits: —
 - Revisão final: —
 - Critérios verificados: —
