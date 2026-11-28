@@ -120,7 +120,7 @@ class RoleEditorStateAtaqueTest {
         }
 
     @Test
-    fun readGrantMissingADeclaredKeyGoesWithTheMissingKeyAtZero() =
+    fun readGrantMissingADeclaredKeyGoesAsReadUntilEditedAndThenWithTheKeyAtZero() =
         runTest {
             val partial =
                 roleOf(
@@ -135,15 +135,31 @@ class RoleEditorStateAtaqueTest {
             val state = editor(source, ROLE_ATTACK)
             assertEquals("0", state.limit(P_DISCOUNT, "max_nights").maxText, "a chave ausente aparece como teto 0")
 
+            // Não tocada: vai exatamente como lida, sem a chave ausente (o servidor compara por igualdade, ADR 0016).
+            state.name = "Parcial 2"
             saveAndRun(state)
-
             assertEquals(
-                GrantInput(
-                    P_DISCOUNT,
-                    "ALL",
-                    listOf(LimitInput("max_percent", null, true), LimitInput("max_nights", "0", false)),
-                ),
+                GrantInput(P_DISCOUNT, "ALL", listOf(LimitInput("max_percent", null, true))),
                 source.sentGrant(P_DISCOUNT),
+            )
+
+            // Editada só a chave ausente: ela vai com o valor digitado e a lida, como foi lida.
+            state.setLimitMax(P_DISCOUNT, "max_nights", "5")
+            saveAndRun(state)
+            assertEquals(
+                listOf(LimitInput("max_percent", null, true), LimitInput("max_nights", "5", false)),
+                source.sentGrant(P_DISCOUNT)?.limits,
+            )
+
+            // Num editor novo, editada a chave lida: a ausente é completada com teto 0.
+            val other = FakeAccessSource(roles = (accessRoles() + partial).toMutableList())
+            val edited = editor(other, ROLE_ATTACK)
+            edited.setUnlimited(P_DISCOUNT, "max_percent", false)
+            edited.setLimitMax(P_DISCOUNT, "max_percent", "20")
+            saveAndRun(edited)
+            assertEquals(
+                listOf(LimitInput("max_percent", "20", false), LimitInput("max_nights", "0", false)),
+                other.sentGrant(P_DISCOUNT)?.limits,
             )
         }
 
