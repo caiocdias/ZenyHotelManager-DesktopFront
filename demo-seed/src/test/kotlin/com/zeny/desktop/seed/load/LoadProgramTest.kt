@@ -44,8 +44,7 @@ class LoadProgramTest {
             file(json),
             noSecrets,
             { LoadAdmin(gateway) { closed++ } },
-            output::add,
-            errors::add,
+            LoadOutput(output::add, errors::add),
         )
     }
 
@@ -149,8 +148,7 @@ class LoadProgramTest {
                     file(governance),
                     noSecrets,
                     { throw SeedFailure("Login ou senha do administrador recusados.") },
-                    output::add,
-                    errors::add,
+                    LoadOutput(output::add, errors::add),
                 )
             assertEquals(1, code)
             assertEquals(listOf("Login ou senha do administrador recusados."), output)

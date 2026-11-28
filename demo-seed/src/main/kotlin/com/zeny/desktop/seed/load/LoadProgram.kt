@@ -15,6 +15,12 @@ class LoadAdmin(
     val close: suspend () -> Unit,
 )
 
+/** Para onde vão as linhas da carga: o relatório e a falha ao [out], a recusa do arquivo ao [err]. */
+class LoadOutput(
+    val out: (String) -> Unit,
+    val err: (String) -> Unit,
+)
+
 /**
  * O programa da carga (fases 2 e 3): abre o administrador, roda o [LoadRunner] e imprime o relatório. Códigos: 0
  * concluído ou conferido (`--check`); 1 arquivo recusado ou falha. A recusa do arquivo vai ao `err`, como a da fase 1;
@@ -34,7 +40,7 @@ object LoadProgram {
         secrets: LoadSecretsResult.Ok,
         out: (String) -> Unit,
         err: (String) -> Unit,
-    ): Int = run(config, file, secrets, ::openSdkAdmin, out, err)
+    ): Int = run(config, file, secrets, ::openSdkAdmin, LoadOutput(out, err))
 
     private suspend fun openSdkAdmin(config: LoadConfig): LoadAdmin {
         val session =
@@ -49,9 +55,9 @@ object LoadProgram {
         file: LoadFile,
         secrets: LoadSecretsResult.Ok,
         openAdmin: suspend (LoadConfig) -> LoadAdmin,
-        out: (String) -> Unit,
-        err: (String) -> Unit,
+        output: LoadOutput,
     ): Int {
+        val out = output.out
         val report = LoadReport()
         return try {
             val admin = openAdmin(config)
@@ -61,7 +67,7 @@ object LoadProgram {
                 } finally {
                     admin.close()
                 }
-            printed(outcome, out, err)
+            printed(outcome, output)
         } catch (e: CancellationException) {
             throw e
         } catch (e: SeedFailure) {
@@ -84,23 +90,22 @@ object LoadProgram {
 
     private fun printed(
         outcome: LoadOutcome,
-        out: (String) -> Unit,
-        err: (String) -> Unit,
+        output: LoadOutput,
     ): Int =
         when (outcome) {
             is LoadOutcome.Done -> {
-                outcome.report.lines().forEach(out)
-                out("Concluído.")
+                outcome.report.lines().forEach(output.out)
+                output.out("Concluído.")
                 0
             }
 
             LoadOutcome.Checked -> {
-                out(CHECKED)
+                output.out(CHECKED)
                 0
             }
 
             is LoadOutcome.Refused -> {
-                refusalLines(outcome.errors).forEach(err)
+                refusalLines(outcome.errors).forEach(output.err)
                 FAILURE
             }
         }

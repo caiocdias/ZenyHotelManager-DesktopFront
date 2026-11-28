@@ -96,8 +96,7 @@ class LoadRunnerAccessTest {
                         file,
                         secrets(file),
                         { LoadAdmin(gateway) {} },
-                        output::add,
-                        output::add,
+                        LoadOutput(output::add, output::add),
                     )
                 assertEquals(1, exit)
                 val last = output.last()
