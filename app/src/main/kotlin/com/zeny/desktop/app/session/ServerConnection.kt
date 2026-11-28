@@ -16,6 +16,7 @@ import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.management.HotelSettingsSource
+import com.zeny.desktop.app.management.RoomRegistrySource
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
@@ -43,6 +44,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.AppNotification
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ApprovalInput
+import com.zeny.desktop.core.facade.AreaInput
 import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
@@ -106,14 +108,18 @@ import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.RefundInput
+import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ReportPeriod
 import com.zeny.desktop.core.facade.ReservationChangeInput
 import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
 import com.zeny.desktop.core.facade.RevealedDocument
+import com.zeny.desktop.core.facade.RoomFeatureInput
+import com.zeny.desktop.core.facade.RoomInput
 import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
+import com.zeny.desktop.core.facade.RoomTypeInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SensitiveDataInput
@@ -134,6 +140,7 @@ import com.zeny.desktop.core.realtime.RealtimeStatus
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.Money
+import com.zeny.desktop.sdk.model.AreaResponse
 import com.zeny.desktop.sdk.model.AvailabilityResponse
 import com.zeny.desktop.sdk.model.CardPreAuthorizationResponse
 import com.zeny.desktop.sdk.model.CashMovementResponse
@@ -168,6 +175,7 @@ import com.zeny.desktop.sdk.model.ReservationHistoryResponse
 import com.zeny.desktop.sdk.model.ReservationListItemResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
 import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
+import com.zeny.desktop.sdk.model.RoomFeatureResponse
 import com.zeny.desktop.sdk.model.RoomMoveResponse
 import com.zeny.desktop.sdk.model.RoomResponse
 import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
@@ -306,6 +314,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os dados, os parâmetros e o logotipo do hotel; `null` quando a conexão não os oferece (a seção não existe). */
     fun hotelSettingsSource(): HotelSettingsSource? = null
+
+    /** O cadastro de UHs, tipos, áreas e características; `null` quando a conexão não o oferece (sem a seção). */
+    fun roomRegistrySource(): RoomRegistrySource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -1381,6 +1392,83 @@ class CoreConnection(
 
     /** Os dados e os parâmetros do hotel e o logotipo (também o do topo da casca) sobre `core.hotelSettings`. */
     override fun hotelSettingsSource(): HotelSettingsSource = hotelSettings
+
+    @Suppress("TooManyFunctions") // um repasse por operação do cadastro
+    private val roomRegistry =
+        object : RoomRegistrySource {
+            private val registry = core.roomRegistry
+
+            override suspend fun rooms(): List<RoomResponse> = registry.rooms()
+
+            override suspend fun room(id: String): RegistryVersion<RoomResponse> = registry.room(id)
+
+            override suspend fun createRoom(input: RoomInput): RegistryVersion<RoomResponse> =
+                registry.createRoom(input)
+
+            override suspend fun updateRoom(
+                id: String,
+                input: RoomInput,
+                etag: String,
+            ): RegistryVersion<RoomResponse> = registry.updateRoom(id, input, etag)
+
+            override suspend fun deactivateRoom(id: String): RoomResponse = registry.deactivateRoom(id)
+
+            override suspend fun reactivateRoom(id: String): RoomResponse = registry.reactivateRoom(id)
+
+            override suspend fun roomTypes(): List<RoomTypeResponse> = registry.roomTypes()
+
+            override suspend fun roomType(id: String): RegistryVersion<RoomTypeResponse> = registry.roomType(id)
+
+            override suspend fun createRoomType(input: RoomTypeInput): RegistryVersion<RoomTypeResponse> =
+                registry.createRoomType(input)
+
+            override suspend fun updateRoomType(
+                id: String,
+                input: RoomTypeInput,
+                etag: String,
+            ): RegistryVersion<RoomTypeResponse> = registry.updateRoomType(id, input, etag)
+
+            override suspend fun deactivateRoomType(id: String): RoomTypeResponse = registry.deactivateRoomType(id)
+
+            override suspend fun reactivateRoomType(id: String): RoomTypeResponse = registry.reactivateRoomType(id)
+
+            override suspend fun areas(): List<AreaResponse> = registry.areas()
+
+            override suspend fun area(id: String): RegistryVersion<AreaResponse> = registry.area(id)
+
+            override suspend fun createArea(input: AreaInput): RegistryVersion<AreaResponse> =
+                registry.createArea(input)
+
+            override suspend fun updateArea(
+                id: String,
+                input: AreaInput,
+                etag: String,
+            ): RegistryVersion<AreaResponse> = registry.updateArea(id, input, etag)
+
+            override suspend fun deactivateArea(id: String): AreaResponse = registry.deactivateArea(id)
+
+            override suspend fun reactivateArea(id: String): AreaResponse = registry.reactivateArea(id)
+
+            override suspend fun features(): List<RoomFeatureResponse> = registry.features()
+
+            override suspend fun feature(id: String): RegistryVersion<RoomFeatureResponse> = registry.feature(id)
+
+            override suspend fun createFeature(input: RoomFeatureInput): RegistryVersion<RoomFeatureResponse> =
+                registry.createFeature(input)
+
+            override suspend fun updateFeature(
+                id: String,
+                input: RoomFeatureInput,
+                etag: String,
+            ): RegistryVersion<RoomFeatureResponse> = registry.updateFeature(id, input, etag)
+
+            override suspend fun deactivateFeature(id: String): RoomFeatureResponse = registry.deactivateFeature(id)
+
+            override suspend fun reactivateFeature(id: String): RoomFeatureResponse = registry.reactivateFeature(id)
+        }
+
+    /** O cadastro de UHs, tipos, áreas e características sobre `core.roomRegistry`. */
+    override fun roomRegistrySource(): RoomRegistrySource = roomRegistry
 
     override fun close() = core.close()
 }

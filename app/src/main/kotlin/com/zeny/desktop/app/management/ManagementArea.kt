@@ -1,8 +1,11 @@
 package com.zeny.desktop.app.management
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -36,12 +39,21 @@ private enum class HotelTab(
     TAXES(HotelSettingsText.TAB_TAXES),
 }
 
+/** As seções da "Gestão" que esta versão tem. */
+private enum class ManagementSection(
+    val label: String,
+) {
+    HOTEL(HotelSettingsText.SECTION_HOTEL),
+    ROOMS(RoomRegistryText.SECTION_ROOMS),
+}
+
 /**
  * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados", "Políticas", "Parâmetros" e
- * "Taxas"). As abas nascem com a chave da porta, do [sessionId] e das
+ * "Taxas"), e a seção "UHs", com `rooms.registry.read`, em quatro abas ("UHs", "Tipos", "Áreas" e "Características");
+ * a escolha da seção mostra só as que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das
  * [permissions] da casca e fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a
- * [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso. [onHotelChanged] é o que a aba chama depois de
- * salvar (a casca relê o nome e o logotipo do topo).
+ * [sessionId] da casca, o quadro fica vazio; sem nenhuma porta, só o aviso; sem nenhuma leitura, `NO_SECTION`.
+ * [onHotelChanged] é o que a aba "Dados" chama depois de salvar (a casca relê o nome e o logotipo do topo).
  */
 @Composable
 fun ManagementArea(
@@ -50,11 +62,18 @@ fun ManagementArea(
     permissions: Set<String>,
     onHotelChanged: () -> Unit,
 ) {
-    val source = remember(connection) { connection.hotelSettingsSource() }
+    val hotelSource = remember(connection) { connection.hotelSettingsSource() }
+    val readsRooms = ROOMS_REGISTRY_READ in permissions
+    val roomsSource = remember(connection, readsRooms) { if (readsRooms) connection.roomRegistrySource() else null }
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
+    val offered =
+        listOfNotNull(
+            ManagementSection.HOTEL.takeIf { hotelSource != null && HOTEL_SETTINGS_READ in permissions },
+            ManagementSection.ROOMS.takeIf { roomsSource != null },
+        )
     when {
-        source == null -> {
+        hotelSource == null && roomsSource == null -> {
             Notice(HotelSettingsText.UNAVAILABLE)
         }
 
@@ -62,12 +81,52 @@ fun ManagementArea(
             Unit
         }
 
-        HOTEL_SETTINGS_READ !in permissions -> {
+        offered.isEmpty() -> {
             EmptyState(HotelSettingsText.NO_SECTION)
         }
 
         else -> {
-            HotelSection(source, sessionId, permissions, onHotelChanged)
+            Sections(offered, hotelSource, roomsSource, sessionId, permissions, onHotelChanged)
+        }
+    }
+}
+
+@Composable
+@Suppress("LongParameterList") // as seções oferecidas, as duas portas e o que a casca entrega
+private fun Sections(
+    offered: List<ManagementSection>,
+    hotelSource: HotelSettingsSource?,
+    roomsSource: RoomRegistrySource?,
+    sessionId: String,
+    permissions: Set<String>,
+    onHotelChanged: () -> Unit,
+) {
+    var chosen by remember(sessionId) { mutableStateOf(offered.first()) }
+    val section = chosen.takeIf { it in offered } ?: offered.first()
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "${HotelSettingsText.AREA} · ${section.label}",
+            Modifier.padding(start = 16.dp, top = 16.dp),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            offered.forEach {
+                FilterChip(
+                    selected = section == it,
+                    onClick = { chosen = it },
+                    label = { Text(it.label) },
+                    modifier = Modifier.testTag("management-section-${it.name}"),
+                )
+            }
+        }
+        when {
+            section == ManagementSection.HOTEL && hotelSource != null -> {
+                HotelSection(hotelSource, sessionId, permissions, onHotelChanged)
+            }
+
+            roomsSource != null -> {
+                RoomsSection(roomsSource, sessionId, permissions)
+            }
         }
     }
 }
@@ -104,11 +163,6 @@ private fun HotelSection(
     DisposableEffect(taxes) { onDispose { taxes.close() } }
     var tab by remember(sessionId) { mutableStateOf(HotelTab.DATA) }
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "${HotelSettingsText.AREA} · ${HotelSettingsText.SECTION_HOTEL}",
-            Modifier.padding(start = 16.dp, top = 16.dp),
-            style = MaterialTheme.typography.titleLarge,
-        )
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
             HotelTab.entries.forEach {
                 Tab(
