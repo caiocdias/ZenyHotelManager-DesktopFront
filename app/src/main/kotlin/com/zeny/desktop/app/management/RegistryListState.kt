@@ -170,7 +170,7 @@ abstract class RegistryListState<R : Any, I : Any>(
     }
 
     /** Abre o formulário vazio para criar. */
-    fun startCreate() {
+    open fun startCreate() {
         if (closed || !canManage || saving) return
         closeForm()
         fill(null)
@@ -178,7 +178,7 @@ abstract class RegistryListState<R : Any, I : Any>(
     }
 
     /** Abre a edição de [item]: lê o item para ter a versão (`ETag`) e preenche o formulário. */
-    fun edit(item: R) {
+    open fun edit(item: R) {
         if (closed || !canOpen || saving) return
         closeForm()
         formOpen = true

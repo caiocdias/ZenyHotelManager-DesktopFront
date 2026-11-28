@@ -235,7 +235,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E01 | UHs, tipos, áreas e características | #concluida | — | Cadastro completo das UHs e do que as classifica |
 | E02 | Temporadas, planos e derivação | #concluida | E01 | Temporadas, planos tarifários e plano derivado |
-| E03 | Preços, restrições, pacotes e políticas | #pendente | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
+| E03 | Preços, restrições, pacotes e políticas | #concluida | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
 | E04 | Grupos, bloqueios e inventário | #pendente | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
 
 **Bloco B — Acesso e hotel**
@@ -451,7 +451,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E03 — Preços, restrições, pacotes e políticas — #pendente
+## E03 — Preços, restrições, pacotes e políticas — #concluida
 
 **Objetivo:** o gerente edita a grade de preços por plano, tipo e data, com atualização e remoção em massa, e as restrições, também em massa. Cadastra pacotes e as políticas de cancelamento e de garantia.
 
@@ -469,9 +469,9 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Critérios de aceite:**
 
-- [ ] Atualizar em massa os preços de um período muda a cotação (M3) desse período.
-- [ ] A grade mostra os valores em BRL, e uma entrada inválida é recusada no campo.
-- [ ] Uma política de cancelamento criada pelo app aparece como opção ao criar um plano.
+- [x] Atualizar em massa os preços de um período muda a cotação (M3) desse período.
+- [x] A grade mostra os valores em BRL, e uma entrada inválida é recusada no campo.
+- [x] Uma política de cancelamento criada pelo app aparece como opção ao criar um plano.
 
 **Validação obrigatória:**
 
@@ -494,12 +494,54 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28 (lote 5 do M7, orquestrador, não interativo), com dívida e com os pacotes como resíduo.
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e03.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e03.md), 3 fatias. Revisão de arquitetura **dispensada** (sem ADR contrariado, contrato público, migração, fronteira de módulo nem peça nova de runtime); a revisora conferiu a dispensa contra o diff e a manteve. `Riscos:` autorização, valor monetário, escrita destrutiva de dados e concorrência.
+- Commits: `26d953f..4fa4f10` na `roadmap/m7-gestao-cadastros`, mais o commit de fechamento.
+  - Fatia 1 (`RateCatalogFacade` no `core`, abas Cancelamento e Garantia, o formulário do plano relê as escolhas ao abrir): `038f24e` e `564a5bc`.
+  - Fatia 2 (`RatePricingFacade`, aba Preços com a grade do mês por tipo de UH em BRL, gravar e retirar em massa com aprovação, `RateSelectionState`): `f6a41e2` e `7cf0bc6`.
+  - Fatia 3 (restrições em massa com "manter", "definir" e "retirar", aba Restrições, `rates.restrictions.manage` abre a Gestão, roteiro de inauguração): `8c682f4`, `934598c` e `5aedc3a`.
+  - Correção do gate (`HasPlatformType` no `:app:detektMain`): `fa0a277`. Testador de etapa: `ebe562d`. Correção da revisão final: `4fa4f10`. Plano e tag: `26d953f`.
+- Revisão final (`revisor-seguranca`, opus, `26d953f..fa0a277`): **bloqueada**, com 1 Crítico, 1 Importante e 6 Menores.
+  - C1: a gravação de preços mandava `children[].amount = null` nas faixas vazias, e o servidor recusa (`amount` é obrigatório; "a faixa omitida fica sem preço de criança"). Todo "Gravar preços" sem preço de criança falharia contra o servidor real. Corrigido em `4fa4f10`: só as faixas com valor vão no `children` (`[]` se nenhuma), com o aviso das vazias e a recusa local sem as faixas lidas (`RatePricingFacadeTest.emptyChildBandsAreOmittedSoAServerThatRefusesNullAmountAccepts`, com um `MockEngine` que recusa o nulo como o servidor).
+  - I1: sem `rooms.registry.read`, o `403` dos tipos de UH derrubava a leitura dos planos em Preços e Restrições. Corrigido: planos e temporadas são lidos à parte, e os tipos só com a permissão, senão o aviso `NO_ROOM_TYPES_PERMISSION`.
+  - M1 (caminhos `prices.*` e `set.*` dos `errors[]` marcam o campo), M2 (faixas carregando desligam "Gravar"), M3 (`tabs.indexOf(tab)`), M4 (plano sem tipos com mensagem própria), M5 (`ensureActive` no lugar de `runCatching`) e M6 (`ExplicitDefaultFieldsTest` com os campos novos) corrigidos.
+  - Re-revisão escopada (opus, `fa0a277..4fa4f10`, com os testes do testador): **aprovada com ressalvas**, 0 Críticos, 0 Importantes, todos os achados tratados (M4 parcial), 1 Menor novo (na Dívida).
+  - Integridade (`check_test_integrity.py --base 26d953f`, HEAD `4fa4f10`): exit 0, "OK: nenhum apontamento". As mudanças em testes do desenvolvedor (`PriceBulkStateTest`, `RatePricingFacadeTest`, `ManagementAreaTest`, `RateRegistryFixtures.kt`, `ExplicitDefaultFieldsTest`, `tests/test_roteiro_inauguracao.sh`) foram julgadas justificadas. Os dois commits da fatia 1 saíram sem trailer `Soul:` e foram reescritos com o mesmo conteúdo.
+  - Scanner: `osv-scanner` 2.7.1 (`scan --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Testador de etapa (`ebe562d`, `RatePricingAtaqueTest` e `RatePricingFacadeAtaqueTest`): 15 ataques, 14 verdes e 1 vermelho, corrigido no código.
+  - Defeito: `RatePricingFacade.updatePrices` aceitava 3 casas no `core` (a tela já recusava). Corrigido em `4fa4f10`: recusa acima de 2 casas e envia sempre 2.
+  - Verdes: U+2212, negativo, `1,234.50`, `1e3`, NaN e estouro recusados; 0,00 e 1.000.000,00 aceitos; 366 dias aceitos e 367 recusados sem rede, em preços e restrições; multa com 4 casas aceita e 5 recusada; duplo confirmar a retirada manda uma requisição; "definir" e "retirar" do mesmo campo recusados; `403` tipado.
+  - Não atacado: visibilidade por permissão na UI, `412` das políticas, mês inicial com relógio e as telas Compose.
+- Critérios verificados. Gate em `4fa4f10`: `./gradlew build` com BUILD SUCCESSFUL em 12m52s, e `bash tests/run.sh` com 80 arquivos e 0 falhas (1 com casos pulados, o `test_gen_env_ataque.sh`, por falta de busybox, como antes). Sem inspeção ao vivo.
+  - [x] Preços em massa mudam a cotação: `RatePricingFacadeTest.bulkUpdateSendsTheSelectionAndValuesExactly` (tipos, período ou temporada, `weekdays` e valores exatos vão ao servidor, que calcula a cotação) e `PriceGridStateTest.afterBulkUpdateTheMonthIsReadAgainFromTheServer`; a cotação (M3) mostra o total que o servidor devolve (`QuoteStateTest`, sem mudança).
+  - [x] BRL e entrada inválida recusada no campo: `PriceGridStateTest.gridShowsBrlValuesAndMarksUnpricedAndObsoleteBands` e `PriceBulkStateTest.invalidMoneyIsRefusedInTheFieldWithoutNetwork`, mais os ataques de valor digitado.
+  - [x] Política criada aparece no plano: `RateCatalogStateTest.cancellationPolicyCreatedHereIsOfferedWhenCreatingAPlan`.
+  - [x] Build, teste e lint oficiais verdes (o gate acima).
+- Resíduo: **pacotes** (`/api/v1/packages` e a escolha de `packageIds` no plano) ficaram fora. O pacote exige um código de lançamento de consumo (`transactionCodeId`, `CHARGE`), cujo cadastro é da E07, e o plano funciona sem pacote (o regime cobre o café). O plano continua reenviando o `packageIds` lido (ADR 0016).
+- Dívida:
+  - Menor da re-revisão: com `rooms.registry.read`, uma falha na leitura dos tipos é engolida e a grade diz "Este plano não tem tipos de UH para mostrar"; o certo é `RateRegistryText.ROOM_TYPES_FAILED`, como em `RatePlansState`.
+  - `canSend` também bloqueia "Retirar" enquanto as faixas de criança carregam (inofensivo).
+  - Testes do testador: `spacesAroundOrInsideTheMoneyNeverChangeTheAmount` só afirma algo quando o valor é enviado; `amountIsAlwaysSentInPlainNotationWithTwoDecimals` aceita "1000" além de "1000.00".
+  - O mês inicial das grades de Preços e Restrições vem de `LocalDate.now()` (relógio injetável), não da data operacional do hotel; um período no passado volta `422 *_PERIOD_IN_PAST` com a mensagem do catálogo.
+  - A aba Restrições não lê só a restrição geral (sem `roomTypeId`), embora o contrato permita; sem tipos de UH, grava "Geral do plano" mas não a mostra.
+  - As telas `PriceBulkDialog`, `RestrictionGridScreen` e `RestrictionBulkDialog` só têm teste de estado, sem teste de UI.
+  - As dívidas da E02 continuam.
+- Decisões para o usuário (já tomadas pela opção recomendada e revisáveis):
+  - **Pacotes ficam para depois da E07 (ou para a carga da E17).**
+    - A favor: o pacote depende de código de lançamento (E07, pendente no recorte), e o plano funciona sem pacote; a etapa coube em 3 fatias dentro do limite de tamanho.
+    - Contra: um pacote como o de Réveillon não se cadastra pelo app antes da inauguração.
+    - Para reverter: uma fatia nova com a aba Pacotes na `RateCatalogFacade` e o `packageIds` no formulário do plano, depois da E07.
+  - **`rates.restrictions.manage` passa a abrir a "Gestão"**, como `rates.prices.manage` na E02. Contra: um papel só de restrições vê a Gestão. Para reverter: tirar a permissão de `Area.MANAGEMENT` e ajustar `AreasTest`.
+  - **Faixa de criança vazia é omitida na gravação**, em vez de ir com valor nulo (o Review Focus 1 do plano cedeu ao contrato). O efeito "sem preço de criança" se mantém, e o diálogo avisa antes de enviar. Sem conseguir ler as faixas do hotel (`hotel.settings.read`), gravar preços é recusado localmente, porque regravar a data troca as faixas dela.
+  - **Sem `rooms.registry.read`, as abas Preços e Restrições mostram o motivo, mas não leem nem gravam por tipo de UH.** A alternativa seria mostrar os tipos pelo id, sem nome (decisão de produto).
+  - **Sem inspeção ao vivo nesta etapa.** O `zeny-front` estava de pé só na rede do Docker (`curl` em `127.0.0.1:8088` deu `000`), e recriá-lo mexeria no ambiente de outra sessão. A confirmação fica com o usuário, na seção 4 do `roteiro-inauguracao.md`, com uma gravação de preço **sem** preço de criança (o caso do C1).
+- Notas para a próxima etapa:
+  - `RateSelectionState`/`RateSelectionInput` (`RateSelection.kt`, `RatePricingFacade.kt`) é o modelo de seleção em massa (tipos × período ou temporada × dias da semana, com "Todos os dias" e "Geral do plano" explícitos), reaproveitável nos bloqueios (E04).
+  - Os textos novos ficaram em `RestrictionText.kt` e em funções de topo em `RatePricingSource.kt`, porque `RateRegistryText` está no limite de funções do detekt.
+  - `RegistryListState.startCreate()` e `edit()` agora são `open`.
+  - A verificação rápida não roda o `detektMain` (detekt com tipos), e o gate pegou um `HasPlatformType` que ela deixou passar. Vale incluir `:app:detektMain` na verificação das fatias.
+  - A linha "Preços e políticas" do `roteiro-inauguracao.md` aponta "Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições)".
+  - Pré-voo deste lote: aditivo (código 11), pin `c942a356df5f` mantido.
 
 ---
 
@@ -1415,3 +1457,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
 - 2026-11-28 — **lote 1 do M7** (orquestrador): a E16 (conexão HTTPS, pacote de produção e roteiro de inauguração), a primeira do recorte, fechou `#concluida`. A revisão final saiu com 0 Críticos. Pré-voo: aditivo (código 11, alvo `8b8917d5089d`), sem trocar o pin. A próxima do recorte é a E06.
 - 2026-11-28 — **lote 3 do M7** (orquestrador, não interativo): a E01 (UHs, tipos, áreas e características) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (escolhas velhas entre as abas), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `e252453f2df3`), sem trocar o pin. A próxima do recorte é a E02.
 - 2026-11-28 — **lote 4 do M7** (orquestrador, não interativo): a E02 (temporadas, planos e derivação) fechou `#concluida`. A revisão final bloqueou com 1 Crítico (o "Recarregar" do `412` da derivação adiantava o `ETag` do formulário do plano e permitia desfazer a alteração de outro usuário), corrigido na rodada única com os 2 Importantes; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima do recorte é a E03.
+- 2026-11-28 — **lote 5 do M7** (orquestrador, não interativo): a E03 (preços, restrições e políticas) fechou `#concluida`, com os pacotes como resíduo (dependem dos códigos de lançamento da E07). A revisão final bloqueou com 1 Crítico (faixa de criança vazia ia com `amount` nulo, que o servidor recusa), corrigido na rodada única; a re-revisão escopada aprovou com ressalvas, com 0 Críticos. Pré-voo: aditivo (código 11, alvo `ab320503d1fa`), sem trocar o pin. A próxima do recorte é a E17.

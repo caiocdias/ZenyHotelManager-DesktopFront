@@ -69,6 +69,8 @@ fun ManagementArea(
     val roomsSource = remember(connection, readsRooms) { if (readsRooms) connection.roomRegistrySource() else null }
     val readsRates = RATES_PLANS_READ in permissions
     val ratesSource = remember(connection, readsRates) { if (readsRates) connection.rateRegistrySource() else null }
+    val catalogSource = remember(connection, readsRates) { if (readsRates) connection.rateCatalogSource() else null }
+    val pricingSource = remember(connection, readsRates) { if (readsRates) connection.ratePricingSource() else null }
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val offered =
@@ -91,7 +93,13 @@ fun ManagementArea(
         }
 
         else -> {
-            Sections(offered, Sources(hotelSource, roomsSource, ratesSource), sessionId, permissions, onHotelChanged)
+            Sections(
+                offered,
+                Sources(hotelSource, roomsSource, ratesSource, catalogSource, pricingSource),
+                sessionId,
+                permissions,
+                onHotelChanged,
+            )
         }
     }
 }
@@ -101,6 +109,8 @@ private class Sources(
     val hotel: HotelSettingsSource?,
     val rooms: RoomRegistrySource?,
     val rates: RateRegistrySource?,
+    val catalog: RateCatalogSource?,
+    val pricing: RatePricingSource?,
 )
 
 @Composable
@@ -139,7 +149,7 @@ private fun Sections(
             }
 
             section == ManagementSection.RATES && sources.rates != null -> {
-                RatesSection(sources.rates, sessionId, permissions)
+                RatesSection(sources.rates, sources.catalog, sources.pricing, sessionId, permissions)
             }
         }
     }

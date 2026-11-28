@@ -26,6 +26,7 @@ enum class Area(
             "rates.plans.manage",
             "rooms.registry.manage",
             "rates.prices.manage",
+            "rates.restrictions.manage",
         ),
     ),
 }

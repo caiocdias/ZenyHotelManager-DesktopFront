@@ -20,6 +20,7 @@ internal const val RATES_PLANS_MANAGE = "rates.plans.manage"
 
 /** A permissão de gerir temporadas e a derivação de planos; sem ela, a aba Temporadas fica só leitura. */
 internal const val RATES_PRICES_MANAGE = "rates.prices.manage"
+internal const val RATES_RESTRICTIONS_MANAGE = "rates.restrictions.manage"
 
 /**
  * O que a área "Gestão", seção "Tarifas", usa do servidor: as temporadas, os planos tarifários, a derivação e a
