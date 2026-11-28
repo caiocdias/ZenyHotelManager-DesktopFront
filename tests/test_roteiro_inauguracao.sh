@@ -61,11 +61,13 @@ assert_contains "$s" "| Temporadas e planos | Gestão → Tarifas (temporadas e 
   "roteiro, cadastros: a linha Temporadas e planos aponta a tela real de Gestão → Tarifas"
 assert_contains "$s" "| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |" \
   "roteiro, cadastros: a linha Preços e políticas aponta a tela real de Gestão → Tarifas"
-for id in E05 E07; do
+for id in E07; do
   assert_contains "$s" "tela da etapa $id do recorte (quando concluída) ou carga inicial (E17)" \
     "roteiro, cadastros: a coluna como cita a etapa $id e a carga inicial"
 done
 assert_contains "$s" "cada etapa do recorte atualiza a sua linha" "roteiro, cadastros: nota de atualização por etapa"
+assert_contains "$s" "| Usuários e roles | Gestão → Perfis de acesso e Gestão → Usuários (perfis primeiro) |" \
+  "roteiro, cadastros: a linha Usuários e roles aponta a tela real de Gestão"
 assert_contains "$s" "**Plano B se E05, E07 ou E17 não fecharem.**" "roteiro, cadastros: linha própria do plano B"
 assert_contains "$s" "login próprio de gerente, nunca com o do administrador" \
   "roteiro, cadastros: no plano B, o gerente usa o login próprio, não o do administrador"
