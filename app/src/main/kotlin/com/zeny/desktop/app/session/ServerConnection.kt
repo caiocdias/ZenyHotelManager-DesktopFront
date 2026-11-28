@@ -3,6 +3,7 @@ package com.zeny.desktop.app.session
 import com.zeny.desktop.app.cashier.CashierSource
 import com.zeny.desktop.app.checklists.ChecklistsSource
 import com.zeny.desktop.app.checklists.RoomChoice
+import com.zeny.desktop.app.endofday.EndOfDaySource
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationSource
 import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
@@ -10,6 +11,10 @@ import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
+import com.zeny.desktop.app.housekeeping.Housekeeper
+import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
+import com.zeny.desktop.app.housekeeping.OccurrencesSource
+import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
@@ -37,6 +42,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.AppNotification
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ApprovalInput
+import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
@@ -51,12 +57,19 @@ import com.zeny.desktop.core.facade.ChecklistAnswer
 import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
+import com.zeny.desktop.core.facade.CleaningType
+import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.CompanyEdit
 import com.zeny.desktop.core.facade.CompanyVersion
+import com.zeny.desktop.core.facade.DamageReport
+import com.zeny.desktop.core.facade.DamageRequest
+import com.zeny.desktop.core.facade.DamageReview
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.EndOfDayPending
+import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.FoundOccupancy
@@ -66,9 +79,12 @@ import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
+import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.LocationHistoryEntry
+import com.zeny.desktop.core.facade.LostAndFoundItem
+import com.zeny.desktop.core.facade.LostAndFoundRequest
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.NewGuest
 import com.zeny.desktop.core.facade.NewTrace
@@ -80,6 +96,8 @@ import com.zeny.desktop.core.facade.OutOfOrderVersion
 import com.zeny.desktop.core.facade.PaymentInput
 import com.zeny.desktop.core.facade.PdfDocument
 import com.zeny.desktop.core.facade.PhotoUpload
+import com.zeny.desktop.core.facade.PlanChange
+import com.zeny.desktop.core.facade.PlanPublication
 import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.PreferenceChange
@@ -92,10 +110,12 @@ import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
+import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
+import com.zeny.desktop.core.facade.TaskRequest
 import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.TraceChange
 import com.zeny.desktop.core.facade.TraceFilter
@@ -155,6 +175,7 @@ import com.zeny.desktop.sdk.model.WalkInResponse
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
+import java.time.ZoneId
 
 private const val GUEST_SEARCH_LIMIT = 20
 
@@ -202,6 +223,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A escala do dia, os setores e o dia do hotel; `null` quando a conexão não os oferece. */
     fun scheduleSource(): ScheduleSource? = null
+
+    /** As pendências antes de fechar o dia e o fuso do hotel; `null` quando a conexão não os oferece. */
+    fun endOfDaySource(): EndOfDaySource? = null
 
     /** A busca de reservas; `null` quando a conexão não a oferece. */
     fun reservationSearchSource(): ReservationSearchSource? = null
@@ -265,6 +289,12 @@ interface ServerConnection : AutoCloseable {
 
     /** O sino e o painel de notificações; `null` quando a conexão não os oferece (o sino não aparece). */
     fun notificationsSource(): NotificationsSource? = null
+
+    /** As tarefas de governança; `null` quando a conexão não as oferece (a aba "Tarefas" não existe). */
+    fun housekeepingTasksSource(): HousekeepingTasksSource? = null
+
+    /** Os achados e perdidos da Governança; `null` quando a conexão não os oferece (a aba "Achados" não existe). */
+    fun occurrencesSource(): OccurrencesSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -451,6 +481,43 @@ class CoreConnection(
 
     /** A escala sobre `core.staff` e o dia do hotel sobre `core.hotel`. */
     override fun scheduleSource(): ScheduleSource = schedule
+
+    private val endOfDay =
+        object : EndOfDaySource {
+            override suspend fun pending(): EndOfDayPending = core.endOfDay.pending()
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+
+            override suspend fun runs(
+                cursor: String?,
+                limit: Int,
+            ): Page<EndOfDayRun> = core.endOfDay.runs(cursor, limit)
+
+            override suspend fun run(id: String): EndOfDayRun = core.endOfDay.run(id)
+
+            override suspend fun issues(
+                runId: String,
+                cursor: String?,
+                limit: Int,
+            ): Page<RunIssue> = core.endOfDay.issues(runId, cursor, limit)
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
+
+            override fun start(
+                date: BusinessDate,
+                intent: Intent,
+            ): ApprovableAction<EndOfDayRun> = core.endOfDay.start(date, intent)
+
+            override fun resume(
+                id: String,
+                intent: Intent,
+            ): ApprovableAction<EndOfDayRun> = core.endOfDay.resume(id, intent)
+        }
+
+    /** O fechamento do dia sobre `core.endOfDay`, o dia do hotel sobre `core.hotel` e o stream, `core.realtime`. */
+    override fun endOfDaySource(): EndOfDaySource = endOfDay
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
     private val reception =
@@ -1117,6 +1184,150 @@ class CoreConnection(
 
     /** O sino e o painel sobre `core.notifications`, `core.hotel` (o fuso) e `core.realtime`. */
     override fun notificationsSource(): NotificationsSource = notifications
+
+    private val housekeepingTasks =
+        object : HousekeepingTasksSource {
+            override suspend fun tasksOf(
+                date: BusinessDate,
+                cursor: String?,
+                limit: Int,
+            ): Page<HousekeepingTask> = core.housekeeping.tasksOf(date, cursor, limit)
+
+            override suspend fun task(id: String): HousekeepingTask = core.housekeeping.task(id)
+
+            override suspend fun cleaningTypes(): List<CleaningType> = core.housekeeping.cleaningTypes()
+
+            override suspend fun areas(): List<CommonArea> = core.housekeeping.areas()
+
+            override suspend fun request(input: TaskRequest): HousekeepingTask = core.housekeeping.request(input)
+
+            override suspend fun plan(date: BusinessDate): AssignmentPlan? = core.housekeepingPlan.plan(date)
+
+            override suspend fun suggest(
+                date: BusinessDate,
+                version: Long?,
+            ): AssignmentPlan = core.housekeepingPlan.suggest(date, version)
+
+            override suspend fun adjust(
+                date: BusinessDate,
+                version: Long,
+                change: PlanChange,
+            ): AssignmentPlan = core.housekeepingPlan.adjust(date, version, change)
+
+            override suspend fun publish(
+                date: BusinessDate,
+                version: Long,
+            ): PlanPublication = core.housekeepingPlan.publish(date, version)
+
+            override suspend fun scheduledHousekeepers(date: BusinessDate): List<Housekeeper> =
+                housekeepersOf(core.staff.scheduleOf(date), core.staff.departments())
+
+            override suspend fun scheduledNames(date: BusinessDate): Map<String, String> =
+                core.staff.scheduleOf(date).associate { it.employeeId to it.employeeName }
+
+            override suspend fun roomNumbers(): Map<String, String> =
+                core.rooms.statuses().associate { it.roomId.toString() to it.number }
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
+        }
+
+    /**
+     * As tarefas sobre `core.housekeeping`, o plano sobre `core.housekeepingPlan`, a escala e os setores sobre
+     * `core.staff`, os números das UHs sobre `core.rooms`, o dia do hotel sobre `core.hotel` e o stream,
+     * `core.realtime`.
+     */
+    override fun housekeepingTasksSource(): HousekeepingTasksSource = housekeepingTasks
+
+    private val occurrences =
+        object : OccurrencesSource {
+            override suspend fun items(
+                expired: Boolean?,
+                cursor: String?,
+                limit: Int,
+            ): Page<LostAndFoundItem> = core.lostAndFound.items(expired, cursor, limit)
+
+            override suspend fun item(id: String): LostAndFoundItem = core.lostAndFound.item(id)
+
+            override suspend fun register(input: LostAndFoundRequest): LostAndFoundItem =
+                core.lostAndFound.register(input)
+
+            override suspend fun changeStoragePlace(
+                id: String,
+                version: Long,
+                storagePlace: String,
+            ): LostAndFoundItem = core.lostAndFound.changeStoragePlace(id, version, storagePlace)
+
+            override suspend fun returnItem(
+                id: String,
+                version: Long,
+                returnedTo: String,
+            ): LostAndFoundItem = core.lostAndFound.returnItem(id, version, returnedTo)
+
+            override suspend fun discard(
+                id: String,
+                version: Long,
+                reason: String,
+            ): LostAndFoundItem = core.lostAndFound.discard(id, version, reason)
+
+            override suspend fun donate(
+                id: String,
+                version: Long,
+                reason: String,
+            ): LostAndFoundItem = core.lostAndFound.donate(id, version, reason)
+
+            override suspend fun damages(
+                cursor: String?,
+                limit: Int,
+            ): Page<DamageReport> = core.damages.damages(cursor, limit)
+
+            override suspend fun damage(id: String): DamageReport = core.damages.damage(id)
+
+            override suspend fun registerDamage(input: DamageRequest): DamageReport = core.damages.register(input)
+
+            override suspend fun review(
+                id: String,
+                version: Long,
+                input: DamageReview,
+            ): DamageReport = core.damages.review(id, version, input)
+
+            override suspend fun charge(
+                id: String,
+                version: Long,
+                folioId: String,
+            ): DamageReport = core.damages.charge(id, version, folioId)
+
+            override suspend fun waive(
+                id: String,
+                version: Long,
+                reason: String,
+            ): DamageReport = core.damages.waive(id, version, reason)
+
+            override suspend fun transactionCodes(): List<TransactionCodeResponse> = core.folios.transactionCodes()
+
+            override suspend fun openFolios(reservationId: String): List<FolioResponse> =
+                core.folios.reservationFolios(reservationId).filter { it.status == FolioResponse.Status.OPEN }
+
+            override suspend fun reservationCode(reservationId: String): String =
+                core.reservations
+                    .reservation(reservationId)
+                    .reservation.code
+
+            override suspend fun roomNumbers(): Map<String, String> =
+                core.rooms.statuses().associate { it.roomId.toString() to it.number }
+
+            override suspend fun areas(): List<CommonArea> = core.housekeeping.areas()
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+        }
+
+    /**
+     * Os achados e perdidos sobre `core.lostAndFound`, os danos sobre `core.damages`, os códigos de lançamento e as
+     * contas da reserva sobre `core.folios`, o código da reserva sobre `core.reservations`, os números das UHs sobre
+     * `core.rooms`, as áreas sobre `core.housekeeping` e o dia do hotel (o fuso) sobre `core.hotel`.
+     */
+    override fun occurrencesSource(): OccurrencesSource = occurrences
 
     override fun close() = core.close()
 }

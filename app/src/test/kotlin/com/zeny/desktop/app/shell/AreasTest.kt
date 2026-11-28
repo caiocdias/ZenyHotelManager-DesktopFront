@@ -41,6 +41,9 @@ class AreasTest {
             "checklists.templates.read",
             "staff.employees.read",
             "staff.schedule.read",
+            "endofday.runs.read",
+            "endofday.runs.execute",
+            "reporting.pending.read",
         )
 
     private val receptionist =
@@ -54,8 +57,12 @@ class AreasTest {
             "guests.profiles.read",
             "rooms.status.read",
             "rooms.registry.read",
+            "housekeeping.tasks.read",
+            "housekeeping.tasks.request",
             "hotel.settings.read",
             "rates.plans.read",
+            "endofday.runs.read",
+            "reporting.pending.read",
         )
 
     private val housekeeper =
@@ -63,6 +70,8 @@ class AreasTest {
             "frontdesk.traces.read",
             "rooms.status.read",
             "rooms.registry.read",
+            "housekeeping.tasks.read",
+            "housekeeping.assignments.manage",
             "checklists.executions.read",
             "checklists.executions.execute",
             "checklists.templates.read",
@@ -85,7 +94,14 @@ class AreasTest {
         val seen = ids(visibleAreas(receptionist, Area.entries.toSet(), devMode = false))
 
         assertEquals(
-            listOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING),
+            listOf(
+                Area.RECEPTION,
+                Area.RESERVATIONS,
+                Area.ACCOUNTS,
+                Area.GUESTS,
+                Area.HOUSEKEEPING,
+                Area.END_OF_DAY,
+            ),
             seen,
         )
         assertFalse(Area.MANAGEMENT in seen)
@@ -148,8 +164,42 @@ class AreasTest {
             ids(visibleAreas(setOf("staff.employees.read"), Area.entries.toSet(), devMode = false)),
         )
         assertEquals(Area.CHECKLISTS.ordinal + 1, Area.SCHEDULE.ordinal, "fora da ordem do menu")
-        assertEquals(Area.MANAGEMENT.ordinal - 1, Area.SCHEDULE.ordinal, "fora da ordem do menu")
         assertEquals("Escala", Area.SCHEDULE.label)
+    }
+
+    /** O fechamento vem com qualquer uma das duas leituras; executar sozinho não o oferece. */
+    @Test
+    fun endOfDayIsOfferedWithEitherRead() {
+        listOf("endofday.runs.read", "reporting.pending.read").forEach {
+            assertEquals(listOf(Area.END_OF_DAY), ids(visibleAreas(setOf(it), Area.entries.toSet(), devMode = false)))
+        }
+        assertEquals(
+            emptyList(),
+            ids(visibleAreas(setOf("endofday.runs.execute"), Area.entries.toSet(), devMode = false)),
+        )
+        assertEquals(Area.SCHEDULE.ordinal + 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
+        assertEquals(Area.MANAGEMENT.ordinal - 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
+        assertEquals("fechamento", Area.END_OF_DAY.id)
+        assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
+    }
+
+    /**
+     * A Governança vem com o mapa ou com a leitura das tarefas (a Recepção, a Governanta e o Gerente); a Camareira, só
+     * com a execução das tarefas dela, não a vê (ADR 0015).
+     */
+    @Test
+    fun housekeepingIsOfferedWithStatusOrTasksRead() {
+        listOf("rooms.status.read", "housekeeping.tasks.read").forEach {
+            assertEquals(
+                listOf(Area.HOUSEKEEPING),
+                ids(visibleAreas(setOf(it), Area.entries.toSet(), devMode = false)),
+            )
+        }
+        val roomAttendant = setOf("housekeeping.tasks.execute", "checklists.executions.read")
+        assertEquals(listOf(Area.CHECKLISTS), ids(visibleAreas(roomAttendant, Area.entries.toSet(), devMode = false)))
+        listOf("housekeeping.tasks.request", "housekeeping.assignments.manage", "housekeeping.config.read").forEach {
+            assertEquals(emptyList(), ids(visibleAreas(setOf(it), Area.entries.toSet(), devMode = false)))
+        }
     }
 
     @Test
@@ -188,7 +238,7 @@ class AreasTest {
     }
 
     @Test
-    fun receptionReservationsAccountsGuestsHousekeepingChecklistsAndScheduleAreImplemented() {
+    fun everyAreaButManagementIsImplemented() {
         assertEquals(
             setOf(
                 Area.RECEPTION,
@@ -198,6 +248,7 @@ class AreasTest {
                 Area.HOUSEKEEPING,
                 Area.CHECKLISTS,
                 Area.SCHEDULE,
+                Area.END_OF_DAY,
             ),
             IMPLEMENTED_AREAS,
         )

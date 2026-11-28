@@ -123,24 +123,46 @@ class UserSeeder(
         managerPin: Secret,
     ) {
         val roleIds = users.roleIdsByTemplate()
-        val departmentsRoleId = ensureDepartmentsRole()
+        val receptionDemoRoleIds =
+            listOf(
+                ensureDemoRole(
+                    DEPARTMENTS_ROLE_NAME,
+                    DEPARTMENTS_ROLE_DESCRIPTION,
+                    DEPARTMENTS_ROLE_GRANTS,
+                    "Não foi possível garantir o perfil de consulta de setores da recepção.",
+                ),
+                ensureDemoRole(
+                    CLEANING_TYPES_ROLE_NAME,
+                    CLEANING_TYPES_ROLE_DESCRIPTION,
+                    CLEANING_TYPES_ROLE_GRANTS,
+                    "Não foi possível garantir o perfil de consulta de tipos de limpeza da recepção.",
+                ),
+            )
         for (spec in specs) {
             val password = passwords[spec.role] ?: throw SeedFailure("Falta a senha do usuário ${spec.login}.")
             val roleId =
                 roleIds[spec.role.template]
                     ?: throw SeedFailure("O servidor não tem o modelo de perfil ${spec.role.template}.")
-            val wanted = listOfNotNull(roleId, departmentsRoleId.takeIf { spec.role == DemoRole.RECEPTIONIST })
-            seedOne(spec, password, wanted, managerPin)
+            val demo = if (spec.role == DemoRole.RECEPTIONIST) receptionDemoRoleIds else emptyList()
+            seedOne(spec, password, listOf(roleId) + demo, managerPin)
         }
     }
 
-    /** Garante, uma vez por execução, a role de setores da recepção; o corpo do erro não vai à mensagem. */
-    private suspend fun ensureDepartmentsRole(): String {
+    /**
+     * Garante, uma vez por execução, uma role de demo da recepção (PF-01 e PF-07: o perfil de demo amplia o modelo
+     * com uma leitura); o corpo do erro não vai à mensagem.
+     */
+    private suspend fun ensureDemoRole(
+        name: String,
+        description: String,
+        grants: Map<String, String>,
+        failure: String,
+    ): String {
         val ensured =
             try {
-                users.ensureRole(DEPARTMENTS_ROLE_NAME, DEPARTMENTS_ROLE_DESCRIPTION, DEPARTMENTS_ROLE_GRANTS)
+                users.ensureRole(name, description, grants)
             } catch (_: ApiError) {
-                throw SeedFailure("Não foi possível garantir o perfil de consulta de setores da recepção.")
+                throw SeedFailure(failure)
             }
         if (ensured.created) report.created(SeedItem.ROLE) else report.kept(SeedItem.ROLE)
         return ensured.id
@@ -215,5 +237,9 @@ class UserSeeder(
         const val DEPARTMENTS_ROLE_NAME = "Consulta de setores (demo)"
         const val DEPARTMENTS_ROLE_DESCRIPTION = "Leitura de setores para os recados da recepção (pedido PF-01)."
         val DEPARTMENTS_ROLE_GRANTS = mapOf("staff.employees.read" to "ALL")
+        const val CLEANING_TYPES_ROLE_NAME = "Consulta de tipos de limpeza (demo)"
+        const val CLEANING_TYPES_ROLE_DESCRIPTION =
+            "Leitura de tipos de limpeza para a avulsa da recepção (pedido PF-07)."
+        val CLEANING_TYPES_ROLE_GRANTS = mapOf("housekeeping.config.read" to "ALL")
     }
 }

@@ -205,6 +205,21 @@ class StaffFacadeTest {
         }
 
     @Test
+    fun departmentsCarryTheirKey() =
+        runTest {
+            val rows =
+                """{"items":[{"createdAt":"2026-11-27T10:00:00Z","id":"$DEPT","key":"HOUSEKEEPING",
+                "name":"Governança","updatedAt":"2026-11-27T10:00:00Z"},{"createdAt":"2026-11-27T10:00:00Z",
+                "id":"$DEPT_2","key":null,"name":"Eventos extras","updatedAt":"2026-11-27T10:00:00Z"}]}"""
+            val expected = listOf(Department(DEPT, "Governança", "HOUSEKEEPING"), Department(DEPT_2, "Eventos extras"))
+            core { json(rows) }.use { core ->
+                assertEquals(expected, core.staff.departments())
+                assertEquals(expected, core.traces.departments(), "os recados leem a mesma chave")
+            }
+            assertNull(Department(DEPT, "Recepção").key, "sem a chave, nula")
+        }
+
+    @Test
     fun shiftsReadEveryPage() =
         runTest {
             core { request ->

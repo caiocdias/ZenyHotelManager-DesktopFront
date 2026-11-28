@@ -1,12 +1,20 @@
 # Roadmap — M6 Governança e operação
 
-> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-26
+> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-27
 
 > **Pré-requisito:** a etapa E05 ("Gate do marco M5") de `docs/roadmaps/roadmap-m5-hospedes-empresas.md` está `#concluida`, ou conta como concluída pela regra 7 do README (desde 2026-11-26, aguardando o Windows). Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). A rodada 5 (análise de 2026-11-26) trouxe o resto do M6 do servidor: este marco começa depois da M0 E05, que fixa `c942a356df5f`.
 
+## Recorte de inauguração (03/12/2026)
+
+Decisão de prazo do usuário em 2026-11-27: um hotel real começa a usar o sistema em **2026-12-03 (quinta)**, com o servidor na VPS por HTTPS. Para a inauguração, o M6 encerra com **E01 a E06, E08, E09 e E11 `#concluida`**. E10, E12, E13, E14 e o gate E07 ficam para depois da inauguração, com as tags inalteradas (a E10 segue `#bloqueada`; ver o bloqueio dela).
+
+- **Próximo passo do M6:** nenhum até a inauguração. A branch `roadmap/m6-governanca-operacao` foi integrada na `main` em 2026-11-28 (quarto lote, sem etapa; o terceiro registrou a integração, mas o merge não chegou à `main`), com o recorte do M7 (`docs/roadmaps/roadmap-m7-gestao-cadastros.md`). Enquanto o recorte valer, nenhuma etapa deste roadmap é elegível: um lote do M6 vai direto ao "Fim do lote" e só integra o que houver. O front segue pela M7 E16.
+- **Validação no Windows:** sai do gate E07 e passa ao roteiro de inauguração da M7 E16, executado pelo usuário a partir das 12:00 de 03/12, depois da implantação (`docs/roadmaps/README.md`, regra 9).
+- **Depois da inauguração:** as etapas restantes seguem este protocolo, a partir da `main` atualizada.
+
 ## Como usar
 
-Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador` e cole o "Prompt de execução". Ele executa até 4 etapas em sequência na branch `roadmap/m6-governanca-operacao`, cada uma planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain), e para para revisão. No fim do lote, o orquestrador integra a branch na `main` com merge local e deixa pronto o `git push origin main`, que fica com você. Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
+Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador` e cole o "Prompt de execução". Ele executa 1 etapa (2, se você for ficar longe) na branch `roadmap/m6-governanca-operacao`, cada uma planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain), e para para revisão. No fim do lote, o orquestrador integra a branch na `main` com merge local e deixa pronto o `git push origin main`, que fica com você. Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
 
 ## Objetivo
 
@@ -192,7 +200,7 @@ Desde a rodada 5 do M0 (servidor em `c942a356df5f`), o marco cobre também a ope
 | H1 | Pelo desktop, o seed consegue criar modelos de checklist publicados e uma rotina, usando a API de modelos que o front só ganha no M7 | O roteiro do M6 usa uma execução avulsa de um modelo criado por `curl` | E03 |
 | H2 | Alguma operação do contrato já dispara notificações para o painel (por exemplo, a diferença de caixa do M4) | O roteiro mostra o painel vazio e o contador zerado; a demonstração fica para depois | E05 |
 | H3 | Na rodada do M0 que vier antes deste marco, o servidor já terá a M6 E11 dele (as etapas do fechamento e o avanço da data) | A E08 continua `#bloqueada`, e essa análise do M0 decide entre esperar ou tirar a E08 das dependências do gate, registrando no histórico | E08 — **confirmada (2026-11-15)** pela análise da rodada 3 do M0: a `main` do servidor em `5e06f16d51ff` tem a M6 E11 dele `#concluida`, e a M0 E03 fixa esse commit. A E08 passou a `#pendente` |
-| H4 | O seed consegue pôr camareiras escaladas na data operacional (funcionários, turnos e escala pelas operações de `staff`), para a distribuição ter a quem atribuir. A distribuição recusa colaborador não escalado na data (`422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`) | A sugestão deixa as tarefas sem camareira, e o roteiro mostra a publicação sem atribuição | E09, E07 |
+| H4 | O seed consegue pôr camareiras escaladas na data operacional (funcionários, turnos e escala pelas operações de `staff`), para a distribuição ter a quem atribuir. A distribuição recusa colaborador não escalado na data (`422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`) | A sugestão deixa as tarefas sem camareira, e o roteiro mostra a publicação sem atribuição | E09, E07 — **confirmada (2026-11-27)** pela E09: contra o seed (escala da E06), a sugestão, a troca de camareira e a publicação deixaram as tarefas `ASSIGNED` com a camareira e a posição (`LiveHousekeepingTasksCheck`) |
 | H5 | O ogen gera as respostas `text/csv` e XLSX com acesso aos bytes do corpo, que o `core` entrega à tela sem conversão. A M0 E05 registra o tipo gerado | Sem os bytes, a exportação precisa de outra decisão de arquitetura (ADR 0007), e a E13 se bloqueia nesse trecho | E13 |
 | H6 | O seed consegue criar um usuário com o modelo Manutenção e uma OS, pelas operações de `users` e `work-orders` | O roteiro faz as ações da OS como Gerente, que tem as mesmas permissões | E12, E07 |
 
@@ -213,12 +221,11 @@ Vale para toda execução deste roadmap. O planejamento e a execução de cada e
 |---|---|---|
 | Orquestrador | `orquestrador` (a sessão principal, iniciada com `claude --agent orquestrador`) | este protocolo; atualiza tags e handoffs; roda a verificação mecânica dos testes |
 | Planejador | `orquestrador` | `superpowers:writing-plans` |
-| Implementador | `desenvolvedor`, subagente por tarefa; tarefas independentes em ondas paralelas | `superpowers:subagent-driven-development`, prompt implementer |
-| Testador | `testador`, subagente nas tarefas `Risco: alto`, nas lacunas da revisão e uma vez por etapa | testes, sem tocar em código de produção |
-| Revisor de plano | `revisor-arquitetura`, subagente novo por etapa, modelo mais capaz | revisão do plano antes da execução |
-| Revisor de tarefa | `revisor-seguranca`, subagente novo por tarefa | revisão da `subagent-driven-development` |
-| Revisor final | `revisor-seguranca`, subagente novo, modelo mais capaz | revisão final da `subagent-driven-development` |
-| Captura no brain | `brain-escriba` | publica a captura de atualização em `00 Inbox/` |
+| Implementador | `desenvolvedor` (sonnet), um subagente por fatia do plano, em série | `superpowers:subagent-driven-development`, prompt implementer |
+| Testador | `testador` (sonnet), uma vez por etapa, no fim, só quando o plano lista `Riscos:` | testes, sem tocar em código de produção |
+| Revisor de plano | `revisor-arquitetura` (opus), uma rodada, só nas etapas que criam ou contrariam ADR, mudam fronteira de módulo ou trazem peça nova de runtime | revisão do plano antes da execução |
+| Revisor final | `revisor-seguranca` (opus), uma vez por etapa | revisão final da `subagent-driven-development` |
+| Captura no brain | `brain-escriba` (sonnet) | publica a captura de atualização em `00 Inbox/` |
 
 Souls: este protocolo exige `orquestrador`, `desenvolvedor`, `testador`, `revisor-seguranca` e `revisor-arquitetura`. Não há fallback: se a sessão não roda como `orquestrador` ou alguma dessas souls não está instalada, pare e diga ao usuário para configurar a máquina (skill `configurar-maquina`) ou iniciar com `claude --agent orquestrador`. O caminho inline (`superpowers:executing-plans`) não vale aqui.
 
@@ -240,11 +247,11 @@ O repositório do servidor é só leitura.
 
 **Por etapa**
 
-1. **Escolha:** a primeira etapa, na ordem do documento, marcada `#pendente` e com todas as dependências `#concluida`. Etapas `#bloqueada` e as que dependem delas ficam para trás.
+1. **Escolha:** a primeira etapa, na ordem do documento, marcada `#pendente` e com todas as dependências `#concluida`. Etapas `#bloqueada` e as que dependem delas ficam para trás. Enquanto valer o recorte de inauguração (seção "Recorte de inauguração (03/12/2026)"), nenhuma etapa é elegível: o lote só integra a branch.
 2. **Conferência:** leia a seção da etapa, os handoffs das dependências e o código que eles citam. Se o código divergiu do que a etapa supõe, pare e relate.
 3. **Início:** troque a tag para `#em-andamento` (índice e título).
-4. **Plano:** use `superpowers:writing-plans`. A spec é a seção desta etapa mais o design citado em "Contexto confirmado"; as "Restrições e invariantes" entram como Global Constraints. Salve em `docs/superpowers/plans/AAAA-MM-DD-m6-governanca-operacao-eNN.md`. Antes de executar, o plano passa pela revisão de arquitetura do `orquestrador` (`revisor-arquitetura`); as regras (rodadas, veredito, seção no plano) vivem só nele. A execução já está definida (abaixo): não pergunte ao usuário o método, apenas siga.
-5. **Execução:** use `superpowers:subagent-driven-development` com esse plano, executado pelas souls conforme o ciclo por tarefa, a verificação mecânica dos testes e a revisão final da etapa definidos no `orquestrador` (as regras de encaixe vivem só nele). Não invoque `superpowers:finishing-a-development-branch` ao fim da etapa: ele roda uma vez, no fim do lote.
+4. **Plano:** use `superpowers:writing-plans`. A spec é a seção desta etapa mais o design citado em "Contexto confirmado"; as "Restrições e invariantes" entram como Global Constraints. Salve em `docs/superpowers/plans/AAAA-MM-DD-m6-governanca-operacao-eNN.md`. O plano é o contrato da etapa, em fatias, e passa pela revisão de arquitetura (`revisor-arquitetura`, uma rodada) só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime; as regras (forma do contrato, veredito, seção no plano) vivem só no `orquestrador`. A execução já está definida (abaixo): não pergunte ao usuário o método, apenas siga.
+5. **Execução:** use `superpowers:subagent-driven-development` com esse plano, executado pelas souls conforme o ciclo da etapa (fatias em série, sem revisão por fatia, testador de etapa só quando o plano lista `Riscos:`, uma rodada de correção no fim), a verificação mecânica dos testes e a revisão final da etapa definidos no `orquestrador` (as regras de encaixe vivem só nele). Não invoque `superpowers:finishing-a-development-branch` ao fim da etapa: ele roda uma vez, no fim do lote.
 6. **Fechamento:** publique a captura de atualização do brain, se o bloco "Second Brain" se aplica. Marque `#concluida` (índice e título) só com a revisão final limpa e cada critério de aceite verificado com evidência. Diante de impedimento real, marque `#bloqueada` e preencha "Bloqueios" com causa, evidência, impacto e ação de desbloqueio. Preencha "Evidências e handoff". Rulings do ledger que mudam contrato, escopo, segurança, dados ou algo caro de desfazer vão para "Decisões para o usuário".
 
 **Second Brain**
@@ -270,7 +277,7 @@ Qualquer outra necessidade de intervenção é decidida pelo orquestrador pela o
 ```text
 Execute o roadmap docs/roadmaps/roadmap-m6-governanca-operacao.md deste repositório seguindo a seção "Protocolo de execução" dele, com o plugin superpowers.
 
-Limite desta execução: no máximo 4 etapas concluídas.
+Limite desta execução: no máximo 1 etapa concluída (suba para 2 só quando for ficar longe; cada etapa a mais na mesma sessão custa bem mais tokens).
 
 1. Confira a pré-condição do protocolo: esta sessão roda como orquestrador e as souls desenvolvedor, testador, revisor-seguranca e revisor-arquitetura estão disponíveis; se não, pare e diga como resolver. Leia CLAUDE.md (e AGENTS.md, se existir), docs/roadmaps/README.md e, no roadmap, o cabeçalho inteiro, o pré-requisito, o protocolo e o índice. Se o CLAUDE.md exigir o Second Brain, confira a linha BRAIN: carregado no contexto e leia o hub. Rode git status e git branch -a.
 2. Se alguma etapa estiver #em-andamento, retome-a a partir do ledger do superpowers e do handoff; não recomece tarefas já commitadas.
@@ -304,10 +311,10 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E08 | Fechamento do dia | #pendente | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
-| E09 | Tarefas do dia e distribuição | #pendente | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
-| E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
-| E11 | Achados e perdidos e danos | #pendente | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
+| E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
+| E09 | Tarefas do dia e distribuição | #concluida | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
+| E10 | Execução e inspeção das tarefas | #bloqueada | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
+| E11 | Achados e perdidos e danos | #concluida | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
 **Bloco C — Manutenção, relatórios e hora prevista (rodada 5 do M0)**
 
@@ -742,7 +749,7 @@ Partes independentes, para as ondas do plano: as preferências (`/api/v1/notific
 
 ---
 
-## E08 — Fechamento do dia — #pendente
+## E08 — Fechamento do dia — #concluida
 
 **Objetivo:** o gerente acompanha e opera o fechamento do dia pelo app:
 
@@ -777,14 +784,14 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Critérios de aceite:**
 
-- [ ] As pendências antes de fechar mostram as quatro listas do servidor, em pt-BR, sem `code` cru. Uma lista vazia mostra o estado vazio. No `zeny-front`, com o Pix desligado, "Pix a alocar" fica vazia. Um teste do *state holder* com repositório falso mostra um Pix a alocar com o número da conta, o valor e a confirmação no fuso do hotel, e uma forma desconhecida como "Outro (VALOR)".
-- [ ] Com um turno de caixa deixado aberto, ele aparece nas pendências antes de fechar e, depois do fechamento, como pendência `CASHIER_SHIFT_OPEN` da etapa `end-of-day-pending`, com o texto do servidor.
-- [ ] Contra o seed, o fechamento manual como Gerente termina em `COMPLETED`, mostra as 11 etapas na ordem do servidor, cada uma com o resultado, e a data operacional do topo avança sem recarregar.
-- [ ] Como Recepcionista, sem `endofday.runs.execute`, o disparo abre o diálogo de aprovação. Aprovado pelo Gerente, executa uma vez só (mesma `Idempotency-Key`).
-- [ ] Um disparo que responde `RUNNING` continua atualizando pela tela, via `end-of-day`, até o estado final, sem reenviar o `POST`.
-- [ ] A saída pendente do seed aparece como pendência da execução, com o texto do servidor e sem dado pessoal além do que ele manda.
-- [ ] Depois do fechamento, uma chegada confirmada do seed que não fez check-in aparece no detalhe da reserva como "Não compareceu", com a linha de no-show no histórico, ou, se o servidor recusou a multa, como pendência da execução.
-- [ ] Teste do *state holder*: `409 END_OF_DAY_RUN_EXISTS` sem `runId` relê a execução da data, e um `status` desconhecido aparece como "Outro (VALOR)".
+- [x] As pendências antes de fechar mostram as quatro listas do servidor, em pt-BR, sem `code` cru. Uma lista vazia mostra o estado vazio. No `zeny-front`, com o Pix desligado, "Pix a alocar" fica vazia. Um teste do *state holder* com repositório falso mostra um Pix a alocar com o número da conta, o valor e a confirmação no fuso do hotel, e uma forma desconhecida como "Outro (VALOR)".
+- [x] Com um turno de caixa deixado aberto, ele aparece nas pendências antes de fechar e, depois do fechamento, como pendência `CASHIER_SHIFT_OPEN` da etapa `end-of-day-pending`, com o texto do servidor.
+- [x] Contra o seed, o fechamento manual como Gerente termina em `COMPLETED`, mostra as 11 etapas na ordem do servidor, cada uma com o resultado, e a data operacional do topo avança sem recarregar.
+- [x] Como Recepcionista, sem `endofday.runs.execute`, o disparo abre o diálogo de aprovação. Aprovado pelo Gerente, executa uma vez só (mesma `Idempotency-Key`).
+- [x] Um disparo que responde `RUNNING` continua atualizando pela tela, via `end-of-day`, até o estado final, sem reenviar o `POST`.
+- [x] A saída pendente do seed aparece como pendência da execução, com o texto do servidor e sem dado pessoal além do que ele manda.
+- [x] Depois do fechamento, uma chegada confirmada do seed que não fez check-in aparece no detalhe da reserva como "Não compareceu", com a linha de no-show no histórico, ou, se o servidor recusou a multa, como pendência da execução.
+- [x] Teste do *state holder*: `409 END_OF_DAY_RUN_EXISTS` sem `runId` relê a execução da data, e um `status` desconhecido aparece como "Outro (VALOR)".
 
 **Validação obrigatória:**
 
@@ -821,16 +828,40 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e08.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e08.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada com 8 Importantes (resultado desconhecido com prazo igual à espera do servidor, data enviada diferente da confirmada, execução nova e versão no tópico, data do topo só com a área aberta, "Ir para o caixa" em turno alheio, fatias não verticais, critérios sem teste, critério 4 × D2), todos corrigidos; rodada 1 **aprovada com notas**.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `9bdf560`:
+  - documentação: `9bdf560` (início), `451d863`, `136172b` e `f8e4e30` (plano e revisão) e o commit deste handoff. Nos quatro primeiros o `Soul: orquestrador` ficou num parágrafo separado do `Co-Authored-By` e o git não o lê como trailer (aviso `SEM_SOUL`, julgado justificado: só documentos);
+  - **Task 1** (pendências antes de fechar e a área), `f8e4e30..cebf137`: `651d5c8` (core), `7206ec3` (área e aba "Pendências"); o testador adaptou os ataques das áreas (`e6a68c4`) e corrigiu as fixtures de papéis na rodada 1 (`cebf137`). Revisão de fatia (opus): 1 Importante (fixtures do Gerente, Recepcionista e Financeiro sem as permissões do fechamento), resolvido;
+  - **Task 2** (execuções ao vivo e data do topo), `cebf137..7e1d305`: `fffe76d`, `dd8ea7e`, `fa288e7`; rodada 1 `52f7db1`, `7e1d305`. Revisão de fatia (opus): 1 Importante (o primeiro `Ready` era ignorado na aba e na casca), resolvido com 4 Menores;
+  - **Task 3** (disparo e retomada), `7e1d305..f6f3681`: `297b409` (core, prazo de 60 s), `f6f3681` (aba, com `EndOfDayWrites.kt`). Revisão de fatia (opus): 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `fe956e3`, `0d73aa9` (`LiveEndOfDayCheck`), `54a5e9c` e `aabc233` (12 testes novos; 1 vermelho real);
+  - **correção do fim da etapa, rodada 1:** `9b6325f` (o detalhe vai à versão maior depois do disparo, o vermelho do testador; `END_OF_DAY_ALREADY_CLOSED` abre a execução da data) e `4560f9f` ("Pendências" relê ao voltar à aba).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `9bdf560..f6f3681`: aprovada com ressalvas, 0 Críticos, 0 Importantes, 3 Menores novos (F1 a F3, corrigidos ou cobertos na rodada 1); triagem dos Menores adiados: só o teste da repetição aprovada com resultado desconhecido antes do merge (feito pelo testador). Re-revisão de `f6f3681..aabc233` (a correção e os testes do testador, julgados legítimos e fortes): **aprovada com ressalvas**, 0 Críticos e 0 Importantes; a ressalva era a verificação ao vivo, que rodou verde depois.
+- **Critérios verificados:**
+  - **`LiveEndOfDayCheck`** em `aabc233`, rodada pelo orquestrador uma vez no `zeny-front` recriado e semeado (seed 8,0 s): 1 teste, 0 pulados, 0 falhas. Pelos estados reais: a Recepcionista abre o turno `CX-2026-000001` e o deixa aberto; as pendências antes de fechar mostram 0 contas, 1 turno, 25 envios à FNRH e **0 Pix a alocar** (critério 1); o disparo da Recepcionista pede aprovação, o Gerente aprova pelo PIN, **2 POSTs (sem e com token) e 1 execução da data** (critério 4, pela D2); `COMPLETED` com as 11 etapas na ordem do servidor (`no-show` … `advance-business-date`), cada uma com o resultado, e o **topo 27/11/2026 → 28/11/2026 sem `reload`** (critério 3); pendências da execução `CASHIER_SHIFT_OPEN`=1, `PENDING_DEPARTURE`=2 e `FNRH_SUBMISSION_PENDING`=29, com o texto do servidor (critérios 2 e 6); uma chegada confirmada sem check-in aparece como "Não compareceu", com o histórico (critério 7); o turno é fechado no fim. O ambiente foi recriado e semeado de novo depois (regra 5).
+  - **Testes de estado:** `pixToAllocateShowsFolioAmountAndConfirmation` e `pendingShowsUnknownMethodAndNegativeBalance` (critério 1); `runningResponseFollowsTheTopicWithoutAnotherPost`, `runningRunFollowsTheTopic` e `newerTopicVersionBeforeTheStartResponseIsNotLost` (critério 5); `runExistsWithoutRunIdRereadsTheRunOfTheDate` e `unknownStatusShowsOther` (critério 8); `startGoesThroughApprovalOnce`, `resumeGoesThroughApprovalOnce` e `approvedStartWithUnknownOutcomeNeverPostsAgain` (critério 4).
+  - **Gate do projeto** em `aabc233`: `./gradlew build` BUILD SUCCESSFUL (4 min 49 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `f6f3681`; nenhuma dependência mudou depois): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 9bdf560`, em `aabc233`): exit 1, com 3 `SEM_SOUL` (os commits de documento do orquestrador) e 2 `ASSERCAO_REMOVIDA` (a ordem das áreas e o Financeiro, substituídas por asserções exatas mais fortes), julgados justificados nas revisões.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - Área própria "Fechamento do dia", com `endofday.runs.read` ou `reporting.pending.read`, entre "Escala" e "Gestão", com as abas "Pendências" e "Execuções", cada uma com a sua permissão.
+  - **A casca assina o tópico `end-of-day`** (com `endofday.runs.read`) e relê a data do topo a cada execução, em qualquer área; quem não tem a permissão vê a data nova só no próximo `reload`.
+  - "Ir para o caixa" só no turno do próprio usuário: o app não tem tela do turno de outro operador. Navegar até ele seria escopo novo.
+  - "Fechar o dia" pede confirmação com a data e o aviso de irreversível; a data enviada é a confirmada, relida antes do `POST`; se ela muda com o diálogo aberto, o diálogo fecha sem enviar.
+  - Disparo e retomada com prazo de 60 s no `core` (maior que a espera de 30 s do servidor); o resultado desconhecido mostra "Não foi possível confirmar o resultado do fechamento…", relê e abre a execução, sem reenviar; um novo disparo depois disso é outra confirmação, com `Intent` nova.
+  - `END_OF_DAY_RUN_EXISTS` e `END_OF_DAY_ALREADY_CLOSED` mostram a mensagem do catálogo e abrem a execução da data.
+  - "Pendências" relê ao voltar à aba; um fechamento automático com o usuário parado nela só aparece pelo "Atualizar".
+  - "Retomar" só na execução `FAILED`; a `RUNNING` presa por queda (que o contrato também aceita) fica fora da tela.
+- **Para o arquiteto:** o texto do critério 4 ("mesma `Idempotency-Key`") e o design §6.2 diante da D2 (ADR 0007): a repetição aprovada leva chave nova uma vez; o critério foi verificado pela D2, como na M2 E04.
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `(set -a; . <arquivo 600>; set +a; ZENY_LIVE_END_OF_DAY=1 ./gradlew :app:test --tests '*LiveEndOfDayCheck*' --rerun --max-workers=2)`, com `ZENY_LIVE_VIEWER_*`/`RECEPTIONIST_*` e `ZENY_LIVE_APPROVER_*`. **Ela fecha a data do ambiente**: rode-a uma vez por `zeny-front` recriado e semeado, e recrie depois. O `--rerun` é obrigatório (o `app/build.gradle.kts` não declara `ZENY_LIVE_END_OF_DAY` como entrada).
+  - Tags além do plano: `eod-open-folio-pix-<i>`, `eod-open-reservation-fnrh-<i>`, `eod-pending-error`, `eod-runs`, `eod-folio-dialog`, `eod-folio-dialog-close`, `eod-run-detail-close`.
+  - Menores adiados: `askStart` sem guarda contra leitura velha da data (o `confirmStart` relê); a asserção de `staleAskStartReadNeverSendsTheOldDate` passa com a lista vazia; uma falha da `LiveEndOfDayCheck` pode mostrar o texto de uma pendência (número de turno ou UH) no relatório local; a `LiveEndOfDayCheck` não confere se o servidor é local (o opt-in é a única barreira); `listError` compartilhado entre "Carregar mais" e a releitura do tópico; duas leituras de `/runs` ao abrir a aba (a inicial e a do primeiro `Ready`); `EndOfDayRunsState.kt` com ~500 linhas e `EndOfDayScreen.kt` com 341 (o próximo a crescer deve ser dividido); `rememberFolioWiring` passou a `internal` e é usado por `app.endofday` (mover para `folio/` se outro o reutilizar).
 
 ---
 
-## E09 — Tarefas do dia e distribuição — #pendente
+## E09 — Tarefas do dia e distribuição — #concluida
 
 **Objetivo:** a área Governança mostra as tarefas de uma data (por padrão, a data operacional), na ordem do servidor: primeiro as UHs com chegada, depois pela prioridade. Cada tarefa mostra a situação, o tipo de limpeza, a UH ou a área, a camareira e os créditos. A tela abre o detalhe e solicita uma tarefa avulsa numa UH ou numa área. A Governanta e o Gerente montam o plano do dia: pedem a sugestão do servidor, ajustam (movem, atribuem ou retiram tarefas) e publicam. A lista e o plano se atualizam ao vivo pelo tópico `housekeeping`.
 
@@ -856,11 +887,11 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Critérios de aceite:**
 
-- [ ] Como Governanta, a lista da data operacional do seed mostra as tarefas na ordem do servidor, e uma situação desconhecida aparece como "Outro (VALOR)".
-- [ ] Uma avulsa criada como Recepcionista aparece na lista dela na hora e na da Governanta ao atualizar. A publicação do plano feita pela Governanta atualiza a lista do Gerente, em outra sessão, em até 2 s, sem recarregar.
-- [ ] Sugerir, mover uma tarefa para outra camareira e publicar deixa as tarefas `ASSIGNED`, com a camareira e a posição do plano. Uma publicação com versão velha trata o `412`, relendo o plano.
-- [ ] Como Recepcionista, a área mostra a lista e a avulsa, sem as ações do plano. Um usuário só com `OWN` em `housekeeping.tasks.execute` (a Camareira do seed) não vê a área (ADR 0015).
-- [ ] As recusas da distribuição aparecem em pt-BR no campo ou na tarefa, sem `code` cru. Entre elas, `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED` e `ASSIGNMENT_TASK_NOT_ASSIGNABLE`.
+- [x] Como Governanta, a lista da data operacional do seed mostra as tarefas na ordem do servidor, e uma situação desconhecida aparece como "Outro (VALOR)".
+- [x] Uma avulsa criada como Recepcionista aparece na lista dela na hora e na da Governanta ao atualizar. A publicação do plano feita pela Governanta atualiza a lista do Gerente, em outra sessão, em até 2 s, sem recarregar.
+- [x] Sugerir, mover uma tarefa para outra camareira e publicar deixa as tarefas `ASSIGNED`, com a camareira e a posição do plano. Uma publicação com versão velha trata o `412`, relendo o plano.
+- [x] Como Recepcionista, a área mostra a lista e a avulsa, sem as ações do plano. Um usuário só com `OWN` em `housekeeping.tasks.execute` (a Camareira do seed) não vê a área (ADR 0015).
+- [x] As recusas da distribuição aparecem em pt-BR no campo ou na tarefa, sem `code` cru. Entre elas, `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED` e `ASSIGNMENT_TASK_NOT_ASSIGNABLE`.
 
 **Validação obrigatória:**
 
@@ -888,16 +919,42 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e09.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e09.md), com 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): rodada 0 bloqueada com 6 Importantes (versão da tarefa da lista inexistente no contrato, origem dos dados das tarefas do plano, chave do setor ausente no `core` e regra de turno, Task 2 acima de 12 arquivos, renomear a role do PF-01, dependência não declarada), todos corrigidos; rodada 1 **aprovada com notas**. Depois da revisão da Task 1, a Task 3 ganhou o critério dos nomes das camareiras na aba "Tarefas" (nenhuma fatia o cobria).
+- **Retomada:** a sessão do orquestrador foi fechada no meio da Task 1 (core commitado em `e18a330`, app sem commit). Um desenvolvedor novo conferiu e completou o trabalho herdado, sem descartá-lo.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `8ee88e1`:
+  - documentação: `8ee88e1` (início), `cedd4cb`, `2478fe2` (PF-07), `6b2a915`, `25ed700` (plano e revisão), `4b96223` (critério novo da Task 3) e o commit deste handoff;
+  - **Task 1** (aba "Tarefas" ao vivo), `25ed700..495a969`: `e18a330` (core), `a7c5549` (app); o testador adaptou os ataques do mapa à regra das abas (`495a969`). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **Task 2** (avulsa e seed), `4b96223..0d86726`: `b355281` (core), `3d02919` (app), `e86e236` (seed e role de demo); o testador adaptou os ataques do `UserSeeder` à segunda role (`0d86726`). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes; as 28 asserções trocadas (uma role → duas) julgadas justificadas;
+  - **Task 3** (plano do dia e nomes), `0d86726..9de10d4`: `c2f1a7f` (core, `HousekeepingPlanFacade`, `Department.key`), `9de10d4` (aba "Plano do dia"). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **testador de etapa:** `5c61a2f` (ataques; 2 vermelhos reais) e `a563153` (`LiveHousekeepingTasksCheck`);
+  - **correção do fim da etapa, rodada 1:** `9a43b4c` (resultado desconhecido da avulsa como o `core` classifica: o vermelho do testador), `a550dc9` (a data operacional da avulsa relida quando falha, com aviso), `3007f52` (UH estável da terceira avulsa do seed), `6ed47b0` (`ASSIGNMENT_TASK_NOT_ASSIGNABLE` sem linha à vista vai à mensagem do plano).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `8ee88e1..9de10d4`: **aprovada com ressalvas**, 0 Críticos, 0 Importantes, 3 Menores novos; triagem: só a data operacional lida uma vez pelo formulário antes do merge. Seção "Revisão de arquitetura" × ledger: batem. Re-revisão de `9de10d4..6ed47b0` (a correção e os testes do testador, julgados legítimos e fortes): os 4 achados resolvidos, 0 Críticos, 0 Importantes.
+- **Critérios verificados:**
+  - **`LiveHousekeepingTasksCheck`**, rodada pelo orquestrador no `zeny-front` semeado, em `a563153` e de novo em `6ed47b0`: 4 testes, 0 pulados, 0 falhas. Pelos estados reais: a Governanta vê as tarefas da data operacional na ordem do servidor, iguais às da API (critério 1); a avulsa da Recepcionista aparece na lista dela na hora e na da Governanta ao "Atualizar" (critério 2); a Governanta sugere, move uma tarefa para a outra camareira escalada e publica, e as tarefas ficam `ASSIGNED` com a camareira e a posição (critério 3); a outra sessão viu a atribuição em 104 ms e 81 ms, sem recarregar (critério 2); a publicação com a versão anterior recebe `412` e a tela relê o plano (critério 3); a Recepcionista não tem a aba "Plano do dia" (critério 4).
+  - **Testes de estado e de casca:** `unknownStatusShowsOther` (critério 1); `requestAppearsInTheListAtOnce` e `publicationUpdatesAnotherSessionList` (critério 2); `suggestMoveAndPublishAssignTheTasks` e `staleVersionPublishRereadsThePlan` (critério 3); `receptionistSeesListAndRequest`, `receptionistHasNoPlanTab`, `housekeepingAreaFollowsTasksRead` e `AreasTest.housekeepingIsOfferedWithStatusOrTasksRead` (critério 4: a Camareira, só com `housekeeping.tasks.execute`, não vê a área; o ambiente não tem credencial da Camareira para a verificação ao vivo); `distributionRefusalsLandOnTheFieldOrTheTask` e `notAssignableWithoutAVisibleTaskGoesToThePlanMessage` (critério 5).
+  - **Seed** contra o `zeny-front`: "Tarefas de governança: 3 avulsas criadas" e "perfis: 1 criados, 1 já existiam"; reexecuções (também com o código da correção) com 0 criadas e 3 já existiam, e perfis 0/2.
+  - **Gate do projeto** em `6ed47b0`: `./gradlew build` BUILD SUCCESSFUL (4 min 57 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `9de10d4`; nenhuma dependência mudou na etapa): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 8ee88e1`, em `6ed47b0`): exit 1, com 28 `ASSERCAO_REMOVIDA` nos testes do `UserSeeder` (uma role de demo → duas, com asserções iguais ou mais fortes), julgadas justificadas nas revisões.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - **Perfil de demo da Recepção (PF-07):** o seed dá à Recepcionista a role "Consulta de tipos de limpeza (demo)" (`housekeeping.config.read` `ALL`), porque a avulsa exige o tipo e o modelo padrão da Recepção não lê os tipos. Efeito colateral: a Recepcionista do seed também lê os créditos e as faxinas programadas (só leitura). Com o modelo padrão, a avulsa fica indisponível para a Recepção no desktop, com o aviso, até o servidor atender o PF-07.
+  - Tarefas e plano como abas da Governança ("Tarefas" e "Plano do dia"); a área aparece com `rooms.status.read` ou `housekeeping.tasks.read`, e "Mapa", "Divergências" e "Bloqueios" só com `rooms.status.read`.
+  - A avulsa sem `Idempotency-Key` (o contrato não a tem): resposta ilegível, sessão encerrada, 5xx (com ou sem corpo) e falha de rede contam como resultado desconhecido, com o aviso fixo e a lista relida, sem reenvio; o `409 HOUSEKEEPING_TASK_ALREADY_EXISTS` impede a duplicata.
+  - "Sugerir" sobre um plano já existente refaz o rascunho sem pedir confirmação (o plano não pedia); um clique errado desfaz os ajustes. Acrescentar a confirmação é uma mudança pequena, se o usuário quiser.
+  - Mover uma tarefa a leva ao fim da lista da camareira escolhida; não há reordenação dentro de uma camareira.
+  - "Fora do plano" mostra só as `PENDING` da data; as de datas anteriores entram pela sugestão.
+- **Para o arquiteto:** o ADR 0015 chama de "(PF-07)" a alternativa descartada da leitura `OWN`; hoje o PF-07 é outro pedido (tipos de limpeza legíveis com `housekeeping.tasks.request`).
+- **Notas para a próxima etapa (E10 e E11):**
+  - A verificação ao vivo é `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 1200 ./gradlew :app:test --tests '*LiveHousekeepingTasksCheck' --rerun)`. Exige o seed do dia e deixa no ambiente uma avulsa nova e o plano publicado a cada execução. O ambiente não tem senha do Gerente (só o PIN do aprovador): a "outra sessão" é a Recepcionista.
+  - **Obrigatório na E10:** o estado do plano relê tudo (plano, todas as páginas das tarefas, as de outra data, a escala e os setores) a cada `housekeeping.task`, mesmo com a aba fechada; a execução multiplica esses eventos. Coalesça as releituras ou releia só com a aba visível, e guarde os setores.
+  - A lista "Tarefas" volta à primeira página (50) a cada recarga automática (`housekeeping.assignment-plan`, `reset`, id desconhecido da data); uma rajada de ids desconhecidos reinicia a carga. A E10 deve preservar as páginas carregadas.
+  - Menores adiados: a resposta da lista da mesma geração pode sobrescrever uma releitura por id mais nova; os nomes de tipos e áreas são lidos uma vez por abertura da área; a escala que falha por rede deixa o seletor vazio sem aviso, e o seletor mantém a camareira depois de `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`; `ASSIGNMENT_TASK_NOT_ASSIGNABLE` com ids mistos marca só os visíveis; o diálogo da avulsa sem UH nem área (perfil sem as duas leituras) fica sem aviso; `AdHocTaskSpec` do seed com `notes` no `toString` (texto fixo de demo); a data operacional do formulário não é relida na virada do dia; alguns testes comparam constantes. `HousekeepingPlanState.kt` tem 475 linhas (a montagem pura está em `HousekeepingPlanView.kt`): o próximo a crescer deve ser dividido.
+  - Tags além do plano: `hk-plan-target-*` (o seletor de camareira) e `hk-request-date-error`. As tags `hk-plan-move-<n>` e `hk-plan-remove-<n>` usam o índice da linha.
 
 ---
 
-## E10 — Execução e inspeção das tarefas — #pendente
+## E10 — Execução e inspeção das tarefas — #bloqueada
 
 **Objetivo:** no detalhe da tarefa, a Governanta ou o Gerente registra a execução: inicia, pausa, retoma, recusa (não perturbe ou recusa do hóspede), tenta de novo e conclui, respondendo o checklist da tarefa, com foto quando o item pede. Depois, inspeciona a UH: inicia e conclui a inspeção, aprovando ou reprovando com os itens reprovados. Também há a inspeção voluntária de uma UH limpa. O mapa de UHs e a lista mostram o efeito ao vivo.
 
@@ -944,7 +1001,13 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 - A resposta das ações traz a tarefa com a versão nova: a tela segue com ela, sem reler. O tópico `housekeeping` atualiza as outras sessões.
 - Partes independentes, para as ondas do plano: a execução e a inspeção usam operações distintas. A inspeção voluntária é independente das duas.
 
-**Bloqueios:** Nenhum bloqueio conhecido.
+**Bloqueios:**
+
+- **Causa:** divergência persistente na revisão de arquitetura do plano. Depois de 2 rodadas de correção, o `revisor-arquitetura` ainda bloqueia por 1 Importante (N7): a Task 3 usa o `InspectionOutcome` da Task 2 (os itens reprovados vêm de `inspection.rejectedItems`) sem declarar a dependência, e o arquivo que junta os itens à tarefa não está nas Áreas dela. Pelo protocolo do orquestrador, bloqueio depois da 2ª rodada vai ao usuário.
+- **Evidência:** rodada 0 bloqueada (1 Crítico, 4 Importantes, 8 Menores), rodada 1 bloqueada (1 Importante, 6 Menores) e rodada 2 bloqueada (1 Importante), todas pelo mesmo revisor (opus). O plano está em `b2d9f2c`, sem a seção "Revisão de arquitetura" preenchida.
+- **Impacto:** nenhum código da E10 foi escrito (só documentos: início, plano, PF-08). A E11 não depende da E10 e segue; o gate E07 depende dela.
+- **Ação de desbloqueio:** a resposta do usuário à pergunta das "Decisões para o usuário" abaixo. Com a opção recomendada, o próximo orquestrador aplica a correção do N7 no plano, retoma a revisão (rodada 3), grava a seção "Revisão de arquitetura" e executa.
+- **Recorte de inauguração (2026-11-27):** a decisão N7 fica para depois da inauguração de 03/12. Até lá, a pergunta não é levada ao usuário e a etapa segue `#bloqueada`.
 
 **Riscos e mitigação:**
 
@@ -952,16 +1015,22 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#bloqueada`** (antes da execução; ver "Bloqueios").
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e10.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e10.md), com 3 fatias: a execução da tarefa (com o checklist de limpeza pelo formulário da E03, as respostas enviadas na conclusão), a inspeção (com a inspeção voluntária no mapa) e as releituras coalescidas da E09 mais os modelos de checklist do seed.
+- **Revisão de arquitetura** (`revisor-arquitetura`, opus):
+  - rodada 0 bloqueada: C1 — a inspeção aberta não se acha pela lista de execuções (o sujeito do checklist da inspeção é `housekeeping.inspection` mais o id da inspeção, conferido no servidor fixado); I1 — dois donos da tarefa aberta e a versão regredindo; I2 — `open` não lia por id; I3 — Task 2 acima de 12 arquivos; I4 — a linha do seed quebrava testes e o texto do roteiro;
+  - rodada 1 bloqueada: a Task 2 ainda acima de 12 arquivos;
+  - rodada 2 bloqueada: N7 (acima).
+- **Pedido ao servidor:** PF-08 "Inspeção aberta legível na leitura da tarefa de governança" (`docs/pedidos-servidor.md`; captura `00 Inbox/2026-11-27 - ZenyHotelManager - pedido do front PF-08 …`). A E10 não depende dele: na mesma sessão, o desktop guarda a inspeção que abriu; fora dela, mostra um aviso e nunca conclui sem checklist.
+- **Commits:** `e888322` (início), `e826708` (plano), `68136f6` (revisão e PF-08), `b2d9f2c` (segunda revisão) e o commit deste bloqueio, todos de documento (`Soul: orquestrador`).
+- **Decisões para o usuário:**
+  - **Pergunta (espera a resposta):** como seguir com o plano da E10 depois do bloqueio da 2ª rodada (N7)? Opções: (1, recomendada) ficar com o revisor: declarar que a Task 3 depende das Tasks 1 e 2, juntar os itens reprovados à tarefa no `HousekeepingExecutionFacade.completeInspection` (`core`) e fazer a rodada 3; (2) tirar da etapa os itens reprovados no detalhe (era Menor; o critério 3 se cumpre pela resposta da inspeção) e fazer a rodada 3; (3) aprovar o plano sem nova rodada, com a correção da opção 1 aplicada pelo orquestrador.
+  - Tomadas pela opção recomendada (revisáveis): os modelos de checklist de limpeza e de inspeção do seed, restritos ao tipo de limpeza de saída, revertem a decisão da E03 (`OTHER`) só para essas tarefas; a inspeção que fica aberta quando o app fecha não se conclui pelo desktop até o PF-08 (o roteiro diz para concluir na mesma sessão); "Inspecionar UH" (inspeção voluntária registrada no servidor) convive com a transição manual "Inspecionada" da E01; a "tarefa de saída do seed" do critério 1 é uma avulsa do seed com o tipo de limpeza de saída (o seed não faz check-out).
+- **Notas para a próxima etapa:** o plano já traz os fatos do contrato e do servidor fixado conferidos (ações, inspeção, sujeito do checklist, aplicabilidade dos modelos, permissões) e as notas obrigatórias que vieram da E09 (Task 3).
 
 ---
 
-## E11 — Achados e perdidos e danos — #pendente
+## E11 — Achados e perdidos e danos — #concluida
 
 **Objetivo:** na área Governança, a equipe registra um item achado ou um dano numa UH ou numa área. Quem gere os achados define o local de guarda, devolve o item (a quem) ou, depois do prazo de guarda, descarta ou doa. Quem gere os danos revisa (valor final, código de lançamento, reserva vinculada), cobra na conta aberta da reserva ou dispensa, com o motivo.
 
@@ -979,7 +1048,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
   - `POST …/{id}/review`, `/charge` e `/waive`, com `If-Match`.
 - **Permissões:**
   - registrar e ver os próprios com `housekeeping.occurrences.report`;
-  - gerir com `housekeeping.lostfound.manage` e `housekeeping.damages.manage`, que, no modelo, são do Gerente e da Recepção, sem a Governanta (ADR 0015).
+  - gerir com `housekeeping.lostfound.manage` (no modelo, do Gerente, da Governanta e da Recepção) e `housekeeping.damages.manage` (do Gerente e da Recepção, sem a Governanta), conforme a tabela do ADR 0015 e o servidor fixado (corrigido na execução da E11, 2026-11-27).
 
 **Fora de escopo:**
 
@@ -988,11 +1057,11 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Critérios de aceite:**
 
-- [ ] Registrar um item achado numa UH do seed o mostra `STORED` na lista. Descartar antes do prazo mostra em pt-BR a recusa `HOUSEKEEPING_LOST_FOUND_NOT_EXPIRED` e não muda nada.
-- [ ] Devolver o item grava a quem, e o "a quem" só aparece para quem gere os achados.
-- [ ] Registrar um dano numa UH ocupada, revisar com valor e código de lançamento e cobrar faz o lançamento aparecer na conta da hospedagem (M4), em outra sessão.
-- [ ] Cobrar um dano não revisado mostra em pt-BR a recusa `HOUSEKEEPING_DAMAGE_NOT_REVIEWED`. Dispensar grava o motivo, e o dano não aparece na conta.
-- [ ] As telas de descarte, doação e dispensa avisam que o texto livre fica gravado e não deve levar dado pessoal.
+- [x] Registrar um item achado numa UH do seed o mostra `STORED` na lista. Descartar antes do prazo mostra em pt-BR a recusa `HOUSEKEEPING_LOST_FOUND_NOT_EXPIRED` e não muda nada.
+- [x] Devolver o item grava a quem, e o "a quem" só aparece para quem gere os achados.
+- [x] Registrar um dano numa UH ocupada, revisar com valor e código de lançamento e cobrar faz o lançamento aparecer na conta da hospedagem (M4), em outra sessão.
+- [x] Cobrar um dano não revisado mostra em pt-BR a recusa `HOUSEKEEPING_DAMAGE_NOT_REVIEWED`. Dispensar grava o motivo, e o dano não aparece na conta.
+- [x] As telas de descarte, doação e dispensa avisam que o texto livre fica gravado e não deve levar dado pessoal.
 
 **Validação obrigatória:**
 
@@ -1020,12 +1089,34 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-11-27): `#concluida`.**
+- **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e11.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e11.md), com 3 fatias. Revisão de arquitetura **dispensada** (nenhum gatilho: sem ADR criado ou contrariado, sem contrato público, persistência, fronteira de módulo nem peça nova de runtime); a revisão final confirmou a dispensa contra o diff.
+- **Commits** na branch `roadmap/m6-governanca-operacao`, com `MERGE_BASE` `59a270c`:
+  - documentação: `59a270c` (início), `815279b` (plano), `dc22192` (o PF-08 na tabela de controle, que fazia `test_docs_ataque.sh` falhar) e o commit deste handoff;
+  - **Task 1** (achados), `815279b..edb7cde`: `6c86929` (core, `LostAndFoundFacade`), `edb7cde` (aba "Achados"). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **Task 2** (danos), `edb7cde..f318682`: `d6c8a96` (core, `DamageReportsFacade`), `f318682` (aba "Danos"). Revisão de fatia (opus): aprovada, 0 Críticos, 0 Importantes;
+  - **Task 3** (seed), `f318682..5612660`: `5612660` (`OccurrenceSeeder`). Revisão de fatia (sonnet): aprovada;
+  - **testador de etapa:** `b3dd1a1` (ataques, `CoreOccurrenceGatewayTest`, `OccurrenceSeederAtaqueTest`, `LiveOccurrencesCheck`; 3 vermelhos reais);
+  - **correção do fim da etapa, rodada 1:** `d890b41` (os achados esperam a releitura depois de uma recusa e não reenviam o registro de resultado desconhecido) e `367b468` (a confirmação da cobrança exige o código e o valor, e mostra o titular da conta).
+- **Revisão final** (`revisor-seguranca`, opus) sobre `59a270c..dc22192`: **aprovada com ressalvas**, 0 Críticos, 2 Importantes (o registro de achado reenviável depois de resultado desconhecido; a confirmação da cobrança sem o código e com o aviso "conta do hóspede" para conta faturada a empresa), ambos corrigidos na rodada 1. Re-revisão de `dc22192..367b468` (sonnet; a correção e os testes do testador, julgados legítimos e fortes): os achados resolvidos, 0 Críticos, 0 Importantes.
+- **Critérios verificados:**
+  - **`LiveOccurrencesCheck`**, rodada pelo orquestrador no `zeny-front` semeado, em `b3dd1a1` e de novo em `367b468`: 4 testes, 0 pulados, 0 falhas. Pelos estados reais: a Governanta registra um achado numa UH do seed e ele aparece `STORED`; descartar antes do prazo mostra `HOUSEKEEPING_LOST_FOUND_NOT_EXPIRED` em pt-BR e nada muda (critério 1); a Recepcionista devolve com "a quem", visível a quem gere — a Recepcionista e a Governanta, que no modelo gere os achados (critério 2); um dano numa UH ocupada é revisado com valor e código e cobrado, e o lançamento aparece na conta lida em outra sessão (critério 3); cobrar um dano não revisado mostra `HOUSEKEEPING_DAMAGE_NOT_REVIEWED` em pt-BR, e a dispensa grava o motivo sem lançamento (critério 4).
+  - **Testes de estado:** `registeredItemShowsStoredInTheList`, `discardBeforeExpiryShowsTheRefusal` (critério 1); `returnRecordsToWhomForManagersOnly`, `reporterSeesNoManagementOrReturnedTo` (critério 2); `reviewThenChargeLandsOnTheFolio`, `reviewKeepsTheCurrentReservation` (critério 3); `chargeBeforeReviewShowsTheRefusal`, `waiveRecordsTheReason`, `withoutReservationOnlyWaives` (critério 4); `discardAndDonateWarnTheTextIsRecorded`, `waiveWarnsTheTextIsRecorded` (critério 5).
+  - **Seed** contra o `zeny-front`: "Achados e danos: 2 criados, 0 já existiam"; a segunda execução, "0 criados, 2 já existiam".
+  - **Gate do projeto** em `367b468`: `./gradlew build` BUILD SUCCESSFUL (9 min 29 s) e `bash tests/run.sh` com 77 arquivos, 0 falhas, 1 com casos pulados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `5612660`; nenhuma dependência mudou na etapa): 6 `gradle.lockfile`, "No issues found".
+  - **Integridade** (`check_test_integrity.py --base 59a270c`, em `367b468`): exit 0, nenhum apontamento.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  - Abas "Achados" e "Danos" na área Governança, cada uma com a sua permissão.
+  - A revisão do dano mantém ou retira o vínculo à reserva; trocar por outra reserva hospedada ficou fora (exigiria a busca de hospedadas na tela do dano).
+  - A Camareira fica fora das ocorrências no desktop: ela tem `housekeeping.occurrences.report` `OWN`, mas não lê UHs nem áreas e não vê a área (ADR 0015, item 2); os registros dela vêm do app móvel.
+  - A Governanta gere os achados (o servidor e o ADR 0015 dão a ela `housekeeping.lostfound.manage`; o texto antigo desta seção dizia o contrário e foi corrigido).
+  - Nenhuma escrita tem `Idempotency-Key` (o contrato não a declara): o resultado desconhecido fecha o formulário ou a ação, relê e avisa, sem reenviar.
+  - "Cobrar" só aparece num dano `REVIEWED` com reserva vinculada; a confirmação exige o código e o valor, mostra a conta com o titular ("· Empresa pagadora definida" quando faturada a empresa, sem o nome) e diz "O lançamento vai à conta escolhida.".
+  - O seed é idempotente pela descrição dos registros de demonstração (o contrato não tem chave natural).
+- **Notas para a próxima etapa:**
+  - A verificação ao vivo é `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_HOUSEKEEPING=1 timeout 1200 ./gradlew :app:test --tests '*LiveOccurrencesCheck' --rerun)`. Exige o seed do dia e deixa no ambiente os registros que cria e um lançamento de cobrança a cada execução.
+  - Menores adiados: as recusas definitivas da cobrança (`FOLIO_CLOSED`, `ROUTING_TARGET_CLOSED`, `…_FOLIO_INVALID`) deixam o painel com a mesma lista de contas; uma resposta tardia da lista pode reverter uma linha escrita (o detalhe fica certo); um dano cobrado em outra sessão mostra "Conta da reserva" sem o rótulo da M4; a revisão pré-preenche o valor final com o custo estimado; o formulário de registro sem as leituras de UH e área fica vazio sem aviso; a carga de locais e os limites de texto se repetem entre achados e danos; o aviso de registro não confirmado dos achados não é limpo por um registro seguinte; o seed escolhe a UH do dano pela hospedagem do catálogo, sem conferir no servidor, e uma falha ao ler os danos depois de criar o achado perde a linha do relatório.
 
 ---
 
@@ -1307,3 +1398,7 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
   - A E02, a E03, a E05 e a E09 ganharam notas, e o gate ganhou objetivo, dependências e notas.
   - "Contexto confirmado", escopo e restrições ganharam a manutenção, os relatórios, a hora prevista e o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), decidido pelo usuário em entrevista. Nasceram a H5 (bytes do CSV e do XLSX no SDK) e a H6 (usuário Manutenção no seed).
   - Nenhuma tag existente mudou. O marco começa pela M6 E01, depois da M0 E05.
+- 2026-11-27 — **recorte de inauguração** (um hotel real começa a usar o sistema em 2026-12-03; decisão de prazo do usuário, aplicada pela skill `development-roadmap` no modo atualização). Seção nova "Recorte de inauguração (03/12/2026)": o M6 encerra para a inauguração com E01 a E06, E08, E09 e E11 concluídas; E10, E12, E13, E14 e o gate E07 ficam para depois, sem mudar as tags. A E10 segue `#bloqueada`, com a decisão N7 adiada para depois da inauguração. O próximo passo do M6 é só integrar a branch na `main` (gate do projeto e merge local), sem executar etapa, e a "Escolha" do protocolo não acha etapa elegível enquanto o recorte valer. Protocolo e prompt alinhados ao novo ciclo das souls (sem revisão por fatia, revisão de arquitetura numa rodada só quando a etapa cria ou contraria ADR, muda fronteira de módulo ou traz peça nova de runtime, testador só com `Riscos:`, uma rodada de correção no fim, uma etapa por sessão). Nenhuma tag mudou.
+- 2026-11-27 — **prazo da build** (correção do usuário no mesmo dia): a implantação na VPS começa em qui 03/12, com a build entregue até as 12:00. A execução vai até qua 02/12, e a linha de corte passa para a noite de qua 02/12. A manhã de 03/12 fica só para integrar o lote em andamento e gerar a build. A implantação, o smoke test, o cadastro dos dados reais, a validação no Windows e o ensaio geral ficam com o usuário, a partir das 12:00 de 03/12. Tags inalteradas.
+- 2026-11-28 — terceiro lote do M6 (`claude --agent orquestrador`, não interativo), sem etapa: pelo recorte de inauguração nenhuma etapa é elegível, e o lote só integrou a branch na `main` (gate do projeto e merge local). Pré-voo sem o oasdiff (Docker indisponível na WSL): o diff do contrato de `c942a356df5f` à `main` do servidor em `8b8917d5089d` (111 commits) foi classificado à mão como aditivo, com caminhos e esquemas novos de `billing` e `payments` (terminais de cartão, resultado do cartão, pedidos de reembolso, webhook do terminal), o campo opcional `card` no pedido de recebimento e a lista `refundRequests` na resposta de `/reports/end-of-day-pending`; o pin não mudou. Tags inalteradas. **O próximo orquestrador segue para a M7 E16.**
+- 2026-11-28 — quarto lote do M6 (`claude --agent orquestrador`, não interativo), sem etapa. O terceiro lote registrou a integração, mas o merge não chegou à `main`, que seguia em `e042c89` (M6 E01–E06); este lote integrou a branch (gate do projeto e merge local), levando a E08, a E09, a E11 e o recorte do M7. Pré-voo com o oasdiff: aditivo (código 11), sem breaking change, pin `c942a356df5f` × `main` do servidor `8b8917d5089d`, ambiente do servidor sem mudanças. Pin mantido. Tags inalteradas.

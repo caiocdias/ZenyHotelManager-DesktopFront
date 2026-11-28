@@ -39,6 +39,7 @@ import com.zeny.desktop.app.checklists.ChecklistReportsState
 import com.zeny.desktop.app.checklists.ChecklistText
 import com.zeny.desktop.app.checklists.ChecklistsScreen
 import com.zeny.desktop.app.checklists.photoPortOf
+import com.zeny.desktop.app.endofday.EndOfDayArea
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsScreen
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsState
 import com.zeny.desktop.app.folio.FolioAccounts
@@ -55,6 +56,13 @@ import com.zeny.desktop.app.guests.GuestProfileDialog
 import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
+import com.zeny.desktop.app.housekeeping.DamageReportsState
+import com.zeny.desktop.app.housekeeping.HousekeepingPlanState
+import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
+import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
+import com.zeny.desktop.app.housekeeping.HousekeepingText
+import com.zeny.desktop.app.housekeeping.LostAndFoundState
+import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
@@ -102,6 +110,7 @@ import com.zeny.desktop.app.rooms.HousekeepingTabs
 import com.zeny.desktop.app.rooms.OutOfOrderFormState
 import com.zeny.desktop.app.rooms.OutOfOrderListState
 import com.zeny.desktop.app.rooms.RoomMapState
+import com.zeny.desktop.app.rooms.RoomsSource
 import com.zeny.desktop.app.schedule.ScheduleScreen
 import com.zeny.desktop.app.schedule.ScheduleState
 import com.zeny.desktop.app.schedule.ScheduleText
@@ -319,13 +328,14 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
 /**
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
  * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
- * Governança, o mapa de UHs; os Checklists, as execuções do usuário; a Escala, a escala do dia; as demais ainda
- * mostram só o nome. [sessionId] e [permissions] são os da casca (ADR 0013): a Recepção, as Reservas, o caixa, os
- * Hóspedes, a Governança, os Checklists e a Escala só desenham quando a sessão ativa da conexão é a mesma
- * [sessionId]. [onShiftChanged] é o que o caixa chama quando o turno muda (a casca relê o topo). [onOpenShift] é o
- * atalho "Abrir turno" da conta na Recepção e nas Reservas (a casca abre "Contas e caixa"); dentro de "Contas e
- * caixa", o atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem
- * leitura), que a Governança e os Checklists recebem.
+ * Governança, o mapa de UHs; os Checklists, as execuções do usuário; a Escala, a escala do dia; o Fechamento do dia,
+ * as pendências antes de fechar; as demais ainda mostram só o nome. [sessionId] e [permissions] são os da casca
+ * (ADR 0013): a Recepção, as Reservas, o caixa, os Hóspedes, a Governança, os Checklists, a Escala e o Fechamento do
+ * dia só desenham quando a sessão ativa da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama
+ * quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas
+ * Reservas e "Ir para o caixa" no Fechamento do dia (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o
+ * atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem leitura),
+ * que a Governança, os Checklists e o Fechamento do dia recebem.
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -346,6 +356,7 @@ internal fun AreaContent(
         Area.HOUSEKEEPING -> HousekeepingArea(connection, sessionId, permissions, user)
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
+        Area.END_OF_DAY -> EndOfDayArea(connection, sessionId, permissions, onOpenShift, user)
         else -> EmptyState(area.label)
     }
 }
@@ -466,7 +477,7 @@ private fun AccountsTabs(
  * hora do atalho, sem entrar na chave.
  */
 @Composable
-private fun rememberFolioWiring(
+internal fun rememberFolioWiring(
     connection: ServerConnection,
     sessionId: String,
     permissions: Set<String>,
@@ -1061,18 +1072,28 @@ private suspend fun <T : Any> approveAction(
     action: ApprovableAction<T>,
 ): ApiResponse<T>? = if (approval == null) action.run(null) else approval.run(action)
 
+private const val ROOMS_STATUS_READ = "rooms.status.read"
+private const val HOUSEKEEPING_TASKS_READ = "housekeeping.tasks.read"
+private const val HOUSEKEEPING_ASSIGNMENTS_MANAGE = "housekeeping.assignments.manage"
+private const val OCCURRENCES_REPORT = "housekeeping.occurrences.report"
+private const val LOSTFOUND_MANAGE = "housekeeping.lostfound.manage"
+private const val DAMAGES_MANAGE = "housekeeping.damages.manage"
+
 /**
- * O mapa de UHs vive enquanto a Governança está aberta na mesma sessão: nasce com a chave da porta, do [sessionId]
- * da casca e das [permissions] dela, e fecha ao sair da área, da casca ou da sessão (o `retry` de um mapa que
- * sobrevivesse reassinaria na sessão nova). Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o
- * quadro fica vazio de propósito, como nas outras áreas: uma assinatura aberta sem sessão esperaria pela próxima e
- * mostraria a ela um mapa nascido na anterior, e as [permissions] de uma sessão nunca valem na outra. As ações do
- * painel seguem as [permissions]. Os autores do histórico, das divergências e dos bloqueios ([AuthorNames], com o
- * [user] da casca como "o próprio usuário") nascem com a mesma chave, compartilhados pelas abas. A lista de bloqueios
- * nasce com a chave da porta, do [sessionId], das [permissions] e dos autores, fecha ao sair, e libera pela aprovação
- * do coordenador da casca. O formulário do bloqueio ("Bloquear UH" no painel, "Editar" na lista) nasce com a chave
- * da porta, do [sessionId] e das [permissions], escreve pela mesma aprovação, refaz a lista mostrada ao terminar
- * (o aviso dele sai quando a lista se atualiza) e fecha ao sair. Corre no escopo da composição, numa thread só.
+ * A Governança: as abas do mapa (com `rooms.status.read` e a porta do mapa) e a aba "Tarefas" (com
+ * `housekeeping.tasks.read` e a porta das tarefas), com o formulário da avulsa, que nasce e fecha com ela (a tarefa
+ * criada entra na lista; o resultado desconhecido a relê), e o "Plano do dia" (também com
+ * `housekeeping.assignments.manage`), na data da aba "Tarefas", que nasce e fecha com ela; com
+ * `housekeeping.occurrences.report` ou `housekeeping.lostfound.manage` e a porta das ocorrências, "Achados", e com
+ * `housekeeping.occurrences.report` ou `housekeeping.damages.manage` e a mesma porta, "Danos" (a área continua com a
+ * regra da E09: aparece só com `rooms.status.read` ou `housekeeping.tasks.read`); a primeira visível é a padrão, e sem
+ * nenhuma, só o aviso.
+ * Os estados vivem enquanto a área está aberta na mesma sessão: nascem com a chave da porta, do [sessionId] da casca e
+ * das [permissions] dela, e fecham ao sair da área, da casca ou da sessão (o `retry` de um mapa que sobrevivesse
+ * reassinaria na sessão nova). Sem `rooms.status.read`, o mapa nem nasce (ele lê e assina ao nascer). Enquanto a
+ * sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio de propósito, como nas outras áreas: uma
+ * assinatura aberta sem sessão esperaria pela próxima e mostraria a ela um estado nascido na anterior, e as
+ * [permissions] de uma sessão nunca valem na outra. Corre no escopo da composição, numa thread só.
  */
 @Composable
 private fun HousekeepingArea(
@@ -1082,48 +1103,167 @@ private fun HousekeepingArea(
     user: SessionUser?,
 ) {
     val source = remember(connection) { connection.roomsSource() }
+    val tasksSource = remember(connection) { connection.housekeepingTasksSource() }
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
-    val approval = LocalApprovalCoordinatorOrNull.current
+    val roomsSource = source?.takeIf { ROOMS_STATUS_READ in permissions }
+    val tasksPort = tasksSource?.takeIf { HOUSEKEEPING_TASKS_READ in permissions }
+    val lostAndFoundPort = remember(connection, permissions) { lostAndFoundPortOf(connection, permissions) }
+    val damagesPort = remember(connection, permissions) { damagesPortOf(connection, permissions) }
     when {
-        source == null -> {
-            Unavailable("Mapa indisponível nesta conexão.")
+        listOfNotNull(roomsSource, tasksPort, lostAndFoundPort, damagesPort).isEmpty() -> {
+            val onlyTasks = HOUSEKEEPING_TASKS_READ in permissions && ROOMS_STATUS_READ !in permissions
+            Unavailable(if (onlyTasks) HousekeepingText.UNAVAILABLE else "Mapa indisponível nesta conexão.")
         }
 
         sessionId != null && sessionId == activeSessionId -> {
-            val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
-            val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
-            // A lista nasce depois do formulário (o "Editar" dela o abre); o fim do formulário refaz a lista da vez.
-            val shownBlocks = remember(source, sessionId, permissions) { mutableStateOf<OutOfOrderListState?>(null) }
-            val form =
-                remember(source, sessionId, permissions) {
-                    val approve: ApproveBlock = { approveAction(approval, it) }
-                    OutOfOrderFormState(source, scope, permissions, map::roomNumber, approve) {
-                        shownBlocks.value?.reload()
+            val rooms = roomsSource?.let { rememberHousekeepingRooms(it, sessionId, permissions, user, scope) }
+            val tasks =
+                remember(tasksPort, sessionId, permissions) {
+                    tasksPort?.let { HousekeepingTasksState(it, scope, permissions) }
+                }
+            val request =
+                remember(tasks) {
+                    if (tasksPort == null || tasks == null) {
+                        null
+                    } else {
+                        HousekeepingRequestFormState(tasksPort, scope, permissions, tasks::add, tasks::refresh)
                     }
                 }
-            val blocks =
-                remember(source, sessionId, permissions, authors) {
-                    val approve: ApproveBlock = { approveAction(approval, it) }
-                    OutOfOrderListState(
-                        source,
-                        scope,
-                        permissions,
-                        authors,
-                        map::roomNumber,
-                        approve,
-                        form::edit,
-                        form::dismissNotice,
-                    )
+            val plan =
+                remember(tasks) {
+                    if (tasksPort == null || tasks == null || HOUSEKEEPING_ASSIGNMENTS_MANAGE !in permissions) {
+                        null
+                    } else {
+                        HousekeepingPlanState(tasksPort, scope, permissions) { tasks.date }
+                    }
                 }
-            SideEffect { shownBlocks.value = blocks }
-            DisposableEffect(map) { onDispose { map.close() } }
-            DisposableEffect(blocks) { onDispose { blocks.close() } }
-            DisposableEffect(form) { onDispose { form.close() } }
-            HousekeepingTabs(map, source, sessionId, permissions, authors, blocks, form)
+            val lostAndFound = rememberLostAndFound(lostAndFoundPort, sessionId, permissions, scope)
+            val damages = rememberDamages(damagesPort, sessionId, permissions, scope)
+            DisposableEffect(tasks) { onDispose { tasks?.close() } }
+            DisposableEffect(request) { onDispose { request?.close() } }
+            DisposableEffect(plan) { onDispose { plan?.close() } }
+            HousekeepingTabs(
+                rooms?.map,
+                roomsSource,
+                sessionId,
+                permissions,
+                rooms?.authors,
+                rooms?.blocks,
+                rooms?.form,
+                tasks,
+                request,
+                plan,
+                lostAndFound,
+                damages,
+            )
         }
     }
+}
+
+/** A porta das ocorrências, só com `housekeeping.occurrences.report` ou `housekeeping.lostfound.manage`. */
+private fun lostAndFoundPortOf(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): OccurrencesSource? =
+    connection.occurrencesSource()?.takeIf { OCCURRENCES_REPORT in permissions || LOSTFOUND_MANAGE in permissions }
+
+/** A porta das ocorrências para os danos, só com `housekeeping.occurrences.report` ou `housekeeping.damages.manage`. */
+private fun damagesPortOf(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): OccurrencesSource? =
+    connection.occurrencesSource()?.takeIf { OCCURRENCES_REPORT in permissions || DAMAGES_MANAGE in permissions }
+
+/**
+ * O estado da aba "Danos" na [port] (nula: sem a aba), nascido com a chave da porta, do [sessionId] e das
+ * [permissions] e fechado ao sair da área, da casca ou da sessão.
+ */
+@Composable
+private fun rememberDamages(
+    port: OccurrencesSource?,
+    sessionId: String,
+    permissions: Set<String>,
+    scope: CoroutineScope,
+): DamageReportsState? {
+    val state = remember(port, sessionId, permissions) { port?.let { DamageReportsState(it, scope, permissions) } }
+    DisposableEffect(state) { onDispose { state?.close() } }
+    return state
+}
+
+/**
+ * O estado da aba "Achados" na [port] (nula: sem a aba), nascido com a chave da porta, do [sessionId] e das
+ * [permissions] e fechado ao sair da área, da casca ou da sessão.
+ */
+@Composable
+private fun rememberLostAndFound(
+    port: OccurrencesSource?,
+    sessionId: String,
+    permissions: Set<String>,
+    scope: CoroutineScope,
+): LostAndFoundState? {
+    val state = remember(port, sessionId, permissions) { port?.let { LostAndFoundState(it, scope, permissions) } }
+    DisposableEffect(state) { onDispose { state?.close() } }
+    return state
+}
+
+/** Os estados das abas do mapa, compartilhados por elas. */
+private class HousekeepingRooms(
+    val map: RoomMapState,
+    val authors: AuthorNames,
+    val blocks: OutOfOrderListState,
+    val form: OutOfOrderFormState,
+)
+
+/**
+ * O mapa, os autores, a lista de bloqueios e o formulário do bloqueio da sessão [sessionId]. As ações do painel
+ * seguem as [permissions]. Os autores do histórico, das divergências e dos bloqueios ([AuthorNames], com o [user] da
+ * casca como "o próprio usuário") nascem com a chave da porta, do [sessionId], das [permissions] e do [user],
+ * compartilhados pelas abas. A lista de bloqueios nasce com a chave da porta, do [sessionId], das [permissions] e dos
+ * autores, fecha ao sair, e libera pela aprovação do coordenador da casca. O formulário do bloqueio ("Bloquear UH" no
+ * painel, "Editar" na lista) nasce com a chave da porta, do [sessionId] e das [permissions], escreve pela mesma
+ * aprovação, refaz a lista mostrada ao terminar (o aviso dele sai quando a lista se atualiza) e fecha ao sair.
+ */
+@Composable
+private fun rememberHousekeepingRooms(
+    source: RoomsSource,
+    sessionId: String,
+    permissions: Set<String>,
+    user: SessionUser?,
+    scope: CoroutineScope,
+): HousekeepingRooms {
+    val approval = LocalApprovalCoordinatorOrNull.current
+    val map = remember(source, sessionId, permissions) { RoomMapState(source, scope) }
+    val authors = remember(source, sessionId, permissions, user) { AuthorNames(source, permissions, user) }
+    // A lista nasce depois do formulário (o "Editar" dela o abre); o fim do formulário refaz a lista da vez.
+    val shownBlocks = remember(source, sessionId, permissions) { mutableStateOf<OutOfOrderListState?>(null) }
+    val form =
+        remember(source, sessionId, permissions) {
+            val approve: ApproveBlock = { approveAction(approval, it) }
+            OutOfOrderFormState(source, scope, permissions, map::roomNumber, approve) {
+                shownBlocks.value?.reload()
+            }
+        }
+    val blocks =
+        remember(source, sessionId, permissions, authors) {
+            val approve: ApproveBlock = { approveAction(approval, it) }
+            OutOfOrderListState(
+                source,
+                scope,
+                permissions,
+                authors,
+                map::roomNumber,
+                approve,
+                form::edit,
+                form::dismissNotice,
+            )
+        }
+    SideEffect { shownBlocks.value = blocks }
+    DisposableEffect(map) { onDispose { map.close() } }
+    DisposableEffect(blocks) { onDispose { blocks.close() } }
+    DisposableEffect(form) { onDispose { form.close() } }
+    return HousekeepingRooms(map, authors, blocks, form)
 }
 
 /**

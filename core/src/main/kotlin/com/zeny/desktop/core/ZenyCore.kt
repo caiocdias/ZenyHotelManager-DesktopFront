@@ -10,7 +10,9 @@ import com.zeny.desktop.core.facade.CheckOutFacade
 import com.zeny.desktop.core.facade.ChecklistReportsFacade
 import com.zeny.desktop.core.facade.ChecklistsFacade
 import com.zeny.desktop.core.facade.CompaniesFacade
+import com.zeny.desktop.core.facade.DamageReportsFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
+import com.zeny.desktop.core.facade.EndOfDayFacade
 import com.zeny.desktop.core.facade.FoliosFacade
 import com.zeny.desktop.core.facade.GuestAttachmentsFacade
 import com.zeny.desktop.core.facade.GuestCurationFacade
@@ -18,6 +20,9 @@ import com.zeny.desktop.core.facade.GuestPrivacyFacade
 import com.zeny.desktop.core.facade.GuestRightsFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
+import com.zeny.desktop.core.facade.HousekeepingPlanFacade
+import com.zeny.desktop.core.facade.HousekeepingTasksFacade
+import com.zeny.desktop.core.facade.LostAndFoundFacade
 import com.zeny.desktop.core.facade.NotificationsFacade
 import com.zeny.desktop.core.facade.OutOfOrderFacade
 import com.zeny.desktop.core.facade.PaymentsFacade
@@ -40,15 +45,18 @@ import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.session.TokenStore
 import com.zeny.desktop.sdk.client.BillingApi
 import com.zeny.desktop.sdk.client.ChecklistsApi
+import com.zeny.desktop.sdk.client.EndOfDayApi
 import com.zeny.desktop.sdk.client.FNRHApi
 import com.zeny.desktop.sdk.client.FilesApi
 import com.zeny.desktop.sdk.client.FrontdeskApi
 import com.zeny.desktop.sdk.client.GuestsApi
 import com.zeny.desktop.sdk.client.HotelApi
+import com.zeny.desktop.sdk.client.HousekeepingApi
 import com.zeny.desktop.sdk.client.IamApi
 import com.zeny.desktop.sdk.client.MetaApi
 import com.zeny.desktop.sdk.client.NotificationsApi
 import com.zeny.desktop.sdk.client.RatesApi
+import com.zeny.desktop.sdk.client.ReportingApi
 import com.zeny.desktop.sdk.client.ReservationsApi
 import com.zeny.desktop.sdk.client.RoomsApi
 import com.zeny.desktop.sdk.client.StaffApi
@@ -128,6 +136,12 @@ class ZenyCore internal constructor(
     val checklistReports: ChecklistReportsFacade = ChecklistReportsFacade(sdkApis.checklists, sdkExecutor)
     val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
     val staff: StaffFacade = StaffFacade(sdkApis.staff, sdkExecutor)
+    val endOfDay: EndOfDayFacade = EndOfDayFacade(sdkApis.reporting, sdkApis.endOfDay, sdkExecutor)
+    val housekeeping: HousekeepingTasksFacade =
+        HousekeepingTasksFacade(sdkApis.housekeeping, sdkApis.rooms, sdkExecutor)
+    val housekeepingPlan: HousekeepingPlanFacade = HousekeepingPlanFacade(sdkApis.housekeeping, sdkExecutor)
+    val lostAndFound: LostAndFoundFacade = LostAndFoundFacade(sdkApis.housekeeping, sdkExecutor)
+    val damages: DamageReportsFacade = DamageReportsFacade(sdkApis.housekeeping, sdkExecutor)
 
     /**
      * O stream da sessão corrente: cada conexão leva o `Bearer` da sessão aberta quando ela abre. Sair de uma sessão
@@ -185,4 +199,7 @@ class Apis(
     val files: FilesApi by lazy { FilesApi(base) }
     val checklists: ChecklistsApi by lazy { ChecklistsApi(base) }
     val notifications: NotificationsApi by lazy { NotificationsApi(base) }
+    val endOfDay: EndOfDayApi by lazy { EndOfDayApi(base) }
+    val reporting: ReportingApi by lazy { ReportingApi(base) }
+    val housekeeping: HousekeepingApi by lazy { HousekeepingApi(base) }
 }

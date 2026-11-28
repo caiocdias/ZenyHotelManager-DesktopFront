@@ -12,9 +12,10 @@ enum class Area(
     RESERVATIONS("reservas", "Reservas", setOf("reservations.reservations.read")),
     ACCOUNTS("contas", "Contas e caixa", setOf("billing.folios.read", "billing.cashier.operate")),
     GUESTS("hospedes", "Hóspedes", setOf("guests.profiles.read", "guests.companies.read")),
-    HOUSEKEEPING("governanca", "Governança", setOf("rooms.status.read")),
+    HOUSEKEEPING("governanca", "Governança", setOf("rooms.status.read", "housekeeping.tasks.read")),
     CHECKLISTS("checklists", "Checklists", setOf("checklists.executions.read")),
     SCHEDULE("escala", "Escala", setOf("staff.schedule.read")),
+    END_OF_DAY("fechamento", "Fechamento do dia", setOf("endofday.runs.read", "reporting.pending.read")),
     MANAGEMENT(
         "gestao",
         "Gestão",
@@ -24,8 +25,9 @@ enum class Area(
 
 /**
  * Áreas já construídas: a Recepção, com o painel do dia (M2), as Reservas, com a busca (M3), Contas e caixa, com o
- * turno de caixa (M4), os Hóspedes, com a busca e o perfil (M5), a Governança, com o mapa de UHs (E06), os
- * Checklists, com a execução (M6 E03), e a Escala, com a escala do dia (M6 E06).
+ * turno de caixa (M4), os Hóspedes, com a busca e o perfil (M5), a Governança, com o mapa de UHs (E06) e as tarefas
+ * do dia (M6 E09), os Checklists, com a execução (M6 E03), a Escala, com a escala do dia (M6 E06), e o Fechamento do
+ * dia, com as pendências antes de fechar (M6 E08).
  */
 val IMPLEMENTED_AREAS: Set<Area> =
     setOf(
@@ -36,6 +38,7 @@ val IMPLEMENTED_AREAS: Set<Area> =
         Area.HOUSEKEEPING,
         Area.CHECKLISTS,
         Area.SCHEDULE,
+        Area.END_OF_DAY,
     )
 
 /**

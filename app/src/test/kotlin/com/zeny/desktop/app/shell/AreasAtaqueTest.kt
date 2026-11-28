@@ -38,6 +38,10 @@ class AreasAtaqueTest {
             // StaffPermissions.kt do servidor: o Gerente tem staff.employees.read e staff.schedule.read (ALL).
             "staff.employees.read",
             "staff.schedule.read",
+            // EndOfDayPermissions.kt e ReportingPermissions.kt do servidor: o Gerente tem as três.
+            "endofday.runs.read",
+            "endofday.runs.execute",
+            "reporting.pending.read",
         )
 
     private val receptionist =
@@ -53,6 +57,9 @@ class AreasAtaqueTest {
             "hotel.settings.read",
             "rates.plans.read",
             "rates.discounts.apply",
+            // Recepção, Financeiro e Gerente têm endofday.runs.read e reporting.pending.read no servidor.
+            "endofday.runs.read",
+            "reporting.pending.read",
         )
 
     private val housekeeper =
@@ -70,6 +77,8 @@ class AreasAtaqueTest {
             "guests.companies.read",
             "hotel.settings.read",
             "rates.plans.read",
+            "endofday.runs.read",
+            "reporting.pending.read",
         )
 
     // Manutenção: traces.read, rooms.outoforder.read, rooms.outofservice.manage, rooms.offline.read.
@@ -100,8 +109,8 @@ class AreasAtaqueTest {
     }
 
     @Test
-    fun financeSeesReservationsAccountsGuestsOnly() {
-        assertEquals(listOf(Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS), seen(finance))
+    fun financeSeesReservationsAccountsGuestsAndEndOfDayOnly() {
+        assertEquals(listOf(Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.END_OF_DAY), seen(finance))
     }
 
     @Test
@@ -194,7 +203,17 @@ class AreasAtaqueTest {
 
         assertEquals(first, reversed)
         assertEquals(
-            listOf("recepcao", "reservas", "contas", "hospedes", "governanca", "checklists", "escala", "gestao"),
+            listOf(
+                "recepcao",
+                "reservas",
+                "contas",
+                "hospedes",
+                "governanca",
+                "checklists",
+                "escala",
+                "fechamento",
+                "gestao",
+            ),
             ids,
         )
     }
@@ -276,5 +295,31 @@ class AreasAtaqueTest {
             listOf(Area.CHECKLISTS, Area.SCHEDULE),
             seen(maintenance + checklistsExecutor + "staff.schedule.read"),
         )
+    }
+
+    @Test
+    fun endOfDayOpensWithEitherPermissionAloneAndOnlyThem() {
+        assertEquals(listOf(Area.END_OF_DAY), seen(setOf("endofday.runs.read")))
+        assertEquals(listOf(Area.END_OF_DAY), seen(setOf("reporting.pending.read")))
+        assertEquals(listOf(Area.END_OF_DAY), seen(setOf("endofday.runs.read", "reporting.pending.read")))
+        assertEquals(emptyList(), seen(setOf("endofday.runs.execute", "reporting.pending.manage")))
+        assertEquals(emptyList(), seen(setOf("ENDOFDAY.RUNS.READ", " reporting.pending.read")))
+    }
+
+    @Test
+    fun endOfDaySitsBetweenScheduleAndManagement() {
+        val entries = Area.entries
+        assertEquals(entries.indexOf(Area.SCHEDULE) + 1, entries.indexOf(Area.END_OF_DAY))
+        assertEquals(entries.indexOf(Area.END_OF_DAY) + 1, entries.indexOf(Area.MANAGEMENT))
+        assertEquals(setOf("endofday.runs.read", "reporting.pending.read"), Area.END_OF_DAY.permissions)
+        assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
+    }
+
+    @Test
+    fun endOfDayIsAnImplementedArea() {
+        assertTrue(Area.END_OF_DAY in IMPLEMENTED_AREAS)
+        val result = visibleAreas(setOf("endofday.runs.read"), IMPLEMENTED_AREAS, devMode = false)
+
+        assertEquals(listOf(Area.END_OF_DAY to true), result)
     }
 }

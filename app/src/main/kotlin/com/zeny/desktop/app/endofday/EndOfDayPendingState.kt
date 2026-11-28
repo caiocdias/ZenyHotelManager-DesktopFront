@@ -1,0 +1,197 @@
+package com.zeny.desktop.app.endofday
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.shell.SessionUser
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.EndOfDayPending
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import java.time.ZoneId
+
+private const val FOLIOS_READ = "billing.folios.read"
+private const val RESERVATIONS_READ = "reservations.reservations.read"
+private const val CASHIER_OPERATE = "billing.cashier.operate"
+
+/** Uma conta com saldo: "Abrir conta" com `billing.folios.read`, "Ver reserva" com a leitura das reservas. */
+data class PendingFolioLine(
+    val folioId: String,
+    val reservationId: String,
+    val text: String,
+    val canOpenFolio: Boolean,
+    val canOpenReservation: Boolean,
+) {
+    override fun toString(): String = "PendingFolioLine(folioId=$folioId)"
+}
+
+/** Um turno aberto: "Ir para o caixa" só no turno do próprio usuário e com `billing.cashier.operate`. */
+data class PendingShiftLine(
+    val shiftId: String,
+    val text: String,
+    val canGoToCashier: Boolean,
+) {
+    override fun toString(): String = "PendingShiftLine(shiftId=$shiftId)"
+}
+
+/** Um envio à FNRH: "Ver reserva" com a leitura das reservas e só se a reserva ainda existe. */
+data class PendingFnrhLine(
+    val reservationId: String,
+    val text: String,
+    val canOpenReservation: Boolean,
+) {
+    override fun toString(): String = "PendingFnrhLine(reservationId=$reservationId)"
+}
+
+/** Um Pix a alocar: "Abrir conta" com `billing.folios.read`. */
+data class PendingPixLine(
+    val folioId: String,
+    val text: String,
+    val canOpenFolio: Boolean,
+) {
+    override fun toString(): String = "PendingPixLine(folioId=$folioId)"
+}
+
+/** As quatro listas como a aba as mostra, cada uma na ordem do servidor. */
+data class EndOfDayPendingView(
+    val folios: List<PendingFolioLine>,
+    val shifts: List<PendingShiftLine>,
+    val fnrh: List<PendingFnrhLine>,
+    val pix: List<PendingPixLine>,
+)
+
+/**
+ * A aba "Pendências" do fechamento: as contas com saldo, os turnos de caixa abertos, os envios à FNRH pendentes e os
+ * Pix a alocar, numa leitura só, ao nascer e em [refresh] ("Atualizar" e "Tentar de novo"); a resposta de uma leitura
+ * superada é descartada. Os instantes vão no fuso do hotel, lido uma vez com sucesso (sem ele, "—"). Cada ligação
+ * segue a permissão dela nas [permissions] da casca; "Ir para o caixa" só no turno cujo operador é o [user] da casca,
+ * porque o app só tem a tela do turno do próprio usuário. [close] cancela o que voa.
+ */
+class EndOfDayPendingState(
+    private val source: EndOfDaySource,
+    scope: CoroutineScope,
+    permissions: Set<String>,
+    private val user: SessionUser?,
+) {
+    private val readsFolios = FOLIOS_READ in permissions
+    private val readsReservations = RESERVATIONS_READ in permissions
+    private val operatesCashier = CASHIER_OPERATE in permissions
+    private val jobs = SupervisorJob(scope.coroutineContext[Job])
+    private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
+    private var zone: ZoneId? = null
+    private var generation = 0
+    private var closed = false
+    private var shownBefore = false
+
+    var view by mutableStateOf<EndOfDayPendingView?>(null)
+        private set
+
+    var loading by mutableStateOf(false)
+        private set
+
+    var error by mutableStateOf<ApiError?>(null)
+        private set
+
+    init {
+        refresh()
+    }
+
+    /**
+     * A aba "Pendências" voltou à vista (de "Execuções", onde o dia pode ter fechado): relê as listas. Na primeira vez
+     * não relê, porque o estado já leu ao nascer.
+     */
+    fun onShown() {
+        if (shownBefore) refresh() else shownBefore = true
+    }
+
+    /** Relê as quatro listas; a lista à vista fica até a nova chegar. */
+    fun refresh() {
+        if (closed) return
+        val mine = ++generation
+        loading = true
+        error = null
+        ownScope.launch {
+            try {
+                val pending = source.pending()
+                val shown = viewOf(pending, hotelZone())
+                currentCoroutineContext().ensureActive()
+                if (mine == generation) view = shown
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                if (mine == generation) {
+                    view = null
+                    error = e as? ApiError ?: ApiError.Network(e)
+                }
+            } finally {
+                if (mine == generation) loading = false
+            }
+        }
+    }
+
+    fun close() {
+        closed = true
+        jobs.cancel()
+    }
+
+    override fun toString(): String =
+        "EndOfDayPendingState(loaded=${view != null}, loading=$loading, error=${error != null})"
+
+    /** O fuso do hotel, lido uma vez com sucesso; a falha deixa os instantes como "—" e tenta na próxima leitura. */
+    private suspend fun hotelZone(): ZoneId? {
+        zone?.let { return it }
+        return try {
+            source.hotelZone().also { zone = it }
+        } catch (
+            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
+
+    private fun viewOf(
+        pending: EndOfDayPending,
+        zone: ZoneId?,
+    ) = EndOfDayPendingView(
+        folios =
+            pending.folios.map {
+                PendingFolioLine(
+                    it.folioId,
+                    it.reservationId,
+                    EndOfDayText.folio(it.folioNumber, it.reservationCode, it.departure, it.balance),
+                    canOpenFolio = readsFolios,
+                    canOpenReservation = readsReservations,
+                )
+            },
+        shifts =
+            pending.cashierShifts.map {
+                PendingShiftLine(
+                    it.shiftId,
+                    EndOfDayText.shift(it.shiftNumber, it.cashPointName, it.openedOn, it.openedAt, zone),
+                    canGoToCashier = operatesCashier && user != null && it.operatorId == user.id,
+                )
+            },
+        fnrh =
+            pending.fnrhSubmissions.map {
+                PendingFnrhLine(
+                    it.reservationId,
+                    EndOfDayText.fnrh(it.reservationCode, it.operation, it.status, it.attempts, it.lastFailure),
+                    canOpenReservation = readsReservations && it.reservationCode != null,
+                )
+            },
+        pix =
+            pending.receipts.map {
+                PendingPixLine(
+                    it.folioId,
+                    EndOfDayText.pix(it.folioNumber, it.amount, it.method, it.confirmedAt, zone),
+                    canOpenFolio = readsFolios,
+                )
+            },
+    )
+}

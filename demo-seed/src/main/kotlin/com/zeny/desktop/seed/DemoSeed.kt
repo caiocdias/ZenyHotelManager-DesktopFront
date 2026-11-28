@@ -1,6 +1,12 @@
 package com.zeny.desktop.seed
 
+import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.DamageRequest
+import com.zeny.desktop.core.facade.LostAndFoundRequest
+import com.zeny.desktop.core.facade.TaskRequest
+import com.zeny.desktop.core.http.CursorPager
+import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.seed.booking.BookingGateway
 import com.zeny.desktop.seed.booking.BookingSeeder
 import com.zeny.desktop.seed.booking.DuplicatePairGateway
@@ -20,6 +26,14 @@ import com.zeny.desktop.seed.frontdesk.TraceGateway
 import com.zeny.desktop.seed.frontdesk.TraceSeeder
 import com.zeny.desktop.seed.guestcare.GuestCareGateway
 import com.zeny.desktop.seed.guestcare.GuestCareSeeder
+import com.zeny.desktop.seed.housekeeping.AdHocTaskSpec
+import com.zeny.desktop.seed.housekeeping.CleaningTypeFound
+import com.zeny.desktop.seed.housekeeping.DamageSpec
+import com.zeny.desktop.seed.housekeeping.FoundItemSpec
+import com.zeny.desktop.seed.housekeeping.HousekeepingGateway
+import com.zeny.desktop.seed.housekeeping.HousekeepingSeeder
+import com.zeny.desktop.seed.housekeeping.OccurrenceGateway
+import com.zeny.desktop.seed.housekeeping.OccurrenceSeeder
 import com.zeny.desktop.seed.pending.FutureGateway
 import com.zeny.desktop.seed.pending.FutureSeeder
 import com.zeny.desktop.seed.pending.PendingGateway
@@ -45,6 +59,10 @@ import com.zeny.desktop.seed.staff.StaffSeeder
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.util.Locale
+
+/** A maior página das tarefas que o contrato aceita. */
+private const val TASKS_PAGE = 200
+private const val AD_HOC = "AD_HOC"
 
 /** Tudo o que o programa usa depois de abrir o administrador: a sessão e as portas ligadas a ela. */
 data class AdminContext(
@@ -76,6 +94,68 @@ data class AdminContext(
 
     /** A porta do pessoal e da escala, no corpo pelo mesmo motivo; sem ela, turnos, colaboradores e escala não vêm. */
     var staff: StaffGateway? = null
+
+    /** A porta das tarefas de governança, no corpo pelo mesmo motivo; sem ela, as avulsas da demo não são semeadas. */
+    var housekeeping: HousekeepingGateway? = null
+
+    /** A porta do achado e do dano, no corpo pelo mesmo motivo; sem ela, os dois não são semeados. */
+    var occurrences: OccurrenceGateway? = null
+}
+
+/** O achado e o dano do seed sobre `seed.core.lostAndFound` e `seed.core.damages`; lê todas as páginas. */
+internal class CoreOccurrenceGateway(
+    private val core: ZenyCore,
+) : OccurrenceGateway {
+    override suspend fun foundDescriptions(): Set<String> {
+        val pager = CursorPager(TASKS_PAGE) { cursor, limit -> core.lostAndFound.items(null, cursor, limit) }
+        val found = mutableSetOf<String>()
+        while (pager.hasMore) pager.next().mapTo(found) { it.description }
+        return found
+    }
+
+    override suspend fun damageDescriptions(): Set<String> {
+        val pager = CursorPager(TASKS_PAGE) { cursor, limit -> core.damages.damages(cursor, limit) }
+        val found = mutableSetOf<String>()
+        while (pager.hasMore) pager.next().mapTo(found) { it.description }
+        return found
+    }
+
+    override suspend fun registerFound(item: FoundItemSpec) {
+        core.lostAndFound.register(LostAndFoundRequest(item.roomId, null, item.description, item.storagePlace))
+    }
+
+    override suspend fun registerDamage(damage: DamageSpec) {
+        core.damages.register(DamageRequest(damage.roomId, null, damage.description, damage.estimatedCost))
+    }
+}
+
+/** As avulsas do seed sobre `seed.core.housekeeping`: a fachada do `core` lê as tarefas e os tipos e pede a avulsa. */
+internal class CoreHousekeepingGateway(
+    private val core: ZenyCore,
+) : HousekeepingGateway {
+    override suspend fun cleaningTypes(): List<CleaningTypeFound> =
+        core.housekeeping.cleaningTypes().map { CleaningTypeFound(it.id, it.key, it.active) }
+
+    override suspend fun adHocRooms(
+        date: LocalDate,
+        cleaningTypeId: String,
+    ): Set<String> {
+        val day = BusinessDate(date)
+        val pager = CursorPager(TASKS_PAGE) { cursor, limit -> core.housekeeping.tasksOf(day, cursor, limit) }
+        val rooms = mutableSetOf<String>()
+        while (pager.hasMore) {
+            pager
+                .next()
+                .filter { it.source == AD_HOC && it.cleaningTypeId == cleaningTypeId }
+                .mapNotNullTo(rooms) { it.roomId }
+        }
+        return rooms
+    }
+
+    override suspend fun request(task: AdHocTaskSpec) {
+        val date = BusinessDate(task.date)
+        core.housekeeping.request(TaskRequest(task.cleaningTypeId, task.roomId, null, date, task.notes))
+    }
 }
 
 /** O programa: abre o administrador, semeia configuração, usuários e reservas e imprime o relatório. */
@@ -114,6 +194,8 @@ object DemoSeed {
             it.guestCare = SdkGuestCareGateway(seed)
             it.checklists = SdkChecklistGateway(seed)
             it.staff = SdkStaffGateway(seed)
+            it.housekeeping = CoreHousekeepingGateway(seed.core)
+            it.occurrences = CoreOccurrenceGateway(seed.core)
         }
     }
 
@@ -186,6 +268,12 @@ object DemoSeed {
             admin.checklists?.let { ChecklistSeeder(it, report).seed() }
             // Depois dos usuários: os colaboradores ligados a eles são achados pelo `userId`.
             admin.staff?.let { StaffSeeder(it, admin.users, report).seed(data.users, admin.businessDate()) }
+            // Depois das reservas: a chegada alocada já existe quando a avulsa nasce.
+            admin.housekeeping?.let {
+                HousekeepingSeeder(it, admin.bookings, report).seed(data, seeded, admin.businessDate())
+            }
+            // Depois das reservas e das hospedagens: o dano nasce vinculado à reserva hospedada na UH.
+            admin.occurrences?.let { OccurrenceSeeder(it, report).seed(data, seeded) }
             return report
         } finally {
             admin.session.shutDown()
