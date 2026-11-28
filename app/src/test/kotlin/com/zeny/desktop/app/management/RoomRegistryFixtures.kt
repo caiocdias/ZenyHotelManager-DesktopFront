@@ -140,17 +140,25 @@ internal class FakeRoomRegistrySource : RoomRegistrySource {
     var createGate: CompletableDeferred<Unit>? = null
     var failWith: Exception? = null
 
+    /** Com valor, a leitura de um item (`GET /{id}`) espera por ele. */
+    var oneGate: CompletableDeferred<Unit>? = null
+
+    /** Com valor, a lista de características falha. */
+    var featuresFail: Exception? = null
+
     private fun failIfAsked() {
         failWith?.let { throw it }
     }
 
     override suspend fun features(): List<RoomFeatureResponse> {
         featureReads++
+        featuresFail?.let { throw it }
         return features.toList()
     }
 
     override suspend fun feature(id: String): RegistryVersion<RoomFeatureResponse> {
         featureOneReads += id
+        oneGate?.await()
         return RegistryVersion(features.first { it.id.toString() == id }, "\"f${featureOneReads.size}\"")
     }
 

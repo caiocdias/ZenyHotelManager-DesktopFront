@@ -313,4 +313,19 @@ class RoomTypesStateTest {
             assertNull(state.pendingToggle)
             assertEquals(0, source.typeOneReads.size + source.typeCreates.size + source.toggles.size)
         }
+
+    @Test
+    fun featureReadFailureDoesNotHideTheTypeList() =
+        runTest {
+            val source =
+                FakeRoomRegistrySource().apply {
+                    featuresFail =
+                        com.zeny.desktop.core.error.ApiError
+                            .Unexpected(500)
+                }
+            val state = RoomTypesState(source, backgroundScope, setOf(ROOMS_REGISTRY_READ, ROOMS_REGISTRY_MANAGE))
+            runCurrent()
+            kotlin.test.assertNull(state.error)
+            assertEquals(2, state.items.size)
+        }
 }

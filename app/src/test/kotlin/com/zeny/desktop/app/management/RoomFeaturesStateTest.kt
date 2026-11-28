@@ -236,6 +236,45 @@ class RoomFeaturesStateTest {
             assertTrue(state.visible.isEmpty())
         }
 
+    @Test
+    fun openingACreateFormDiscardsAnEditReadStillInFlight() =
+        runTest {
+            val source = FakeRoomRegistrySource().apply { oneGate = CompletableDeferred() }
+            val state = state(source)
+            state.edit(source.features.first())
+            runCurrent()
+            state.startCreate()
+            source.oneGate?.complete(Unit)
+            runCurrent()
+
+            assertEquals("", state.code, "a leitura atrasada não preenche o formulário de criação")
+            state.code = "WIFI"
+            state.name = "Wi-Fi"
+            state.save()
+            runCurrent()
+            assertEquals(1, source.featureCreates.size)
+            assertEquals(0, source.featureUpdates.size, "nunca um PUT no registro que ficou para trás")
+        }
+
+    @Test
+    fun rereadFailureAfterASavedWriteKeepsTheListAndShowsBothMessages() =
+        runTest {
+            val source = FakeRoomRegistrySource()
+            val state = state(source)
+            state.startCreate()
+            state.code = "WIFI"
+            state.name = "Wi-Fi"
+            source.featuresFail = ApiError.Unexpected(500)
+            state.save()
+            runCurrent()
+
+            assertEquals(2, state.items.size, "a lista anterior fica")
+            assertNull(state.error, "a aba não vira tela de erro")
+            val message = state.message.orEmpty()
+            assertTrue(RoomRegistryText.FEATURE_CREATED in message, message)
+            assertTrue(ApiError.Unexpected(500).userMessage in message, message)
+        }
+
     private class FailingList(
         private val delegate: FakeRoomRegistrySource,
     ) : RoomRegistrySource by delegate {

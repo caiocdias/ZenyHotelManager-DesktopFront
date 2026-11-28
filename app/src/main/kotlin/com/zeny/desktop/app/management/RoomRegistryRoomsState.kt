@@ -85,11 +85,12 @@ class RoomRegistryRoomsState(
         selectedFeatures = if (id in selectedFeatures) selectedFeatures - id else selectedFeatures + id
     }
 
-    override suspend fun fetchAll(): List<RoomResponse> {
+    override suspend fun loadChoices() {
         allTypes = source.roomTypes().sortedWith(compareBy({ it.displayOrder }, { it.name }))
         allFeatures = source.features()
-        return source.rooms().sortedBy { naturalKey(it.number) }
     }
+
+    override suspend fun fetchAll(): List<RoomResponse> = source.rooms().sortedBy { naturalKey(it.number) }
 
     override suspend fun fetchOne(id: String): RegistryVersion<RoomResponse> = source.room(id)
 

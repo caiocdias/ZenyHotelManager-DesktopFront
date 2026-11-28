@@ -104,6 +104,7 @@ object ErrorCatalog {
             "ROOM_FEATURE_NOT_FOUND" to "A característica de UH não foi encontrada.",
             "ROOM_FEATURE_INACTIVE" to "A característica de UH está inativa.",
             "ROOM_FEATURE_CODE_ALREADY_IN_USE" to "Já existe uma característica de UH com este código.",
+            "ROOM_OCCUPIED" to "A UH está ocupada e não pode ser desativada.",
             "OUT_OF_ORDER_NOT_FOUND" to "O bloqueio de manutenção não foi encontrado.",
             "OUT_OF_ORDER_OVERLAP" to "O período se sobrepõe a outro bloqueio de manutenção.",
             "OUT_OF_ORDER_PERIOD_INVALID" to "O período do bloqueio de manutenção está inválido.",

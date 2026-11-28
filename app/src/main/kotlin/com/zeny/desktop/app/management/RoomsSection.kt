@@ -50,7 +50,14 @@ fun RoomsSection(
             RoomsTab.entries.forEach {
                 Tab(
                     selected = tab == it,
-                    onClick = { tab = it },
+                    onClick = {
+                        tab = it
+                        when (it) {
+                            RoomsTab.ROOMS -> rooms.refreshChoices()
+                            RoomsTab.TYPES -> types.refreshChoices()
+                            else -> Unit
+                        }
+                    },
                     text = { Text(it.label) },
                     modifier = Modifier.testTag("rooms-tab-${it.name}"),
                 )

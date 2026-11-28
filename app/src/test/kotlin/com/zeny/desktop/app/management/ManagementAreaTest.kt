@@ -157,4 +157,66 @@ class ManagementAreaTest {
             onNodeWithTag("areas-inactive-$AREA_3").assertExists()
             onNodeWithText("Salão").assertExists()
         }
+
+    @Test
+    fun aTypeCreatedInTheTypesTabIsOfferedByTheRoomsTab() =
+        runComposeUiTest {
+            val rooms = FakeRoomRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rooms = rooms),
+                        "s-1",
+                        setOf(ROOMS_REGISTRY_READ, ROOMS_REGISTRY_MANAGE),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("rooms-tab-TYPES").performClick()
+            waitForIdle()
+            onNodeWithTag("types-create").performClick()
+            onNodeWithTag("types-code").performTextInput("SUITE")
+            onNodeWithTag("types-name").performTextInput("Suíte")
+            onNodeWithTag("types-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rooms.typeCreates.size)
+
+            onNodeWithTag("rooms-tab-ROOMS").performClick()
+            waitForIdle()
+            onNodeWithTag("rooms-create").performClick()
+            onNodeWithTag("rooms-number").performTextInput("301")
+            onNodeWithTag("rooms-type-$TYPE_3").performScrollTo().performClick()
+            onNodeWithTag("rooms-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rooms.roomCreates.size)
+            assertEquals(TYPE_3, rooms.roomCreates.single().roomTypeId)
+        }
+
+    @Test
+    fun aFeatureCreatedInTheFeaturesTabIsOfferedByTheTypeForm() =
+        runComposeUiTest {
+            val rooms = FakeRoomRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(rooms = rooms),
+                        "s-1",
+                        setOf(ROOMS_REGISTRY_READ, ROOMS_REGISTRY_MANAGE),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("rooms-tab-FEATURES").performClick()
+            waitForIdle()
+            onNodeWithTag("features-create").performClick()
+            onNodeWithTag("features-code").performTextInput("SPA")
+            onNodeWithTag("features-name").performTextInput("Spa")
+            onNodeWithTag("features-save").performScrollTo().performClick()
+            waitForIdle()
+
+            onNodeWithTag("rooms-tab-TYPES").performClick()
+            waitForIdle()
+            onNodeWithTag("types-create").performClick()
+            onNodeWithTag("types-feature-$FEATURE_3").assertExists()
+        }
 }

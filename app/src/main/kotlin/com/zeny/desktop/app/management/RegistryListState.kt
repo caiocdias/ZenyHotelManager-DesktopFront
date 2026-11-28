@@ -33,6 +33,7 @@ abstract class RegistryListState<R : Any, I : Any>(
     private var job: Job? = null
     private var etag: String? = null
     private var editingId: String? = null
+    private var openToken = 0
     private var closed = false
 
     /** Pode escrever: tem `rooms.registry.manage`. */
@@ -114,6 +115,26 @@ abstract class RegistryListState<R : Any, I : Any>(
     protected abstract val deactivatedText: String
     protected abstract val reactivatedText: String
 
+    /** Lê o que o formulário e o filtro oferecem de outros cadastros (tipos, características); a base não lê nada. */
+    protected open suspend fun loadChoices() = Unit
+
+    /**
+     * Relê as escolhas vindas de outros cadastros, sem tocar na lista nem no formulário aberto. A falha mantém o que
+     * já se sabia: ela não esconde a lista da aba.
+     */
+    fun refreshChoices() {
+        if (closed) return
+        ownScope.launch {
+            try {
+                loadChoices()
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
     /** Relê a lista; a edição, a recusa e o `412` somem. A leitura anterior em voo é cancelada. */
     fun reload() {
         if (closed) return
@@ -121,6 +142,7 @@ abstract class RegistryListState<R : Any, I : Any>(
         closeForm()
         loading = true
         error = null
+        refreshChoices()
         job =
             ownScope.launch {
                 try {
@@ -150,20 +172,23 @@ abstract class RegistryListState<R : Any, I : Any>(
         formOpen = true
         opening = true
         val id = idOf(item)
+        val token = openToken
         ownScope.launch {
             try {
                 val read = fetchOne(id)
                 currentCoroutineContext().ensureActive()
+                if (token != openToken) return@launch
                 editingId = id
                 adopt(read)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
+                if (token != openToken) return@launch
                 formOpen = false
                 message = e.asApiError().userMessage
             } finally {
-                opening = false
+                if (token == openToken) opening = false
             }
         }
     }
@@ -251,7 +276,7 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     override fun toString(): String = "${this::class.simpleName}(loading=$loading, saving=$saving)"
 
-    /** Relê a lista depois de uma escrita que deu certo; se a leitura falhar, a aba mostra o erro. */
+    /** Relê a lista depois de uma escrita que deu certo; se falhar, a lista anterior fica e a mensagem traz o erro. */
     private suspend fun refresh() {
         try {
             items = fetchAll()
@@ -259,7 +284,7 @@ abstract class RegistryListState<R : Any, I : Any>(
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {
             currentCoroutineContext().ensureActive()
-            error = e.asApiError()
+            message = listOfNotNull(message, e.asApiError().userMessage).joinToString(" ")
         }
     }
 
@@ -271,6 +296,7 @@ abstract class RegistryListState<R : Any, I : Any>(
     }
 
     private fun closeForm() {
+        openToken++
         formOpen = false
         opening = false
         editingId = null
