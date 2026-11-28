@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import javax.net.ssl.SSLHandshakeException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,6 +40,11 @@ class LoginStateTest {
         }
     }
 
+    private val invalidServer = "Endereço inválido. Use https://endereço ou http://endereço:porta."
+    private val certificateMessage =
+        "O certificado do servidor não é válido para este endereço ou não é confiável. " +
+            "Confira o endereço e a data e a hora deste computador."
+
     private fun TestScope.state(
         backend: FakeBackend,
         server: String = "http://localhost:8088",
@@ -51,11 +57,60 @@ class LoginStateTest {
             val backend = FakeBackend()
             val s = state(backend, server = "nao e url")
             s.testConnection()
-            assertEquals("Endereço inválido. Use http://endereço:porta.", s.probeMessage)
+            assertEquals(invalidServer, s.probeMessage)
             s.submit {}
             advanceUntilIdle()
-            assertEquals("Endereço inválido. Use http://endereço:porta.", s.message)
+            assertEquals(invalidServer, s.message)
             assertEquals(0, backend.probes + backend.logins)
+        }
+
+    @Test
+    fun httpsAddressesAreAcceptedWithoutPort() =
+        runTest {
+            val accepted =
+                listOf(
+                    "https://hotel.exemplo.com.br",
+                    "https://hotel.exemplo.com.br/",
+                    "https://hotel.exemplo.com.br:8443",
+                    "http://192.168.0.10:8088",
+                )
+            for (typed in accepted) {
+                val backend = FakeBackend()
+                val s = state(backend, server = typed)
+                s.submit {}
+                advanceUntilIdle()
+                assertEquals(1, backend.logins, typed)
+            }
+            val withPath = FakeBackend()
+            val s = state(withPath, server = "https://hotel.exemplo.com.br/api")
+            s.submit {}
+            advanceUntilIdle()
+            assertEquals("Informe só o endereço e a porta, sem caminho.", s.message)
+            for (typed in listOf("ftp://x", "hotel")) {
+                val backend = FakeBackend()
+                val invalid = state(backend, server = typed)
+                invalid.submit {}
+                advanceUntilIdle()
+                assertEquals(invalidServer, invalid.message, typed)
+                assertEquals(0, backend.logins, typed)
+            }
+        }
+
+    @Test
+    fun certificateFailureShowsTheCertificateMessage() =
+        runTest {
+            val backend =
+                FakeBackend().apply {
+                    loginResult = { throw ApiError.Network(SSLHandshakeException("PKIX path building failed")) }
+                    probeGate = CompletableDeferred(ProbeResult.Failed(certificateMessage))
+                }
+            val s = state(backend, server = "https://hotel.exemplo.com.br")
+            s.testConnection()
+            advanceUntilIdle()
+            assertEquals(certificateMessage, s.probeMessage)
+            s.submit {}
+            advanceUntilIdle()
+            assertEquals(certificateMessage, s.message)
         }
 
     @Test
