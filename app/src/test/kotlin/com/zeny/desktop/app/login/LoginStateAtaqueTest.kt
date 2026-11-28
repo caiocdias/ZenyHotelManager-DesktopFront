@@ -65,11 +65,11 @@ class LoginStateAtaqueTest {
         runTest {
             val cases =
                 mapOf(
-                    "http://h:8088/" to "http://h:8088",
-                    "http://h:8088//" to "http://h:8088",
-                    "  http://h:8088  " to "http://h:8088",
+                    "http://h.local:8088/" to "http://h.local:8088",
+                    "http://h.local:8088//" to "http://h.local:8088",
+                    "  http://h.local:8088  " to "http://h.local:8088",
                     "https://h" to "https://h",
-                    "HTTP://H:8088" to "HTTP://H:8088",
+                    "HTTP://H.local:8088" to "HTTP://H.local:8088",
                     "http://[::1]:8088" to "http://[::1]:8088",
                     "http://[::1]:8088/" to "http://[::1]:8088",
                 )
@@ -176,7 +176,7 @@ class LoginStateAtaqueTest {
             val s = state(backend, server = "ftp://h")
             s.testConnection()
             s.submit {}
-            s.server = "http://h:8088"
+            s.server = "http://h.local:8088"
             s.testConnection()
             s.submit {}
             advanceUntilIdle()
