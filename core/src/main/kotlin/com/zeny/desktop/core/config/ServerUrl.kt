@@ -9,7 +9,7 @@ enum class ServerUrlProblem {
     MALFORMED,
 
     /** `http://` para um host fora da rede local: a senha sairia sem criptografia. */
-    INSECURE_PUBLIC_HTTP,
+    PLAIN_HTTP_OUTSIDE_LAN,
 }
 
 /**
@@ -47,15 +47,15 @@ value class ServerUrl private constructor(
 
         /**
          * O problema de [raw] para levar credencial, ou `null` quando ele serve: [MALFORMED][ServerUrlProblem.MALFORMED]
-         * quando [parse] o recusa, e [INSECURE_PUBLIC_HTTP][ServerUrlProblem.INSECURE_PUBLIC_HTTP] para `http://` fora
-         * da rede local.
+         * quando [parse] o recusa, e [PLAIN_HTTP_OUTSIDE_LAN][ServerUrlProblem.PLAIN_HTTP_OUTSIDE_LAN] para
+         * `http://` fora da rede local.
          */
         fun check(raw: String?): ServerUrlProblem? {
             val url = parse(raw) ?: return ServerUrlProblem.MALFORMED
             val uri = URI(url.value)
             val host = uri.host.lowercase()
             return if (uri.scheme.lowercase() == "http" && !isLocalNetwork(host)) {
-                ServerUrlProblem.INSECURE_PUBLIC_HTTP
+                ServerUrlProblem.PLAIN_HTTP_OUTSIDE_LAN
             } else {
                 null
             }

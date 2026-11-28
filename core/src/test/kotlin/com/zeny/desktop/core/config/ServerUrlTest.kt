@@ -32,9 +32,9 @@ class ServerUrlTest {
         assertNull(ServerUrl.check(raw), "não deveria apontar problema: $raw")
     }
 
-    private fun assertInsecure(raw: String) {
+    private fun assertPlainHttpRefused(raw: String) {
         assertNotNull(ServerUrl.parse(raw), "parse segue estrutural: $raw")
-        assertEquals(ServerUrlProblem.INSECURE_PUBLIC_HTTP, ServerUrl.check(raw), raw)
+        assertEquals(ServerUrlProblem.PLAIN_HTTP_OUTSIDE_LAN, ServerUrl.check(raw), raw)
     }
 
     private fun assertMalformed(raw: String?) = assertEquals(ServerUrlProblem.MALFORMED, ServerUrl.check(raw), "$raw")
@@ -52,9 +52,9 @@ class ServerUrlTest {
     }
 
     @Test
-    fun publicHttpIsRefusedAsInsecure() {
+    fun publicHttpIsRefusedAsPlainHttp() {
         listOf("http://hotel.exemplo.com", "http://8.8.8.8:8088", "http://servidor", "http://[::2]:8088")
-            .forEach(::assertInsecure)
+            .forEach(::assertPlainHttpRefused)
     }
 
     @Test
@@ -75,7 +75,7 @@ class ServerUrlTest {
             "http://192.169.0.1",
             "http://11.0.0.1",
             "http://010.0.0.1",
-        ).forEach(::assertInsecure)
+        ).forEach(::assertPlainHttpRefused)
         listOf("http://192.168.0.256", "http://10.0.0").forEach(::assertMalformed)
     }
 
@@ -86,7 +86,7 @@ class ServerUrlTest {
             "http://192.168.0.10.exemplo.com",
             "http://exemplo.local.com.br",
             "http://10.0.0.1.nip.io",
-        ).forEach(::assertInsecure)
+        ).forEach(::assertPlainHttpRefused)
         assertMalformed("http://.local")
         assertAccepted("http://RECEPCAO.LOCAL:8088")
     }

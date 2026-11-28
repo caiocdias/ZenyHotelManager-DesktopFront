@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import java.net.URI
 
 private const val INVALID_SERVER = "Endereço inválido. Use https://endereço ou http://endereço:porta."
-private const val INSECURE_SERVER = "Endereço sem criptografia fora da rede local. Use https://endereço."
+private const val PLAIN_HTTP_SERVER = "Endereço sem criptografia fora da rede local. Use https://endereço."
 private const val SERVER_WITH_PATH = "Informe só o endereço e a porta, sem caminho."
 private const val BLANK_LOGIN = "Informe o login."
 private const val BLANK_PASSWORD = "Informe a senha."
@@ -133,7 +133,7 @@ class LoginState(
         when {
             url == null -> INVALID_SERVER
             hasPath(url) -> SERVER_WITH_PATH
-            ServerUrl.check(url.value) == ServerUrlProblem.INSECURE_PUBLIC_HTTP -> INSECURE_SERVER
+            ServerUrl.check(url.value) == ServerUrlProblem.PLAIN_HTTP_OUTSIDE_LAN -> PLAIN_HTTP_SERVER
             else -> null
         }
 
