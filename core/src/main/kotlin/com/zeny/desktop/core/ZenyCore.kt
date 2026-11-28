@@ -29,6 +29,7 @@ import com.zeny.desktop.core.facade.OutOfOrderFacade
 import com.zeny.desktop.core.facade.PaymentsFacade
 import com.zeny.desktop.core.facade.PendingFacade
 import com.zeny.desktop.core.facade.RateCatalogFacade
+import com.zeny.desktop.core.facade.RatePricingFacade
 import com.zeny.desktop.core.facade.RateRegistryFacade
 import com.zeny.desktop.core.facade.RatesFacade
 import com.zeny.desktop.core.facade.ReservationsFacade
@@ -123,6 +124,7 @@ class ZenyCore internal constructor(
     val roomRegistry: RoomRegistryFacade = RoomRegistryFacade(sdkApis.rooms, sdkExecutor)
     val rateRegistry: RateRegistryFacade = RateRegistryFacade(sdkApis.rates, sdkExecutor)
     val rateCatalog: RateCatalogFacade = RateCatalogFacade(sdkApis.rates, sdkExecutor)
+    val ratePricing: RatePricingFacade = RatePricingFacade(sdkApis.rates, sdkExecutor)
     val outOfOrder: OutOfOrderFacade = OutOfOrderFacade(sdkApis.rooms, sdkExecutor)
     val reservations: ReservationsFacade = ReservationsFacade(sdkApis.reservations, sdkApis.frontdesk, sdkExecutor)
     val bookings: BookingsFacade = BookingsFacade(sdkApis.reservations, sdkExecutor)
