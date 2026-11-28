@@ -62,7 +62,7 @@ class RestrictionGridState(
         private set
     var roomTypeId by mutableStateOf("")
         private set
-    var month by mutableStateOf(YearMonth.from(today()))
+    var month: YearMonth by mutableStateOf(YearMonth.from(today()))
         private set
     var days by mutableStateOf<List<RestrictionDay>>(emptyList())
         private set
