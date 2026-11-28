@@ -65,9 +65,9 @@
 
 **Interfaces:**
 - Produces (no `core`, `com.zeny.desktop.core.config`):
-  - `enum class ServerUrlProblem { MALFORMED, INSECURE_PUBLIC_HTTP }`;
+  - `enum class ServerUrlProblem { MALFORMED, PLAIN_HTTP_OUTSIDE_LAN }`;
   - `ServerUrl.check(raw: String?): ServerUrlProblem?` — `null` quando o endereço é estruturalmente válido e não é `http://` fora da rede local. `parse(raw)` segue estrutural, sem mudança. A regra vale onde o endereço entra para levar credencial: o `LoginState` (entrar e testar) e o `ServerUrlResolver` (valor inicial: candidato com `check != null` é pulado). O `demo-seed` fica fora (ferramenta de desenvolvimento, fora do pacote de produção). `http://[::1]` (loopback IPv6) é aceito como o `localhost`. (Ruling R3 e R4 do ledger, depois do BLOCKED da primeira rodada: a regra no `parse` quebrava ~120 arquivos de teste.)
-- Consumes: nada de outra fatia. O `LoginState` mostra a mensagem fixa quando `check` devolve `INSECURE_PUBLIC_HTTP` e mantém `INVALID_SERVER` para `MALFORMED`.
+- Consumes: nada de outra fatia. O `LoginState` mostra a mensagem fixa quando `check` devolve `PLAIN_HTTP_OUTSIDE_LAN` e mantém `INVALID_SERVER` para `MALFORMED`.
 
 ### Task 2: Fechamento do dia que sobrevive à troca de área
 
