@@ -184,7 +184,10 @@ internal class HousekeepingWriter(
 
 private fun key(naturalKey: String) = LoadRules.normalized(naturalKey)
 
-/** O `PUT` da mescla, se ela muda algo; no `412`, relê e mescla de novo sobre a leitura nova, uma vez só. */
+/**
+ * O `PUT` da mescla, se ela muda algo; no `412`, relê e mescla de novo sobre a leitura nova, uma vez só. Devolve se
+ * algum `PUT` gravou: a releitura que já traz os valores do arquivo não grava nada.
+ */
 private suspend fun LoadGateway.putMerged(
     id: String,
     read: CleaningTypeRead,
@@ -193,16 +196,16 @@ private suspend fun LoadGateway.putMerged(
 ): Boolean {
     val body = read.type.merged(wanted, templateId)
     if (body == read.type.asWrite()) return false
-    try {
+    return try {
         updateCleaningType(id, read.etag, body)
+        true
     } catch (
         @Suppress("SwallowedException") e: ApiError.PreconditionFailed,
     ) {
         val again = cleaningType(id)
         val merged = again.type.merged(wanted, templateId)
-        if (merged != again.type.asWrite()) updateCleaningType(id, again.etag, merged)
+        (merged != again.type.asWrite()).also { if (it) updateCleaningType(id, again.etag, merged) }
     }
-    return true
 }
 
 /** Os campos que o arquivo define e que divergem do lido: vão com o valor lido, e o relatório os cita. */

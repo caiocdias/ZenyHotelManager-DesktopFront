@@ -140,6 +140,26 @@ class LoadRunnerCleaningTypeTest {
         }
 
     @Test
+    fun preconditionFailedWhoseRereadAlreadyHasTheFileValuesIsReportedAsExisting() =
+        runTest {
+            var concurrent = true
+            gateway.beforeUpdate = { found ->
+                if (concurrent) {
+                    concurrent = false
+                    found.type =
+                        found.type.copy(
+                            credits =
+                                listOf(CreditFound("rt-std", 2), CreditFound("rt-lux", 6), CreditFound("rt-master", 5)),
+                        )
+                    found.version++
+                }
+            }
+            val outcome = load(checkoutFile())
+            assertEquals(1, gateway.updates.size, "sem o segundo PUT")
+            assertEquals("já existia", status(outcome))
+        }
+
+    @Test
     fun secondPreconditionFailedGivesUp() =
         runTest {
             gateway.beforeUpdate = { it.version++ }
