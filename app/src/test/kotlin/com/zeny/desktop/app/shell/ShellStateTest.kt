@@ -832,6 +832,81 @@ class ShellStateTest {
         }
 
     @Test
+    fun selectingAnAreaRereadsTheBusinessDate() =
+        runTest {
+            // A Governanta: sem `endofday.runs.read`, nenhuma assinatura relê a data depois da virada.
+            val source = FakeEndOfDaySource()
+            val connection = withEndOfDay(source, setOf("rooms.status.read", "housekeeping.tasks.read"))
+            val state = loaded(connection)
+            assertEquals(0, source.subscriptions)
+            assertEquals("07/03/2026", state.businessDate)
+            assertEquals(1, connection.businessDateCalls)
+
+            connection.businessDate = { date(8) }
+            state.select(Area.HOUSEKEEPING)
+            advanceUntilIdle()
+
+            assertEquals(Area.HOUSEKEEPING, state.selected)
+            assertEquals("08/03/2026", state.businessDate)
+            assertEquals(2, connection.businessDateCalls)
+            assertEquals(1, connection.meCalls, "a troca de área releu o me")
+
+            connection.businessDate = { throw ApiError.Network(IOException("caiu")) }
+            state.select(Area.HOUSEKEEPING)
+            advanceUntilIdle()
+            assertEquals("08/03/2026", state.businessDate, "a falha apagou a data mostrada")
+            assertNull(state.error)
+
+            val calls = connection.businessDateCalls
+            state.select(Area.MANAGEMENT)
+            advanceUntilIdle()
+            assertEquals(calls, connection.businessDateCalls, "a área fora do menu releu a data")
+
+            state.close()
+        }
+
+    @Test
+    fun staleBusinessDateReadDoesNotWin() =
+        runTest {
+            val source = FakeEndOfDaySource()
+            val connection = withEndOfDay(source)
+            val state = loaded(connection)
+
+            // A releitura ao entrar na área sai antes da virada e responde depois da do tópico.
+            val late = CompletableDeferred<Unit>()
+            connection.businessDate = {
+                late.await()
+                date(7)
+            }
+            state.select(Area.HOUSEKEEPING)
+            advanceUntilIdle()
+            connection.businessDate = { date(8) }
+            source.emit(runEvent(version = 3))
+            advanceUntilIdle()
+            assertEquals("08/03/2026", state.businessDate)
+            late.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("08/03/2026", state.businessDate, "a releitura velha voltou a data")
+
+            // A mesma coisa contra a releitura pedida pela área (a tarefa de data mais nova da governança).
+            val older = CompletableDeferred<Unit>()
+            connection.businessDate = {
+                older.await()
+                date(8)
+            }
+            state.select(Area.HOUSEKEEPING)
+            advanceUntilIdle()
+            connection.businessDate = { date(9) }
+            state.refreshBusinessDate()
+            advanceUntilIdle()
+            older.complete(Unit)
+            advanceUntilIdle()
+            assertEquals("09/03/2026", state.businessDate, "a releitura velha voltou a data")
+
+            state.close()
+        }
+
+    @Test
     fun firstReadyRefreshesTheTopDate() =
         runTest {
             val source = FakeEndOfDaySource()
