@@ -1,0 +1,114 @@
+package com.zeny.desktop.app.management
+
+import com.zeny.desktop.core.facade.HotelInput
+import com.zeny.desktop.core.facade.HotelVersion
+import com.zeny.desktop.core.facade.LogoUpload
+import com.zeny.desktop.sdk.model.AddressDto
+import com.zeny.desktop.sdk.model.HotelResponse
+import com.zeny.desktop.sdk.model.OperationalSettingsDto
+import com.zeny.desktop.sdk.model.PolicySettingsDto
+import com.zeny.desktop.sdk.model.TaxSettingsDto
+import de.quati.kotlin.util.Option
+import kotlin.uuid.Uuid
+
+internal const val LOGO_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f01"
+internal const val NEW_LOGO_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f02"
+
+internal val ADDRESS =
+    AddressDto(
+        city = "Gramado",
+        district = "Centro",
+        ibgeCityCode = "4309100",
+        number = "10",
+        postalCode = "95670000",
+        state = AddressDto.State.RS,
+        street = "Rua das Hortênsias",
+    )
+
+/** Um hotel já configurado, com [logo] (ou sem). */
+internal fun configuredHotel(
+    tradeName: String = "Hotel Teste",
+    logo: String? = LOGO_ID,
+) = HotelResponse(
+    address = Option.Some(ADDRESS),
+    cadastur = Option.Some(null),
+    cnpj = Option.Some("11222333000181"),
+    configured = true,
+    id = Uuid.random(),
+    legalName = Option.Some("Hotel Teste Ltda"),
+    logoFileId = Option.Some(logo?.let { Uuid.parse(it) }),
+    municipalRegistration = Option.Some("123"),
+    taxRegime = Option.Some(HotelResponse.TaxRegime.SIMPLES_NACIONAL),
+    timezone = "America/Sao_Paulo",
+    tradeName = Option.Some(tradeName),
+    updatedAt = "2026-11-27T10:00:00Z",
+)
+
+/** O hotel que ainda não foi configurado: só o fuso vem preenchido. */
+internal fun unconfiguredHotel() =
+    HotelResponse(
+        configured = false,
+        id = Uuid.random(),
+        timezone = "America/Fortaleza",
+        updatedAt = "2026-11-27T10:00:00Z",
+    )
+
+/** A fonte falsa dos dados do hotel; as leituras e as escritas são trocáveis e ficam registradas. */
+internal class FakeHotelSettingsSource : HotelSettingsSource {
+    var hotel: () -> HotelVersion<HotelResponse> = { HotelVersion(configuredHotel(), "\"1\"") }
+    var update: (HotelInput, String) -> HotelVersion<HotelResponse> =
+        { _, _ -> HotelVersion(configuredHotel(), "\"2\"") }
+    var upload: () -> String = { NEW_LOGO_ID }
+    var download: (String) -> ByteArray = { error("não usado") }
+    val updates = mutableListOf<Pair<HotelInput, String>>()
+    val uploads = mutableListOf<Pair<LogoUpload, String>>()
+    val downloads = mutableListOf<String>()
+    var reads = 0
+
+    override suspend fun hotel(): HotelVersion<HotelResponse> {
+        reads++
+        return hotel.invoke()
+    }
+
+    override suspend fun updateHotel(
+        input: HotelInput,
+        etag: String,
+    ): HotelVersion<HotelResponse> {
+        updates += input to etag
+        return update(input, etag)
+    }
+
+    override suspend fun uploadLogo(
+        input: LogoUpload,
+        clientFileId: String,
+    ): String {
+        uploads += input to clientFileId
+        return upload()
+    }
+
+    override suspend fun downloadLogo(fileId: String): ByteArray {
+        downloads += fileId
+        return download(fileId)
+    }
+
+    override suspend fun operationalSettings(): HotelVersion<OperationalSettingsDto> = error("não usado")
+
+    override suspend fun updateOperationalSettings(
+        value: OperationalSettingsDto,
+        etag: String,
+    ): HotelVersion<OperationalSettingsDto> = error("não usado")
+
+    override suspend fun policies(): HotelVersion<PolicySettingsDto> = error("não usado")
+
+    override suspend fun updatePolicies(
+        value: PolicySettingsDto,
+        etag: String,
+    ): HotelVersion<PolicySettingsDto> = error("não usado")
+
+    override suspend fun taxSettings(): HotelVersion<TaxSettingsDto> = error("não usado")
+
+    override suspend fun updateTaxSettings(
+        value: TaxSettingsDto,
+        etag: String,
+    ): HotelVersion<TaxSettingsDto> = error("não usado")
+}

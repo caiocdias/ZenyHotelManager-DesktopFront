@@ -90,7 +90,7 @@ class AreasTest {
     }
 
     @Test
-    fun receptionistSeesFrontOfficeNotManagement() {
+    fun receptionistSeesFrontOfficeAndTheReadOnlyHotelSection() {
         val seen = ids(visibleAreas(receptionist, Area.entries.toSet(), devMode = false))
 
         assertEquals(
@@ -101,17 +101,26 @@ class AreasTest {
                 Area.GUESTS,
                 Area.HOUSEKEEPING,
                 Area.END_OF_DAY,
+                Area.MANAGEMENT,
             ),
             seen,
         )
-        assertFalse(Area.MANAGEMENT in seen)
+    }
+
+    @Test
+    fun managementIsImplementedAndOfferedWithHotelSettingsReadAlone() {
+        assertTrue(Area.MANAGEMENT in IMPLEMENTED_AREAS)
+        assertEquals(
+            listOf(Area.MANAGEMENT),
+            ids(visibleAreas(setOf("hotel.settings.read"), IMPLEMENTED_AREAS, devMode = false)),
+        )
     }
 
     @Test
     fun managerSeesManagement() {
         assertTrue(Area.MANAGEMENT in ids(visibleAreas(manager, Area.entries.toSet(), devMode = false)))
-        val withoutPlans = manager - "rates.plans.manage"
-        assertFalse(Area.MANAGEMENT in ids(visibleAreas(withoutPlans, Area.entries.toSet(), devMode = false)))
+        val withoutAny = manager - "rates.plans.manage" - "hotel.settings.read"
+        assertFalse(Area.MANAGEMENT in ids(visibleAreas(withoutAny, Area.entries.toSet(), devMode = false)))
     }
 
     @Test
@@ -238,7 +247,7 @@ class AreasTest {
     }
 
     @Test
-    fun everyAreaButManagementIsImplemented() {
+    fun everyAreaIsImplemented() {
         assertEquals(
             setOf(
                 Area.RECEPTION,
@@ -249,6 +258,7 @@ class AreasTest {
                 Area.CHECKLISTS,
                 Area.SCHEDULE,
                 Area.END_OF_DAY,
+                Area.MANAGEMENT,
             ),
             IMPLEMENTED_AREAS,
         )

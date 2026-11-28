@@ -92,11 +92,12 @@ class ShellScreenUiTest {
         }
 
     @Test
-    fun devModeListsMappedAreasAsComingSoon() =
+    fun devModeListsEveryAreaWithoutComingSoonMarks() =
         runComposeUiTest {
             shell(FakeConnection(me = { withManagement }), devMode = true)
 
-            onNodeWithText("Gestão (em breve)").assertExists()
+            onNodeWithText("Gestão").assertExists()
+            onNodeWithText("Gestão (em breve)").assertDoesNotExist()
             onNodeWithText("Hóspedes").assertExists()
             onNodeWithText("Governança").assertExists()
             onNodeWithText("Recepção (em breve)").assertDoesNotExist()
@@ -104,11 +105,11 @@ class ShellScreenUiTest {
         }
 
     @Test
-    fun releaseHidesAreasWithoutScreen() =
+    fun releaseShowsManagementNowThatItHasAScreen() =
         runComposeUiTest {
             shell(FakeConnection(me = { withManagement }), devMode = false)
 
-            onNodeWithText("Gestão", substring = true).assertDoesNotExist()
+            onNodeWithText("Gestão").assertExists()
             onNodeWithText("Hóspedes").assertExists()
             onNodeWithText("Governança").assertExists()
             onNodeWithText("Selecione uma área no menu.").assertExists()

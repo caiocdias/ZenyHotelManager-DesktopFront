@@ -1,9 +1,11 @@
 package com.zeny.desktop.app.shell
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -11,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zeny.desktop.design.feedback.EmptyState
@@ -22,6 +26,7 @@ import com.zeny.desktop.design.theme.ZenyColors
 
 private const val NO_SCREENS_YET = "As telas do seu perfil chegam nas próximas versões."
 private const val PICK_AN_AREA = "Selecione uma área no menu."
+private val LOGO_HEIGHT = 32.dp
 
 /**
  * Casca do app: menu das áreas que o usuário vê (as sem tela com "(em breve)", só no modo de desenvolvimento da
@@ -71,6 +76,14 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        state.logo?.let {
+            Image(
+                it,
+                contentDescription = "Logotipo do hotel",
+                modifier = Modifier.height(LOGO_HEIGHT).testTag("shell-logo"),
+                contentScale = ContentScale.Fit,
+            )
+        }
         // Nome longo do hotel ou do usuário encolhe com reticências; a data e "Sair" ficam sempre à vista.
         Text(
             state.hotelName,

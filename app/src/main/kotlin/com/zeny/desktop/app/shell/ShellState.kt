@@ -3,8 +3,11 @@ package com.zeny.desktop.app.shell
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import com.zeny.desktop.app.files.decodeImage
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.design.input.DateInput
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +59,7 @@ sealed interface ShiftIndicator {
  * assinatura nasce com o conjunto e termina no `reload` e no `close`) e, no primeiro `ready` da assinatura, a cada
  * `endofday.run` e a cada `reset`, relê só a data operacional do topo, em qualquer área ([refreshBusinessDate]).
  */
+@Suppress("TooManyFunctions") // as leituras da casca: me, data, hotel (nome e logotipo), turno e o fechamento do dia
 class ShellState(
     private val connection: ServerConnection,
     private val devMode: Boolean,
@@ -67,6 +71,13 @@ class ShellState(
     var error by mutableStateOf<ApiError?>(null)
         private set
     var hotelName by mutableStateOf("")
+        private set
+
+    /**
+     * O logotipo do hotel no topo; nulo sem `logoFileId`, sem a porta do logotipo, com a leitura negada ou falha, e
+     * com bytes que não são uma imagem aceita (o topo mostra só o nome, sem erro).
+     */
+    var logo by mutableStateOf<ImageBitmap?>(null)
         private set
 
     /** `dd/MM/aaaa`, direto da data de negócio, sem fuso. */
@@ -123,7 +134,7 @@ class ShellState(
         permissions = null
         user = null
         shift = ShiftIndicator.Hidden
-        hotelRead = scope.launch { hotelName = readHotelName() }
+        readHotel()
         load =
             scope.launch {
                 try {
@@ -162,6 +173,16 @@ class ShellState(
         shiftRead?.cancel()
         endOfDayEvents?.cancel()
         dateRead?.cancel()
+    }
+
+    /**
+     * Relê o nome e o logotipo do topo (a aba "Dados" da Gestão chama depois de salvar); a leitura anterior em voo é
+     * cancelada. Não faz nada depois do [close].
+     */
+    fun refreshHotel() {
+        if (closed) return
+        hotelRead?.cancel()
+        readHotel()
     }
 
     /**
@@ -251,14 +272,42 @@ class ShellState(
     private fun RealtimeEvent.isRunChange() =
         this is RealtimeEvent.Message && topic == END_OF_DAY_TOPIC && type == RUN_EVENT
 
-    private suspend fun readHotelName(): String =
+    private fun readHotel() {
+        hotelRead =
+            scope.launch {
+                val info = readHotelInfo()
+                val read = info?.let { readLogo(it.logoFileId) }
+                // A resposta de uma leitura cancelada (reload, close ou outra releitura) não sobrescreve o topo.
+                currentCoroutineContext().ensureActive()
+                hotelName = info?.let(::nameOf) ?: UNKNOWN_HOTEL
+                logo = read
+            }
+    }
+
+    private fun nameOf(info: HotelInfo): String =
+        info.tradeName ?: if (info.configured) UNKNOWN_HOTEL else UNCONFIGURED_HOTEL
+
+    private suspend fun readHotelInfo(): HotelInfo? =
         try {
-            val hotel = connection.hotel()
-            hotel.tradeName ?: if (hotel.configured) UNKNOWN_HOTEL else UNCONFIGURED_HOTEL
+            connection.hotel()
         } catch (
             @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
         ) {
             currentCoroutineContext().ensureActive()
-            UNKNOWN_HOTEL
+            null
         }
+
+    /** O logotipo decodificado, ou `null` por qualquer razão de não haver um (nunca derruba a casca). */
+    private suspend fun readLogo(fileId: String?): ImageBitmap? {
+        val source = connection.hotelSettingsSource()
+        if (fileId == null || source == null) return null
+        return try {
+            decodeImage(source.downloadLogo(fileId))
+        } catch (
+            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
 }

@@ -15,6 +15,7 @@ import com.zeny.desktop.app.housekeeping.Housekeeper
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
+import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
 import com.zeny.desktop.app.reception.GuestPick
@@ -79,10 +80,13 @@ import com.zeny.desktop.core.facade.GuestProfileEdit
 import com.zeny.desktop.core.facade.GuestVersion
 import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
+import com.zeny.desktop.core.facade.HotelInput
+import com.zeny.desktop.core.facade.HotelVersion
 import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.LocationHistoryEntry
+import com.zeny.desktop.core.facade.LogoUpload
 import com.zeny.desktop.core.facade.LostAndFoundItem
 import com.zeny.desktop.core.facade.LostAndFoundRequest
 import com.zeny.desktop.core.facade.Me
@@ -148,10 +152,13 @@ import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
 import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
+import com.zeny.desktop.sdk.model.HotelResponse
 import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
+import com.zeny.desktop.sdk.model.OperationalSettingsDto
 import com.zeny.desktop.sdk.model.OutOfOrderResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
+import com.zeny.desktop.sdk.model.PolicySettingsDto
 import com.zeny.desktop.sdk.model.PostingResponse
 import com.zeny.desktop.sdk.model.PreAuthorizationCaptureResponse
 import com.zeny.desktop.sdk.model.QuoteResponse
@@ -167,6 +174,7 @@ import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
+import com.zeny.desktop.sdk.model.TaxSettingsDto
 import com.zeny.desktop.sdk.model.TraceResponse
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
 import com.zeny.desktop.sdk.model.TransferResponse
@@ -295,6 +303,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os achados e perdidos da Governança; `null` quando a conexão não os oferece (a aba "Achados" não existe). */
     fun occurrencesSource(): OccurrencesSource? = null
+
+    /** Os dados, os parâmetros e o logotipo do hotel; `null` quando a conexão não os oferece (a seção não existe). */
+    fun hotelSettingsSource(): HotelSettingsSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -1328,6 +1339,48 @@ class CoreConnection(
      * `core.rooms`, as áreas sobre `core.housekeeping` e o dia do hotel (o fuso) sobre `core.hotel`.
      */
     override fun occurrencesSource(): OccurrencesSource = occurrences
+
+    private val hotelSettings =
+        object : HotelSettingsSource {
+            override suspend fun hotel(): HotelVersion<HotelResponse> = core.hotelSettings.hotel()
+
+            override suspend fun updateHotel(
+                input: HotelInput,
+                etag: String,
+            ): HotelVersion<HotelResponse> = core.hotelSettings.updateHotel(input, etag)
+
+            override suspend fun operationalSettings(): HotelVersion<OperationalSettingsDto> =
+                core.hotelSettings.operationalSettings()
+
+            override suspend fun updateOperationalSettings(
+                value: OperationalSettingsDto,
+                etag: String,
+            ): HotelVersion<OperationalSettingsDto> = core.hotelSettings.updateOperationalSettings(value, etag)
+
+            override suspend fun policies(): HotelVersion<PolicySettingsDto> = core.hotelSettings.policies()
+
+            override suspend fun updatePolicies(
+                value: PolicySettingsDto,
+                etag: String,
+            ): HotelVersion<PolicySettingsDto> = core.hotelSettings.updatePolicies(value, etag)
+
+            override suspend fun taxSettings(): HotelVersion<TaxSettingsDto> = core.hotelSettings.taxSettings()
+
+            override suspend fun updateTaxSettings(
+                value: TaxSettingsDto,
+                etag: String,
+            ): HotelVersion<TaxSettingsDto> = core.hotelSettings.updateTaxSettings(value, etag)
+
+            override suspend fun uploadLogo(
+                input: LogoUpload,
+                clientFileId: String,
+            ): String = core.hotelSettings.uploadLogo(input, clientFileId)
+
+            override suspend fun downloadLogo(fileId: String): ByteArray = core.hotelSettings.downloadLogo(fileId)
+        }
+
+    /** Os dados e os parâmetros do hotel e o logotipo (também o do topo da casca) sobre `core.hotelSettings`. */
+    override fun hotelSettingsSource(): HotelSettingsSource = hotelSettings
 
     override fun close() = core.close()
 }
