@@ -22,7 +22,7 @@ import java.math.BigDecimal
 private const val FIELD_BASE = "basePlanId"
 private const val FIELD_VALUE = "value"
 private val PERCENT_FORMAT = Regex("""^[+-]?\d{1,3}(?:,\d{1,4})?$""")
-private val AMOUNT_FORMAT = Regex("""^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$""")
+private val AMOUNT_FORMAT = Regex("""^[+-]?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$""")
 private val PERCENT_FLOOR = BigDecimal(-100)
 private val AMOUNT_LIMIT = BigDecimal(1_000_000)
 
@@ -43,7 +43,7 @@ internal object DerivationNumbers {
         return decimal.takeIf { BigDecimal(it) > PERCENT_FLOOR }
     }
 
-    /** Valor de -1.000.000,00 a 1.000.000,00, com até 2 casas. */
+    /** Valor de -1.000.000,00 a 1.000.000,00, com até 2 casas; o milhar com ponto não começa em zero (`0.500`). */
     fun amount(text: String): String? {
         val typed = text.trim()
         if (!AMOUNT_FORMAT.matches(typed)) return null

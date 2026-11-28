@@ -123,6 +123,25 @@ class RatePlanDerivationStateTest {
         }
 
     @Test
+    fun leadingZeroThousandsIsRefused() =
+        runTest {
+            assertNull(DerivationNumbers.amount("0.500"))
+            assertNull(DerivationNumbers.amount("-0.500,00"))
+            assertNull(DerivationNumbers.amount("00.500"))
+            assertEquals("1500", DerivationNumbers.amount("1.500"))
+            assertEquals("0.50", DerivationNumbers.amount("0,50"))
+            assertEquals("500", DerivationNumbers.amount("500"))
+
+            val source = FakeRateRegistrySource()
+            val state = state(source)
+            state.amount("0.500")
+            state.submit()
+            runCurrent()
+            assertTrue(source.derivationCalls.isEmpty())
+            assertEquals(RateRegistryText.INVALID_AMOUNT, state.fieldErrors.getValue("value"))
+        }
+
+    @Test
     fun invalidValueNeverGoesToTheNetworkAndDoesNotEchoTheTypedText() =
         runTest {
             val source = FakeRateRegistrySource()
