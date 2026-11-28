@@ -270,7 +270,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E16 | Conexão HTTPS, pacote de produção e roteiro de inauguração | #concluida | — | Login e SSE por `https://` com a cadeia padrão do JDK, pacote de produção sem seed e o roteiro de inauguração contra a VPS |
-| E18 | Correções da verificação de 28/11 | #pendente | — | Fechamento do dia sem cancelamento silencioso, `http://` só na rede local, virada do dia sem permissão de fechamento, roteiro e `Zeny.cmd` completos |
+| E18 | Correções da verificação de 28/11 | #em-andamento | — | Fechamento do dia sem cancelamento silencioso, `http://` só na rede local, virada do dia sem permissão de fechamento, roteiro e `Zeny.cmd` completos |
 | E17 | Carga inicial de implantação | #pendente | — | Carga idempotente pela API, a partir de um arquivo do usuário, da configuração sem tela no recorte |
 
 **Gate**
@@ -1331,7 +1331,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E18 — Correções da verificação de 28/11 — #pendente
+## E18 — Correções da verificação de 28/11 — #em-andamento
 
 **Objetivo:** corrigir os três defeitos Importantes e as lacunas do roteiro e do pacote achados na verificação independente de 2026-11-28 (sobre a `main` em `34ed598`, intervalo `e042c89..34ed598`), antes da tag de inauguração.
 
