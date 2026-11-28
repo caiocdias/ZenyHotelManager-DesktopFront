@@ -243,7 +243,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E05 | Usuários, roles e sessões | #pendente | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
-| E06 | Dados e parâmetros do hotel | #pendente | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
+| E06 | Dados e parâmetros do hotel | #em-andamento | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
 | E07 | Financeiro: caixas, códigos e roteamento | #pendente | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
 
 **Bloco C — Operação, pessoal e conformidade**
@@ -533,7 +533,7 @@ Todo usuário vê e revoga as próprias sessões.
 
 ---
 
-## E06 — Dados e parâmetros do hotel — #pendente
+## E06 — Dados e parâmetros do hotel — #em-andamento
 
 **Objetivo:** o administrador edita os dados do hotel, com o logotipo enviado como arquivo, os parâmetros operacionais, as políticas (horários de check-in e check-out, early e late) e as taxas. O topo do app mostra o logotipo.
 
