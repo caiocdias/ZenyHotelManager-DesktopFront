@@ -1,6 +1,7 @@
 package com.zeny.desktop.core.facade
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.sanitizedNetworkCause
 import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.CursorPager
 import com.zeny.desktop.core.http.Intent
@@ -470,7 +471,7 @@ class ReservationsFacade internal constructor(
         try {
             block()
         } catch (e: ApiError.Network) {
-            throw ApiError.Network(SearchFailure(e.cause?.let { it::class.qualifiedName }))
+            throw ApiError.Network(sanitizedNetworkCause(e.cause, ::SearchFailure))
         } catch (e: ApiError.IncompatibleResponse) {
             throw ApiError.IncompatibleResponse(SearchFailure(e.cause?.message))
         }

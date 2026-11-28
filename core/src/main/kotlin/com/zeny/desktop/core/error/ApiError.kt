@@ -13,11 +13,27 @@ private const val CERTIFICATE_MESSAGE =
 
 private const val MAX_CAUSE_DEPTH = 16
 
+private fun causeChain(cause: Throwable): Sequence<Throwable> =
+    generateSequence(cause) { current -> current.cause?.takeIf { it !== current } }.take(MAX_CAUSE_DEPTH)
+
 /** Mensagem de certificado se a falha de TLS está na cadeia de causas; o texto da causa nunca entra nela. */
-private fun networkMessage(cause: Throwable): String {
-    val chain = generateSequence(cause) { current -> current.cause?.takeIf { it !== current } }
-    return if (chain.take(MAX_CAUSE_DEPTH).any(::isCertificateFailure)) CERTIFICATE_MESSAGE else NETWORK_MESSAGE
-}
+private fun networkMessage(cause: Throwable): String =
+    if (causeChain(cause).any(::isCertificateFailure)) CERTIFICATE_MESSAGE else NETWORK_MESSAGE
+
+/**
+ * A causa de uma `Network` sem a mensagem original (que pode ter URL, token ou termo buscado): `SSLHandshakeException`
+ * vazia se a cadeia tem falha de certificado, para a mensagem de certificado sobreviver; senão, [plain] com o nome da
+ * classe da causa original.
+ */
+internal fun sanitizedNetworkCause(
+    original: Throwable?,
+    plain: (className: String?) -> Throwable,
+): Throwable =
+    if (original != null && causeChain(original).any(::isCertificateFailure)) {
+        SSLHandshakeException(null)
+    } else {
+        plain(original?.let { it::class.qualifiedName })
+    }
 
 private fun isCertificateFailure(e: Throwable): Boolean =
     e is SSLHandshakeException ||
