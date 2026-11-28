@@ -110,19 +110,17 @@ private fun resolved(
 private fun refused(
     errors: List<LoadError>,
     err: PrintStream,
-) {
+) = refusalLines(errors).forEach(err::println)
+
+/** O arquivo recusado (na fase 1 ou na 2): a contagem e uma linha `caminho: mensagem` por erro. */
+internal fun refusalLines(errors: List<LoadError>): List<String> {
     val count = if (errors.size == 1) "1 erro" else "${errors.size} erros"
-    err.println("Arquivo de carga recusado; nada foi gravado ($count):")
-    errors.forEach { err.println("  ${it.path}: ${it.message}") }
+    return listOf("Arquivo de carga recusado; nada foi gravado ($count):") +
+        errors.map { "  ${it.path}: ${it.message}" }
 }
 
-/** A gravação no servidor (fases 2 e 3) entra na próxima fatia; até lá, o arquivo válido não é carregado. */
-private val loadNotAvailable: suspend (LoadConfig, LoadFile, LoadSecretsResult.Ok, (String) -> Unit) -> Int =
-    { _, _, _, report ->
-        report("Arquivo de carga válido. A gravação no servidor ainda não está disponível nesta versão.")
-        FAILURE
-    }
-
 fun main(args: Array<String>) {
-    exitProcess(runLoadCli(args.toList(), System.getenv(), System.out, System.err, loadNotAvailable))
+    val load: suspend (LoadConfig, LoadFile, LoadSecretsResult.Ok, (String) -> Unit) -> Int =
+        { config, file, secrets, out -> LoadProgram.run(config, file, secrets, out) }
+    exitProcess(runLoadCli(args.toList(), System.getenv(), System.out, System.err, load))
 }
