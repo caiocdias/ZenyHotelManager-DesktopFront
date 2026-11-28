@@ -31,14 +31,18 @@ enum class GroupsTab(
 internal fun readsGroups(permissions: Set<String>): Boolean =
     RESERVATIONS_BLOCKS_READ in permissions || RESERVATIONS_AVAILABILITY_READ in permissions
 
-/** As abas que o perfil vê; os "Bloqueios" ainda não são oferecidos. */
+/** As abas que o perfil vê: "Bloqueios" com a leitura dos bloqueios, "Inventário" com a da disponibilidade. */
 private fun tabsOf(permissions: Set<String>): List<GroupsTab> =
-    listOfNotNull(GroupsTab.INVENTORY.takeIf { RESERVATIONS_AVAILABILITY_READ in permissions })
+    listOfNotNull(
+        GroupsTab.BLOCKS.takeIf { RESERVATIONS_BLOCKS_READ in permissions },
+        GroupsTab.INVENTORY.takeIf { RESERVATIONS_AVAILABILITY_READ in permissions },
+    )
 
 /**
- * A seção "Grupos" da "Gestão": a aba "Inventário" (com `reservations.availability.read`). As abas nascem com a chave
- * da porta, do [sessionId] e das [permissions] e fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só
- * leitura.
+ * A seção "Grupos" da "Gestão": as abas "Bloqueios" (com `reservations.blocks.read`) e "Inventário" (com
+ * `reservations.availability.read`). As abas nascem com a chave da porta, do [sessionId] e das [permissions] e
+ * fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura. Um bloqueio gravado faz o "Inventário"
+ * reler a grade que já mostra.
  */
 @Composable
 fun GroupsSection(
@@ -53,6 +57,16 @@ fun GroupsSection(
             if (GroupsTab.INVENTORY in tabs) InventoryState(source, scope, permissions) else null
         }
     DisposableEffect(inventory) { onDispose { inventory?.close() } }
+    val blocks =
+        remember(source, sessionId, permissions) {
+            if (GroupsTab.BLOCKS in tabs) {
+                RoomBlocksState(source, scope, permissions, onBlocksChanged = { inventory?.reload() })
+            } else {
+                null
+            }
+        }
+    DisposableEffect(blocks) { onDispose { blocks?.close() } }
+    val pickers = remember(source, permissions) { HolderPickers(source, permissions) }
     var chosen by remember(sessionId, permissions) { mutableStateOf(tabs.firstOrNull()) }
     val tab = chosen?.takeIf { it in tabs } ?: tabs.firstOrNull()
     if (tab == null) {
@@ -72,7 +86,7 @@ fun GroupsSection(
         }
         when (tab) {
             GroupsTab.INVENTORY -> inventory?.let { InventoryScreen(it) }
-            GroupsTab.BLOCKS -> Unit
+            GroupsTab.BLOCKS -> blocks?.let { RoomBlocksScreen(it, pickers) }
         }
     }
 }

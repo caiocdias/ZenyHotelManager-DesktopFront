@@ -138,6 +138,8 @@ import com.zeny.desktop.core.facade.ReservationVersion
 import com.zeny.desktop.core.facade.RestrictionChangeInput
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoleInput
+import com.zeny.desktop.core.facade.RoomBlockChangeInput
+import com.zeny.desktop.core.facade.RoomBlockInput
 import com.zeny.desktop.core.facade.RoomFeatureInput
 import com.zeny.desktop.core.facade.RoomInput
 import com.zeny.desktop.core.facade.RoomMoveInput
@@ -216,6 +218,7 @@ import com.zeny.desktop.sdk.model.RestrictionChangeResponse
 import com.zeny.desktop.sdk.model.RestrictionsResponse
 import com.zeny.desktop.sdk.model.RoleResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
+import com.zeny.desktop.sdk.model.RoomBlockResponse
 import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
 import com.zeny.desktop.sdk.model.RoomFeatureResponse
 import com.zeny.desktop.sdk.model.RoomMoveResponse
@@ -1875,6 +1878,34 @@ class CoreConnection(
                 from: LocalDate?,
                 to: LocalDate?,
             ): InventoryRecountResponse = inventory.recount(from, to)
+
+            override suspend fun blocks(
+                status: String?,
+                cursor: String?,
+                limit: Int,
+            ): Page<RoomBlockResponse> = core.roomBlocks.blocks(status, cursor, limit)
+
+            override suspend fun block(id: String): RegistryVersion<RoomBlockResponse> = core.roomBlocks.block(id)
+
+            override suspend fun createBlock(
+                input: RoomBlockInput,
+                intent: Intent,
+            ): RoomBlockResponse = core.roomBlocks.create(input, intent)
+
+            override suspend fun changeBlock(
+                id: String,
+                input: RoomBlockChangeInput,
+                etag: String,
+            ): RegistryVersion<RoomBlockResponse> = core.roomBlocks.change(id, input, etag)
+
+            override suspend fun ratePlans(): List<RatePlanResponse> =
+                core.rateRegistry.ratePlans().filter { it.active }
+
+            override suspend fun operationalDate(): LocalDate = core.hotel.businessDate().value
+
+            override fun holderGuestSource(): ReceptionSource = reception
+
+            override fun holderCompanySource(): GuestSource = guests
         }
 
     /** O inventário sobre `core.roomInventory`; os tipos de UH, sobre `core.roomRegistry`. */

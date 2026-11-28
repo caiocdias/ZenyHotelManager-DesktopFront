@@ -189,6 +189,11 @@ class InventoryState(
         }
     }
 
+    /** Relê a grade do tipo e do período já consultados, se houver (depois de um bloqueio novo, por exemplo). */
+    fun reload() {
+        if (!closed) shown?.let(::read)
+    }
+
     fun close() {
         closed = true
         jobs.cancel()

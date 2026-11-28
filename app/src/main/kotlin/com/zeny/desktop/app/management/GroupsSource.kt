@@ -1,9 +1,18 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.app.guests.GuestSource
+import com.zeny.desktop.app.reception.ReceptionSource
 import com.zeny.desktop.core.facade.OverbookingLimitInput
+import com.zeny.desktop.core.facade.RegistryVersion
+import com.zeny.desktop.core.facade.RoomBlockChangeInput
+import com.zeny.desktop.core.facade.RoomBlockInput
+import com.zeny.desktop.core.http.Intent
+import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.sdk.model.InventoryRecountResponse
 import com.zeny.desktop.sdk.model.InventoryResponse
 import com.zeny.desktop.sdk.model.OverbookingLimitResponse
+import com.zeny.desktop.sdk.model.RatePlanResponse
+import com.zeny.desktop.sdk.model.RoomBlockResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import java.time.LocalDate
 
@@ -13,14 +22,18 @@ internal const val RESERVATIONS_BLOCKS_READ = "reservations.blocks.read"
 /** A permissão de ver o inventário por tipo de UH (e a aba "Inventário"). */
 internal const val RESERVATIONS_AVAILABILITY_READ = "reservations.availability.read"
 
+/** A permissão de criar e alterar os bloqueios de grupo. */
+internal const val RESERVATIONS_BLOCKS_MANAGE = "reservations.blocks.manage"
+
 /** A permissão de definir o limite de overbooking e de recontar o inventário. */
 internal const val RESERVATIONS_INVENTORY_MANAGE = "reservations.inventory.manage"
 
 /**
- * O que a seção "Grupos" da "Gestão" usa do servidor. Por ora, o inventário por tipo de UH: a consulta de um período,
- * o limite de overbooking e a recontagem; [roomTypes] traz só os tipos ativos, para as escolhas. Os erros vêm como
- * `ApiError`.
+ * O que a seção "Grupos" da "Gestão" usa do servidor: o inventário por tipo de UH (a consulta de um período, o limite
+ * de overbooking e a recontagem) e os bloqueios de grupo. [roomTypes] e [ratePlans] trazem só os ativos, para as
+ * escolhas; [operationalDate] é a data operacional do hotel. Os erros vêm como `ApiError`.
  */
+@Suppress("TooManyFunctions") // o inventário e os bloqueios na mesma porta da seção
 interface GroupsSource {
     /** Os tipos de UH ativos. */
     suspend fun roomTypes(): List<RoomTypeResponse>
@@ -37,4 +50,37 @@ interface GroupsSource {
         from: LocalDate?,
         to: LocalDate?,
     ): InventoryRecountResponse
+
+    /** Uma página dos bloqueios, do mais novo ao mais antigo; [status] `ACTIVE` ou `RELEASED`, `null` traz todos. */
+    suspend fun blocks(
+        status: String?,
+        cursor: String?,
+        limit: Int,
+    ): Page<RoomBlockResponse>
+
+    suspend fun block(id: String): RegistryVersion<RoomBlockResponse>
+
+    /** Cria o bloqueio; repetir com a mesma [intent] repete a `Idempotency-Key`. */
+    suspend fun createBlock(
+        input: RoomBlockInput,
+        intent: Intent,
+    ): RoomBlockResponse
+
+    suspend fun changeBlock(
+        id: String,
+        input: RoomBlockChangeInput,
+        etag: String,
+    ): RegistryVersion<RoomBlockResponse>
+
+    /** Os planos tarifários ativos, com os tipos de UH de cada um. */
+    suspend fun ratePlans(): List<RatePlanResponse>
+
+    /** A data operacional do hotel. */
+    suspend fun operationalDate(): LocalDate
+
+    /** A porta da busca de hóspede do titular; `null` sem ela a tela não oferece o titular hóspede. */
+    fun holderGuestSource(): ReceptionSource? = null
+
+    /** A porta da busca de empresa do titular; `null` sem ela a tela não oferece o titular empresa. */
+    fun holderCompanySource(): GuestSource? = null
 }
