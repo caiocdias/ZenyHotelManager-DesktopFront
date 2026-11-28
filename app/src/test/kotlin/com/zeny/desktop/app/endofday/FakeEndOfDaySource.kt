@@ -268,13 +268,26 @@ internal class FakeEndOfDaySource : EndOfDaySource {
     /** Cada escrita espera pelo próximo, quando há. */
     val heldWrites = ArrayDeque<CompletableDeferred<Unit>>()
 
+    /** As escritas canceladas enquanto esperavam. */
+    var cancelledWrites = 0
+
+    private suspend fun awaitHeldWrite() {
+        val hold = heldWrites.removeFirstOrNull() ?: return
+        try {
+            hold.await()
+        } catch (e: CancellationException) {
+            cancelledWrites++
+            throw e
+        }
+    }
+
     override fun start(
         date: BusinessDate,
         intent: Intent,
     ): ApprovableAction<EndOfDayRun> =
         ApprovableAction { token ->
             starts += WriteCall(date.toApi(), intent, token)
-            heldWrites.removeFirstOrNull()?.await()
+            awaitHeldWrite()
             ApiResponse(startResult(date, token), null, 201)
         }
 
@@ -284,7 +297,7 @@ internal class FakeEndOfDaySource : EndOfDaySource {
     ): ApprovableAction<EndOfDayRun> =
         ApprovableAction { token ->
             resumes += WriteCall(id, intent, token)
-            heldWrites.removeFirstOrNull()?.await()
+            awaitHeldWrite()
             ApiResponse(resumeResult(id, token), null, 200)
         }
 

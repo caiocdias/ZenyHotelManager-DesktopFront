@@ -7,7 +7,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,14 +33,17 @@ import com.zeny.desktop.core.facade.ApprovalInput
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.ProbeResult
+import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.design.theme.ZenyTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.IOException
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 
 /** A área "Fechamento do dia" ligada à casca: as permissões, a porta, a sessão ativa e o fim dos estados. */
 @OptIn(ExperimentalTestApi::class)
@@ -106,6 +117,26 @@ class EndOfDayShellTest {
     private fun ComposeUiTest.openArea() {
         onNodeWithText(EndOfDayText.AREA).performClick()
         waitForIdle()
+    }
+
+    /** Troca para a Escala: a área do fechamento sai de cena, com o escopo dela. */
+    private fun ComposeUiTest.leaveArea() {
+        onNodeWithText(SCHEDULE_AREA).performClick()
+        waitForIdle()
+        onNodeWithTag("eod-runs").assertDoesNotExist()
+    }
+
+    /** "Fechar o dia" e a confirmação do diálogo. */
+    private fun ComposeUiTest.closeTheDay() {
+        onNodeWithTag("eod-start").performClick()
+        waitForIdle()
+        onNodeWithTag("eod-confirm-ok").performClick()
+        waitForIdle()
+    }
+
+    /** O detalhe aberto mostra a execução de [title] (o começo do título dela). */
+    private fun ComposeUiTest.assertDetailShows(title: String) {
+        onNode(hasText(title, substring = true) and hasAnyAncestor(hasTestTag("eod-run-detail"))).assertExists()
     }
 
     @Test
@@ -251,5 +282,152 @@ class EndOfDayShellTest {
             onNodeWithText("Data operacional: 29/11/2026").assertExists()
             onNodeWithTag("eod-run-0").assertExists()
         }
+    }
+
+    /** A escrita em voo sobrevive à troca de área: ao voltar, a execução disparada está aberta, sem outro `POST`. */
+    @Test
+    fun leavingTheAreaKeepsTheStartResult() {
+        val source = FakeEndOfDaySource()
+        val hold = CompletableDeferred<Unit>().also { source.heldWrites += it }
+        shell(Fake(RUNS_AND_SCHEDULE, source)) {
+            openArea()
+            closeTheDay()
+            assertEquals(1, source.starts.size)
+
+            leaveArea()
+            source.runPages[null] = Page(listOf(newRunOf27(), eodRun()), null)
+            hold.complete(Unit)
+            waitForIdle()
+            openArea()
+
+            assertDetailShows("27/11/2026 · Em andamento")
+            onNodeWithTag("eod-write-error").assertDoesNotExist()
+            onNodeWithTag("eod-start").assertIsEnabled()
+            assertEquals(1, source.starts.size, "a volta à área disparou de novo")
+            assertEquals(0, source.cancelledWrites, "sair da área cancelou o disparo")
+        }
+    }
+
+    /** O resultado desconhecido que chega com a área fechada: ao voltar, o aviso e a execução da data, relida. */
+    @Test
+    fun leavingTheAreaKeepsTheUnknownOutcome() {
+        val source = FakeEndOfDaySource()
+        val hold = CompletableDeferred<Unit>().also { source.heldWrites += it }
+        source.startResult = { _, _ -> throw ApiError.Network(IOException("sem resposta em 60 s")) }
+        shell(Fake(RUNS_AND_SCHEDULE, source)) {
+            openArea()
+            closeTheDay()
+
+            leaveArea()
+            source.runPages[null] = Page(listOf(newRunOf27(), eodRun()), null)
+            hold.complete(Unit)
+            waitForIdle()
+            openArea()
+
+            onNodeWithTag("eod-write-error").assertTextEquals(EndOfDayText.UNCONFIRMED)
+            assertDetailShows("27/11/2026 · Em andamento")
+            assertEquals(1, source.starts.size, "reenviou com o resultado desconhecido")
+        }
+    }
+
+    /** "Retomar" em voo sobrevive à troca de área: ao voltar, a execução retomada está aberta, como a resposta. */
+    @Test
+    fun leavingTheAreaKeepsTheResumeResult() {
+        val source = FakeEndOfDaySource()
+        source.runPages[null] = Page(listOf(eodRun(RUN_OLD, day(26), status = "FAILED")), null)
+        shell(Fake(RUNS_AND_SCHEDULE, source)) {
+            openArea()
+            onNodeWithTag("eod-run-0").performClick()
+            waitForIdle()
+            val hold = CompletableDeferred<Unit>().also { source.heldWrites += it }
+            onNodeWithTag("eod-resume").performClick()
+            waitForIdle()
+
+            leaveArea()
+            hold.complete(Unit)
+            waitForIdle()
+            openArea()
+
+            assertDetailShows("26/11/2026 · Em andamento")
+            onNodeWithTag("eod-resume").assertDoesNotExist()
+            onNodeWithTag("eod-write-error").assertDoesNotExist()
+            assertEquals(listOf(RUN_OLD), source.resumes.map { it.target }, "a volta à área retomou de novo")
+            assertEquals(0, source.cancelledWrites, "sair da área cancelou a retomada")
+        }
+    }
+
+    /** Voltar duas vezes com o disparo em voo: nada sai de novo, o botão segue ocupado e o aviso aparece uma vez. */
+    @Test
+    fun returningWhileInFlightDoesNotResend() {
+        val source = FakeEndOfDaySource()
+        val hold = CompletableDeferred<Unit>().also { source.heldWrites += it }
+        source.startResult = { _, _ -> throw ApiError.Network(IOException("sem resposta em 60 s")) }
+        shell(Fake(RUNS_AND_SCHEDULE, source)) {
+            openArea()
+            closeTheDay()
+            val intent = source.starts.single().intent
+
+            repeat(2) {
+                leaveArea()
+                openArea()
+                onNodeWithTag("eod-start").assertIsNotEnabled()
+                onNodeWithTag("eod-start").performClick()
+                waitForIdle()
+                onNodeWithTag("eod-confirm").assertDoesNotExist()
+            }
+            hold.complete(Unit)
+            waitForIdle()
+
+            onAllNodesWithTag("eod-write-error").assertCountEquals(1)
+            onNodeWithTag("eod-write-error").assertTextEquals(EndOfDayText.UNCONFIRMED)
+            onNodeWithTag("eod-start").assertIsEnabled()
+            assertEquals(1, source.starts.size, "a volta à área reenviou o disparo")
+            assertSame(intent, source.starts.single().intent, "a escrita trocou de intenção")
+        }
+    }
+
+    /** A troca de sessão e o logout cancelam a escrita em voo, e a sessão seguinte não vê nada dela. */
+    @Test
+    fun sessionEndDropsThePendingWrite() {
+        val source = FakeEndOfDaySource()
+        val fake = Fake(RUNS_AND_SCHEDULE, source)
+        shell(fake) {
+            val first = CompletableDeferred<Unit>().also { source.heldWrites += it }
+            openArea()
+            closeTheDay()
+
+            fake.state.value = SessionState.Active(ME_ID, "s-2", false)
+            waitForIdle()
+            assertEquals(1, source.cancelledWrites, "a troca de sessão não cancelou o disparo")
+            first.complete(Unit)
+            openArea()
+            assertNothingOfThePreviousSession()
+
+            CompletableDeferred<Unit>().also { source.heldWrites += it }
+            closeTheDay()
+            onNodeWithText("Sair").performClick()
+            waitForIdle()
+            assertEquals(2, source.cancelledWrites, "o logout não cancelou o disparo")
+            onNodeWithTag("login-password").performTextInput("segredo-123")
+            onNodeWithText("Entrar").performClick()
+            waitForIdle()
+            openArea()
+            assertNothingOfThePreviousSession()
+            assertEquals(2, source.starts.size)
+        }
+    }
+
+    private fun ComposeUiTest.assertNothingOfThePreviousSession() {
+        onNodeWithTag("eod-start").assertIsEnabled()
+        onNodeWithTag("eod-write-error").assertDoesNotExist()
+        onNodeWithTag("eod-run-detail").assertDoesNotExist()
+        onNodeWithTag("eod-confirm").assertDoesNotExist()
+    }
+
+    private fun newRunOf27() = eodRun(RUN_NEW, day(27), status = "RUNNING", trigger = "MANUAL")
+
+    private companion object {
+        const val SCHEDULE_AREA = "Escala"
+        val RUNS_AND_SCHEDULE = setOf(RUNS_READ, "staff.schedule.read")
     }
 }

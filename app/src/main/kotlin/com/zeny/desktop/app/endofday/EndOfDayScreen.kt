@@ -67,9 +67,10 @@ private enum class EndOfDayTab(
  * `endofday.runs.read`); a primeira visível é a padrão. O estado das pendências nasce com a chave da porta, do
  * [sessionId], das [permissions] e do [user] da casca, e o das execuções com a da porta, do [sessionId] e das
  * [permissions] (com o coordenador de aprovação da sessão, para "Fechar o dia" e "Retomar"); os dois leem ao nascer e
- * fecham ao sair da área, da casca ou da sessão. O detalhe da reserva ("Ver reserva") usa a porta da Recepção, com
- * `reservations.reservations.read`; a conta ("Abrir conta"), o portador da conta da casca, com `billing.folios.read`;
- * "Ir para o caixa" é o [onOpenShift] da casca.
+ * fecham ao sair da área, da casca ou da sessão. "Fechar o dia" e "Retomar" correm nas escritas da sessão
+ * ([LocalEndOfDaySession]), que a troca de área não cancela. O detalhe da reserva ("Ver reserva") usa a porta da
+ * Recepção, com `reservations.reservations.read`; a conta ("Abrir conta"), o portador da conta da casca, com
+ * `billing.folios.read`; "Ir para o caixa" é o [onOpenShift] da casca.
  * Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso.
  */
 @Composable
@@ -98,9 +99,15 @@ fun EndOfDayArea(
             DisposableEffect(pending) { onDispose { pending?.close() } }
             // Fora da casca (sem coordenador) o disparo segue sem aprovação: o servidor decide se pede.
             val approval = LocalApprovalCoordinatorOrNull.current
+            // As escritas são da sessão (sobrevivem à troca de área); fora da casca, da aba.
+            val writes = LocalEndOfDaySession.current
             val runs =
-                remember(source, sessionId, permissions, approval) {
-                    if (RUNS_READ in permissions) EndOfDayRunsState(source, scope, permissions, approval) else null
+                remember(source, sessionId, permissions, approval, writes) {
+                    if (RUNS_READ in permissions) {
+                        EndOfDayRunsState(source, scope, permissions, approval, writes)
+                    } else {
+                        null
+                    }
                 }
             DisposableEffect(runs) { onDispose { runs?.close() } }
             val detail =

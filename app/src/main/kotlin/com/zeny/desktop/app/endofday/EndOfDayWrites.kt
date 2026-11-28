@@ -3,6 +3,7 @@ package com.zeny.desktop.app.endofday
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.zeny.desktop.app.approval.ApprovalCoordinator
 import com.zeny.desktop.app.approval.ApprovalPendingException
 import com.zeny.desktop.core.error.ApiError
@@ -15,6 +16,8 @@ import com.zeny.desktop.core.facade.endOfDayRefusalOf
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.BusinessDate
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -57,14 +60,24 @@ internal interface EndOfDayRunsHost {
  *   `END_OF_DAY_RUN_NOT_RESUMABLE` relêem a execução; toda recusa mostra a mensagem do catálogo.
  *
  * Sem [approval] (fora da casca), a ação corre sem aprovação e o `APPROVAL_REQUIRED` é uma recusa como as outras. As
- * mutações correm no [scope] da aba, na thread da UI.
+ * mutações correm no [scope], na thread da UI: o da sessão ([EndOfDaySession]), na casca, ou o da aba, fora dela.
+ *
+ * A aba "Execuções" se liga ([attach]) ao nascer e se desliga ([detach]) ao sair de cena; a escrita segue sem ela.
+ * O que a escrita terminada pede à aba fica guardado até a próxima se ligar, que o aplica (a execução da resposta, a da
+ * data ou a relida, aberta no detalhe); o [busy] e a [message] são lidos daqui, e a volta à área não envia nada de
+ * novo.
  */
+@Suppress("TooManyFunctions") // as ações da aba, a ligação dela e um passo por regra das recusas
 internal class EndOfDayWrites(
     private val source: EndOfDaySource,
     private val scope: CoroutineScope,
     private val approval: ApprovalCoordinator?,
-    private val host: EndOfDayRunsHost,
 ) {
+    private var host: EndOfDayRunsHost? = null
+
+    /** O que a última escrita pediu à aba enquanto nenhuma estava ligada. */
+    private var onAttach: ((EndOfDayRunsHost) -> Unit)? = null
+
     /** A data operacional que a confirmação mostra e que vai ao servidor; nula com o diálogo fechado. */
     var confirming by mutableStateOf<BusinessDate?>(null)
         private set
@@ -79,6 +92,19 @@ internal class EndOfDayWrites(
 
     /** Conta as leituras da data: só a resposta da mais recente vale, e uma releitura velha não fecha a confirmação. */
     private var dateReads = 0
+
+    /** A aba que passa a mostrar as escritas; recebe o que uma escrita terminada sem aba pediu. */
+    fun attach(host: EndOfDayRunsHost) {
+        this.host = host
+        val pending = onAttach ?: return
+        onAttach = null
+        pending(host)
+    }
+
+    /** A aba [host] saiu de cena; uma aba ligada depois dela não é desligada. */
+    fun detach(host: EndOfDayRunsHost) {
+        if (this.host === host) this.host = null
+    }
 
     fun askStart() {
         if (busy || confirming != null) return
@@ -118,7 +144,9 @@ internal class EndOfDayWrites(
         message = null
         scope.launch {
             try {
-                write({ source.resume(runId, Intent()) }) { onResumeFailure(it, runId) }?.let(host::showResumed)
+                write({ source.resume(runId, Intent()) }) { onResumeFailure(it, runId) }?.let { run ->
+                    tell({ it.showResumed(run) }, onReturn = { it.showStarted(run) })
+                }
             } finally {
                 busy = false
             }
@@ -151,7 +179,9 @@ internal class EndOfDayWrites(
     private suspend fun start(date: BusinessDate) {
         val current = businessDate() ?: return
         if (current == date) {
-            write({ source.start(date, Intent()) }) { onStartFailure(it, date) }?.let(host::showStarted)
+            write({ source.start(date, Intent()) }) { onStartFailure(it, date) }?.let { run ->
+                tell({ it.showStarted(run) })
+            }
         } else {
             message = EndOfDayText.dateChanged(current)
         }
@@ -188,15 +218,16 @@ internal class EndOfDayWrites(
     ) {
         if (classifyWriteFailure(error) != WriteFailure.DEFINITIVE) {
             message = EndOfDayText.UNCONFIRMED
-            host.openRunOf(date)
+            tell({ it.openRunOf(date) })
             return
         }
         message = error.userMessage
         val refusal = endOfDayRefusalOf(error)
         if (refusal is EndOfDayRefusal.RunExists) {
-            refusal.runId?.let(host::openRun) ?: host.openRunOf(date)
+            val runId = refusal.runId
+            tell({ if (runId != null) it.openRun(runId) else it.openRunOf(date) })
         } else if ((error as? ApiError.Problem)?.code == ALREADY_CLOSED) {
-            host.openRunOf(date)
+            tell({ it.openRunOf(date) })
         } else if (refusal is EndOfDayRefusal.DateMismatch) {
             message = EndOfDayText.dateMismatch(error.userMessage, refusal.currentBusinessDate)
             refreshBusinessDate()
@@ -209,11 +240,25 @@ internal class EndOfDayWrites(
     ) {
         if (classifyWriteFailure(error) != WriteFailure.DEFINITIVE) {
             message = EndOfDayText.UNCONFIRMED
-            host.rereadRun(runId)
+            tell({ it.rereadRun(runId) }, onReturn = { it.openRun(runId) })
             return
         }
         message = error.userMessage
-        if ((error as? ApiError.Problem)?.code in REREAD_AFTER_RESUME) host.rereadRun(runId)
+        if ((error as? ApiError.Problem)?.code in REREAD_AFTER_RESUME) {
+            tell({ it.rereadRun(runId) }, onReturn = { it.openRun(runId) })
+        }
+    }
+
+    /**
+     * Pede à aba ligada o [shown]; sem aba (o usuário saiu da área), guarda o [onReturn] para a próxima: a aba nova não
+     * tem a execução aberta, então a retomada a abre em vez de só atualizá-la.
+     */
+    private fun tell(
+        shown: (EndOfDayRunsHost) -> Unit,
+        onReturn: (EndOfDayRunsHost) -> Unit = shown,
+    ) {
+        val current = host
+        if (current != null) shown(current) else onAttach = onReturn
     }
 
     /** A data operacional relida agora; a falha vira o aviso e devolve `null` (nada é enviado). */
@@ -229,3 +274,24 @@ internal class EndOfDayWrites(
             null
         }
 }
+
+/**
+ * As escritas do fechamento de uma sessão: nascem com a casca da sessão, sobrevivem à troca de área e terminam no
+ * [close] (logout ou outra sessão), que cancela a escrita em voo; nada passa à sessão seguinte.
+ */
+class EndOfDaySession(
+    source: EndOfDaySource,
+    scope: CoroutineScope,
+    approval: ApprovalCoordinator?,
+) : AutoCloseable {
+    private val job = SupervisorJob(scope.coroutineContext[Job])
+
+    internal val writes = EndOfDayWrites(source, CoroutineScope(scope.coroutineContext + job), approval)
+
+    override fun close() = job.cancel()
+
+    override fun toString() = "EndOfDaySession(busy=${writes.busy})"
+}
+
+/** As escritas do fechamento da sessão da casca; nulas fora dela (a área usa as da aba). */
+val LocalEndOfDaySession = staticCompositionLocalOf<EndOfDaySession?> { null }

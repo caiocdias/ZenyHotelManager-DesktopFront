@@ -40,6 +40,8 @@ import com.zeny.desktop.app.checklists.ChecklistText
 import com.zeny.desktop.app.checklists.ChecklistsScreen
 import com.zeny.desktop.app.checklists.photoPortOf
 import com.zeny.desktop.app.endofday.EndOfDayArea
+import com.zeny.desktop.app.endofday.EndOfDaySession
+import com.zeny.desktop.app.endofday.LocalEndOfDaySession
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsScreen
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsState
 import com.zeny.desktop.app.folio.FolioAccounts
@@ -209,43 +211,62 @@ internal fun AppRoot(
             }
 
             Screen.Shell -> {
-                val connection = remember { controller.requireConnection() }
-                // A casca e a aprovação são da sessão vigente: outra sessão, mesmo sem passar pelo login, as recria
-                // e nunca mostra o nome nem o menu do usuário anterior. A área aberta segue só se o menu novo a tem.
-                val sessionId by remember(connection) { connection.activeSessionIds() }
-                    .collectAsState(connection.state.value.activeSessionId())
-                val previous = remember { PreviousShell() }
-                val state =
-                    remember(sessionId) {
-                        ShellState(connection, devMode, scope, restoreArea = previous.shell?.selected)
-                            .also { previous.shell = it }
-                    }
-                val approvals = remember(sessionId) { sessionApprovals(controller, scope) }
-                // Sair da casca (logout, sessão encerrada) cancela a carga em voo e a aprovação pendente.
-                DisposableEffect(state, approvals) {
-                    onDispose {
-                        state.close()
-                        approvals.close()
-                    }
-                }
-                CompositionLocalProvider(
-                    LocalApprovalCoordinator provides approvals,
-                    LocalApprovalCoordinatorOrNull provides approvals,
-                ) {
-                    // A área recebe o conjunto lido por esta casca e o `sessionId` dela (ADR 0013); a de caixa relê o
-                    // turno do topo depois de abrir ou fechar um turno.
-                    ShellScreen(
-                        state,
-                        onLogout = { scope.launch { controller.logout() } },
-                        notifications = rememberSessionBell(connection, sessionId, scope),
-                    ) { area, permissions ->
-                        ShellArea(area, connection, sessionId, permissions, state)
-                    }
-                    insideShell()
-                    ApprovalHost(approvals)
-                }
+                SessionShell(controller, devMode, scope, insideShell)
             }
         }
+    }
+}
+
+/**
+ * A casca da sessão vigente, com o que vive enquanto ela vive: o estado da casca, o coordenador de aprovação e as
+ * escritas do fechamento do dia, recriados por outra sessão e fechados ao sair da casca.
+ */
+@Composable
+private fun SessionShell(
+    controller: AppController,
+    devMode: Boolean,
+    scope: CoroutineScope,
+    insideShell: @Composable () -> Unit,
+) {
+    val connection = remember { controller.requireConnection() }
+    // A casca e a aprovação são da sessão vigente: outra sessão, mesmo sem passar pelo login, as recria
+    // e nunca mostra o nome nem o menu do usuário anterior. A área aberta segue só se o menu novo a tem.
+    val sessionId by remember(connection) { connection.activeSessionIds() }
+        .collectAsState(connection.state.value.activeSessionId())
+    val previous = remember { PreviousShell() }
+    val state =
+        remember(sessionId) {
+            ShellState(connection, devMode, scope, restoreArea = previous.shell?.selected)
+                .also { previous.shell = it }
+        }
+    val approvals = remember(sessionId) { sessionApprovals(controller, scope) }
+    // "Fechar o dia" e "Retomar" vivem com a sessão: a troca de área não os cancela.
+    val endOfDay = remember(sessionId) { connection.endOfDaySource()?.let { EndOfDaySession(it, scope, approvals) } }
+    // Sair da casca (logout, sessão encerrada) cancela a carga em voo, a aprovação pendente e o fechamento do dia
+    // em voo.
+    DisposableEffect(state, approvals, endOfDay) {
+        onDispose {
+            state.close()
+            approvals.close()
+            endOfDay?.close()
+        }
+    }
+    CompositionLocalProvider(
+        LocalApprovalCoordinator provides approvals,
+        LocalApprovalCoordinatorOrNull provides approvals,
+        LocalEndOfDaySession provides endOfDay,
+    ) {
+        // A área recebe o conjunto lido por esta casca e o `sessionId` dela (ADR 0013); a de caixa relê o
+        // turno do topo depois de abrir ou fechar um turno.
+        ShellScreen(
+            state,
+            onLogout = { scope.launch { controller.logout() } },
+            notifications = rememberSessionBell(connection, sessionId, scope),
+        ) { area, permissions ->
+            ShellArea(area, connection, sessionId, permissions, state)
+        }
+        insideShell()
+        ApprovalHost(approvals)
     }
 }
 
