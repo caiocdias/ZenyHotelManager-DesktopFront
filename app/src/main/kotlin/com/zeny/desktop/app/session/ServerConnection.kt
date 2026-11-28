@@ -16,6 +16,7 @@ import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.management.HotelSettingsSource
+import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RateRegistrySource
 import com.zeny.desktop.app.management.RoomRegistrySource
 import com.zeny.desktop.app.notifications.NotificationsSource
@@ -52,6 +53,7 @@ import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
+import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.CaptureInput
 import com.zeny.desktop.core.facade.CashCount
 import com.zeny.desktop.core.facade.CashMovementType
@@ -78,6 +80,7 @@ import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.GuaranteePolicyInput
 import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
 import com.zeny.desktop.core.facade.GuestProfileEdit
@@ -329,6 +332,9 @@ interface ServerConnection : AutoCloseable {
 
     /** O cadastro de temporadas, planos, derivação, políticas e pacotes; `null` quando a conexão não o oferece. */
     fun rateRegistrySource(): RateRegistrySource? = null
+
+    /** As políticas de cancelamento e de garantia; `null` quando a conexão não as oferece (sem as duas abas). */
+    fun rateCatalogSource(): RateCatalogSource? = null
 }
 
 /** Adaptador sobre o `ZenyCore`: só repassa ao `SessionManager` e às fachadas. Fecha o `core` no `close()`. */
@@ -1543,6 +1549,58 @@ class CoreConnection(
 
     /** O cadastro de tarifas sobre `core.rateRegistry`. */
     override fun rateRegistrySource(): RateRegistrySource = rateRegistry
+
+    private val rateCatalog =
+        object : RateCatalogSource {
+            private val catalog = core.rateCatalog
+
+            override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> =
+                core.rateRegistry.cancellationPolicies()
+
+            override suspend fun cancellationPolicy(id: String): RegistryVersion<CancellationPolicyResponse> =
+                catalog.cancellationPolicy(id)
+
+            override suspend fun createCancellationPolicy(
+                input: CancellationPolicyInput,
+            ): RegistryVersion<CancellationPolicyResponse> = catalog.createCancellationPolicy(input)
+
+            override suspend fun updateCancellationPolicy(
+                id: String,
+                etag: String,
+                input: CancellationPolicyInput,
+            ): RegistryVersion<CancellationPolicyResponse> = catalog.updateCancellationPolicy(id, etag, input)
+
+            override suspend fun deactivateCancellationPolicy(id: String): CancellationPolicyResponse =
+                catalog.deactivateCancellationPolicy(id)
+
+            override suspend fun reactivateCancellationPolicy(id: String): CancellationPolicyResponse =
+                catalog.reactivateCancellationPolicy(id)
+
+            override suspend fun guaranteePolicies(): List<GuaranteePolicyResponse> =
+                core.rateRegistry.guaranteePolicies()
+
+            override suspend fun guaranteePolicy(id: String): RegistryVersion<GuaranteePolicyResponse> =
+                catalog.guaranteePolicy(id)
+
+            override suspend fun createGuaranteePolicy(
+                input: GuaranteePolicyInput,
+            ): RegistryVersion<GuaranteePolicyResponse> = catalog.createGuaranteePolicy(input)
+
+            override suspend fun updateGuaranteePolicy(
+                id: String,
+                etag: String,
+                input: GuaranteePolicyInput,
+            ): RegistryVersion<GuaranteePolicyResponse> = catalog.updateGuaranteePolicy(id, etag, input)
+
+            override suspend fun deactivateGuaranteePolicy(id: String): GuaranteePolicyResponse =
+                catalog.deactivateGuaranteePolicy(id)
+
+            override suspend fun reactivateGuaranteePolicy(id: String): GuaranteePolicyResponse =
+                catalog.reactivateGuaranteePolicy(id)
+        }
+
+    /** As políticas de cancelamento e de garantia sobre `core.rateCatalog` (as listas, sobre `core.rateRegistry`). */
+    override fun rateCatalogSource(): RateCatalogSource = rateCatalog
 
     override fun close() = core.close()
 }

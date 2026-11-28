@@ -36,6 +36,7 @@ class ManagementAreaTest {
                 "hotelSettingsSource" -> hotel
                 "roomRegistrySource" -> rooms
                 "rateRegistrySource" -> rates
+                "rateCatalogSource" -> rates as? RateCatalogSource
                 "close" -> Unit
                 else -> error("chamada inesperada: ${method.name}")
             }
@@ -282,6 +283,50 @@ class ManagementAreaTest {
             waitForIdle()
             assertEquals(1, rates.seasonCreates.size)
             onNodeWithTag("seasons-row-$SEASON_3").assertExists()
+        }
+
+    @Test
+    fun policyTabsAreReadOnlyWithoutRatesPlansManage() =
+        runComposeUiTest {
+            setContent {
+                ZenyTheme { ManagementArea(connection(), "s-1", setOf(RATES_PLANS_READ, RATES_PRICES_MANAGE), {}) }
+            }
+            waitForIdle()
+            onNodeWithTag("rates-tab-CANCELLATION").performClick()
+            waitForIdle()
+            onNodeWithTag("cancellation-row-$CANCEL_1").assertExists()
+            onNodeWithTag("cancellation-read-only").assertExists()
+            onNodeWithTag("cancellation-create").assertDoesNotExist()
+            onNodeWithTag("cancellation-toggle-$CANCEL_1").assertDoesNotExist()
+            onNodeWithTag("rates-tab-GUARANTEE").performClick()
+            waitForIdle()
+            onNodeWithTag("guarantee-row-$GUARANTEE_1").assertExists()
+            onNodeWithTag("guarantee-read-only").assertExists()
+            onNodeWithTag("guarantee-create").assertDoesNotExist()
+            onNodeWithTag("guarantee-toggle-$GUARANTEE_1").assertDoesNotExist()
+        }
+
+    @Test
+    fun creatingACancellationPolicyFromTheTabSendsItOnce() =
+        runComposeUiTest {
+            val rates = FakeRateRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(connection(rates = rates), "s-1", setOf(RATES_PLANS_READ, RATES_PLANS_MANAGE), {})
+                }
+            }
+            waitForIdle()
+            onNodeWithTag("rates-tab-CANCELLATION").performClick()
+            waitForIdle()
+            onNodeWithTag("cancellation-create").performClick()
+            onNodeWithTag("cancellation-name").performTextInput("Rígida")
+            onNodeWithTag("cancellation-deadlineHours").performTextInput("72")
+            onNodeWithTag("cancellation-penalty-NIGHTS").performClick()
+            onNodeWithTag("cancellation-penaltyNights").performTextInput("2")
+            onNodeWithTag("cancellation-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, rates.cancellationCreates.size)
+            onNodeWithTag("cancellation-row-$CANCEL_NEW").assertExists()
         }
 
     @Test

@@ -22,15 +22,19 @@ private enum class RatesTab(
 ) {
     SEASONS(RateRegistryText.TAB_SEASONS),
     PLANS(RateRegistryText.TAB_PLANS),
+    CANCELLATION(RateRegistryText.TAB_CANCELLATION),
+    GUARANTEE(RateRegistryText.TAB_GUARANTEE),
 }
 
 /**
- * A seção "Tarifas" da "Gestão": as abas "Temporadas" e "Planos". As abas nascem com a chave da porta, do [sessionId]
- * e das [permissions] e fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura.
+ * A seção "Tarifas" da "Gestão": as abas "Temporadas", "Planos", "Cancelamento" e "Garantia" (as duas últimas só
+ * quando a conexão oferece o [catalog]). As abas nascem com a chave das portas, do [sessionId] e das [permissions] e
+ * fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura.
  */
 @Composable
 fun RatesSection(
     source: RateRegistrySource,
+    catalog: RateCatalogSource?,
     sessionId: String,
     permissions: Set<String>,
 ) {
@@ -45,10 +49,17 @@ fun RatesSection(
             })
         }
     DisposableEffect(plans) { onDispose { plans.close() } }
+    val cancellation =
+        remember(catalog, sessionId, permissions) { catalog?.let { CancellationPoliciesState(it, scope, permissions) } }
+    DisposableEffect(cancellation) { onDispose { cancellation?.close() } }
+    val guarantee =
+        remember(catalog, sessionId, permissions) { catalog?.let { GuaranteePoliciesState(it, scope, permissions) } }
+    DisposableEffect(guarantee) { onDispose { guarantee?.close() } }
+    val tabs = RatesTab.entries.filter { catalog != null || it.ordinal < RatesTab.CANCELLATION.ordinal }
     var tab by remember(sessionId) { mutableStateOf(RatesTab.SEASONS) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-            RatesTab.entries.forEach {
+            tabs.forEach {
                 Tab(
                     selected = tab == it,
                     onClick = { tab = it },
@@ -64,6 +75,14 @@ fun RatesSection(
 
             RatesTab.PLANS -> {
                 RatePlansScreen(plans)
+            }
+
+            RatesTab.CANCELLATION -> {
+                cancellation?.let { CancellationPoliciesScreen(it) }
+            }
+
+            RatesTab.GUARANTEE -> {
+                guarantee?.let { GuaranteePoliciesScreen(it) }
             }
         }
     }

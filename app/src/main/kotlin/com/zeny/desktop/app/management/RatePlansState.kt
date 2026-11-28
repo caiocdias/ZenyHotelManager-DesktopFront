@@ -248,6 +248,18 @@ class RatePlansState(
     ): RatePlanResponse =
         if (active) source.reactivateRatePlan(item.id.toString()) else source.deactivateRatePlan(item.id.toString())
 
+    /** Abre o formulário vazio e relê as escolhas: uma política criada nas outras abas já aparece. */
+    override fun startCreate() {
+        super.startCreate()
+        refreshChoices()
+    }
+
+    /** Abre a edição e relê as escolhas, pelo mesmo motivo de [startCreate]. */
+    override fun edit(item: RatePlanResponse) {
+        super.edit(item)
+        refreshChoices()
+    }
+
     /** Abre a derivação do plano em edição; só com `rates.prices.manage` e a versão lida. */
     fun openDerivation() {
         val read = selected ?: return

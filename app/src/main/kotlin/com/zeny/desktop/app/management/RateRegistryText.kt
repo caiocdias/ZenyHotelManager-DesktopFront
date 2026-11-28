@@ -11,6 +11,8 @@ object RateRegistryText {
     const val SECTION_RATES = "Tarifas"
     const val TAB_SEASONS = "Temporadas"
     const val TAB_PLANS = "Planos"
+    const val TAB_CANCELLATION = "Cancelamento"
+    const val TAB_GUARANTEE = "Garantia"
 
     const val SEASONS_READ_ONLY = "Você pode ver as temporadas, mas não alterá-las."
     const val SEASON_NEW = "Nova temporada"
@@ -86,6 +88,52 @@ object RateRegistryText {
     const val CANCELLATION_FAILED = "Não foi possível ler as políticas de cancelamento. Recarregue a aba."
     const val GUARANTEE_FAILED = "Não foi possível ler as políticas de garantia. Recarregue a aba."
     const val PACKAGES_FAILED = "Não foi possível ler os pacotes. Recarregue a aba."
+    const val CANCELLATION_READ_ONLY = "Você pode ver as políticas de cancelamento, mas não alterá-las."
+    const val CANCELLATION_NEW = "Nova política de cancelamento"
+    const val CANCELLATION_CREATED = "Política de cancelamento cadastrada."
+    const val CANCELLATION_SAVED = "Política de cancelamento salva."
+    const val CANCELLATION_DEACTIVATED = "Política de cancelamento desativada."
+    const val CANCELLATION_REACTIVATED = "Política de cancelamento reativada."
+    const val DEADLINE_HOURS = "Prazo para cancelar sem multa (horas, de 0 a 8760)"
+    const val PENALTY_TYPE = "Multa"
+    const val PENALTY_PERCENT = "Percentual da estadia (de 0 a 100)"
+    const val PENALTY_NIGHTS = "Diárias (de 0 a 365)"
+    const val PENALTY_AMOUNT = "Valor da multa (R$)"
+    const val INVALID_DEADLINE_HOURS = "Prazo inválido. Use um número inteiro de 0 a 8760."
+    const val INVALID_PENALTY_PERCENT = "Percentual inválido. Use de 0 a 100, com até 4 casas decimais."
+    const val INVALID_PENALTY_NIGHTS = "Diárias inválidas. Use um número inteiro de 0 a 365."
+    const val INVALID_PENALTY_AMOUNT = "Valor inválido. Use de 0,00 a 1.000.000,00, com até 2 casas decimais."
+
+    fun penaltyLabel(value: String): String =
+        when (value) {
+            "PERCENT_OF_STAY" -> "Percentual da estadia"
+            "NIGHTS" -> "Diárias"
+            "FIXED_AMOUNT" -> "Valor fixo"
+            else -> other(value)
+        }
+
+    const val GUARANTEE_READ_ONLY = "Você pode ver as políticas de garantia, mas não alterá-las."
+    const val GUARANTEE_NEW = "Nova política de garantia"
+    const val GUARANTEE_CREATED = "Política de garantia cadastrada."
+    const val GUARANTEE_SAVED = "Política de garantia salva."
+    const val GUARANTEE_DEACTIVATED = "Política de garantia desativada."
+    const val GUARANTEE_REACTIVATED = "Política de garantia reativada."
+    const val GUARANTEE_TYPE = "Tipo de garantia"
+    const val DEPOSIT_PERCENT = "Percentual do depósito (de 0 a 100)"
+    const val DUE_DAYS_BEFORE = "Dias antes da chegada para pagar o depósito (de 0 a 365)"
+    const val INVALID_DEPOSIT_PERCENT = "Percentual inválido. Use de 0 a 100, com até 4 casas decimais."
+    const val INVALID_DUE_DAYS = "Dias inválidos. Use um número inteiro de 0 a 365."
+    const val UNKNOWN_POLICY_VALUE =
+        "Esta política tem um valor que esta versão do app não conhece; atualize o app para editá-la."
+
+    fun guaranteeLabel(value: String): String =
+        when (value) {
+            "NONE" -> "Sem garantia"
+            "CARD" -> "Cartão"
+            "DEPOSIT" -> "Depósito"
+            else -> other(value)
+        }
+
     const val DERIVATION = "Derivação"
     const val DERIVATION_DEFINE = "Definir ou retirar derivação"
     const val NO_DERIVATION = "Sem derivação: o plano tem preços próprios."

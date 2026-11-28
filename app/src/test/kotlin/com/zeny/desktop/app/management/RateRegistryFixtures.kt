@@ -2,7 +2,9 @@ package com.zeny.desktop.app.management
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
+import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.DerivationInput
+import com.zeny.desktop.core.facade.GuaranteePolicyInput
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.SeasonInput
@@ -29,7 +31,9 @@ internal const val TYPE_B = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d02"
 internal const val TYPE_OLD = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d03"
 internal const val CANCEL_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e01"
 internal const val CANCEL_OLD = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e02"
+internal const val CANCEL_NEW = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e03"
 internal const val GUARANTEE_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f01"
+internal const val GUARANTEE_NEW = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f03"
 internal const val PACKAGE_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
 internal const val PACKAGE_OLD = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a02"
 private const val STAMP = "2026-11-12T10:00:00Z"
@@ -102,30 +106,45 @@ internal fun roomTypeResponse(
     updatedAt = STAMP,
 )
 
+@Suppress("LongParameterList") // a política lida, campo a campo
 internal fun cancellationPolicyResponse(
     id: String,
     name: String,
     active: Boolean = true,
+    deadlineHours: Int = 48,
+    penaltyType: CancellationPolicyResponse.PenaltyType = CancellationPolicyResponse.PenaltyType.NIGHTS,
+    penaltyPercent: String? = null,
+    penaltyNights: Int? = null,
+    penaltyAmount: String? = null,
 ) = CancellationPolicyResponse(
     active = active,
     createdAt = STAMP,
-    deadlineHours = 48,
+    deadlineHours = deadlineHours,
     id = Uuid.parse(id),
     name = name,
-    penaltyType = CancellationPolicyResponse.PenaltyType.NIGHTS,
+    penaltyAmount = Option.Some(penaltyAmount),
+    penaltyNights = Option.Some(penaltyNights),
+    penaltyPercent = Option.Some(penaltyPercent),
+    penaltyType = penaltyType,
     updatedAt = STAMP,
 )
 
+@Suppress("LongParameterList") // a política lida, campo a campo
 internal fun guaranteePolicyResponse(
     id: String,
     name: String,
     active: Boolean = true,
+    type: String = "NONE",
+    depositPercent: String? = null,
+    dueDaysBefore: Int? = null,
 ) = GuaranteePolicyResponse(
     active = active,
     createdAt = STAMP,
+    depositPercent = Option.Some(depositPercent),
+    dueDaysBefore = Option.Some(dueDaysBefore),
     id = Uuid.parse(id),
     name = name,
-    type = "NONE",
+    type = type,
     updatedAt = STAMP,
 )
 
@@ -149,7 +168,9 @@ internal fun packageResponse(
 
 /** A fonte falsa do cadastro de tarifas: temporadas e planos têm comportamento; a derivação grava as chamadas. */
 @Suppress("TooManyFunctions") // uma operação por método da interface
-internal class FakeRateRegistrySource : RateRegistrySource {
+internal class FakeRateRegistrySource :
+    RateRegistrySource,
+    RateCatalogSource {
     val seasons = mutableListOf(seasonResponse(), seasonResponse(SEASON_2, "Baixa", "2027-03-01", "2027-03-31"))
     var seasonReads = 0
     val seasonOneReads = mutableListOf<String>()
@@ -349,6 +370,129 @@ internal class FakeRateRegistrySource : RateRegistrySource {
 
     /** A resposta da derivação vem sem `ETag`. */
     var derivationNoEtag = false
+
+    val cancellationCreates = mutableListOf<CancellationPolicyInput>()
+    val cancellationUpdates = mutableListOf<Triple<String, String, CancellationPolicyInput>>()
+    val guaranteeCreates = mutableListOf<GuaranteePolicyInput>()
+    val guaranteeUpdates = mutableListOf<Triple<String, String, GuaranteePolicyInput>>()
+    val policyOneReads = mutableListOf<String>()
+    val policyToggles = mutableListOf<String>()
+    var policyFailWith: Exception? = null
+
+    /** Com valor, o envio de uma política espera por ele (para provar o que sai enquanto ele voa). */
+    var policyGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun cancellationPolicy(id: String): RegistryVersion<CancellationPolicyResponse> {
+        policyOneReads += id
+        return RegistryVersion(cancellationPolicies.first { it.id.toString() == id }, "\"k${policyOneReads.size}\"")
+    }
+
+    override suspend fun createCancellationPolicy(
+        input: CancellationPolicyInput,
+    ): RegistryVersion<CancellationPolicyResponse> {
+        cancellationCreates += input
+        policyGate?.await()
+        policyFailWith?.let { throw it }
+        val created = cancellationResponseOf(CANCEL_NEW, input)
+        cancellationPolicies = cancellationPolicies + created
+        return RegistryVersion(created, "\"kc1\"")
+    }
+
+    override suspend fun updateCancellationPolicy(
+        id: String,
+        etag: String,
+        input: CancellationPolicyInput,
+    ): RegistryVersion<CancellationPolicyResponse> {
+        cancellationUpdates += Triple(id, etag, input)
+        policyFailWith?.let { throw it }
+        val saved = cancellationResponseOf(id, input)
+        cancellationPolicies = cancellationPolicies.map { if (it.id.toString() == id) saved else it }
+        return RegistryVersion(saved, "\"ku${cancellationUpdates.size}\"")
+    }
+
+    override suspend fun deactivateCancellationPolicy(id: String): CancellationPolicyResponse =
+        toggleCancellation(id, false)
+
+    override suspend fun reactivateCancellationPolicy(id: String): CancellationPolicyResponse =
+        toggleCancellation(id, true)
+
+    private fun toggleCancellation(
+        id: String,
+        active: Boolean,
+    ): CancellationPolicyResponse {
+        policyToggles += "${if (active) "reactivate" else "deactivate"}:$id"
+        policyFailWith?.let { throw it }
+        val old = cancellationPolicies.first { it.id.toString() == id }
+        return old.copy(active = active).also { new ->
+            cancellationPolicies = cancellationPolicies.map { if (it === old) new else it }
+        }
+    }
+
+    override suspend fun guaranteePolicy(id: String): RegistryVersion<GuaranteePolicyResponse> {
+        policyOneReads += id
+        return RegistryVersion(guaranteePolicies.first { it.id.toString() == id }, "\"g${policyOneReads.size}\"")
+    }
+
+    override suspend fun createGuaranteePolicy(input: GuaranteePolicyInput): RegistryVersion<GuaranteePolicyResponse> {
+        guaranteeCreates += input
+        policyGate?.await()
+        policyFailWith?.let { throw it }
+        val created = guaranteeResponseOf(GUARANTEE_NEW, input)
+        guaranteePolicies = guaranteePolicies + created
+        return RegistryVersion(created, "\"gc1\"")
+    }
+
+    override suspend fun updateGuaranteePolicy(
+        id: String,
+        etag: String,
+        input: GuaranteePolicyInput,
+    ): RegistryVersion<GuaranteePolicyResponse> {
+        guaranteeUpdates += Triple(id, etag, input)
+        policyFailWith?.let { throw it }
+        val saved = guaranteeResponseOf(id, input)
+        guaranteePolicies = guaranteePolicies.map { if (it.id.toString() == id) saved else it }
+        return RegistryVersion(saved, "\"gu${guaranteeUpdates.size}\"")
+    }
+
+    override suspend fun deactivateGuaranteePolicy(id: String): GuaranteePolicyResponse = toggleGuarantee(id, false)
+
+    override suspend fun reactivateGuaranteePolicy(id: String): GuaranteePolicyResponse = toggleGuarantee(id, true)
+
+    private fun toggleGuarantee(
+        id: String,
+        active: Boolean,
+    ): GuaranteePolicyResponse {
+        policyToggles += "${if (active) "reactivate" else "deactivate"}:$id"
+        policyFailWith?.let { throw it }
+        val old = guaranteePolicies.first { it.id.toString() == id }
+        return old.copy(active = active).also { new ->
+            guaranteePolicies = guaranteePolicies.map { if (it === old) new else it }
+        }
+    }
+
+    private fun cancellationResponseOf(
+        id: String,
+        input: CancellationPolicyInput,
+    ) = cancellationPolicyResponse(
+        id,
+        input.name,
+        deadlineHours = input.deadlineHours,
+        penaltyType = CancellationPolicyResponse.PenaltyType.fromSerial(input.penaltyType.value),
+        penaltyPercent = input.penaltyPercent?.toPlainString(),
+        penaltyNights = input.penaltyNights,
+        penaltyAmount = input.penaltyAmount?.toPlainString(),
+    )
+
+    private fun guaranteeResponseOf(
+        id: String,
+        input: GuaranteePolicyInput,
+    ) = guaranteePolicyResponse(
+        id,
+        input.name,
+        type = input.type.value,
+        depositPercent = input.depositPercent?.toPlainString(),
+        dueDaysBefore = input.dueDaysBefore,
+    )
 
     override suspend fun cancellationPolicies(): List<CancellationPolicyResponse> {
         cancellationFailWith?.let { throw it }
