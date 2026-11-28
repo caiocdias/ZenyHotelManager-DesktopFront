@@ -1,5 +1,7 @@
 package com.zeny.desktop.seed.load
 
+import java.math.BigDecimal
+
 /**
  * Lê as seções de acesso (roles, usuários, colaboradores) e de caixa (pontos de caixa, códigos de lançamento), com as
  * regras do contrato conferidas localmente. Os erros vão para os [Fields]; o item lido só vale sem erro no arquivo. As
@@ -15,6 +17,7 @@ internal object AccessFinanceSections {
     private const val POSITION_MAX = 80
     private const val NAME_MAX = 80
     private const val FISCAL_MAX = 60
+    private const val RATE_RULE = "Use pontos percentuais de 0 a 100, até 4 casas, como \"12.5\"."
     private const val ENV_RULE = "Use uma variável ZENY_LOAD_USER_ seguida de até 60 maiúsculas, dígitos ou _."
     private const val LOGIN_RULE =
         "Use de 3 a 100 caracteres: letras, dígitos e . _ @ + -, começando por letra ou dígito."
@@ -30,7 +33,8 @@ internal object AccessFinanceSections {
     private val EMAIL = Regex("^(?=.{3,254}$)[^@\\s]+@[^@\\s]+$")
     private val PHONE = Regex("^[0-9+() -]{0,30}$")
     private val LIMIT_MAX = Regex("^\\d{1,14}(\\.\\d{1,4})?$")
-    private val RATE = Regex("^-?\\d{1,3}(\\.\\d{1,4})?$")
+    private val RATE = Regex("^\\d{1,3}(\\.\\d{1,4})?$")
+    private val RATE_MAX = BigDecimal(100)
 
     fun role(f: Fields): RoleLoad {
         val permissions = UniqueKeys(f.errors, "a permissão")
@@ -90,16 +94,31 @@ internal object AccessFinanceSections {
 
     fun cashPoint(f: Fields) = CashPointLoad(f.text("name", NAME_MAX), f.flag("blindClose"), f.path)
 
-    fun transactionCode(f: Fields) =
-        TransactionCodeLoad(
+    /**
+     * As regras da taxa de serviço do servidor (`TRANSACTION_CODE_INVALID`): só em código `CHARGE`, a taxa própria só
+     * com a taxa aplicável, e de 0 a 100.
+     */
+    fun transactionCode(f: Fields): TransactionCodeLoad {
+        val kind = f.choice("kind", KINDS)
+        val applies = f.flag("serviceChargeApplies")
+        val read = f.decimal("serviceChargeRate", RATE, RATE_RULE)
+        val rate = read?.takeIf { it <= RATE_MAX }
+        if (read != null && rate == null) f.errors.add(f.at("serviceChargeRate"), RATE_RULE)
+        if (applies && kind.isNotEmpty() && kind != "CHARGE") {
+            f.errors.add(f.at("serviceChargeApplies"), "A taxa de serviço só se aplica a código CHARGE.")
+        }
+        if (rate != null && !applies) {
+            f.errors.add(f.at("serviceChargeRate"), "A taxa própria exige \"serviceChargeApplies\": true.")
+        }
+        return TransactionCodeLoad(
             code = LoadRules.code(f, "code"),
             name = f.text("name", NAME_MAX),
-            kind = f.choice("kind", KINDS),
+            kind = kind,
             revenueGroup = f.choice("revenueGroup", REVENUE_GROUPS),
-            serviceChargeApplies = f.flag("serviceChargeApplies"),
-            serviceChargeRate =
-                f.decimal("serviceChargeRate", RATE, "Use pontos percentuais, até 3 dígitos e 4 casas, como \"12.5\"."),
+            serviceChargeApplies = applies,
+            serviceChargeRate = rate,
             fiscalClassification = f.optionalText("fiscalClassification", FISCAL_MAX),
             path = f.path,
         )
+    }
 }

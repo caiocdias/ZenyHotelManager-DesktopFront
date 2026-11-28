@@ -45,6 +45,13 @@ internal object LoadRules {
             }
         }
 
+    private const val PATH_KEY_MAX = 60
+    private const val PATH_KEY_SHOWN = 40
+
+    /** A chave como entra no caminho de um erro: a longa demais sai abreviada, para não ecoar o arquivo. */
+    fun pathKey(key: String): String =
+        if (key.length <= PATH_KEY_MAX) key else "${key.take(PATH_KEY_SHOWN)}… (${key.length} caracteres)"
+
     /** A chave natural comparada sem diferenciar maiúsculas. */
     fun normalized(key: String): String = key.lowercase(Locale.ROOT)
 }

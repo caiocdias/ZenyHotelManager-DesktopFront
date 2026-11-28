@@ -38,7 +38,7 @@ internal class Fields(
     known: Set<String>,
 ) {
     init {
-        obj.keys.filterNot(known::contains).forEach { errors.add(at(it), "Chave desconhecida.") }
+        obj.keys.filterNot(known::contains).forEach { errors.add(at(LoadRules.pathKey(it)), "Chave desconhecida.") }
     }
 
     fun at(key: String) = "$path.$key"

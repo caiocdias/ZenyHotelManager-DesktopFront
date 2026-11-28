@@ -224,13 +224,45 @@ class LoadFileReaderRulesTest {
             null,
             ok(with("transactionCodes", "serviceChargeRate", null)).transactionCodes[0].serviceChargeRate,
         )
-        listOf("1234", "1.23456", "\"abc\"", "1e2", "true").forEach { bad ->
+        listOf("1234", "1.23456", "\"abc\"", "1e2", "true", "-1", "\"-0.5\"", "100.01", "999").forEach { bad ->
             assertEquals(
                 "$.transactionCodes[0].serviceChargeRate",
                 single(with("transactionCodes", "serviceChargeRate", bad)).path,
                 bad,
             )
         }
+    }
+
+    @Test
+    fun serviceChargeOnlyInChargeCodesAndTheOwnRateOnlyWithTheServiceCharge() {
+        assertEquals(
+            BigDecimal("100"),
+            ok(with("transactionCodes", "serviceChargeRate", "100")).transactionCodes[0].serviceChargeRate,
+        )
+        assertEquals(
+            BigDecimal("0"),
+            ok(with("transactionCodes", "serviceChargeRate", "\"0\"")).transactionCodes[0].serviceChargeRate,
+        )
+
+        fun tax(applies: Boolean) =
+            """[ { "code": "ISS", "name": "ISS", "kind": "TAX", "revenueGroup": "TAXES", "serviceChargeApplies": $applies } ]"""
+        assertEquals(
+            LoadError(
+                "$.transactionCodes[0].serviceChargeApplies",
+                "A taxa de serviço só se aplica a código CHARGE.",
+            ),
+            single(withSection("transactionCodes", Json.parseToJsonElement(tax(true)))),
+        )
+        ok(withSection("transactionCodes", Json.parseToJsonElement(tax(false))))
+        assertEquals(
+            LoadError(
+                "$.transactionCodes[0].serviceChargeRate",
+                "A taxa própria exige \"serviceChargeApplies\": true.",
+            ),
+            single(
+                with("transactionCodes", "serviceChargeApplies", "false"),
+            ),
+        )
     }
 
     @Test
