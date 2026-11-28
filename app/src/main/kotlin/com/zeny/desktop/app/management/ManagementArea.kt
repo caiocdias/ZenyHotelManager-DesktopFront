@@ -1,0 +1,134 @@
+package com.zeny.desktop.app.management
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.zeny.desktop.app.LocalGuestFileToolsFactory
+import com.zeny.desktop.app.LocalWindowFrame
+import com.zeny.desktop.app.session.ServerConnection
+import com.zeny.desktop.core.session.SessionState
+import com.zeny.desktop.design.feedback.EmptyState
+import java.util.UUID
+
+/** As abas da seção "Hotel". */
+private enum class HotelTab(
+    val label: String,
+) {
+    DATA(HotelSettingsText.TAB_DATA),
+    POLICIES(HotelSettingsText.TAB_POLICIES),
+    PARAMETERS(HotelSettingsText.TAB_PARAMETERS),
+    TAXES(HotelSettingsText.TAB_TAXES),
+}
+
+/**
+ * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados", "Políticas", "Parâmetros" e
+ * "Taxas"). As abas nascem com a chave da porta, do [sessionId] e das
+ * [permissions] da casca e fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a
+ * [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso. [onHotelChanged] é o que a aba chama depois de
+ * salvar (a casca relê o nome e o logotipo do topo).
+ */
+@Composable
+fun ManagementArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    onHotelChanged: () -> Unit,
+) {
+    val source = remember(connection) { connection.hotelSettingsSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    when {
+        source == null -> {
+            Notice(HotelSettingsText.UNAVAILABLE)
+        }
+
+        sessionId == null || sessionId != activeSessionId -> {
+            Unit
+        }
+
+        HOTEL_SETTINGS_READ !in permissions -> {
+            EmptyState(HotelSettingsText.NO_SECTION)
+        }
+
+        else -> {
+            HotelSection(source, sessionId, permissions, onHotelChanged)
+        }
+    }
+}
+
+@Composable
+private fun HotelSection(
+    source: HotelSettingsSource,
+    sessionId: String,
+    permissions: Set<String>,
+    onHotelChanged: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val frame = LocalWindowFrame.current
+    val factory = LocalGuestFileToolsFactory.current
+    val files = remember(frame, factory) { factory(frame) }
+    val notify by rememberUpdatedState(onHotelChanged)
+    val data =
+        remember(source, sessionId, permissions) {
+            HotelDataState(
+                source,
+                scope,
+                permissions,
+                pickLogo = { pickLogoFrom(files.open, files.ui, files.io) },
+                onHotelChanged = { notify() },
+                newClientFileId = { UUID.randomUUID().toString() },
+            )
+        }
+    DisposableEffect(data) { onDispose { data.close() } }
+    val policies = remember(source, sessionId, permissions) { HotelPoliciesState(source, scope, permissions) }
+    DisposableEffect(policies) { onDispose { policies.close() } }
+    val operational = remember(source, sessionId, permissions) { HotelOperationalState(source, scope, permissions) }
+    DisposableEffect(operational) { onDispose { operational.close() } }
+    val taxes = remember(source, sessionId, permissions) { HotelTaxState(source, scope, permissions) }
+    DisposableEffect(taxes) { onDispose { taxes.close() } }
+    var tab by remember(sessionId) { mutableStateOf(HotelTab.DATA) }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "${HotelSettingsText.AREA} · ${HotelSettingsText.SECTION_HOTEL}",
+            Modifier.padding(start = 16.dp, top = 16.dp),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+            HotelTab.entries.forEach {
+                Tab(
+                    selected = tab == it,
+                    onClick = { tab = it },
+                    text = { Text(it.label) },
+                    modifier = Modifier.testTag("management-tab-${it.name}"),
+                )
+            }
+        }
+        when (tab) {
+            HotelTab.DATA -> HotelDataScreen(data)
+            HotelTab.POLICIES -> HotelPoliciesScreen(policies)
+            HotelTab.PARAMETERS -> HotelOperationalScreen(operational)
+            HotelTab.TAXES -> HotelTaxScreen(taxes)
+        }
+    }
+}
+
+@Composable
+private fun Notice(message: String) {
+    Text(message, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
+}

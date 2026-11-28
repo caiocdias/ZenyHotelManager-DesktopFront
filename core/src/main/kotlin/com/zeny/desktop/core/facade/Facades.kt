@@ -64,6 +64,7 @@ class AccountFacade internal constructor(
 data class HotelInfo(
     val tradeName: String?,
     val configured: Boolean,
+    val logoFileId: String? = null,
 )
 
 /** O dia operacional e o fuso do hotel; `zone` é nulo quando o servidor não manda um fuso válido (nunca o da JVM). */
@@ -79,7 +80,11 @@ class HotelFacade internal constructor(
 ) {
     suspend fun hotel(): HotelInfo {
         val response = executor.execute { hotel.getHotel(it.headers) }.value
-        return HotelInfo((response.tradeName as? Option.Some)?.value?.takeIf { it.isNotBlank() }, response.configured)
+        return HotelInfo(
+            tradeName = (response.tradeName as? Option.Some)?.value?.takeIf { it.isNotBlank() },
+            configured = response.configured,
+            logoFileId = (response.logoFileId as? Option.Some)?.value?.toString(),
+        )
     }
 
     /** Data ilegível é resposta incompatível; a causa leva só o tipo da falha, nunca o texto da data. */

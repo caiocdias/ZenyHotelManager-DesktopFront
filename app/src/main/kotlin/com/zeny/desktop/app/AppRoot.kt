@@ -67,6 +67,7 @@ import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
 import com.zeny.desktop.app.login.PasswordChangeState
+import com.zeny.desktop.app.management.ManagementArea
 import com.zeny.desktop.app.notifications.NotificationPreferencesDialog
 import com.zeny.desktop.app.notifications.NotificationPreferencesState
 import com.zeny.desktop.app.notifications.NotificationsBell
@@ -127,7 +128,6 @@ import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.design.approval.ApprovalDialog
-import com.zeny.desktop.design.feedback.EmptyState
 import com.zeny.desktop.design.pdf.FileDialogOpenChooser
 import com.zeny.desktop.design.pdf.FileDialogSaveChooser
 import com.zeny.desktop.design.pdf.PdfActions
@@ -269,6 +269,7 @@ private fun ShellArea(
         state::refreshShift,
         onOpenShift = { state.select(Area.ACCOUNTS) },
         user = state.user,
+        onHotelChanged = state::refreshHotel,
     )
 }
 
@@ -329,7 +330,8 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
  * A tela da área aberta na casca: a Recepção é o painel do dia; as Reservas, a busca de reservas; Contas e caixa, o
  * turno de caixa e, com `billing.folios.read`, a aba das contas abertas; os Hóspedes, a busca e o perfil; a
  * Governança, o mapa de UHs; os Checklists, as execuções do usuário; a Escala, a escala do dia; o Fechamento do dia,
- * as pendências antes de fechar; as demais ainda mostram só o nome. [sessionId] e [permissions] são os da casca
+ * as pendências antes de fechar; a Gestão, a seção "Hotel" ([onHotelChanged] avisa a casca para rereler o nome e o
+ * logotipo do topo depois de salvar). [sessionId] e [permissions] são os da casca
  * (ADR 0013): a Recepção, as Reservas, o caixa, os Hóspedes, a Governança, os Checklists, a Escala e o Fechamento do
  * dia só desenham quando a sessão ativa da conexão é a mesma [sessionId]. [onShiftChanged] é o que o caixa chama
  * quando o turno muda (a casca relê o topo). [onOpenShift] é o atalho "Abrir turno" da conta na Recepção e nas
@@ -347,6 +349,7 @@ internal fun AreaContent(
     onShiftChanged: () -> Unit = {},
     onOpenShift: () -> Unit = {},
     user: SessionUser? = null,
+    onHotelChanged: () -> Unit = {},
 ) {
     when (area) {
         Area.RECEPTION -> ReceptionArea(connection, sessionId, permissions, onOpenShift)
@@ -357,7 +360,7 @@ internal fun AreaContent(
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
         Area.END_OF_DAY -> EndOfDayArea(connection, sessionId, permissions, onOpenShift, user)
-        else -> EmptyState(area.label)
+        Area.MANAGEMENT -> ManagementArea(connection, sessionId, permissions, onHotelChanged)
     }
 }
 

@@ -43,7 +43,7 @@ done
 
 # Login.
 s="$(section 3)"
-for w in 'Servidor' 'https://' 'Testar' 'Servidor encontrado' 'senha inicial' 'Troque sua senha' 'Trocar senha'; do
+for w in 'Servidor' 'https://' 'Testar' 'Servidor encontrado' 'senha inicial' 'Troque sua senha' 'Trocar senha' 'logotipo do hotel'; do
   assert_contains "$s" "$w" "roteiro, login: cita $w"
 done
 
@@ -53,7 +53,9 @@ assert_contains "$s" '| O que cadastrar | Como |' "roteiro, cadastros: tabela o 
 for w in "Dados do hotel" "UHs e tipos" "Temporadas e planos" "Preços" "Usuários e roles" "Caixas e códigos"; do
   assert_contains "$s" "| $w |" "roteiro, cadastros: linha $w"
 done
-for id in E06 E01 E02 E03 E05 E07; do
+assert_contains "$s" "| Dados do hotel | Gestão → Hotel (dados, logotipo, políticas, parâmetros e taxas) |" \
+  "roteiro, cadastros: a linha Dados do hotel aponta a tela real de Gestão → Hotel"
+for id in E01 E02 E03 E05 E07; do
   assert_contains "$s" "tela da etapa $id do recorte (quando concluída) ou carga inicial (E17)" \
     "roteiro, cadastros: a coluna como cita a etapa $id e a carga inicial"
 done

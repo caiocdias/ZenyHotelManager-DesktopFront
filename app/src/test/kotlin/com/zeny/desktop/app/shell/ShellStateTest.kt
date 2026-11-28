@@ -8,6 +8,8 @@ import com.zeny.desktop.app.endofday.EOD_TOPIC
 import com.zeny.desktop.app.endofday.EndOfDaySource
 import com.zeny.desktop.app.endofday.FakeEndOfDaySource
 import com.zeny.desktop.app.endofday.runEvent
+import com.zeny.desktop.app.management.FakeHotelSettingsSource
+import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovalInput
@@ -21,9 +23,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.LocalDate
+import javax.imageio.ImageIO
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -64,6 +71,7 @@ class ShellStateTest {
         var businessDate: suspend () -> BusinessDate = { BusinessDate(LocalDate.of(2026, 3, 7)) },
         var cashier: CashierSource? = null,
         var endOfDay: EndOfDaySource? = null,
+        var hotelSettings: HotelSettingsSource? = null,
     ) : ServerConnection {
         override val state = MutableStateFlow<SessionState>(SessionState.Active("user-1", "session-1", false))
         var meCalls = 0
@@ -104,6 +112,8 @@ class ShellStateTest {
 
         override fun endOfDaySource(): EndOfDaySource? = endOfDay
 
+        override fun hotelSettingsSource(): HotelSettingsSource? = hotelSettings
+
         override fun close() = Unit
     }
 
@@ -112,7 +122,7 @@ class ShellStateTest {
     private fun TestScope.loaded(
         connection: FakeConnection,
         devMode: Boolean = false,
-    ) = ShellState(connection, devMode, this).also { advanceUntilIdle() }
+    ) = ShellState(connection, devMode, this, decoding = EmptyCoroutineContext).also { advanceUntilIdle() }
 
     @Test
     fun loadsHeaderAndAreas() =
@@ -313,9 +323,7 @@ class ShellStateTest {
             val release = loaded(FakeConnection(me = me), devMode = false)
 
             assertEquals(
-                Area.entries.map {
-                    it to (it != Area.MANAGEMENT)
-                },
+                Area.entries.map { it to true },
                 dev.areas,
             )
             assertEquals(
@@ -328,15 +336,16 @@ class ShellStateTest {
                     Area.CHECKLISTS to true,
                     Area.SCHEDULE to true,
                     Area.END_OF_DAY to true,
+                    Area.MANAGEMENT to true,
                 ),
                 release.areas,
             )
         }
 
     @Test
-    fun comingSoonAreaCannotBeSelected() =
+    fun areaOutsideTheMenuCannotBeSelected() =
         runTest {
-            val state = loaded(FakeConnection(me = { Me("u-1", "admin", "Administrador", administrator) }), true)
+            val state = loaded(FakeConnection(), true)
 
             state.select(Area.MANAGEMENT)
 
@@ -848,5 +857,82 @@ class ShellStateTest {
             assertEquals(afterReload + 1, connection.businessDateCalls, "a assinatura nova não releu no primeiro ready")
 
             state.close()
+        }
+
+    private val maxSide = 8192
+
+    private fun png(width: Int): ByteArray =
+        ByteArrayOutputStream()
+            .also { ImageIO.write(BufferedImage(width, 2, BufferedImage.TYPE_INT_RGB), "png", it) }
+            .toByteArray()
+
+    @Test
+    fun topBarShowsTheLogoAfterReload() =
+        runTest {
+            val source = FakeHotelSettingsSource().apply { download = { png(3) } }
+            val connection =
+                FakeConnection(
+                    hotel = { HotelInfo("Hotel Mar Azul", configured = true, logoFileId = "logo-1") },
+                    hotelSettings = source,
+                )
+            val state = loaded(connection)
+
+            assertEquals(3, state.logo?.width)
+            assertEquals(listOf("logo-1"), source.downloads)
+
+            source.download = { png(5) }
+            connection.hotel = { HotelInfo("Hotel Mar Azul", configured = true, logoFileId = "logo-2") }
+            state.refreshHotel()
+            advanceUntilIdle()
+            assertEquals(5, state.logo?.width, "salvar o logotipo pela aba Dados relê o topo")
+
+            source.download = { png(7) }
+            state.reload()
+            advanceUntilIdle()
+            assertEquals(7, state.logo?.width, "recarregar a casca relê o logotipo")
+        }
+
+    @Test
+    fun hotelNameShowsWhileTheLogoDownloadIsStillSuspended() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val source = FakeHotelSettingsSource().apply { download = { png(3) } }
+            source.downloadGate = gate
+            val connection =
+                FakeConnection(
+                    hotel = { HotelInfo("Hotel Mar Azul", configured = true, logoFileId = "logo-1") },
+                    hotelSettings = source,
+                )
+            val state = ShellState(connection, devMode = false, scope = this, decoding = EmptyCoroutineContext)
+            runCurrent()
+
+            assertEquals("Hotel Mar Azul", state.hotelName, "o nome não espera o logotipo")
+            assertNull(state.logo)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(3, state.logo?.width)
+        }
+
+    @Test
+    fun topBarShowsNoLogoWhenItCannotBeRead() =
+        runTest {
+            val withLogo = { HotelInfo("Hotel Mar Azul", configured = true, logoFileId = "logo-1") }
+            val failures: List<Pair<() -> HotelInfo, FakeHotelSettingsSource?>> =
+                listOf(
+                    { HotelInfo("Hotel Mar Azul", configured = true) } to FakeHotelSettingsSource(),
+                    withLogo to FakeHotelSettingsSource().apply { download = { throw forbidden() } },
+                    withLogo to FakeHotelSettingsSource().apply { download = { "não é imagem".toByteArray() } },
+                    withLogo to FakeHotelSettingsSource().apply { download = { ByteArray(0) } },
+                    withLogo to FakeHotelSettingsSource().apply { download = { png(maxSide + 1) } },
+                    withLogo to null,
+                )
+            for ((hotel, source) in failures) {
+                val state = loaded(FakeConnection(hotel = hotel, hotelSettings = source))
+
+                assertNull(state.logo)
+                assertEquals("Hotel Mar Azul", state.hotelName)
+                assertNull(state.error)
+                assertFalse(state.loading)
+            }
         }
 }

@@ -49,6 +49,9 @@ import kotlin.test.assertTrue
 
 private const val ROOMS = "rooms.status.read"
 private const val MANAGEMENT = "hotel.settings.manage"
+
+// Permissão de leitura: nunca abre a Gestão, então sozinha deixa o perfil sem nenhuma área implementada.
+private const val SETTINGS_READ = "hotel.settings.read"
 private const val BILLING = "billing.folios.read"
 private const val NO_SCREENS_YET = "As telas do seu perfil chegam nas próximas versões."
 private const val PICK_AN_AREA = "Selecione uma área no menu."
@@ -227,7 +230,7 @@ class RoomMapShellAtaqueTest {
     @Test
     fun releaseWithoutRoomsPermissionHidesHousekeepingAndSaysNoScreensYet() {
         val rooms = BroadcastRoomsSource()
-        val users = mapOf("ana" to User("u-ana", "Ana Souza", setOf(MANAGEMENT)))
+        val users = mapOf("ana" to User("u-ana", "Ana Souza", setOf(SETTINGS_READ)))
         shell(Fake(users, rooms)) {
             onNodeWithText("Ana Souza").assertExists()
             onNodeWithText("Governança", substring = true).assertDoesNotExist()
@@ -247,30 +250,27 @@ class RoomMapShellAtaqueTest {
             onNodeWithText("Contas e caixa").assertExists()
             onNodeWithText("Contas e caixa (em breve)").assertDoesNotExist()
             onNodeWithText("Governança", substring = true).assertDoesNotExist()
-            onNodeWithText("Gestão", substring = true).assertDoesNotExist()
+            onNodeWithText("Gestão").assertExists()
+            onNodeWithText("Gestão (em breve)").assertDoesNotExist()
             onNodeWithText(NO_SCREENS_YET).assertDoesNotExist()
             assertEquals(0, rooms.subscriptions)
         }
     }
 
     @Test
-    fun devModeKeepsOtherAreasComingSoonAndNotSelectable() {
+    fun devModeShowsNoImplementedAreaAsComingSoon() {
         val rooms = BroadcastRoomsSource()
         val users = mapOf("ana" to User("u-ana", "Ana Souza", setOf(ROOMS, MANAGEMENT, BILLING)))
         shell(Fake(users, rooms), devMode = true) {
             onNodeWithText("Governança").assertExists()
             onNodeWithText("Governança (em breve)").assertDoesNotExist()
-            onNodeWithText("Gestão (em breve)").assertExists()
+            onNodeWithText("Gestão").assertExists()
+            onNodeWithText("Gestão (em breve)").assertDoesNotExist()
             onNodeWithText("Contas e caixa").assertExists()
             onNodeWithText("Contas e caixa (em breve)").assertDoesNotExist()
+            onNodeWithText("(em breve)", substring = true).assertDoesNotExist()
             onNodeWithText(PICK_AN_AREA).assertExists()
-
-            onNodeWithText("Gestão (em breve)").performClick()
-            waitForIdle()
-
-            onNodeWithText(PICK_AN_AREA).assertExists()
-            onNodeWithText("Mapa de UHs").assertDoesNotExist()
-            assertEquals(0, rooms.subscriptions, "área \"(em breve)\" abriu o mapa")
+            assertEquals(0, rooms.subscriptions, "área sem ser aberta assinou o mapa")
 
             openHousekeeping()
 
@@ -596,7 +596,7 @@ class RoomMapShellAtaqueTest {
         val users =
             mapOf(
                 "ana" to User("u-ana", "Ana Souza", setOf(ROOMS)),
-                "bia" to User("u-bia", "Bia Lima", setOf(MANAGEMENT)),
+                "bia" to User("u-bia", "Bia Lima", setOf(SETTINGS_READ)),
             )
         shell(Fake(users, rooms)) {
             openHousekeeping()
@@ -609,6 +609,7 @@ class RoomMapShellAtaqueTest {
             onNodeWithText("Bia Lima").assertExists()
             onNodeWithText("Ana Souza").assertDoesNotExist()
             onNodeWithText("Governança", substring = true).assertDoesNotExist()
+            onNodeWithText("Gestão", substring = true).assertDoesNotExist()
             onNodeWithText("Mapa de UHs").assertDoesNotExist()
             onNodeWithText(NO_SCREENS_YET).assertExists()
             assertEquals(0, rooms.active)
