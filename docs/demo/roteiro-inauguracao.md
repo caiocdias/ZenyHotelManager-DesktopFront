@@ -42,7 +42,7 @@ Digite o seu **Login** e a **Senha** (a senha inicial) e clique em **Entrar**.
 
 **Resultado esperado:** abre a tela "Troque sua senha", com "Senha atual", "Nova senha" e "Confirme a nova senha". Em **Senha atual**, digite a senha inicial; em **Nova senha** e na confirmação, uma senha nova de 12 a 128 caracteres, que só você sabe. Anote a senha nova num gerenciador de senhas ou no papel, fora da pasta `C:\Zeny`. Clique em **Trocar senha**.
 
-**Resultado esperado:** o app entra e mostra o menu do seu perfil. O endereço do servidor fica salvo e já vem preenchido na próxima abertura.
+**Resultado esperado:** o app entra e mostra o menu do seu perfil e, no topo, o nome e o logotipo do hotel (o logotipo aparece depois de enviado em Gestão → Hotel). O endereço do servidor fica salvo e já vem preenchido na próxima abertura.
 
 **Reprovação:** a senha aparece na tela em texto claro; o app entra sem pedir a troca da senha inicial; uma mensagem com código técnico.
 
@@ -52,7 +52,7 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 
 | O que cadastrar | Como |
 |---|---|
-| Dados do hotel | tela da etapa E06 do recorte (quando concluída) ou carga inicial (E17) |
+| Dados do hotel | Gestão → Hotel (dados, logotipo, políticas, parâmetros e taxas) |
 | UHs e tipos | tela da etapa E01 do recorte (quando concluída) ou carga inicial (E17) |
 | Temporadas e planos | tela da etapa E02 do recorte (quando concluída) ou carga inicial (E17) |
 | Preços | tela da etapa E03 do recorte (quando concluída) ou carga inicial (E17) |
