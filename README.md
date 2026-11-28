@@ -28,7 +28,7 @@ Cliente desktop do Zeny Hotel Manager, em Compose Multiplatform (ADR 0001). O re
 | JAR | `./gradlew :app:desktopJar` → `app/build/libs/zeny-desktop.jar` |
 | seed | `./gradlew :demo-seed:run --args="--server http://localhost:8088 --admin-login <login>"`, com os segredos por variáveis de ambiente (veja `--help` e `tools/server-env/LEIA-ME.md`) |
 | JAR do seed | `./gradlew :demo-seed:seedJar` → `demo-seed/build/libs/demo-seed.jar` |
-| load | `./gradlew :demo-seed:load --args="--file carga.json --check --server https://<endereço da VPS> --admin-login <login>"` (sem `--check` para gravar), com as senhas por variáveis `ZENY_LOAD_*` (veja `--help` e `docs/implantacao/carga-inicial.md`) |
+| load | `./gradlew :demo-seed:load --args="--file carga.json --check --server https://<endereço da VPS> --admin-login <login>"` (sem `--check` para gravar), com as senhas por variáveis de ambiente (veja `--help` e `docs/implantacao/carga-inicial.md`) |
 | loadJar | `./gradlew :demo-seed:loadJar` → `demo-seed/build/libs/zeny-load.jar` (não confunda com o `demo-seed.jar`) |
 | smokeTest | `./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088`, com os segredos pelas variáveis de ambiente do seed (veja `--help`); fora de `check` e de `build` |
 | travas | `./gradlew resolveAndLockAll --write-locks` |
