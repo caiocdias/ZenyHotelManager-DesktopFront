@@ -243,7 +243,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E05 | Usuários, roles e sessões | #pendente | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
-| E06 | Dados e parâmetros do hotel | #em-andamento | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
+| E06 | Dados e parâmetros do hotel | #concluida | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
 | E07 | Financeiro: caixas, códigos e roteamento | #pendente | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
 
 **Bloco C — Operação, pessoal e conformidade**
@@ -533,7 +533,7 @@ Todo usuário vê e revoga as próprias sessões.
 
 ---
 
-## E06 — Dados e parâmetros do hotel — #em-andamento
+## E06 — Dados e parâmetros do hotel — #concluida
 
 **Objetivo:** o administrador edita os dados do hotel, com o logotipo enviado como arquivo, os parâmetros operacionais, as políticas (horários de check-in e check-out, early e late) e as taxas. O topo do app mostra o logotipo.
 
@@ -551,9 +551,9 @@ Todo usuário vê e revoga as próprias sessões.
 
 **Critérios de aceite:**
 
-- [ ] Trocar o logotipo pelo app faz ele aparecer no topo depois de recarregar.
-- [ ] Mudar o horário de check-in muda a cotação de early (M2) conforme a política nova.
-- [ ] A edição concorrente trata o `412`.
+- [x] Trocar o logotipo pelo app faz ele aparecer no topo depois de recarregar.
+- [x] Mudar o horário de check-in muda a cotação de early (M2) conforme a política nova.
+- [x] A edição concorrente trata o `412`.
 
 **Validação obrigatória:**
 
@@ -572,12 +572,57 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28 (lote 2 do M7, orquestrador).
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e06.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e06.md), 3 fatias. Revisão de arquitetura **dispensada** (sem ADR contrariado, contrato público, migração, fronteira de módulo nem peça nova de runtime); a revisora conferiu a dispensa contra o diff e a manteve.
+- Commits: `6423bf7..3fdb468` na `roadmap/m7-gestao-cadastros`, mais o commit de fechamento.
+  - Fatia 1 (fachada, área "Gestão", aba Dados e logotipo no topo): `02bb499`, `c6bbea1` e `df11a6f`, mais o ajuste do testador em 4 ataques da casca que fixavam a "Gestão (em breve)": `d756ead`.
+  - Fatia 2 (Políticas): `b11a614`.
+  - Fatia 3 (Parâmetros, Taxas e roteiro de inauguração): `8e1277b`, `9a8a1b3`, `9dc0565` e `7c6e30c`.
+  - Correção do gate vermelho no fim da construção (`detektMain` com 5 `LongParameterList` e o roteiro do M1 com "Gestão (em breve)"): `38e6a6f`.
+  - Testador de etapa: `9deb003`. Correção da revisão final: `3fdb468`. Documentos do orquestrador: `6423bf7`, `4d261e0`, `1600c20` e `82a6c9b`.
+- Revisão final (`revisor-seguranca`, opus, `6423bf7..38e6a6f`): **aprovada com ressalvas**, com 0 Críticos, 4 Importantes e 5 Menores.
+  - Corrigidos na rodada única (`3fdb468`, conferidos no diff pelo orquestrador; sem Crítico, sem re-revisão):
+    - I1: a recusa `CHILD_AGES_INVALID` perdia o campo e a mensagem do servidor; agora marca `childMaxAge`, `childAgeBands[i]` e `childAgeBands[i].label`;
+    - I2: o logotipo era decodificado na thread de UI; agora num contexto de decodificação;
+    - M1: o nome do hotel no topo esperava o download do logotipo;
+    - M2: faltava o caso da imagem acima do teto no teste do topo;
+    - M5: um `@Suppress("LongParameterList")` desnecessário.
+  - I3 (a `ManagementArea` sem teste) e I4 (`Riscos:` sem autorização e concorrência) foram ao testador de etapa: `ManagementAreaAtaqueTest` e os ataques de 412 de `HotelValoresAtaqueTest`. O plano ganhou os dois riscos em `82a6c9b`.
+  - Integridade (`check_test_integrity.py --base 6423bf7`, HEAD `3fdb468`): exit 1, com 6 `ASSERCAO_REMOVIDA` e 1 `SEM_SOUL`, todos julgados justificados pela revisora. As 6 asserções removidas são da "Gestão (em breve)", trocadas por asserções da Gestão implementada. O `SEM_SOUL` é o commit do plano (`4d261e0`), com o trailer separado do `Co-Authored-By` por uma linha em branco.
+  - `@Suppress` acrescentados e aceitos pela revisora: `LongParameterList` nos 5 campos Compose da Gestão (precedente em `AppRoot.kt`) e `InjectDispatcher` em 2 testes.
+  - Scanner: `osv-scanner` 2.7.1 sobre os 6 `gradle.lockfile` (1429 pacotes), com "No issues found". Nenhuma dependência mudou. O comando precisa de `--no-ignore`, porque o `.gitignore` do checkout principal ignora `.claude/` e esconde os lockfiles do worktree.
+- Testador de etapa (`9deb003`): 26 ataques, todos verdes, sem defeito de produção.
+  - `LogoPickAtaqueTest`: a extensão sai do conteúdo, não do nome; 2 MB exatos passam e 2 MB + 1 é recusado; link, pasta e vazio são recusados.
+  - `ImageDecodeAtaqueTest`: lixo, HTML de 404, PDF e dimensões gigantes viram `null`, sem exceção.
+  - `HotelValoresAtaqueTest`: percentual em pontos (`10.0000` = 10%), dinheiro sem `Double`, `HH:mm` estrito, `412` sem reenvio e o `ETag` velho nunca reusado depois de "Recarregar".
+  - `ManagementAreaAtaqueTest`: só `iam.users.manage` mostra o aviso sem abas; `manage` sem `read` não abre a seção; `read` sem `manage` deixa as abas só leitura; sessão diferente deixa o quadro vazio; `onHotelChanged` dispara depois de salvar e não depois de um `412`.
+  - Os nomes de campo de `errors[]` do early e do late foram conferidos no servidor (`HotelPolicy.kt`).
+  - Não atacado: o download real do logotipo por HTTP (404 e 403), o multipart do envio, o endereço e o CNPJ da aba Dados, e a concorrência no próprio servidor.
+- Critérios verificados. Gate em `3fdb468`: `./gradlew build` com BUILD SUCCESSFUL em 4m50s, e `bash tests/run.sh` com 80 arquivos e 0 falhas. Um arquivo teve casos pulados: o `test_gen_env_ataque.sh`, que já pulava antes, por falta de busybox.
+  - [x] Logotipo no topo depois de recarregar: `HotelDataStateTest.chosenLogoIsUploadedThenSavedWithTheHotel` (escolha → `uploadLogo` → `logoFileId` no salvar) e `ShellStateTest.topBarShowsTheLogoAfterReload` (o topo relê ao salvar pela aba Dados e no `reload()`). Também `topBarShowsNoLogoWhenItCannotBeRead` e `hotelNameShowsWhileTheLogoDownloadIsStillSuspended`.
+  - [x] Cotação de early com a política nova: `HotelPoliciesStateTest.checkInTimeChangeIsSentAsHourMinute` (o check-in novo vai em `HH:mm`, com o resto da política lida) e `CheckInStateTest.earlyQuoteIsReadOnEveryOpening` (o check-in do M2 pede a cotação ao servidor a cada abertura, sem cache). O cálculo é do servidor. A inspeção ao vivo contra o `zeny-front` não foi feita (ruling abaixo) e fica para o roteiro de inauguração.
+  - [x] `412` na edição concorrente: `preconditionFailedOffersReload` nos 4 states (Dados, Políticas, Parâmetros e Taxas), mais os ataques de `HotelValoresAtaqueTest`.
+  - [x] Build, teste e lint oficiais verdes (o gate acima).
+- Dívida:
+  - M3: desde que todas as áreas foram implementadas, nenhum teste exercita o bloqueio de `select` de uma área "(em breve)" no modo de desenvolvimento. O caso fica latente até a próxima área nova.
+  - M4: o percentual recusa o ponto decimal (`10.5`) e o horário exige 2 dígitos (`9:30`). Não há risco de troca de escala, mas o uso fica mais áspero. O `HotelValoresAtaqueTest` fixa a recusa local de `10.5` e de `1.000,50`, que são ambíguos.
+  - A inspeção manual contra o `zeny-front` não foi feita: o ambiente estava de pé, mas sem porta publicada no host.
+- Decisões para o usuário (já tomadas pela opção recomendada e revisáveis):
+  - **A leitura não abre a "Gestão".** A área continua só com as permissões de gestão (`iam.users.manage`, `iam.roles.manage`, `hotel.settings.manage` e `rates.plans.manage`), como fixava `AreasAtaqueTest.readPermissionsNeverOpenManagement`. Dentro dela, a seção "Hotel" aparece com `hotel.settings.read`, e a edição exige `hotel.settings.manage`. O plano previa acrescentar `hotel.settings.read` à área e foi corrigido na execução.
+    - A favor: a Recepcionista e o Financeiro não veem a "Gestão", como antes.
+    - Contra: quem só lê não consulta os dados do hotel pelo app. Ele vê só o nome e o logotipo no topo.
+    - Para reverter: acrescentar `hotel.settings.read` a `Area.MANAGEMENT` e ajustar os ataques da casca.
+  - **Sem inspeção ao vivo nesta etapa.** O `zeny-front` estava de pé só na rede do Docker (8080/tcp, 8088 fechada), e recriá-lo com a porta mexeria no estado de outra sessão. Os critérios ficam provados por teste, e a confirmação do servidor fica para a validação do usuário.
+  - **O logotipo aceita PNG, JPEG e WEBP até 2 MB**, conferidos pelo conteúdo antes da rede. O download tem teto de 4 MB, e a imagem passa pelo teto de lado e de pixels do `decodeImage`.
+- Notas para a próxima etapa:
+  - A área "Gestão" (`app/.../management/ManagementArea.kt`) tem hoje só a seção "Hotel", com as abas Dados, Políticas, Parâmetros e Taxas. As próximas etapas do recorte (E01, E02, E03, E05 e E07) acrescentam as suas seções a ela.
+  - Para reaproveitar:
+    - `SaveFailure.kt` (o `412`, a recusa com campo e o só leitura);
+    - `FieldInput.kt` (`HH:mm`, inteiro e valor em pt-BR, sem `Double`);
+    - o padrão `HotelVersion<T>` com `ETag` da `HotelSettingsFacade`.
+  - O percentual do contrato é em pontos (`12.5` = 12,5%), e não em fração.
+  - Todas as áreas do enum estão em `IMPLEMENTED_AREAS`: a casca não mostra mais nenhuma "(em breve)".
+  - A linha "Dados do hotel" do `roteiro-inauguracao.md` já aponta "Gestão → Hotel".
 
 ---
 
