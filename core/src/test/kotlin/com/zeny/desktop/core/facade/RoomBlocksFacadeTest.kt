@@ -17,6 +17,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,6 +35,8 @@ private const val TYPE_A = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c02"
 private const val PLAN = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c03"
 private const val GUEST = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c04"
 private const val COMPANY = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c05"
+private const val BOOKING = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c07"
+private const val COMPANY_GUEST = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c08"
 private const val FOLIO = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c06"
 private const val VERSION = "\"3\""
 private const val STAMP = "2026-11-12T10:00:00Z"
@@ -182,5 +185,88 @@ class RoomBlocksFacadeTest {
                 val error = assertFailsWith<ApiError.Problem> { core.roomBlocks.create(input, Intent()) }
                 assertEquals("ROOM_TYPE_UNAVAILABLE", error.code)
             }
+        }
+
+    private val booking =
+        """{"channel":"DIRECT","code":"B-77","createdAt":"$STAMP","holderGuestId":"$GUEST","id":"$BOOKING",
+        "origin":"PHONE","reservations":[],"restrictionAlerts":[],"version":1}"""
+
+    private val stay =
+        BlockReservationInput(
+            TYPE_A,
+            LocalDate.of(2026, 12, 10),
+            LocalDate.of(2026, 12, 12),
+            2,
+            listOf(4, 9),
+            "Andar alto",
+            GUEST,
+        )
+
+    @Test
+    fun pickUpSendsIdempotencyKeyAndEveryField() =
+        runTest {
+            val intent = Intent()
+            core { json(booking, HttpStatusCode.Created) }.use { core ->
+                val made = core.roomBlocks.pickUp(BLOCK, BlockPickUpInput(COMPANY_GUEST, "PHONE", stay), intent)
+                assertEquals("B-77", made.code)
+            }
+            val request = requests.single()
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/api/v1/room-blocks/$BLOCK/pick-up", request.url.encodedPath)
+            assertEquals(intent.key, request.headers["Idempotency-Key"])
+            val body = lastBody()
+            assertEquals(COMPANY_GUEST, body["holderGuestId"]?.jsonPrimitive?.content)
+            assertEquals("PHONE", body["origin"]?.jsonPrimitive?.content)
+            val sent = body["reservation"]!!.jsonObject
+            assertEquals(
+                listOf(TYPE_A, "2026-12-10", "2026-12-12", "2", "Andar alto", "EVENT"),
+                listOf("roomTypeId", "arrival", "departure", "adults", "specialRequests", "segment").map {
+                    sent[it]!!.jsonPrimitive.content
+                },
+            )
+            assertEquals(listOf("4", "9"), sent["childAges"]!!.jsonArray.map { it.jsonPrimitive.content })
+            val guest = sent["guests"]!!.jsonArray.single().jsonObject
+            assertEquals(GUEST, guest["guestId"]?.jsonPrimitive?.content)
+            assertEquals("true", guest["primary"]?.jsonPrimitive?.content)
+        }
+
+    @Test
+    fun pickUpWithoutHolderOrGuestSendsExplicitNullAndEmptyGuests() =
+        runTest {
+            val bare = stay.copy(guestId = null, specialRequests = null)
+            core { json(booking, HttpStatusCode.Created) }.use { core ->
+                core.roomBlocks.pickUp(BLOCK, BlockPickUpInput(null, "FRONT_DESK", bare), Intent())
+            }
+            val body = lastBody()
+            assertTrue("holderGuestId" in body)
+            assertNull(body["holderGuestId"]?.jsonPrimitive?.contentOrNull)
+            val sent = body["reservation"]!!.jsonObject
+            assertEquals(0, sent["guests"]!!.jsonArray.size)
+            assertNull(sent["specialRequests"]?.jsonPrimitive?.contentOrNull)
+        }
+
+    @Test
+    fun roomingListSendsEveryReservation() =
+        runTest {
+            val intent = Intent()
+            val second = stay.copy(guestId = null, adults = 1, childAges = emptyList())
+            core { json(booking, HttpStatusCode.Created) }.use { core ->
+                core.roomBlocks.roomingList(BLOCK, RoomingListInput(null, "EMAIL", listOf(stay, second)), intent)
+                assertFailsWith<IllegalArgumentException> {
+                    core.roomBlocks.roomingList(BLOCK, RoomingListInput(null, "EMAIL", emptyList()), intent)
+                }
+                assertFailsWith<IllegalArgumentException> {
+                    core.roomBlocks.roomingList(BLOCK, RoomingListInput(null, "NOPE", listOf(stay)), intent)
+                }
+            }
+            val request = requests.single()
+            assertEquals("/api/v1/room-blocks/$BLOCK/rooming-list", request.url.encodedPath)
+            assertEquals(intent.key, request.headers["Idempotency-Key"])
+            val body = lastBody()
+            assertEquals("EMAIL", body["origin"]?.jsonPrimitive?.content)
+            val sent = body["reservations"]!!.jsonArray.map { it.jsonObject }
+            assertEquals(listOf("2", "1"), sent.map { it["adults"]!!.jsonPrimitive.content })
+            assertEquals(listOf(1, 0), sent.map { it["guests"]!!.jsonArray.size })
+            assertEquals(listOf("EVENT", "EVENT"), sent.map { it["segment"]!!.jsonPrimitive.content })
         }
 }
