@@ -3,9 +3,12 @@ package com.zeny.desktop.app.management
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.PriceValuesInput
 import com.zeny.desktop.core.facade.RateSelectionInput
+import com.zeny.desktop.core.facade.RestrictionChangeInput
 import com.zeny.desktop.sdk.model.PolicySettingsDto
 import com.zeny.desktop.sdk.model.RatePriceChangeResponse
 import com.zeny.desktop.sdk.model.RatePricesResponse
+import com.zeny.desktop.sdk.model.RestrictionChangeResponse
+import com.zeny.desktop.sdk.model.RestrictionsResponse
 import java.time.LocalDate
 
 /** Uma faixa de idade de criança do hotel (de [minAge] a [maxAge], inclusive), com o rótulo que a tela mostra. */
@@ -44,7 +47,8 @@ internal fun childBandsOf(policies: PolicySettingsDto): List<ChildAgeBand> =
 /**
  * O que a aba "Preços" da seção "Tarifas" usa do servidor: a leitura dos preços de um mês de um tipo de UH, a
  * gravação e a retirada em massa (que podem pedir aprovação: a repetição leva o mesmo corpo) e as faixas de criança
- * atuais do hotel. Os erros vêm como `ApiError`.
+ * atuais do hotel; e, para a aba "Restrições", a leitura de um mês de um tipo de UH e a gravação em massa (sem
+ * aprovação). Os erros vêm como `ApiError`.
  */
 interface RatePricingSource {
     suspend fun prices(
@@ -67,4 +71,17 @@ interface RatePricingSource {
 
     /** As faixas atuais (de `hotel.settings.read`); lança `ApiError` se não conseguir lê-las. */
     suspend fun childAgeBands(): List<ChildAgeBand>
+
+    suspend fun restrictions(
+        ratePlanId: String,
+        from: LocalDate,
+        to: LocalDate,
+        roomTypeId: String,
+    ): RestrictionsResponse
+
+    suspend fun updateRestrictions(
+        ratePlanId: String,
+        selection: RateSelectionInput,
+        change: RestrictionChangeInput,
+    ): RestrictionChangeResponse
 }

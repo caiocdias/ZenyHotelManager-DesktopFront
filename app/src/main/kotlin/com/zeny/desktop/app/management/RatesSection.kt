@@ -28,11 +28,12 @@ private enum class RatesTab(
     CANCELLATION(RateRegistryText.TAB_CANCELLATION),
     GUARANTEE(RateRegistryText.TAB_GUARANTEE),
     PRICES(RateRegistryText.TAB_PRICES),
+    RESTRICTIONS(RestrictionText.TAB),
 }
 
 /**
- * A seção "Tarifas" da "Gestão": as abas "Temporadas", "Planos", "Cancelamento", "Garantia" e "Preços" (as três
- * últimas só quando a conexão oferece o [catalog] e o [pricing]). As abas nascem com a chave das portas, do
+ * A seção "Tarifas" da "Gestão": as abas "Temporadas", "Planos", "Cancelamento", "Garantia", "Preços" e "Restrições"
+ * (as quatro últimas só quando a conexão oferece o [catalog] e o [pricing]). As abas nascem com a chave das portas, do
  * [sessionId] e das [permissions] e fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura.
  */
 @Composable
@@ -63,6 +64,11 @@ fun RatesSection(
             pricing?.let { PriceGridState(source, it, scope, permissions, approve = approverOf(approvals)) }
         }
     DisposableEffect(prices) { onDispose { prices?.close() } }
+    val restrictions =
+        remember(source, pricing, sessionId, permissions) {
+            pricing?.let { RestrictionGridState(source, it, scope, permissions) }
+        }
+    DisposableEffect(restrictions) { onDispose { restrictions?.close() } }
     val tabs = RatesTab.entries.filter { it.offered(catalog != null, pricing != null) }
     var tab by remember(sessionId) { mutableStateOf(RatesTab.SEASONS) }
     Column(Modifier.fillMaxSize()) {
@@ -76,26 +82,44 @@ fun RatesSection(
                 )
             }
         }
-        when (tab) {
-            RatesTab.SEASONS -> {
-                SeasonsScreen(seasons)
-            }
+        RatesTabBody(tab, seasons, plans, cancellation, guarantee, prices, restrictions)
+    }
+}
 
-            RatesTab.PLANS -> {
-                RatePlansScreen(plans)
-            }
+@Composable
+@Suppress("LongParameterList") // uma tela por aba
+private fun RatesTabBody(
+    tab: RatesTab,
+    seasons: SeasonsState,
+    plans: RatePlansState,
+    cancellation: CancellationPoliciesState?,
+    guarantee: GuaranteePoliciesState?,
+    prices: PriceGridState?,
+    restrictions: RestrictionGridState?,
+) {
+    when (tab) {
+        RatesTab.SEASONS -> {
+            SeasonsScreen(seasons)
+        }
 
-            RatesTab.CANCELLATION -> {
-                cancellation?.let { CancellationPoliciesScreen(it) }
-            }
+        RatesTab.PLANS -> {
+            RatePlansScreen(plans)
+        }
 
-            RatesTab.GUARANTEE -> {
-                guarantee?.let { GuaranteePoliciesScreen(it) }
-            }
+        RatesTab.CANCELLATION -> {
+            cancellation?.let { CancellationPoliciesScreen(it) }
+        }
 
-            RatesTab.PRICES -> {
-                prices?.let { PriceGridScreen(it) }
-            }
+        RatesTab.GUARANTEE -> {
+            guarantee?.let { GuaranteePoliciesScreen(it) }
+        }
+
+        RatesTab.PRICES -> {
+            prices?.let { PriceGridScreen(it) }
+        }
+
+        RatesTab.RESTRICTIONS -> {
+            restrictions?.let { RestrictionGridScreen(it) }
         }
     }
 }
@@ -107,7 +131,7 @@ private fun RatesTab.offered(
 ): Boolean =
     when (this) {
         RatesTab.CANCELLATION, RatesTab.GUARANTEE -> hasCatalog
-        RatesTab.PRICES -> hasPricing
+        RatesTab.PRICES, RatesTab.RESTRICTIONS -> hasPricing
         else -> true
     }
 

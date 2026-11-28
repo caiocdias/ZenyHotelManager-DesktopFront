@@ -140,6 +140,15 @@ class AreasTest {
     }
 
     @Test
+    fun restrictionsManageOpensManagement() {
+        assertEquals(
+            listOf(Area.MANAGEMENT),
+            ids(visibleAreas(setOf("rates.restrictions.manage"), IMPLEMENTED_AREAS, devMode = false)),
+        )
+        assertTrue("rates.restrictions.manage" in Area.MANAGEMENT.permissions)
+    }
+
+    @Test
     fun managerSeesManagement() {
         assertTrue(Area.MANAGEMENT in ids(visibleAreas(manager, Area.entries.toSet(), devMode = false)))
         val withoutPlans = manager - "rates.plans.manage"

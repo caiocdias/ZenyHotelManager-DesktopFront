@@ -109,16 +109,29 @@ private fun PriceValueFields(state: PriceBulkState) {
     }
 }
 
-/** Os campos da seleção em massa: tipos de UH, período (datas ou temporada) e dias da semana ("Todos os dias"). */
+/**
+ * Os campos da seleção em massa: tipos de UH (com "Geral do plano" se [generalOption]), período (datas ou temporada) e
+ * dias da semana ("Todos os dias").
+ */
 @Composable
 internal fun RateSelectionFields(
     selection: RateSelectionState,
     errors: Map<String, String>,
     enabled: Boolean,
     tag: String,
+    generalOption: Boolean = false,
 ) {
     Text(RateRegistryText.PLAN_ROOM_TYPES, style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (generalOption) {
+            FilterChip(
+                selected = selection.general,
+                onClick = selection::chooseGeneral,
+                label = { Text(RestrictionText.GENERAL_PLAN) },
+                enabled = enabled,
+                modifier = Modifier.testTag("$tag-general"),
+            )
+        }
         selection.roomTypes.forEach { type ->
             FilterChip(
                 selected = type.id.toString() in selection.selectedRoomTypes,

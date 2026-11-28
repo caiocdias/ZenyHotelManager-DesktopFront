@@ -124,6 +124,7 @@ import com.zeny.desktop.core.facade.ReportPeriod
 import com.zeny.desktop.core.facade.ReservationChangeInput
 import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
+import com.zeny.desktop.core.facade.RestrictionChangeInput
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoomFeatureInput
 import com.zeny.desktop.core.facade.RoomInput
@@ -191,6 +192,8 @@ import com.zeny.desktop.sdk.model.ReallocationRequiredResponse
 import com.zeny.desktop.sdk.model.ReservationDetailResponse
 import com.zeny.desktop.sdk.model.ReservationHistoryResponse
 import com.zeny.desktop.sdk.model.ReservationListItemResponse
+import com.zeny.desktop.sdk.model.RestrictionChangeResponse
+import com.zeny.desktop.sdk.model.RestrictionsResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
 import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
 import com.zeny.desktop.sdk.model.RoomFeatureResponse
@@ -1636,6 +1639,19 @@ class CoreConnection(
             ): ApprovableAction<RatePriceChangeResponse> = pricing.removePrices(ratePlanId, selection)
 
             override suspend fun childAgeBands(): List<ChildAgeBand> = childBandsOf(core.hotelSettings.policies().value)
+
+            override suspend fun restrictions(
+                ratePlanId: String,
+                from: LocalDate,
+                to: LocalDate,
+                roomTypeId: String,
+            ): RestrictionsResponse = pricing.restrictions(ratePlanId, from, to, roomTypeId)
+
+            override suspend fun updateRestrictions(
+                ratePlanId: String,
+                selection: RateSelectionInput,
+                change: RestrictionChangeInput,
+            ): RestrictionChangeResponse = pricing.updateRestrictions(ratePlanId, selection, change)
         }
 
     /** Os preços do plano sobre `core.ratePricing`; as faixas de criança, sobre `core.hotelSettings`. */

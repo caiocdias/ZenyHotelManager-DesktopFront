@@ -40,7 +40,8 @@ internal fun weekdayLabel(day: DayOfWeek): String =
  * A seleção em massa por tipos de UH do plano × período (datas ou temporada) × dias da semana. Não conhece preços: quem
  * a usa (gravação e retirada de preços, restrições) pede [checked] e recebe a seleção do `core` ou `null`, com as
  * recusas por campo. "Todos os dias" é uma escolha explícita (lista vazia no pedido); nenhum dia marcado sem ela é
- * recusado, e nenhum tipo marcado também.
+ * recusado, e nenhum tipo marcado também. Nas restrições, "Geral do plano" ([general]) é a escolha explícita que manda
+ * a lista de tipos vazia; nenhum tipo marcado sem ela também é recusado.
  */
 class RateSelectionState(
     val roomTypes: List<RoomTypeResponse>,
@@ -62,8 +63,19 @@ class RateSelectionState(
     var days by mutableStateOf<Set<DayOfWeek>>(emptySet())
         private set
 
+    /** "Geral do plano" (só as restrições): o pedido leva a lista de tipos vazia. */
+    var general by mutableStateOf(false)
+        private set
+
     fun toggleRoomType(id: String) {
+        general = false
         selectedRoomTypes = if (id in selectedRoomTypes) selectedRoomTypes - id else selectedRoomTypes + id
+    }
+
+    /** Escolhe "Geral do plano": desmarca os tipos. */
+    fun chooseGeneral() {
+        general = true
+        selectedRoomTypes = emptySet()
     }
 
     fun chooseAllDays() {
@@ -77,10 +89,20 @@ class RateSelectionState(
         days = if (day in days) days - day else days + day
     }
 
-    /** A seleção do `core`, ou `null` com a recusa de cada campo em [errors]. */
-    fun checked(errors: MutableMap<String, String>): RateSelectionInput? {
+    /**
+     * A seleção do `core`, ou `null` com a recusa de cada campo em [errors]. Com [allowGeneral], "Geral do plano"
+     * vale no lugar dos tipos; sem ele (os preços), tipo vazio é recusado.
+     */
+    fun checked(
+        errors: MutableMap<String, String>,
+        allowGeneral: Boolean = false,
+    ): RateSelectionInput? {
         val types = roomTypes.map { it.id.toString() }.filter { it in selectedRoomTypes }
-        if (types.isEmpty()) errors[SELECTION_ROOM_TYPES] = RateRegistryText.BULK_ROOM_TYPES_REQUIRED
+        if (types.isEmpty() &&
+            !(allowGeneral && general)
+        ) {
+            errors[SELECTION_ROOM_TYPES] = RateRegistryText.BULK_ROOM_TYPES_REQUIRED
+        }
         if (!allDays && days.isEmpty()) errors[SELECTION_WEEKDAYS] = RateRegistryText.BULK_WEEKDAYS_REQUIRED
         val period = checkedPeriod(errors)
         if (errors.isNotEmpty() || period == null) return null

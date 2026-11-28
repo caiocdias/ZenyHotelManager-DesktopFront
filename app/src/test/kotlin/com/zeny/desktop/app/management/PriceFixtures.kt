@@ -4,12 +4,19 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.PriceValuesInput
 import com.zeny.desktop.core.facade.RateSelectionInput
+import com.zeny.desktop.core.facade.RestrictionChangeInput
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.sdk.model.ChildRatePriceResponse
 import com.zeny.desktop.sdk.model.DailyRatePriceResponse
+import com.zeny.desktop.sdk.model.EffectiveRestrictionResponse
 import com.zeny.desktop.sdk.model.ObsoleteChildPriceResponse
 import com.zeny.desktop.sdk.model.RatePriceChangeResponse
 import com.zeny.desktop.sdk.model.RatePricesResponse
+import com.zeny.desktop.sdk.model.RestrictionChangeResponse
+import com.zeny.desktop.sdk.model.RestrictionDayResponse
+import com.zeny.desktop.sdk.model.RestrictionValuesDto
+import com.zeny.desktop.sdk.model.RestrictionsResponse
+import com.zeny.desktop.sdk.model.RoomTypeRestrictionResponse
 import com.zeny.desktop.sdk.model.UnpricedByDerivationResponse
 import de.quati.kotlin.util.Option
 import java.time.LocalDate
@@ -51,6 +58,54 @@ internal fun pricesResponse(
     to = "2026-12-31",
 )
 
+internal fun restrictionValues(
+    closed: Boolean? = null,
+    minStay: Int? = null,
+    maxStay: Int? = null,
+) = RestrictionValuesDto(
+    closed = Option.Some(closed),
+    closedToArrival = Option.Some(null),
+    closedToDeparture = Option.Some(null),
+    maxAdvanceDays = Option.Some(null),
+    maxStay = Option.Some(maxStay),
+    minAdvanceDays = Option.Some(null),
+    minStay = Option.Some(minStay),
+)
+
+/** Um dia com restrição lida: a geral, a do tipo e a efetiva (com os campos que vieram do tipo). */
+@Suppress("LongParameterList") // o dia lido, campo a campo
+internal fun restrictionDay(
+    date: String,
+    general: RestrictionValuesDto? = null,
+    specific: RestrictionValuesDto? = null,
+    roomTypeId: String = TYPE_A,
+    effectiveClosed: Boolean = false,
+    effectiveMinStay: Int? = null,
+    effectiveMaxStay: Int? = null,
+    fromRoomType: List<EffectiveRestrictionResponse.FromRoomTypeItem> = emptyList(),
+) = RestrictionDayResponse(
+    date = date,
+    general = Option.Some(general),
+    roomTypes =
+        listOf(
+            RoomTypeRestrictionResponse(
+                effective =
+                    EffectiveRestrictionResponse(
+                        closed = effectiveClosed,
+                        closedToArrival = false,
+                        closedToDeparture = false,
+                        fromRoomType = fromRoomType,
+                        maxAdvanceDays = Option.Some(null),
+                        maxStay = Option.Some(effectiveMaxStay),
+                        minAdvanceDays = Option.Some(null),
+                        minStay = Option.Some(effectiveMinStay),
+                    ),
+                roomTypeId = Uuid.parse(roomTypeId),
+                specific = Option.Some(specific),
+            ),
+        ),
+)
+
 /** A fonte falsa dos preços: as leituras e as gravações ficam registradas; a aprovação é simulável. */
 internal class FakeRatePricingSource : RatePricingSource {
     data class UpdateCall(
@@ -77,6 +132,11 @@ internal class FakeRatePricingSource : RatePricingSource {
     val reads = mutableListOf<Triple<String, LocalDate, String>>()
     val updates = mutableListOf<UpdateCall>()
     val removals = mutableListOf<RemoveCall>()
+    var restrictionDays: List<RestrictionDayResponse> = emptyList()
+    var restrictionReadFailure: Exception? = null
+    var restrictionUpdateFailure: Exception? = null
+    val restrictionReads = mutableListOf<Triple<String, LocalDate, String>>()
+    val restrictionUpdates = mutableListOf<Triple<String, RateSelectionInput, RestrictionChangeInput>>()
 
     override suspend fun prices(
         ratePlanId: String,
@@ -131,4 +191,39 @@ internal class FakeRatePricingSource : RatePricingSource {
                 200,
             )
         }
+
+    override suspend fun restrictions(
+        ratePlanId: String,
+        from: LocalDate,
+        to: LocalDate,
+        roomTypeId: String,
+    ): RestrictionsResponse {
+        restrictionReads += Triple(ratePlanId, from, roomTypeId)
+        restrictionReadFailure?.let { throw it }
+        return RestrictionsResponse(
+            from = from.toString(),
+            items = restrictionDays,
+            ratePlanId = Uuid.parse(ratePlanId),
+            to = to.toString(),
+        )
+    }
+
+    override suspend fun updateRestrictions(
+        ratePlanId: String,
+        selection: RateSelectionInput,
+        change: RestrictionChangeInput,
+    ): RestrictionChangeResponse {
+        restrictionUpdates += Triple(ratePlanId, selection, change)
+        restrictionUpdateFailure?.let { throw it }
+        return RestrictionChangeResponse(
+            changed = 1,
+            created = 2,
+            fields = emptyList(),
+            general = selection.roomTypeIds.isEmpty(),
+            matchedDates = 3,
+            ratePlanId = Uuid.parse(ratePlanId),
+            removed = 4,
+            roomTypeIds = emptyList(),
+        )
+    }
 }
