@@ -30,11 +30,13 @@ private const val SESSIONS_TAG = "user-sessions"
 private val DIALOG_WIDTH = 640.dp
 
 /** O conteúdo de um campo mascarado: o rótulo, o valor digitado e a recusa (que nunca repete o valor). */
-private data class SecretInput(
+private class SecretInput(
     val label: String,
     val value: String,
     val error: String?,
-)
+) {
+    override fun toString(): String = "SecretInput(label=$label, value=***)"
+}
 
 /** Um campo mascarado (senha e PIN): o texto nunca aparece e a recusa vem sem o valor. */
 @Composable
@@ -245,7 +247,7 @@ internal fun UserSessionsDialog(
     onClose: () -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = { if (!state.busy) onClose() },
         modifier = Modifier.widthIn(max = DIALOG_WIDTH).testTag("$SESSIONS_TAG-dialog"),
         title = { Text(UsersText.sessionsTitle(state.userName)) },
         text = {
@@ -255,9 +257,11 @@ internal fun UserSessionsDialog(
             }
         },
         confirmButton = {
-            OutlinedButton(onClick = onClose, modifier = Modifier.testTag("$SESSIONS_TAG-close")) {
-                Text(UsersText.CLOSE)
-            }
+            OutlinedButton(
+                onClick = onClose,
+                enabled = !state.busy,
+                modifier = Modifier.testTag("$SESSIONS_TAG-close"),
+            ) { Text(UsersText.CLOSE) }
         },
     )
     state.pendingRevoke?.let {

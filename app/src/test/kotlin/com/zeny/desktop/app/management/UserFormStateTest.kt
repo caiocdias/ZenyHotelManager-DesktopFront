@@ -244,6 +244,7 @@ class UserFormStateTest {
             runCurrent()
             assertEquals(listOf<String?>(null), source.userCalls.map { it.token })
             assertEquals("carla.dias", state.login)
+            assertEquals(listOf("", "", "", ""), state.secrets())
             assertTrue(saved.isEmpty())
             assertFalse(state.saving)
         }

@@ -72,6 +72,16 @@ class UserSessionsStateTest {
         }
 
     @Test
+    fun sessionsComeNewestFirst() =
+        runTest {
+            val source = FakeAccessSource()
+            source.sessions[0] = source.sessions[0].copy(createdAt = "2026-11-20T10:00:00Z")
+            source.sessions[1] = source.sessions[1].copy(createdAt = "2026-11-27T10:00:00Z")
+            val state = sessions(source)
+            assertEquals(listOf(SESSION_OTHER, SESSION_HERE), state.items.map { it.id.toString() })
+        }
+
+    @Test
     fun revokeRefusedShowsTheCatalogMessage() =
         runTest {
             val source = FakeAccessSource()

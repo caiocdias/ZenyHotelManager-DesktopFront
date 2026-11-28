@@ -1,21 +1,31 @@
 package com.zeny.desktop.app.management
 
+import com.sun.net.httpserver.HttpServer
 import com.zeny.desktop.app.approval.ApprovalCoordinator
-import com.zeny.desktop.core.config.LocalSettings
+import com.zeny.desktop.app.session.CoreConnection
+import com.zeny.desktop.core.ZenyCore
+import com.zeny.desktop.core.config.PreferencesSettings
+import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.CreateUserInput
 import com.zeny.desktop.core.facade.PasswordReset
 import com.zeny.desktop.core.facade.PinReset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Handler
 import java.util.logging.Level
 import java.util.logging.LogRecord
 import java.util.logging.Logger
+import java.util.prefs.Preferences
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -299,12 +309,6 @@ class UsersStateTest {
         override fun close() = Unit
     }
 
-    private class MemorySettings : LocalSettings {
-        override var serverUrl: String? = "http://servidor"
-        override var lastLogin: String? = "admin"
-        override val deviceId: String = "device-1"
-    }
-
     /** Roda [block] guardando o que o app e o `core` mandam ao `java.util.logging` e à saída padrão. */
     private fun captured(block: () -> Unit): String {
         val root = Logger.getLogger("")
@@ -329,9 +333,8 @@ class UsersStateTest {
     }
 
     @Test
-    fun secretsNeverReachLogsOrPreferences() =
+    fun secretStatesNeverPrintTheValuesAndTheFakeSourceRunStaysSilent() =
         runTest {
-            val settings = MemorySettings()
             val source = FakeAccessSource()
             val state = users(source)
             val printed = mutableListOf<Any>(state, PasswordReset(MARK_PASSWORD_2), PinReset(MARK_PIN_2))
@@ -347,6 +350,7 @@ class UsersStateTest {
                     form.passwordConfirm = MARK_PASSWORD
                     form.pin = MARK_PIN
                     form.pinConfirm = MARK_PIN
+                    printed += form
                     form.create()
                     runCurrent()
                     printed += source.userCalls.single().create!!
@@ -360,24 +364,75 @@ class UsersStateTest {
                         printed += reset
                         reset.secret = value
                         reset.confirmation = value
+                        printed += reset
                         reset.submit()
                         runCurrent()
                     }
                 }
-
-            // O projeto não instala log de corpo HTTP (`CoreHttpClient`, sem `Logging`): a saída capturada fica limpa.
-            val secrets = listOf(MARK_PASSWORD, MARK_PASSWORD_2, MARK_PIN, MARK_PIN_2)
-            val stored = "${settings.serverUrl} ${settings.lastLogin} ${settings.deviceId}"
             val shown = printed.joinToString("\n") { it.toString() }
+            listOf(MARK_PASSWORD, MARK_PASSWORD_2, MARK_PIN, MARK_PIN_2).forEach {
+                assertFalse(it in logged, "segredo no log")
+                assertFalse(it in shown, "segredo no toString")
+            }
+            assertEquals(listOf("password", "pin"), source.userCalls.drop(1).map { it.kind })
+        }
+
+    private val userJson =
+        """{"active":true,"administrator":false,"createdAt":"2026-11-28T10:00:00Z","hasPin":true,
+        "id":"$USER_NEW","login":"carla.dias","name":"Carla Dias","passwordChangeRequired":true,"roles":[],
+        "updatedAt":"2026-11-28T10:00:00Z"}"""
+
+    /**
+     * Criar e redefinir senha e PIN pela conexão de verdade (`CoreConnection` -> `AccessFacade` -> HTTP, num servidor
+     * local), com `PreferencesSettings` sobre um nó temporário de `java.util.prefs`: no fim, nem o log capturado nem o
+     * nó (chaves e valores) têm os valores marcadores, e o servidor os recebeu (o teste não passa por não ter rodado).
+     */
+    @Test
+    fun secretsNeverReachLogsOrPreferences() {
+        val bodies = CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/users") { exchange ->
+            bodies += exchange.requestBody.use { it.readBytes().decodeToString() }
+            val created = exchange.requestURI.path == "/api/v1/users"
+            val bytes = if (created) userJson.toByteArray() else ByteArray(0)
+            if (created) exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(if (created) 201 else 204, if (created) bytes.size.toLong() else -1)
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val node = Preferences.userRoot().node("com/zeny/desktop-test-${UUID.randomUUID()}")
+        try {
+            val url = checkNotNull(ServerUrl.parse("http://127.0.0.1:${server.address.port}"))
+            val settings = PreferencesSettings(node)
+            settings.lastLogin = "admin"
+            settings.serverUrl = url.value
+            check(settings.deviceId.isNotBlank())
+            val logged =
+                captured {
+                    CoreConnection(ZenyCore(url, settings)).use { connection ->
+                        val source = connection.accessSource()
+                        runBlocking {
+                            source
+                                .createUser(
+                                    CreateUserInput("carla.dias", "Carla Dias", MARK_PASSWORD, MARK_PIN, emptyList()),
+                                ).run(null)
+                            source.resetPassword(USER_NEW, PasswordReset(MARK_PASSWORD_2)).run(null)
+                            source.resetPin(USER_NEW, PinReset(MARK_PIN_2)).run(null)
+                        }
+                    }
+                }
+            val stored = node.keys().joinToString(" ") { "$it=${node.get(it, "")}" } + node.keys().joinToString()
+            assertTrue(node.keys().isNotEmpty(), "o nó de preferências recebeu gravações")
+            val secrets = listOf(MARK_PASSWORD, MARK_PASSWORD_2, MARK_PIN, MARK_PIN_2)
+            assertEquals(3, bodies.size)
+            secrets.forEachIndexed { i, secret -> assertTrue(bodies.any { secret in it }, "servidor recebeu $i") }
             secrets.forEach {
                 assertFalse(it in logged, "segredo no log")
                 assertFalse(it in stored, "segredo nas preferências")
-                assertFalse(it in shown, "segredo no toString")
             }
-            assertEquals(
-                listOf("password", "pin"),
-                source.userCalls.drop(1).map { it.kind },
-                "o envio chegou ao servidor",
-            )
+        } finally {
+            server.stop(0)
+            node.removeNode()
         }
+    }
 }

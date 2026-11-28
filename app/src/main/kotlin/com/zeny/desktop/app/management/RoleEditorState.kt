@@ -83,13 +83,18 @@ data class PermissionGroup(
     val permissions: List<PermissionRow>,
 )
 
-/** Um limite em edição. Enquanto não [edited], o valor lido ([read]) volta exatamente como veio. */
+/**
+ * Um limite em edição. Enquanto não [edited], o valor lido ([read]) volta exatamente como veio. [absent] é a chave
+ * que o catálogo declara e a concessão lida não trouxe: a tela a mostra com "Teto 0", mas ela só vai no envio quando a
+ * concessão é editada (ADR 0016; o servidor compara a concessão lida por igualdade estrutural).
+ */
 private data class LimitDraft(
     val key: String,
     val unlimited: Boolean,
     val maxText: String,
     val read: LimitValueResponse?,
     val edited: Boolean,
+    val absent: Boolean = false,
 )
 
 /** Uma concessão em edição: a permissão, o escopo e um limite por chave. */
@@ -212,7 +217,7 @@ class RoleEditorState(
     ) {
         val permission = editablePermission(code) ?: return
         if (permission.scopes.none { it.value == scope }) return
-        change(code) { it.copy(scope = scope) }
+        change(code) { it.copy(scope = scope).completed() }
     }
 
     fun setLimitMax(
@@ -355,7 +360,12 @@ class RoleEditorState(
         }
     }
 
-    /** A concessão lida, completada com `max = "0"` em cada chave que o catálogo declara e ela não trouxe. */
+    /**
+     * A concessão lida, com `max = "0"` (só na tela, [LimitDraft.absent]) em cada chave que o catálogo declara e ela
+     * não trouxe. Uma permissão fora do catálogo não chega pela leitura do servidor (ele só junta permissões não
+     * obsoletas), então a concessão "Outro (<código>)" é reenviada como lida; se um dia chegasse, o servidor a
+     * recusaria no `PUT`.
+     */
     private fun draftOf(grant: RoleGrantResponse): GrantDraft {
         val read =
             grant.limits.map {
@@ -363,7 +373,10 @@ class RoleEditorState(
             }
         val declared = catalog.firstOrNull { it.code == grant.permission }?.limits.orEmpty()
         val missing =
-            declared.filter { def -> read.none { it.key == def.key } }.map { zeroLimitOf(it.key) }
+            declared
+                .filter { def ->
+                    read.none { it.key == def.key }
+                }.map { zeroLimitOf(it.key).copy(edited = false, absent = true) }
         return GrantDraft(grant.permission, grant.scope.value, read + missing)
     }
 
@@ -392,7 +405,12 @@ class RoleEditorState(
         code: String,
         key: String,
         update: (LimitDraft) -> LimitDraft,
-    ) = change(code) { draft -> draft.copy(limits = draft.limits.map { if (it.key == key) update(it) else it }) }
+    ) = change(code) { draft ->
+        draft.copy(limits = draft.limits.map { if (it.key == key) update(it) else it }).completed()
+    }
+
+    /** A concessão editada leva as chaves ausentes com o teto zero que a tela mostrou. */
+    private fun GrantDraft.completed() = copy(limits = limits.map { if (it.absent) it.copy(edited = true) else it })
 
     private fun rowOf(
         permission: PermissionResponse,
@@ -477,7 +495,7 @@ class RoleEditorState(
             drafts.map { draft ->
                 val units = catalog.firstOrNull { it.code == draft.permission }?.limits?.associate { it.key to it.unit }
                 val limits =
-                    draft.limits.mapNotNull { limit ->
+                    draft.limits.filterNot { it.absent && !it.edited }.mapNotNull { limit ->
                         limitInputOf(limit, units?.get(limit.key)) { refusal ->
                             limitRefusals[limitField(draft.permission, limit.key)] = refusal
                         }

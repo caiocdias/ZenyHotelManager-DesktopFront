@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.account.AccessText
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.types.parseApiInstant
 import com.zeny.desktop.sdk.model.SessionResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -74,7 +76,7 @@ class UserSessionsState(
             ownScope.launch {
                 try {
                     zone = readOr(zone) { source.hotelZone() }
-                    items = source.userSessions(userId)
+                    items = newestFirst(source.userSessions(userId))
                 } catch (
                     @Suppress("TooGenericExceptionCaught") e: Exception,
                 ) {
@@ -106,7 +108,7 @@ class UserSessionsState(
                 source.revokeUserSession(userId, session.id.toString())
                 currentCoroutineContext().ensureActive()
                 message = UsersText.REVOKED
-                items = source.userSessions(userId)
+                items = newestFirst(source.userSessions(userId))
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -125,3 +127,15 @@ class UserSessionsState(
 
     override fun toString(): String = "UserSessionsState(loading=$loading, busy=$busy)"
 }
+
+/** Da sessão criada mais recentemente para a mais antiga; uma data ilegível vai para o fim. */
+private fun newestFirst(list: List<SessionResponse>): List<SessionResponse> =
+    list.sortedByDescending {
+        try {
+            parseApiInstant(it.createdAt)
+        } catch (
+            @Suppress("SwallowedException") e: IllegalArgumentException,
+        ) {
+            Instant.MIN
+        }
+    }

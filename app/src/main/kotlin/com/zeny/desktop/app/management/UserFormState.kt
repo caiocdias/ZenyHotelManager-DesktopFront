@@ -299,7 +299,8 @@ class UserFormState(
             try {
                 val response = approve(action())
                 currentCoroutineContext().ensureActive()
-                if (response != null) done(response)
+                // Aprovação cancelada: o formulário fica, mas senha e PIN não ficam nos campos.
+                if (response != null) done(response) else clearSecrets()
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -392,10 +393,9 @@ class SecretResetState(
             try {
                 val response = approve(action)
                 currentCoroutineContext().ensureActive()
-                if (response != null) {
-                    clear()
-                    onDone(kind)
-                }
+                // Aprovação cancelada ou concluída: o valor digitado não fica no campo.
+                clear()
+                if (response != null) onDone(kind)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {

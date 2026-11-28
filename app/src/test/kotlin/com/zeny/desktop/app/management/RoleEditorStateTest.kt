@@ -7,6 +7,7 @@ import com.zeny.desktop.core.facade.GrantInput
 import com.zeny.desktop.core.facade.LimitInput
 import com.zeny.desktop.core.facade.RoleInput
 import com.zeny.desktop.core.http.ApiResponse
+import com.zeny.desktop.sdk.model.RoleGrantResponse
 import com.zeny.desktop.sdk.model.RoleResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -89,6 +90,46 @@ class RoleEditorStateTest {
                     .single()
                     .input
                     ?.grants,
+            )
+        }
+
+    @Test
+    fun readGrantMissingADeclaredLimitKeyIsSentAsReadUntilItIsEdited() =
+        runTest {
+            val partial =
+                managerRole().copy(
+                    grants = listOf(grantOf(P_DISCOUNT, RoleGrantResponse.Scope.OWN, maxOf("max_percent", "12.5"))),
+                )
+            val source = FakeAccessSource(roles = mutableListOf(partial))
+            val state = editor(source, ROLE_MANAGER)
+            // A tela mostra o teto zero da chave que faltou, mas a concessão não tocada não a envia.
+            assertEquals(
+                listOf("12,5", "0"),
+                state.row(P_DISCOUNT).limits.map { it.maxText },
+            )
+            state.name = "Gerente geral"
+            state.save()
+            runCurrent()
+            assertEquals(
+                listOf(GrantInput(P_DISCOUNT, "OWN", listOf(LimitInput("max_percent", "12.5", false)))),
+                source.calls
+                    .single()
+                    .input
+                    ?.grants,
+            )
+
+            // Editada (aqui, o escopo), a concessão leva todas as chaves declaradas.
+            state.setScope(P_DISCOUNT, "ALL")
+            state.save()
+            runCurrent()
+            assertEquals(
+                listOf(LimitInput("max_percent", "12.5", false), LimitInput("max_nights", "0", false)),
+                source.calls
+                    .last()
+                    .input
+                    ?.grants
+                    ?.single()
+                    ?.limits,
             )
         }
 
