@@ -17,6 +17,7 @@ Kotlin, Compose Multiplatform e Gradle 9.8.1 (wrapper). Versões só em `gradle/
 | JAR | `./gradlew :app:desktopJar` → `app/build/libs/zeny-desktop.jar` |
 | seed | `./gradlew :demo-seed:run --args="--server http://localhost:8088 --admin-login <login>"`, com os segredos por variáveis de ambiente (veja `--help` e `tools/server-env/LEIA-ME.md`) |
 | JAR do seed | `./gradlew :demo-seed:seedJar` → `demo-seed/build/libs/demo-seed.jar` |
+| pacote de produção | `./gradlew :app:desktopJar` e `bash tools/prod-package/package.sh` → `build/prod-package/` do checkout principal (sem seed nem servidor) |
 | smokeTest | `./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088`, com os segredos pelas variáveis `ZENY_SEED_*` (fora de `check` e de `build`) |
 | travas | `./gradlew resolveAndLockAll --write-locks` |
 | verificação rápida | `./gradlew :<módulo>:test --tests '<filtro>' :<módulo>:ktlintCheck :<módulo>:detekt`, com `<módulo>` em `sdk`, `core`, `design`, `app` ou `demo-seed` e `<filtro>` na classe ou no padrão dos testes do que a tarefa tocou (`--tests` pode repetir). Um trio por módulo tocado e por módulo que usa o que mudou (`sdk` → `core` → `design`, `app` e `demo-seed`; `design` → `app`). Script de `tools/` ou `tests/`: `bash tests/run.sh tests/<arquivo>.sh` |
@@ -31,7 +32,7 @@ Kotlin, Compose Multiplatform e Gradle 9.8.1 (wrapper). Versões só em `gradle/
 - Trabalhe em branch `roadmap/<slug>`.
 - Nunca faça push nem deploy.
 - Commits em pt-BR, no estilo do histórico. Commits das souls levam o trailer `Soul:`.
-- Nunca `git clean` no checkout principal: apagaria `.server/` e `build/demo-package/`.
+- Nunca `git clean` no checkout principal: apagaria `.server/`, `build/demo-package/` e `build/prod-package/`.
 
 ## Decisões do usuário
 
