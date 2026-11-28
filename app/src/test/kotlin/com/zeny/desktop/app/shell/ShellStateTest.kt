@@ -315,6 +315,27 @@ class ShellStateTest {
         }
 
     @Test
+    fun menuFollowsTheSessionPermissions() =
+        runTest {
+            // Um login novo, com um perfil só de acesso (ADR 0013): o menu vem do `me()` da sessão.
+            val newLogin = Me("u-3", "carla", "Carla Dias", setOf("iam.users.manage", "iam.users.read"))
+            val withProfile = loaded(FakeConnection(me = { newLogin }))
+            assertEquals(listOf(Area.MANAGEMENT), withProfile.areas.map { it.first })
+
+            val withoutProfile = loaded(FakeConnection(me = { Me("u-4", "davi", "Davi", emptySet()) }))
+            assertEquals(emptyList(), withoutProfile.areas)
+
+            // O mesmo login, com o perfil trocado, vê outro menu na leitura seguinte do `me()`.
+            var granted = setOf("rooms.status.read")
+            val connection = FakeConnection(me = { Me("u-3", "carla", "Carla Dias", granted) })
+            val state = loaded(connection)
+            assertEquals(listOf(Area.HOUSEKEEPING), state.areas.map { it.first })
+            granted = setOf("iam.roles.manage")
+            val next = loaded(connection)
+            assertEquals(listOf(Area.MANAGEMENT), next.areas.map { it.first })
+        }
+
+    @Test
     fun devModeShowsComingSoonAreas() =
         runTest {
             val me = { Me("u-1", "admin", "Administrador", administrator) }

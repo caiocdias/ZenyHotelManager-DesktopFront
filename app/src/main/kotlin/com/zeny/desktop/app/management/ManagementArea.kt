@@ -47,16 +47,17 @@ private enum class ManagementSection(
     ROOMS(RoomRegistryText.SECTION_ROOMS),
     RATES(RateRegistryText.SECTION_RATES),
     ROLES(RolesText.SECTION_ROLES),
+    USERS(UsersText.SECTION_USERS),
 }
 
 /**
  * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados", "Políticas", "Parâmetros" e
  * "Taxas"), a seção "UHs", com `rooms.registry.read`, em quatro abas ("UHs", "Tipos", "Áreas" e "Características"), e
  * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"), e a seção "Perfis de acesso", com
- * `iam.roles.read`; a escolha da seção mostra só as
- * que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das
- * [permissions] da casca e fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a
- * [sessionId] da casca, o quadro fica vazio; sem nenhuma porta, só o aviso; sem nenhuma leitura, `NO_SECTION`.
+ * `iam.roles.read`, e a seção "Usuários", com `iam.users.read`; a escolha da seção mostra só as que o perfil lê. As
+ * abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e fecham ao sair da área, da casca ou
+ * da sessão. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem nenhuma porta,
+ * só o aviso; sem nenhuma leitura, `NO_SECTION`.
  * [onHotelChanged] é o que a aba "Dados" chama depois de salvar (a casca relê o nome e o logotipo do topo).
  */
 @Composable
@@ -74,7 +75,8 @@ fun ManagementArea(
             ManagementSection.HOTEL.takeIf { sources.hotel != null && HOTEL_SETTINGS_READ in permissions },
             ManagementSection.ROOMS.takeIf { sources.rooms != null },
             ManagementSection.RATES.takeIf { sources.rates != null },
-            ManagementSection.ROLES.takeIf { sources.access != null },
+            ManagementSection.ROLES.takeIf { sources.access != null && IAM_ROLES_READ in permissions },
+            ManagementSection.USERS.takeIf { sources.access != null && IAM_USERS_READ in permissions },
         )
     when {
         sources.none -> {
@@ -108,8 +110,8 @@ private fun rememberSources(
     val ratesSource = remember(connection, readsRates) { if (readsRates) connection.rateRegistrySource() else null }
     val catalogSource = remember(connection, readsRates) { if (readsRates) connection.rateCatalogSource() else null }
     val pricingSource = remember(connection, readsRates) { if (readsRates) connection.ratePricingSource() else null }
-    val readsRoles = IAM_ROLES_READ in permissions
-    val accessSource = remember(connection, readsRoles) { if (readsRoles) connection.accessSource() else null }
+    val readsAccess = IAM_ROLES_READ in permissions || IAM_USERS_READ in permissions
+    val accessSource = remember(connection, readsAccess) { if (readsAccess) connection.accessSource() else null }
     return Sources(hotelSource, roomsSource, ratesSource, catalogSource, pricingSource, accessSource)
 }
 
@@ -167,6 +169,10 @@ private fun Sections(
 
             section == ManagementSection.ROLES && sources.access != null -> {
                 RolesSection(sources.access, sessionId, permissions)
+            }
+
+            section == ManagementSection.USERS && sources.access != null -> {
+                UsersSection(sources.access, sessionId, permissions)
             }
         }
     }

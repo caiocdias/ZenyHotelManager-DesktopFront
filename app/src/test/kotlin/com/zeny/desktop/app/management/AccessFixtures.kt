@@ -2,6 +2,9 @@ package com.zeny.desktop.app.management
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
+import com.zeny.desktop.core.facade.CreateUserInput
+import com.zeny.desktop.core.facade.PasswordReset
+import com.zeny.desktop.core.facade.PinReset
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.RoleInput
 import com.zeny.desktop.core.http.ApiResponse
@@ -10,8 +13,12 @@ import com.zeny.desktop.sdk.model.LimitValueResponse
 import com.zeny.desktop.sdk.model.PermissionResponse
 import com.zeny.desktop.sdk.model.RoleGrantResponse
 import com.zeny.desktop.sdk.model.RoleResponse
+import com.zeny.desktop.sdk.model.SessionResponse
+import com.zeny.desktop.sdk.model.UserResponse
+import com.zeny.desktop.sdk.model.UserRoleResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
+import java.time.ZoneId
 import kotlin.uuid.Uuid
 
 internal const val ROLE_ADMIN = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9c01"
@@ -22,6 +29,16 @@ internal const val ROLE_NEW = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9c04"
 internal const val P_POSTINGS_CREATE = "billing.postings.create"
 internal const val P_POSTINGS_REVERSE = "billing.postings.reverse"
 internal const val P_POSTINGS_ADJUST = "billing.postings.adjust"
+internal const val USER_ADMIN = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9d01"
+internal const val USER_BIA = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9d02"
+internal const val USER_OLD = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9d03"
+internal const val USER_NEW = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9d04"
+internal const val SESSION_HERE = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9e01"
+internal const val SESSION_OTHER = "0199d6b8-2a2e-7a3b-8c4d-5e6f7a8b9e02"
+
+internal const val P_USERS_READ = "iam.users.read"
+internal const val P_USERS_MANAGE = "iam.users.manage"
+internal const val P_SESSIONS_MANAGE = "iam.sessions.manage"
 internal const val P_ROLES_READ = "iam.roles.read"
 internal const val P_ROLES_MANAGE = "iam.roles.manage"
 internal const val P_PERMISSIONS_READ = "iam.permissions.read"
@@ -33,6 +50,9 @@ internal const val P_SPA = "spa.treatments.manage"
 /** As permissões efetivas da sessão do gerente: tudo do catálogo, menos o estorno. */
 internal val MANAGER_SESSION =
     setOf(
+        P_USERS_READ,
+        P_USERS_MANAGE,
+        P_SESSIONS_MANAGE,
         P_ROLES_READ,
         P_ROLES_MANAGE,
         P_PERMISSIONS_READ,
@@ -174,6 +194,75 @@ internal fun accessRoles(): MutableList<RoleResponse> =
         roleOf(ROLE_OLD, "Recepção antiga", active = false, template = RoleResponse.Template.RECEPTIONIST),
     )
 
+internal fun userRoleOf(role: RoleResponse) = UserRoleResponse(active = role.active, id = role.id, name = role.name)
+
+@Suppress("LongParameterList") // os campos do contrato que os testes variam
+internal fun userOf(
+    id: String,
+    login: String,
+    name: String,
+    active: Boolean = true,
+    administrator: Boolean = false,
+    hasPin: Boolean = false,
+    passwordChangeRequired: Boolean = false,
+    lockedUntil: String? = null,
+    roles: List<RoleResponse> = emptyList(),
+) = UserResponse(
+    active = active,
+    administrator = administrator,
+    createdAt = "2026-11-01T10:00:00Z",
+    hasPin = hasPin,
+    id = Uuid.parse(id),
+    lockedUntil = if (lockedUntil == null) Option.Undefined else Option.Some(lockedUntil),
+    login = login,
+    name = name,
+    passwordChangeRequired = passwordChangeRequired,
+    roles = roles.map(::userRoleOf),
+    updatedAt = "2026-11-01T10:00:00Z",
+)
+
+internal fun accessUsers(): MutableList<UserResponse> {
+    val roles = accessRoles()
+    return mutableListOf(
+        userOf(USER_ADMIN, "admin", "Administrador", administrator = true, hasPin = true, roles = listOf(roles[0])),
+        userOf(
+            USER_BIA,
+            "bia",
+            "Bia Souza",
+            passwordChangeRequired = true,
+            lockedUntil = "2026-11-28T15:30:00Z",
+            roles = listOf(roles[1], roles[2]),
+        ),
+        userOf(USER_OLD, "antigo", "Antigo", active = false),
+    )
+}
+
+internal fun sessionOf(
+    id: String,
+    device: String,
+    current: Boolean = false,
+) = SessionResponse(
+    createdAt = "2026-11-27T10:00:00Z",
+    current = current,
+    deviceId = "device-$id",
+    deviceName = device,
+    expiresAt = "2026-12-27T10:00:00Z",
+    id = Uuid.parse(id),
+    lastSeenAt = "2026-11-28T12:00:00Z",
+)
+
+/** Uma escrita de usuário pedida à fonte; senha e PIN ficam em [secret] só para os testes conferirem o envio. */
+internal data class UserCall(
+    val kind: String,
+    val id: String?,
+    val name: String? = null,
+    val roleIds: List<String>? = null,
+    val etag: String? = null,
+    val create: CreateUserInput? = null,
+    val secret: String? = null,
+    val token: String?,
+)
+
 /** Uma escrita de perfil pedida à fonte: o tipo, o perfil, o que foi mandado e o token da tentativa. */
 internal data class RoleCall(
     val kind: String,
@@ -203,6 +292,16 @@ internal class FakeAccessSource(
     var gate: CompletableDeferred<Unit>? = null
     var noEtag = false
     private var versions = 0
+
+    val users: MutableList<UserResponse> = accessUsers()
+    val sessions: MutableList<SessionResponse> =
+        mutableListOf(sessionOf(SESSION_HERE, "Recepção 1", current = true), sessionOf(SESSION_OTHER, "Notebook"))
+    val userCalls = mutableListOf<UserCall>()
+    val userReads = mutableListOf<String>()
+    val revoked = mutableListOf<Pair<String, String>>()
+    var userListReads = 0
+    var sessionReads = 0
+    var zone: ZoneId? = ZoneId.of("America/Sao_Paulo")
 
     override suspend fun permissions(): List<PermissionResponse> {
         catalogReads++
@@ -249,6 +348,75 @@ internal class FakeAccessSource(
     override fun reactivateRole(id: String) =
         write(RoleCall("reactivate", id, token = null)) { replace(id) { it.copy(active = true) } }
 
+    override suspend fun users(): List<UserResponse> {
+        userListReads++
+        return users.toList()
+    }
+
+    override suspend fun user(id: String): RegistryVersion<UserResponse> {
+        userReads += id
+        return RegistryVersion(users.first { it.id.toString() == id }, "\"uread-${userReads.size}\"")
+    }
+
+    override suspend fun userSessions(userId: String): List<SessionResponse> {
+        sessionReads++
+        return sessions.toList()
+    }
+
+    override suspend fun hotelZone(): ZoneId? = zone
+
+    override fun createUser(input: CreateUserInput) =
+        writeUser(UserCall("create", null, create = input, token = null)) {
+            userOf(USER_NEW, input.login, input.name, hasPin = input.pin != null).also { users += it }
+        }
+
+    override fun updateUserName(
+        id: String,
+        name: String,
+        etag: String,
+    ) = writeUser(UserCall("name", id, name = name, etag = etag, token = null)) {
+        replaceUser(id) { it.copy(name = name) }
+    }
+
+    override fun setUserRoles(
+        id: String,
+        roleIds: List<String>,
+        etag: String,
+    ) = writeUser(UserCall("roles", id, roleIds = roleIds, etag = etag, token = null)) {
+        replaceUser(id) { user ->
+            user.copy(roles = roleIds.map { rid -> userRoleOf(roles.first { it.id.toString() == rid }) })
+        }
+    }
+
+    override fun deactivateUser(id: String) =
+        writeUser(UserCall("deactivate", id, token = null)) { replaceUser(id) { it.copy(active = false) } }
+
+    override fun reactivateUser(id: String) =
+        writeUser(UserCall("reactivate", id, token = null)) { replaceUser(id) { it.copy(active = true) } }
+
+    override fun resetPassword(
+        id: String,
+        reset: PasswordReset,
+    ) = writeUser(UserCall("password", id, secret = reset.newPassword, token = null)) { Unit }
+
+    override fun resetPin(
+        id: String,
+        reset: PinReset,
+    ) = writeUser(UserCall("pin", id, secret = reset.newPin, token = null)) { Unit }
+
+    override suspend fun revokeUserSession(
+        userId: String,
+        sessionId: String,
+    ) {
+        gate?.await()
+        failWith?.let {
+            failWith = null
+            throw it
+        }
+        revoked += userId to sessionId
+        sessions.removeAll { it.id.toString() == sessionId }
+    }
+
     override fun <T : Any> versionOf(response: ApiResponse<T>): RegistryVersion<T> =
         RegistryVersion(
             response.value,
@@ -278,5 +446,30 @@ internal class FakeAccessSource(
         }
         versions++
         ApiResponse(apply(), if (noEtag) null else "\"saved-$versions\"", 200)
+    }
+
+    private fun replaceUser(
+        id: String,
+        change: (UserResponse) -> UserResponse,
+    ): UserResponse {
+        val index = users.indexOfFirst { it.id.toString() == id }
+        return change(users[index]).also { users[index] = it }
+    }
+
+    private fun <T : Any> writeUser(
+        call: UserCall,
+        apply: () -> T,
+    ) = ApprovableAction { token ->
+        userCalls += call.copy(token = token)
+        gate?.await()
+        if (needsApproval && token == null) {
+            throw ApiError.ApprovalRequired("iam.users", P_USERS_MANAGE, call.id ?: "", null, null)
+        }
+        failWith?.let {
+            failWith = null
+            throw it
+        }
+        versions++
+        ApiResponse(apply(), if (noEtag) null else "\"usaved-$versions\"", 200)
     }
 }

@@ -451,6 +451,56 @@ class ManagementAreaTest {
         }
 
     @Test
+    fun theUsersSectionAppearsWithUsersReadEvenWithoutRolesRead() =
+        runComposeUiTest {
+            val access = FakeAccessSource()
+            setContent { ZenyTheme { ManagementArea(connection(access = access), "s-1", setOf(P_USERS_READ), {}) } }
+            onNodeWithTag("management-section-USERS").assertExists()
+            onNodeWithTag("management-section-ROLES").assertDoesNotExist()
+            waitForIdle()
+            onNodeWithTag("users-row-$USER_BIA").assertExists()
+            onNodeWithTag("users-row-$USER_OLD").assertDoesNotExist()
+            onNodeWithTag("users-read-only").assertExists()
+            onNodeWithTag("users-create").assertDoesNotExist()
+            onNodeWithTag("users-toggle-$USER_BIA").assertDoesNotExist()
+            onNodeWithTag("users-reset-password-$USER_BIA").assertDoesNotExist()
+            onNodeWithTag("users-sessions-$USER_BIA").assertDoesNotExist()
+            assertEquals(0, access.listReads)
+            onNodeWithText("administrador").assertExists()
+        }
+
+    @Test
+    fun theUsersSectionOffersCreateAndSessionsWithTheManagePermissions() =
+        runComposeUiTest {
+            val access = FakeAccessSource()
+            setContent { ZenyTheme { ManagementArea(connection(access = access), "s-1", MANAGER_SESSION, {}) } }
+            onNodeWithTag("management-section-USERS").performClick()
+            waitForIdle()
+            onNodeWithTag("users-create").performClick()
+            waitForIdle()
+            onNodeWithTag("user-form-dialog").assertExists()
+            onNodeWithTag("user-form-login").performTextInput("carla.dias")
+            onNodeWithTag("user-form-name").performTextInput("Carla Dias")
+            onNodeWithTag("user-form-password").performTextInput("Provisoria#2026")
+            onNodeWithTag("user-form-password-confirm").performTextInput("Provisoria#2026")
+            onNodeWithTag("user-form-create").performClick()
+            waitForIdle()
+            assertEquals(
+                "carla.dias",
+                access.userCalls
+                    .single()
+                    .create
+                    ?.login,
+            )
+            onNodeWithTag("users-row-$USER_NEW").assertExists()
+            onNodeWithTag("users-sessions-$USER_BIA").performClick()
+            waitForIdle()
+            onNodeWithTag("user-sessions-current-$SESSION_HERE").assertExists()
+            onNodeWithTag("user-sessions-revoke-$SESSION_HERE").assertDoesNotExist()
+            onNodeWithTag("user-sessions-revoke-$SESSION_OTHER").assertExists()
+        }
+
+    @Test
     fun editingARoleShowsTheGrantsByModuleAndSendsTheWholeSet() =
         runComposeUiTest {
             val access = FakeAccessSource()

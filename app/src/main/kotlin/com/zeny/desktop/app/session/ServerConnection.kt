@@ -73,6 +73,7 @@ import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.CompanyEdit
 import com.zeny.desktop.core.facade.CompanyVersion
+import com.zeny.desktop.core.facade.CreateUserInput
 import com.zeny.desktop.core.facade.DamageReport
 import com.zeny.desktop.core.facade.DamageRequest
 import com.zeny.desktop.core.facade.DamageReview
@@ -109,9 +110,11 @@ import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
 import com.zeny.desktop.core.facade.OutOfOrderInput
 import com.zeny.desktop.core.facade.OutOfOrderVersion
+import com.zeny.desktop.core.facade.PasswordReset
 import com.zeny.desktop.core.facade.PaymentInput
 import com.zeny.desktop.core.facade.PdfDocument
 import com.zeny.desktop.core.facade.PhotoUpload
+import com.zeny.desktop.core.facade.PinReset
 import com.zeny.desktop.core.facade.PlanChange
 import com.zeny.desktop.core.facade.PlanPublication
 import com.zeny.desktop.core.facade.PostingInput
@@ -216,6 +219,7 @@ import com.zeny.desktop.sdk.model.TraceResponse
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
 import com.zeny.desktop.sdk.model.TransferResponse
 import com.zeny.desktop.sdk.model.UndoCheckInResponse
+import com.zeny.desktop.sdk.model.UserResponse
 import com.zeny.desktop.sdk.model.WalkInResponse
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -1292,10 +1296,51 @@ class CoreConnection(
 
             override fun reactivateRole(id: String): ApprovableAction<RoleResponse> = facade.reactivateRole(id)
 
+            override suspend fun users(): List<UserResponse> = facade.users()
+
+            override suspend fun user(id: String): RegistryVersion<UserResponse> = facade.user(id)
+
+            override suspend fun userSessions(userId: String): List<SessionResponse> = facade.userSessions(userId)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+
+            override fun createUser(input: CreateUserInput): ApprovableAction<UserResponse> = facade.createUser(input)
+
+            override fun updateUserName(
+                id: String,
+                name: String,
+                etag: String,
+            ): ApprovableAction<UserResponse> = facade.updateUserName(id, name, etag)
+
+            override fun setUserRoles(
+                id: String,
+                roleIds: List<String>,
+                etag: String,
+            ): ApprovableAction<UserResponse> = facade.setUserRoles(id, roleIds, etag)
+
+            override fun deactivateUser(id: String): ApprovableAction<UserResponse> = facade.deactivateUser(id)
+
+            override fun reactivateUser(id: String): ApprovableAction<UserResponse> = facade.reactivateUser(id)
+
+            override fun resetPassword(
+                id: String,
+                reset: PasswordReset,
+            ): ApprovableAction<Unit> = facade.resetPassword(id, reset)
+
+            override fun resetPin(
+                id: String,
+                reset: PinReset,
+            ): ApprovableAction<Unit> = facade.resetPin(id, reset)
+
+            override suspend fun revokeUserSession(
+                userId: String,
+                sessionId: String,
+            ) = facade.revokeUserSession(userId, sessionId)
+
             override fun <T : Any> versionOf(response: ApiResponse<T>): RegistryVersion<T> = facade.versionOf(response)
         }
 
-    /** Os perfis de acesso e o catálogo de permissões sobre `core.access`. */
+    /** Os perfis de acesso, os usuários e o catálogo de permissões sobre `core.access`. */
     override fun accessSource(): AccessSource = access
 
     private val housekeepingTasks =
