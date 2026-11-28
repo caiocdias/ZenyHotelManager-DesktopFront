@@ -92,7 +92,7 @@ front_dirty=false
 } >"$pkg/VERSAO.txt"
 
 # Salvaguarda: segredos nunca entram no pacote.
-if [[ -n "$(find "$pkg" \( -name '.env' -o -name '*.env' \) -print -quit)" ]]; then
+if [[ -n "$(find "$pkg" \( -name '.env' -o -name '.env.*' -o -name '*.env' \) -print -quit)" ]]; then
   rm -rf -- "$pkg"
   die 1 "o pacote continha um arquivo .env; removido"
 fi

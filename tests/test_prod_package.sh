@@ -58,6 +58,8 @@ assert_eq "" "$(git -C "$front" status --porcelain -- build)" "git status do fro
 assert_eq "0" "$(grep -vc $'\r$' "$pkg/Zeny.cmd")" "Zeny.cmd com CRLF em toda linha"
 assert_contains "$(cat "$pkg/Zeny.cmd")" 'javaw' "Zeny.cmd usa javaw"
 assert_contains "$(cat "$pkg/Zeny.cmd")" '%~dp0app\zeny-desktop.jar' "Zeny.cmd aponta o JAR relativo ao .cmd"
+# nenhuma propriedade da JVM (-D) nem trustStore: só a cadeia de confiança padrão do JDK
+assert_eq "0" "$(grep -ciE -- '(^|[[:space:]])-D|trustStore' "$pkg/Zeny.cmd" || true)" "Zeny.cmd sem -D nem trustStore"
 
 # LEIA-ME.md: instalação
 leia="$(cat "$pkg/LEIA-ME.md")"
@@ -165,6 +167,15 @@ chmod +x "$tmp/fakebin/cp"
 assert_exit 1 ".env plantado: sai com 1" -- env PATH="$tmp/fakebin:$PATH" bash "$fe/tools/prod-package/package.sh"
 assert_contains "$ASSERT_OUT" ".env" ".env plantado: mensagem cita .env"
 assert_eq "0" "$([[ -e "$fe/build/prod-package" ]] && echo 1 || echo 0)" ".env plantado: pacote removido"
+
+# --- .env.local plantado (variante .env.*): pacote removido e código 1 ---
+fl="$tmp/front-envlocal"
+prod_front "$fl"
+mkdir -p "$tmp/fakebin2"
+sed 's|/\.env"|/.env.local"|' "$tmp/fakebin/cp" >"$tmp/fakebin2/cp"
+chmod +x "$tmp/fakebin2/cp"
+assert_exit 1 ".env.local plantado: sai com 1" -- env PATH="$tmp/fakebin2:$PATH" bash "$fl/tools/prod-package/package.sh"
+assert_eq "0" "$([[ -e "$fl/build/prod-package" ]] && echo 1 || echo 0)" ".env.local plantado: pacote removido"
 
 # --- de um worktree: JAR e commit do worktree, pacote no checkout principal ---
 fw="$tmp/front-wt"

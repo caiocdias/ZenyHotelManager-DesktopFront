@@ -81,7 +81,7 @@ assert_contains "$s" "antes da carga real" "roteiro, fechamento: no ensaio geral
 # Problemas comuns.
 s="$(section 12)"
 for w in "O certificado do servidor não é válido para este endereço ou não é confiável." "data e a hora" "nunca o IP" \
-  "UnsupportedClassVersionError" "não reconhecido" "JDK 25" "Não foi possível falar com o servidor"; do
+  "UnsupportedClassVersionError" "Java Virtual Machine Launcher" "A Java Exception has occurred" "Informe só o endereço e a porta, sem caminho." "não reconhecido" "JDK 25" "Não foi possível falar com o servidor"; do
   assert_contains "$s" "$w" "roteiro, problemas: cita $w"
 done
 
