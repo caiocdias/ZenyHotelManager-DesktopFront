@@ -25,6 +25,7 @@ class ManagementAreaTest {
         hotel: HotelSettingsSource? = FakeHotelSettingsSource(),
         rooms: RoomRegistrySource? = FakeRoomRegistrySource(),
         rates: RateRegistrySource? = FakeRateRegistrySource(),
+        access: AccessSource? = FakeAccessSource(),
     ): ServerConnection {
         val flow = MutableStateFlow<SessionState>(SessionState.Active("u-1", "s-1", false))
         return Proxy.newProxyInstance(
@@ -38,6 +39,7 @@ class ManagementAreaTest {
                 "rateRegistrySource" -> rates
                 "rateCatalogSource" -> rates as? RateCatalogSource
                 "ratePricingSource" -> FakeRatePricingSource()
+                "accessSource" -> access
                 "close" -> Unit
                 else -> error("chamada inesperada: ${method.name}")
             }
@@ -417,5 +419,57 @@ class ManagementAreaTest {
             waitForIdle()
             assertEquals(1, rates.planCreates.size)
             onNodeWithTag("plans-row-$PLAN_3").assertExists()
+        }
+
+    @Test
+    fun theRolesSectionAppearsWithRolesReadAndIsReadOnlyWithoutManage() =
+        runComposeUiTest {
+            val access = FakeAccessSource()
+            setContent { ZenyTheme { ManagementArea(connection(access = access), "s-1", setOf(IAM_ROLES_READ), {}) } }
+            onNodeWithTag("management-section-ROLES").assertExists()
+            waitForIdle()
+            onNodeWithTag("roles-row-$ROLE_MANAGER").assertExists()
+            onNodeWithTag("roles-row-$ROLE_OLD").assertDoesNotExist()
+            onNodeWithTag("roles-read-only").assertExists()
+            onNodeWithTag("roles-create").assertDoesNotExist()
+            onNodeWithTag("roles-toggle-$ROLE_MANAGER").assertDoesNotExist()
+            onNodeWithTag("roles-duplicate-$ROLE_MANAGER").assertDoesNotExist()
+            onNodeWithTag("roles-system-$ROLE_ADMIN").assertExists()
+            onNodeWithText("Modelo: Gerente").assertExists()
+        }
+
+    @Test
+    fun withoutRolesReadTheRolesSectionDoesNotAppearNorReads() =
+        runComposeUiTest {
+            val access = FakeAccessSource()
+            setContent {
+                ZenyTheme { ManagementArea(connection(access = access), "s-1", setOf(ROOMS_REGISTRY_READ), {}) }
+            }
+            onNodeWithTag("management-section-ROLES").assertDoesNotExist()
+            waitForIdle()
+            assertEquals(0, access.listReads)
+        }
+
+    @Test
+    fun editingARoleShowsTheGrantsByModuleAndSendsTheWholeSet() =
+        runComposeUiTest {
+            val access = FakeAccessSource()
+            setContent { ZenyTheme { ManagementArea(connection(access = access), "s-1", MANAGER_SESSION, {}) } }
+            waitForIdle()
+            onNodeWithTag("roles-edit-$ROLE_MANAGER").performClick()
+            waitForIdle()
+            onNodeWithTag("role-editor-dialog").assertExists()
+            onNodeWithText("Faturamento").assertExists()
+            onNodeWithTag("role-editor-not-own-$P_POSTINGS_REVERSE").performScrollTo().assertExists()
+            onNodeWithTag("role-editor-save").performClick()
+            waitForIdle()
+            assertEquals(
+                3,
+                access.calls
+                    .single()
+                    .input
+                    ?.grants
+                    ?.size,
+            )
         }
 }

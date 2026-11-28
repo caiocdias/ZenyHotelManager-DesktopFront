@@ -16,6 +16,7 @@ import com.zeny.desktop.app.housekeeping.Housekeeper
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
+import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.ChildAgeBand
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.RateCatalogSource
@@ -127,6 +128,7 @@ import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
 import com.zeny.desktop.core.facade.RestrictionChangeInput
 import com.zeny.desktop.core.facade.RevealedDocument
+import com.zeny.desktop.core.facade.RoleInput
 import com.zeny.desktop.core.facade.RoomFeatureInput
 import com.zeny.desktop.core.facade.RoomInput
 import com.zeny.desktop.core.facade.RoomMoveInput
@@ -147,6 +149,7 @@ import com.zeny.desktop.core.facade.TraceVersion
 import com.zeny.desktop.core.facade.UserNames
 import com.zeny.desktop.core.facade.VersionedFolio
 import com.zeny.desktop.core.facade.WalkInInput
+import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.realtime.RealtimeEvent
@@ -182,6 +185,7 @@ import com.zeny.desktop.sdk.model.OutOfOrderResponse
 import com.zeny.desktop.sdk.model.PackageResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
+import com.zeny.desktop.sdk.model.PermissionResponse
 import com.zeny.desktop.sdk.model.PolicySettingsDto
 import com.zeny.desktop.sdk.model.PostingResponse
 import com.zeny.desktop.sdk.model.PreAuthorizationCaptureResponse
@@ -195,6 +199,7 @@ import com.zeny.desktop.sdk.model.ReservationHistoryResponse
 import com.zeny.desktop.sdk.model.ReservationListItemResponse
 import com.zeny.desktop.sdk.model.RestrictionChangeResponse
 import com.zeny.desktop.sdk.model.RestrictionsResponse
+import com.zeny.desktop.sdk.model.RoleResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
 import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
 import com.zeny.desktop.sdk.model.RoomFeatureResponse
@@ -351,6 +356,9 @@ interface ServerConnection : AutoCloseable {
 
     /** As políticas de cancelamento e de garantia; `null` quando a conexão não as oferece (sem as duas abas). */
     fun rateCatalogSource(): RateCatalogSource? = null
+
+    /** O catálogo de permissões e os perfis de acesso; `null` quando a conexão não os oferece (sem a seção). */
+    fun accessSource(): AccessSource? = null
 
     /** Os preços do plano (grade, gravação e retirada em massa); `null` quando a conexão não os oferece (sem a aba). */
     fun ratePricingSource(): RatePricingSource? = null
@@ -1255,6 +1263,40 @@ class CoreConnection(
 
     /** "Minhas sessões" sobre `core.access` e `core.hotel` (o fuso). */
     override fun mySessionsSource(): MySessionsSource = mySessions
+
+    private val access =
+        object : AccessSource {
+            private val facade = core.access
+
+            override suspend fun permissions(): List<PermissionResponse> = facade.permissions()
+
+            override suspend fun roles(): List<RoleResponse> = facade.roles()
+
+            override suspend fun role(id: String): RegistryVersion<RoleResponse> = facade.role(id)
+
+            override fun createRole(input: RoleInput): ApprovableAction<RoleResponse> = facade.createRole(input)
+
+            override fun updateRole(
+                id: String,
+                input: RoleInput,
+                etag: String,
+            ): ApprovableAction<RoleResponse> = facade.updateRole(id, input, etag)
+
+            override fun duplicateRole(
+                id: String,
+                name: String,
+                description: String?,
+            ): ApprovableAction<RoleResponse> = facade.duplicateRole(id, name, description)
+
+            override fun deactivateRole(id: String): ApprovableAction<RoleResponse> = facade.deactivateRole(id)
+
+            override fun reactivateRole(id: String): ApprovableAction<RoleResponse> = facade.reactivateRole(id)
+
+            override fun <T : Any> versionOf(response: ApiResponse<T>): RegistryVersion<T> = facade.versionOf(response)
+        }
+
+    /** Os perfis de acesso e o catálogo de permissões sobre `core.access`. */
+    override fun accessSource(): AccessSource = access
 
     private val housekeepingTasks =
         object : HousekeepingTasksSource {

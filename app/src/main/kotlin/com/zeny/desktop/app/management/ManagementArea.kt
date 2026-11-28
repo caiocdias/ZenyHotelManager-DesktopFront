@@ -46,12 +46,14 @@ private enum class ManagementSection(
     HOTEL(HotelSettingsText.SECTION_HOTEL),
     ROOMS(RoomRegistryText.SECTION_ROOMS),
     RATES(RateRegistryText.SECTION_RATES),
+    ROLES(RolesText.SECTION_ROLES),
 }
 
 /**
  * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados", "Políticas", "Parâmetros" e
  * "Taxas"), a seção "UHs", com `rooms.registry.read`, em quatro abas ("UHs", "Tipos", "Áreas" e "Características"), e
- * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"); a escolha da seção mostra só as
+ * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"), e a seção "Perfis de acesso", com
+ * `iam.roles.read`; a escolha da seção mostra só as
  * que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das
  * [permissions] da casca e fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a
  * [sessionId] da casca, o quadro fica vazio; sem nenhuma porta, só o aviso; sem nenhuma leitura, `NO_SECTION`.
@@ -64,23 +66,18 @@ fun ManagementArea(
     permissions: Set<String>,
     onHotelChanged: () -> Unit,
 ) {
-    val hotelSource = remember(connection) { connection.hotelSettingsSource() }
-    val readsRooms = ROOMS_REGISTRY_READ in permissions
-    val roomsSource = remember(connection, readsRooms) { if (readsRooms) connection.roomRegistrySource() else null }
-    val readsRates = RATES_PLANS_READ in permissions
-    val ratesSource = remember(connection, readsRates) { if (readsRates) connection.rateRegistrySource() else null }
-    val catalogSource = remember(connection, readsRates) { if (readsRates) connection.rateCatalogSource() else null }
-    val pricingSource = remember(connection, readsRates) { if (readsRates) connection.ratePricingSource() else null }
+    val sources = rememberSources(connection, permissions)
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val offered =
         listOfNotNull(
-            ManagementSection.HOTEL.takeIf { hotelSource != null && HOTEL_SETTINGS_READ in permissions },
-            ManagementSection.ROOMS.takeIf { roomsSource != null },
-            ManagementSection.RATES.takeIf { ratesSource != null },
+            ManagementSection.HOTEL.takeIf { sources.hotel != null && HOTEL_SETTINGS_READ in permissions },
+            ManagementSection.ROOMS.takeIf { sources.rooms != null },
+            ManagementSection.RATES.takeIf { sources.rates != null },
+            ManagementSection.ROLES.takeIf { sources.access != null },
         )
     when {
-        hotelSource == null && roomsSource == null && ratesSource == null -> {
+        sources.none -> {
             Notice(HotelSettingsText.UNAVAILABLE)
         }
 
@@ -93,15 +90,27 @@ fun ManagementArea(
         }
 
         else -> {
-            Sections(
-                offered,
-                Sources(hotelSource, roomsSource, ratesSource, catalogSource, pricingSource),
-                sessionId,
-                permissions,
-                onHotelChanged,
-            )
+            Sections(offered, sources, sessionId, permissions, onHotelChanged)
         }
     }
+}
+
+/** As portas que a conexão oferece; as de cadastro só com a permissão de leitura da seção (sem ela, nem se pede). */
+@Composable
+private fun rememberSources(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): Sources {
+    val hotelSource = remember(connection) { connection.hotelSettingsSource() }
+    val readsRooms = ROOMS_REGISTRY_READ in permissions
+    val roomsSource = remember(connection, readsRooms) { if (readsRooms) connection.roomRegistrySource() else null }
+    val readsRates = RATES_PLANS_READ in permissions
+    val ratesSource = remember(connection, readsRates) { if (readsRates) connection.rateRegistrySource() else null }
+    val catalogSource = remember(connection, readsRates) { if (readsRates) connection.rateCatalogSource() else null }
+    val pricingSource = remember(connection, readsRates) { if (readsRates) connection.ratePricingSource() else null }
+    val readsRoles = IAM_ROLES_READ in permissions
+    val accessSource = remember(connection, readsRoles) { if (readsRoles) connection.accessSource() else null }
+    return Sources(hotelSource, roomsSource, ratesSource, catalogSource, pricingSource, accessSource)
 }
 
 /** As portas de cada seção; `null` onde a conexão não a oferece. */
@@ -111,7 +120,11 @@ private class Sources(
     val rates: RateRegistrySource?,
     val catalog: RateCatalogSource?,
     val pricing: RatePricingSource?,
-)
+    val access: AccessSource?,
+) {
+    /** Nenhuma seção tem porta. */
+    val none: Boolean get() = hotel == null && rooms == null && rates == null && access == null
+}
 
 @Composable
 private fun Sections(
@@ -150,6 +163,10 @@ private fun Sections(
 
             section == ManagementSection.RATES && sources.rates != null -> {
                 RatesSection(sources.rates, sources.catalog, sources.pricing, sessionId, permissions)
+            }
+
+            section == ManagementSection.ROLES && sources.access != null -> {
+                RolesSection(sources.access, sessionId, permissions)
             }
         }
     }
