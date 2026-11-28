@@ -11,10 +11,13 @@ import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.realtime.RealtimeEvent
 import com.zeny.desktop.design.input.DateInput
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 import java.util.Set as JavaSet
 
 private const val UNCONFIGURED_HOTEL = "Hotel ainda não configurado"
@@ -65,6 +68,7 @@ class ShellState(
     private val devMode: Boolean,
     private val scope: CoroutineScope,
     private var restoreArea: Area? = null,
+    private val decoding: CoroutineContext = Dispatchers.Default,
 ) {
     var loading by mutableStateOf(true)
         private set
@@ -276,10 +280,11 @@ class ShellState(
         hotelRead =
             scope.launch {
                 val info = readHotelInfo()
-                val read = info?.let { readLogo(it.logoFileId) }
                 // A resposta de uma leitura cancelada (reload, close ou outra releitura) não sobrescreve o topo.
                 currentCoroutineContext().ensureActive()
                 hotelName = info?.let(::nameOf) ?: UNKNOWN_HOTEL
+                val read = info?.let { readLogo(it.logoFileId) }
+                currentCoroutineContext().ensureActive()
                 logo = read
             }
     }
@@ -302,7 +307,8 @@ class ShellState(
         val source = connection.hotelSettingsSource()
         if (fileId == null || source == null) return null
         return try {
-            decodeImage(source.downloadLogo(fileId))
+            val bytes = source.downloadLogo(fileId)
+            withContext(decoding) { decodeImage(bytes) }
         } catch (
             @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
         ) {

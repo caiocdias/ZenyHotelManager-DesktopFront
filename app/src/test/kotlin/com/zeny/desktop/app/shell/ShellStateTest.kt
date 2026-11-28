@@ -23,12 +23,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.LocalDate
 import javax.imageio.ImageIO
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -120,7 +122,7 @@ class ShellStateTest {
     private fun TestScope.loaded(
         connection: FakeConnection,
         devMode: Boolean = false,
-    ) = ShellState(connection, devMode, this).also { advanceUntilIdle() }
+    ) = ShellState(connection, devMode, this, decoding = EmptyCoroutineContext).also { advanceUntilIdle() }
 
     @Test
     fun loadsHeaderAndAreas() =
@@ -857,6 +859,8 @@ class ShellStateTest {
             state.close()
         }
 
+    private val maxSide = 8192
+
     private fun png(width: Int): ByteArray =
         ByteArrayOutputStream()
             .also { ImageIO.write(BufferedImage(width, 2, BufferedImage.TYPE_INT_RGB), "png", it) }
@@ -889,6 +893,27 @@ class ShellStateTest {
         }
 
     @Test
+    fun hotelNameShowsWhileTheLogoDownloadIsStillSuspended() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val source = FakeHotelSettingsSource().apply { download = { png(3) } }
+            source.downloadGate = gate
+            val connection =
+                FakeConnection(
+                    hotel = { HotelInfo("Hotel Mar Azul", configured = true, logoFileId = "logo-1") },
+                    hotelSettings = source,
+                )
+            val state = ShellState(connection, devMode = false, scope = this, decoding = EmptyCoroutineContext)
+            runCurrent()
+
+            assertEquals("Hotel Mar Azul", state.hotelName, "o nome não espera o logotipo")
+            assertNull(state.logo)
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(3, state.logo?.width)
+        }
+
+    @Test
     fun topBarShowsNoLogoWhenItCannotBeRead() =
         runTest {
             val withLogo = { HotelInfo("Hotel Mar Azul", configured = true, logoFileId = "logo-1") }
@@ -898,6 +923,7 @@ class ShellStateTest {
                     withLogo to FakeHotelSettingsSource().apply { download = { throw forbidden() } },
                     withLogo to FakeHotelSettingsSource().apply { download = { "não é imagem".toByteArray() } },
                     withLogo to FakeHotelSettingsSource().apply { download = { ByteArray(0) } },
+                    withLogo to FakeHotelSettingsSource().apply { download = { png(maxSide + 1) } },
                     withLogo to null,
                 )
             for ((hotel, source) in failures) {

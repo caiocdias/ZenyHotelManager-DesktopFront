@@ -197,11 +197,13 @@ class HotelPoliciesState(
     }
 
     private fun fail(failure: ApiError) {
-        if ((failure as? ApiError.Problem)?.code == CHILD_AGES_INVALID) {
+        val problem = failure as? ApiError.Problem
+        if (problem?.code == CHILD_AGES_INVALID && problem.fieldErrors.isEmpty()) {
             fieldErrors = mapOf(CHILD_AGE_BANDS to failure.userMessage)
             return
         }
-        when (val outcome = saveFailureOf(failure, POLICY_FIELDS)) {
+        val bandFields = bands.indices.flatMap { listOf("$CHILD_AGE_BANDS[$it]", "$CHILD_AGE_BANDS[$it].label") }
+        when (val outcome = saveFailureOf(failure, POLICY_FIELDS + bandFields)) {
             is SaveFailure.Stale -> {
                 staleOffered = true
                 message = outcome.message
@@ -239,7 +241,6 @@ class HotelPoliciesState(
         )
     }
 
-    @Suppress("LongParameterList") // o horário e o preço, cada um com o nome do campo e o texto
     private fun earlyLate(
         limitField: String,
         limitText: String,

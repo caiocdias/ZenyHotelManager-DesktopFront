@@ -11,6 +11,7 @@ import com.zeny.desktop.sdk.model.OperationalSettingsDto
 import com.zeny.desktop.sdk.model.PolicySettingsDto
 import com.zeny.desktop.sdk.model.TaxSettingsDto
 import de.quati.kotlin.util.Option
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.uuid.Uuid
 
 internal const val LOGO_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f01"
@@ -100,6 +101,9 @@ internal class FakeHotelSettingsSource : HotelSettingsSource {
     val updates = mutableListOf<Pair<HotelInput, String>>()
     val uploads = mutableListOf<Pair<LogoUpload, String>>()
     val downloads = mutableListOf<String>()
+
+    /** Com valor, o download espera por ele (para provar o que a tela mostra enquanto ele não volta). */
+    var downloadGate: CompletableDeferred<Unit>? = null
     var reads = 0
     var readPolicies: () -> HotelVersion<PolicySettingsDto> = { HotelVersion(policySettings(), "\"p1\"") }
     var updatePolicies: (PolicySettingsDto, String) -> HotelVersion<PolicySettingsDto> =
@@ -138,6 +142,7 @@ internal class FakeHotelSettingsSource : HotelSettingsSource {
 
     override suspend fun downloadLogo(fileId: String): ByteArray {
         downloads += fileId
+        downloadGate?.await()
         return download(fileId)
     }
 

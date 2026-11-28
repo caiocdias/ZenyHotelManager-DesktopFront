@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.management
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.FieldError
 import com.zeny.desktop.core.facade.HotelVersion
 import com.zeny.desktop.sdk.model.PolicySettingsDto
 import de.quati.kotlin.util.Option
@@ -143,6 +144,29 @@ class HotelPoliciesStateTest {
             runCurrent()
             assertEquals(1, source.policyUpdates.size, "idade que não é número não vai à rede")
             assertTrue("childAgeBands[0]" in state.fieldErrors)
+        }
+
+    @Test
+    fun childAgesRefusalKeepsTheServerFieldAndMessage() =
+        runTest {
+            val source = FakeHotelSettingsSource()
+            val state = state(source)
+            val shapes =
+                listOf(
+                    "childMaxAge" to "Idade limite fora de 0 a 17.",
+                    "childAgeBands[1]" to "Faixa fora do limite.",
+                    "childAgeBands[0].label" to "Nome repetido.",
+                    "childAgeBands" to "Faixas com buraco.",
+                )
+            for ((field, text) in shapes) {
+                source.updatePolicies = { _, _ ->
+                    throw ApiError.Problem(400, "CHILD_AGES_INVALID", null, listOf(FieldError(field, "INVALID", text)))
+                }
+                state.save()
+                runCurrent()
+                assertEquals(mapOf(field to text), state.fieldErrors, field)
+                assertNull(state.message, field)
+            }
         }
 
     @Test
