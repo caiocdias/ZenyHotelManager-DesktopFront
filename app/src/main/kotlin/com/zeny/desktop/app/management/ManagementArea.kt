@@ -48,13 +48,15 @@ private enum class ManagementSection(
     RATES(RateRegistryText.SECTION_RATES),
     ROLES(RolesText.SECTION_ROLES),
     USERS(UsersText.SECTION_USERS),
+    FINANCE(FinanceText.SECTION_FINANCE),
 }
 
 /**
  * A área "Gestão": a seção "Hotel", com `hotel.settings.read`, em quatro abas ("Dados", "Políticas", "Parâmetros" e
  * "Taxas"), a seção "UHs", com `rooms.registry.read`, em quatro abas ("UHs", "Tipos", "Áreas" e "Características"), e
  * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"), e a seção "Perfis de acesso", com
- * `iam.roles.read`, e a seção "Usuários", com `iam.users.read`; a escolha da seção mostra só as que o perfil lê. As
+ * `iam.roles.read`, e a seção "Usuários", com `iam.users.read`, e a seção "Financeiro", com `billing.codes.read` ou
+ * `billing.cashpoints.manage` (abas "Caixas" e "Códigos"); a escolha da seção mostra só as que o perfil lê. As
  * abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e fecham ao sair da área, da casca ou
  * da sessão. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem nenhuma porta,
  * só o aviso; sem nenhuma leitura, `NO_SECTION`.
@@ -77,6 +79,7 @@ fun ManagementArea(
             ManagementSection.RATES.takeIf { sources.rates != null },
             ManagementSection.ROLES.takeIf { sources.access != null && IAM_ROLES_READ in permissions },
             ManagementSection.USERS.takeIf { sources.access != null && IAM_USERS_READ in permissions },
+            ManagementSection.FINANCE.takeIf { sources.finance != null },
         )
     when {
         sources.none -> {
@@ -112,10 +115,14 @@ private fun rememberSources(
     val pricingSource = remember(connection, readsRates) { if (readsRates) connection.ratePricingSource() else null }
     val readsAccess = IAM_ROLES_READ in permissions || IAM_USERS_READ in permissions
     val accessSource = remember(connection, readsAccess) { if (readsAccess) connection.accessSource() else null }
-    return Sources(hotelSource, roomsSource, ratesSource, catalogSource, pricingSource, accessSource)
+    val readsFinance = readsFinance(permissions)
+    val financeSource =
+        remember(connection, readsFinance) { if (readsFinance) connection.financeRegistrySource() else null }
+    return Sources(hotelSource, roomsSource, ratesSource, catalogSource, pricingSource, accessSource, financeSource)
 }
 
 /** As portas de cada seção; `null` onde a conexão não a oferece. */
+@Suppress("LongParameterList") // uma porta por seção
 private class Sources(
     val hotel: HotelSettingsSource?,
     val rooms: RoomRegistrySource?,
@@ -123,9 +130,10 @@ private class Sources(
     val catalog: RateCatalogSource?,
     val pricing: RatePricingSource?,
     val access: AccessSource?,
+    val finance: FinanceRegistrySource?,
 ) {
     /** Nenhuma seção tem porta. */
-    val none: Boolean get() = hotel == null && rooms == null && rates == null && access == null
+    val none: Boolean get() = hotel == null && rooms == null && rates == null && access == null && finance == null
 }
 
 @Composable
@@ -154,26 +162,42 @@ private fun Sections(
                 )
             }
         }
-        when {
-            section == ManagementSection.HOTEL && sources.hotel != null -> {
-                HotelSection(sources.hotel, sessionId, permissions, onHotelChanged)
-            }
+        SectionBody(section, sources, sessionId, permissions, onHotelChanged)
+    }
+}
 
-            section == ManagementSection.ROOMS && sources.rooms != null -> {
-                RoomsSection(sources.rooms, sessionId, permissions)
-            }
+@Composable
+@Suppress("LongParameterList") // a seção escolhida, as portas e o que cada seção recebe
+private fun SectionBody(
+    section: ManagementSection,
+    sources: Sources,
+    sessionId: String,
+    permissions: Set<String>,
+    onHotelChanged: () -> Unit,
+) {
+    when {
+        section == ManagementSection.HOTEL && sources.hotel != null -> {
+            HotelSection(sources.hotel, sessionId, permissions, onHotelChanged)
+        }
 
-            section == ManagementSection.RATES && sources.rates != null -> {
-                RatesSection(sources.rates, sources.catalog, sources.pricing, sessionId, permissions)
-            }
+        section == ManagementSection.ROOMS && sources.rooms != null -> {
+            RoomsSection(sources.rooms, sessionId, permissions)
+        }
 
-            section == ManagementSection.ROLES && sources.access != null -> {
-                RolesSection(sources.access, sessionId, permissions)
-            }
+        section == ManagementSection.RATES && sources.rates != null -> {
+            RatesSection(sources.rates, sources.catalog, sources.pricing, sessionId, permissions)
+        }
 
-            section == ManagementSection.USERS && sources.access != null -> {
-                UsersSection(sources.access, sessionId, permissions)
-            }
+        section == ManagementSection.ROLES && sources.access != null -> {
+            RolesSection(sources.access, sessionId, permissions)
+        }
+
+        section == ManagementSection.USERS && sources.access != null -> {
+            UsersSection(sources.access, sessionId, permissions)
+        }
+
+        section == ManagementSection.FINANCE && sources.finance != null -> {
+            FinanceSection(sources.finance, sessionId, permissions)
         }
     }
 }

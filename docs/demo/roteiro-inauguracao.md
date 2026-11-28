@@ -58,7 +58,7 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 | Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |
 | Governança (setores, turnos, checklists, tipos de limpeza e faxinas) | carga inicial (E17), depois das quatro linhas acima |
 | Usuários e roles | Gestão → Perfis de acesso e Gestão → Usuários (perfis primeiro) |
-| Caixas e códigos | tela da etapa E07 do recorte (quando concluída) ou carga inicial (E17) |
+| Caixas e códigos | Gestão → Financeiro (Caixas e Códigos) |
 
 Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando a carga inicial pela tela dela.
 

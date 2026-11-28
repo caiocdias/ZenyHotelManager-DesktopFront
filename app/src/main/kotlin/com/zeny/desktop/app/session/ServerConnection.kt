@@ -18,6 +18,7 @@ import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.ChildAgeBand
+import com.zeny.desktop.app.management.FinanceRegistrySource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
@@ -62,6 +63,7 @@ import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.CaptureInput
 import com.zeny.desktop.core.facade.CashCount
 import com.zeny.desktop.core.facade.CashMovementType
+import com.zeny.desktop.core.facade.CashPointInput
 import com.zeny.desktop.core.facade.CheckInInput
 import com.zeny.desktop.core.facade.CheckOutResult
 import com.zeny.desktop.core.facade.ChecklistAnswer
@@ -149,6 +151,8 @@ import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.TraceChange
 import com.zeny.desktop.core.facade.TraceFilter
 import com.zeny.desktop.core.facade.TraceVersion
+import com.zeny.desktop.core.facade.TransactionCodeCreateInput
+import com.zeny.desktop.core.facade.TransactionCodeUpdateInput
 import com.zeny.desktop.core.facade.UserNames
 import com.zeny.desktop.core.facade.VersionedFolio
 import com.zeny.desktop.core.facade.WalkInInput
@@ -360,6 +364,9 @@ interface ServerConnection : AutoCloseable {
 
     /** As políticas de cancelamento e de garantia; `null` quando a conexão não as oferece (sem as duas abas). */
     fun rateCatalogSource(): RateCatalogSource? = null
+
+    /** Os pontos de caixa e os códigos de lançamento; `null` quando a conexão não os oferece (sem a seção). */
+    fun financeRegistrySource(): FinanceRegistrySource? = null
 
     /** O catálogo de permissões e os perfis de acesso; `null` quando a conexão não os oferece (sem a seção). */
     fun accessSource(): AccessSource? = null
@@ -1719,6 +1726,53 @@ class CoreConnection(
 
     /** As políticas de cancelamento e de garantia sobre `core.rateCatalog` (as listas, sobre `core.rateRegistry`). */
     override fun rateCatalogSource(): RateCatalogSource = rateCatalog
+
+    private val financeRegistry =
+        object : FinanceRegistrySource {
+            private val finance = core.financeRegistry
+
+            override suspend fun cashPoints(): List<CashPointResponse> = finance.cashPoints()
+
+            override suspend fun cashPoint(id: String): RegistryVersion<CashPointResponse> = finance.cashPoint(id)
+
+            override suspend fun createCashPoint(input: CashPointInput): RegistryVersion<CashPointResponse> =
+                finance.createCashPoint(input)
+
+            override suspend fun updateCashPoint(
+                id: String,
+                etag: String,
+                input: CashPointInput,
+            ): RegistryVersion<CashPointResponse> = finance.updateCashPoint(id, etag, input)
+
+            override suspend fun deactivateCashPoint(id: String): CashPointResponse = finance.deactivateCashPoint(id)
+
+            override suspend fun reactivateCashPoint(id: String): CashPointResponse = finance.reactivateCashPoint(id)
+
+            override suspend fun transactionCodes(activeOnly: Boolean): List<TransactionCodeResponse> =
+                finance.transactionCodes(activeOnly)
+
+            override suspend fun transactionCode(id: String): RegistryVersion<TransactionCodeResponse> =
+                finance.transactionCode(id)
+
+            override suspend fun createTransactionCode(
+                input: TransactionCodeCreateInput,
+            ): RegistryVersion<TransactionCodeResponse> = finance.createTransactionCode(input)
+
+            override suspend fun updateTransactionCode(
+                id: String,
+                etag: String,
+                input: TransactionCodeUpdateInput,
+            ): RegistryVersion<TransactionCodeResponse> = finance.updateTransactionCode(id, etag, input)
+
+            override suspend fun deactivateTransactionCode(id: String): TransactionCodeResponse =
+                finance.deactivateTransactionCode(id)
+
+            override suspend fun reactivateTransactionCode(id: String): TransactionCodeResponse =
+                finance.reactivateTransactionCode(id)
+        }
+
+    /** Os pontos de caixa e os códigos de lançamento sobre `core.financeRegistry`. */
+    override fun financeRegistrySource(): FinanceRegistrySource = financeRegistry
 
     private val ratePricing =
         object : RatePricingSource {
