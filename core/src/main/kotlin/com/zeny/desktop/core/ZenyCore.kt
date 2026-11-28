@@ -20,6 +20,7 @@ import com.zeny.desktop.core.facade.GuestPrivacyFacade
 import com.zeny.desktop.core.facade.GuestRightsFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
+import com.zeny.desktop.core.facade.HotelSettingsFacade
 import com.zeny.desktop.core.facade.HousekeepingPlanFacade
 import com.zeny.desktop.core.facade.HousekeepingTasksFacade
 import com.zeny.desktop.core.facade.LostAndFoundFacade
@@ -112,6 +113,8 @@ class ZenyCore internal constructor(
 
     val account: AccountFacade = AccountFacade(sdkApis.iam, sdkExecutor)
     val hotel: HotelFacade = HotelFacade(sdkApis.hotel, sdkExecutor)
+    val hotelSettings: HotelSettingsFacade =
+        HotelSettingsFacade(sdkApis.hotel, sdkApis.files, sdkExecutor, storageHttp)
     val approvals: ApprovalFacade = ApprovalFacade(sdkApis.iam, sdkExecutor)
     val rooms: RoomsFacade = RoomsFacade(sdkApis.rooms, sdkExecutor)
     val outOfOrder: OutOfOrderFacade = OutOfOrderFacade(sdkApis.rooms, sdkExecutor)
