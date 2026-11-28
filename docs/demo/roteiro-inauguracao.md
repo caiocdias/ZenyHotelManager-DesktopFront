@@ -61,6 +61,12 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 
 Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando a carga inicial pela tela dela.
 
+**Plano B se E05, E07 ou E17 não fecharem.** Se no dia da abertura faltar a tela e também a carga inicial de uma linha da tabela, o hotel abre assim, até a tela ou a carga chegar:
+
+- **Sem usuários e roles** (sem a tela da E05 e sem essa parte da carga): só o administrador inicial entra. O gerente faz as reservas e os check-ins com o login dele, e a equipe anota o resto no papel. Não passe a senha do administrador a outra pessoa.
+- **Sem caixas e códigos** (sem a tela da E07 e sem essa parte da carga): não há ponto de caixa para abrir o turno (seção 9) nem código para lançar (seção 8). Anote os consumos e os pagamentos no papel (comanda e recibo, com o código da reserva) e lance-os na conta, com a data operacional do dia, quando a tela ou a carga entrar. Não conclua o check-out de quem tem consumo ou pagamento só no papel antes disso.
+- **Sem a carga inicial (E17)** (tipos de limpeza, modelos de checklist, setores e turnos): a governança automática não gera as tarefas do dia. A governanta distribui as UHs no papel e marca a situação de cada uma no Mapa de UHs, como na seção 5.
+
 **Resultado esperado:** os cadastros acima existem no servidor antes de seguir (pela tela da etapa ou pela carga inicial). Sem eles, a reserva da seção 6 não encontra UH, preço nem plano.
 
 ## 5. Mapa de UHs ao vivo
@@ -69,7 +75,7 @@ No menu, clique em **Governança**.
 
 **Resultado esperado:** aparece o Mapa de UHs, com um ladrilho por UH, com o número, o status de ocupação e o de governança.
 
-Peça a outra pessoa (ou abra o app num segundo computador) para mudar o status de uma UH.
+Peça a outra pessoa (ou abra o app num segundo computador) para mudar o status de uma UH. Ela entra com um login que tenha a permissão `rooms.status.manage` (a da governança), abre **Governança**, clica no ladrilho da UH e, na seção "Situação" do painel que abre, clica em **Marcar suja** (numa UH limpa) ou **Marcar limpa** (numa UH suja).
 
 **Resultado esperado:** o ladrilho dessa UH muda de cor e de status na sua tela em alguns segundos, sem você clicar em nada.
 
@@ -145,6 +151,10 @@ Confira que as pendências estão resolvidas e clique em **Fechar o dia**. O app
 
 **Reprovação:** o fechamento roda com pendências abertas sem avisar; a data operacional não avança; uma mensagem com código técnico.
 
+**Pendência da FNRH que não se resolve.** Na abertura, a integração com a FNRH não está configurada no servidor: os envios ficam em "Envios à FNRH pendentes" e não saem dali, por mais que se tente. Eles não impedem o fechamento. Para cada um, registre o hóspede à mão no sistema da FNRH, como o hotel já faz, anote o código da reserva e feche o dia. A lista é tratada quando o responsável pelo servidor configurar a integração.
+
+**Depois do ensaio geral: limpar o banco da VPS.** O ensaio deixa no servidor a reserva, o check-in, o lançamento, o pagamento e a data operacional avançada pelo fechamento. Antes da carga real dos cadastros do hotel, o responsável pelo servidor limpa ou recria o banco da VPS, pelo procedimento do servidor (`docs/operacao/implantacao.md`, no repositório do servidor). Esse procedimento ainda não cobre a limpeza depois do ensaio: ele foi pedido ao servidor como `PF-09`, e até a entrega o responsável pelo servidor decide como fazer. Na abertura real, a VPS tem de estar com a data operacional do dia da abertura. Antes do primeiro check-in, confira a data no topo do app: se for outra, não lance nada e avise o responsável pelo servidor.
+
 ## 12. Problemas comuns
 
 | O que aparece | O que fazer |
@@ -153,5 +163,9 @@ Confira que as pendências estão resolvidas e clique em **Fechar o dia**. O app
 | Ao abrir pelo `Zeny.cmd`, aparece o diálogo "Java Virtual Machine Launcher" / "A Java Exception has occurred" (ou, no PowerShell, `java -jar` mostra `UnsupportedClassVersionError`), ou o comando `java` aparece como "não reconhecido" | O JDK 25 não está instalado ou não é o que o Windows usa (o `javaw` do `Zeny.cmd` mostra o diálogo; o `java -jar` no PowerShell mostra `UnsupportedClassVersionError`). Instale o JDK 25, abra um PowerShell novo e confira com `java -version`. |
 | "Não foi possível falar com o servidor. Confira o endereço e a rede." | Confira a rede do computador, o endereço digitado (com `https://`, sem barra nem caminho no fim) e se a VPS está no ar (pergunte ao responsável pelo servidor). |
 | "Endereço inválido. Use https://endereço ou http://endereço:porta." | O endereço tem erro de digitação ou não começa com `https://`. Digite só `https://<endereço da VPS>`. |
+| "Endereço sem criptografia fora da rede local. Use https://endereço." | O endereço digitado não começa com `https://` e não é da rede local do hotel. Sem criptografia, a senha iria aberta pela internet, e o app recusa. Digite `https://<endereço da VPS>`. |
 | "Informe só o endereço e a porta, sem caminho." | O endereço digitado tem um caminho depois do nome (por exemplo `/api`). Digite só `https://<endereço da VPS>`, sem nada depois. |
+| Ao abrir pelo `Zeny.cmd`, uma janela mostra "Java não encontrado." e pede para apertar uma tecla | O `Zeny.cmd` não achou o JDK 25 do Temurin, nem o `JAVA_HOME`, nem um `javaw` no `PATH`. Instale o JDK 25 como no `LEIA-ME.md` e abra o Zeny de novo. |
+| O Mapa de UHs não muda sozinho: a barra do mapa fica em "Conectando…", "Reconectando…" ou "Desconectado", ou a mudança de outra pessoa não aparece | Clique em **Tentar de novo**, se aparecer, e confira a rede. Se continuar, o tempo real (SSE) não está passando pelo proxy da VPS: avise o responsável pelo servidor, que confere o teste do proxy (evento `ready` e heartbeat) em `docs/operacao/implantacao.md` do servidor. |
+| Chegou uma versão nova do Zeny (um pacote de produção novo) | Feche o app. Troque `C:\Zeny\app\zeny-desktop.jar` e os arquivos `Zeny.cmd`, `LEIA-ME.md`, `roteiro-inauguracao.md` e `VERSAO.txt` pelos do pacote novo, sem apagar a pasta `C:\Zeny`. O atalho da área de trabalho continua valendo, e o endereço do servidor salvo também. Abra o app e confira, no `VERSAO.txt`, que é a versão nova. |
 | Esqueci a senha | Peça ao responsável pelo servidor para redefinir; a troca da senha inicial aparece de novo no próximo login. |

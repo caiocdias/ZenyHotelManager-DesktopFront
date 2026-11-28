@@ -66,9 +66,16 @@ for id in E05 E07; do
     "roteiro, cadastros: a coluna como cita a etapa $id e a carga inicial"
 done
 assert_contains "$s" "cada etapa do recorte atualiza a sua linha" "roteiro, cadastros: nota de atualização por etapa"
+assert_contains "$s" "**Plano B se E05, E07 ou E17 não fecharem.**" "roteiro, cadastros: linha própria do plano B"
+for w in "Sem usuários e roles" "Sem caixas e códigos" "Sem a carga inicial (E17)"; do
+  assert_contains "$s" "$w" "roteiro, cadastros: o plano B cobre: $w"
+done
 
 # Passos de recepção: nomes reais das telas e botões.
 assert_contains "$(section 5)" "Mapa de UHs" "roteiro, mapa: cita o Mapa de UHs"
+for w in '`rooms.status.manage`' "clica no ladrilho da UH" '"Situação"' "**Marcar suja**"; do
+  assert_contains "$(section 5)" "$w" "roteiro, mapa: diz como outra pessoa muda o status da UH: $w"
+done
 assert_contains "$(section 6)" "Nova reserva" "roteiro, reserva: cita Nova reserva"
 assert_contains "$(section 7)" "Fazer check-in" "roteiro, check-in: cita Fazer check-in"
 assert_contains "$(section 7)" "Ficha de registro" "roteiro, check-in: cita a ficha de registro"
@@ -85,11 +92,21 @@ btn="$(grep -nF '**Fechar o dia**' <<<"$s" | head -1 | cut -d: -f1)"
 if [[ -n "$warn" && -n "$btn" ]] && ((warn >= btn)); then _assert_fail "roteiro, fechamento: o aviso vem antes do botão"; fi
 assert_contains "$s" "dados de ensaio" "roteiro, fechamento: só se fecha o dia com dados de ensaio"
 assert_contains "$s" "antes da carga real" "roteiro, fechamento: no ensaio geral, antes da carga real"
+assert_contains "$s" "**Pendência da FNRH que não se resolve.**" "roteiro, fechamento: linha própria da pendência da FNRH"
+assert_contains "$s" "registre o hóspede à mão no sistema da FNRH" "roteiro, fechamento: o que fazer com a pendência da FNRH"
+assert_contains "$s" "**Depois do ensaio geral: limpar o banco da VPS.**" "roteiro, fechamento: linha própria da limpeza do banco"
+for w in '`docs/operacao/implantacao.md`' "PF-09" "data operacional do dia da abertura"; do
+  assert_contains "$s" "$w" "roteiro, fechamento: a limpeza do banco cita $w"
+done
 
 # Problemas comuns.
 s="$(section 12)"
 for w in "O certificado do servidor não é válido para este endereço ou não é confiável." "data e a hora" "nunca o IP" \
   "UnsupportedClassVersionError" "Java Virtual Machine Launcher" "A Java Exception has occurred" "Informe só o endereço e a porta, sem caminho." "não reconhecido" "JDK 25" "Não foi possível falar com o servidor"; do
+  assert_contains "$s" "$w" "roteiro, problemas: cita $w"
+done
+for w in "Endereço sem criptografia fora da rede local. Use https://endereço." "O Mapa de UHs não muda sozinho" "SSE" \
+  "Chegou uma versão nova do Zeny" 'C:\Zeny\app\zeny-desktop.jar' "Java não encontrado."; do
   assert_contains "$s" "$w" "roteiro, problemas: cita $w"
 done
 
