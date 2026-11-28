@@ -28,6 +28,8 @@ import kotlin.test.assertNull
 
 private const val POLICY = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f01"
 private const val GUARANTEE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f02"
+private const val PACKAGE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
+private const val CODE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8ba201"
 private const val VERSION = "\"7\""
 private const val STAMP = "2026-11-12T10:00:00Z"
 
@@ -182,6 +184,82 @@ class RateCatalogFacadeTest {
                     "/api/v1/guarantee-policies/$GUARANTEE/deactivate",
                     "/api/v1/guarantee-policies/$GUARANTEE/reactivate",
                 ),
+                requests.map { it.url.encodedPath },
+            )
+        }
+
+    private val packageJson =
+        """{"active":true,"code":"CAFE","createdAt":"$STAMP","id":"$PACKAGE","includedInRate":false,"name":"Café",
+        "postingRhythm":"DAILY","price":"35.00","pricing":"PER_NIGHT","transactionCodeId":"$CODE",
+        "updatedAt":"$STAMP"}"""
+
+    private fun packageInput(
+        price: BigDecimal = BigDecimal("35.00"),
+        included: Boolean = false,
+    ) = PackageInput(
+        "CAFE",
+        "Café",
+        price,
+        PackagePricing.PER_NIGHT,
+        PackagePostingRhythm.DAILY,
+        included,
+        CODE,
+    )
+
+    @Test
+    fun createPackageSendsIncludedInRateExplicitly() =
+        runTest {
+            core { versioned(packageJson) }.use { core ->
+                core.rateCatalog.createPackage(packageInput(included = false))
+                assertEquals(HttpMethod.Post, requests.last().method)
+                assertEquals("/api/v1/packages", requests.last().url.encodedPath)
+                val keys =
+                    setOf("code", "name", "price", "pricing", "postingRhythm", "includedInRate", "transactionCodeId")
+                assertEquals(keys, lastBody().keys)
+                assertEquals("false", lastBody().getValue("includedInRate").jsonPrimitive.content)
+                assertEquals(CODE, lastBody().getValue("transactionCodeId").jsonPrimitive.content)
+                core.rateCatalog.createPackage(packageInput(included = true))
+                assertEquals("true", lastBody().getValue("includedInRate").jsonPrimitive.content)
+            }
+            requests.forEach { assertNull(it.headers["Idempotency-Key"]) }
+        }
+
+    @Test
+    fun updatePackageSendsIfMatch() =
+        runTest {
+            core { versioned(packageJson) }.use { core ->
+                assertEquals(VERSION, core.rateCatalog.`package`(PACKAGE).etag)
+                core.rateCatalog.updatePackage(PACKAGE, "\"3\"", packageInput())
+                assertEquals(HttpMethod.Put, requests.last().method)
+                assertEquals("/api/v1/packages/$PACKAGE", requests.last().url.encodedPath)
+                assertEquals("\"3\"", requests.last().headers[HttpHeaders.IfMatch])
+                assertFailsWith<IllegalArgumentException> {
+                    core.rateCatalog.updatePackage(PACKAGE, " ", packageInput())
+                }
+                assertFailsWith<IllegalArgumentException> { core.rateCatalog.deactivatePackage("x") }
+            }
+        }
+
+    @Test
+    fun priceGoesWithTwoDecimals() =
+        runTest {
+            core { versioned(packageJson) }.use { core ->
+                core.rateCatalog.createPackage(packageInput(price = BigDecimal("35")))
+                assertEquals("35.00", lastBody().getValue("price").jsonPrimitive.content)
+                core.rateCatalog.createPackage(packageInput(price = BigDecimal("1234.5")))
+                assertEquals("1234.50", lastBody().getValue("price").jsonPrimitive.content)
+            }
+        }
+
+    @Test
+    fun deactivateAndReactivateUseThePackagePaths() =
+        runTest {
+            core { json(packageJson) }.use { core ->
+                core.rateCatalog.deactivatePackage(PACKAGE)
+                core.rateCatalog.reactivatePackage(PACKAGE)
+            }
+            assertEquals(
+                listOf("/api/v1/packages/$PACKAGE/deactivate", "/api/v1/packages/$PACKAGE/reactivate"),
                 requests.map { it.url.encodedPath },
             )
         }

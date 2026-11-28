@@ -1,7 +1,11 @@
 package com.zeny.desktop.app.folio
 
 import com.zeny.desktop.app.cashier.LateAnswer
+import com.zeny.desktop.app.management.FakeFinanceRegistrySource
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.RevenueGroup
+import com.zeny.desktop.core.facade.TransactionCodeCreateInput
+import com.zeny.desktop.core.facade.TransactionCodeKind
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.PostingResponse
@@ -363,5 +367,32 @@ class PostingFormStateTest {
             runCurrent()
 
             assertEquals("Lançado em outra conta pelo roteamento.", state.notice)
+        }
+
+    /** O código criado pela porta do Financeiro da "Gestão" é oferecido na abertura seguinte do "Lançar". */
+    @Test
+    fun codeCreatedInManagementIsOfferedWhenPosting() =
+        runTest {
+            val finance = FakeFinanceRegistrySource()
+            val source = FakeFolioSource()
+            source.codes = { finance.transactionCodes(activeOnly = true) }
+            val before = form(source)
+            assertEquals(1, before.codes.size)
+
+            finance.createTransactionCode(
+                TransactionCodeCreateInput(
+                    "LAVANDERIA",
+                    "Lavanderia",
+                    TransactionCodeKind.CHARGE,
+                    RevenueGroup.LAUNDRY,
+                    true,
+                    null,
+                    null,
+                ),
+            )
+            val after = form(source)
+            assertEquals(2, after.codes.size)
+            assertTrue(after.codes.any { "LAVANDERIA" in it.label })
+            assertEquals(2, source.codeCalls, "relê os códigos a cada abertura")
         }
 }

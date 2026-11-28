@@ -89,6 +89,48 @@ class RatePlansStateTest {
         }
 
     @Test
+    fun chosenPackagesGoInPackageIds() =
+        runTest {
+            val source = FakeRateRegistrySource()
+            val state = state(source)
+            state.fillNew()
+            assertEquals(listOf(PACKAGE_1), state.packageChoices.map { it.id.toString() }, "só os ativos")
+            state.togglePackage(PACKAGE_1)
+            state.save()
+            runCurrent()
+            assertEquals(listOf(PACKAGE_1), source.planCreates.single().packageIds)
+
+            state.fillNew("OUTRO")
+            state.togglePackage(PACKAGE_1)
+            state.togglePackage(PACKAGE_1)
+            state.save()
+            runCurrent()
+            assertEquals(emptyList(), source.planCreates.last().packageIds)
+        }
+
+    @Test
+    fun editKeepsReadPackages() =
+        runTest {
+            val source = FakeRateRegistrySource()
+            source.plans[0] = ratePlanResponse(packageIds = listOf(PACKAGE_1, PACKAGE_OLD))
+            val state = state(source)
+            state.edit(source.plans.first())
+            runCurrent()
+            assertEquals(listOf(PACKAGE_1, PACKAGE_OLD), state.selectedPackages, "o lido vem marcado")
+            assertTrue(state.packageChoices.any { it.id.toString() == PACKAGE_OLD }, "inativo marcado continua")
+
+            state.togglePackage(PACKAGE_1)
+            state.save()
+            runCurrent()
+            assertEquals(
+                listOf(PACKAGE_OLD),
+                source.planUpdates
+                    .single()
+                    .third.packageIds,
+            )
+        }
+
+    @Test
     fun inactiveAssignmentsAreShownMarkedAndResent() =
         runTest {
             val source = FakeRateRegistrySource()
@@ -104,7 +146,7 @@ class RatePlansStateTest {
 
             assertTrue(state.roomTypeChoices.any { it.id.toString() == TYPE_OLD })
             assertTrue(state.cancellationChoices.any { it.id.toString() == CANCEL_OLD })
-            assertEquals(listOf("Spa (inativo)"), state.packageLabels)
+            assertEquals(listOf(PACKAGE_1, PACKAGE_OLD), state.packageChoices.map { it.id.toString() })
             state.save()
             runCurrent()
             val sent = source.planUpdates.single().third

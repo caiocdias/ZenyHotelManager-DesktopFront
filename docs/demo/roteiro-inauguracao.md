@@ -55,10 +55,10 @@ Antes da primeira reserva, o hotel precisa dos cadastros abaixo. Cada linha diz 
 | Dados do hotel | Gestão → Hotel (dados, logotipo, políticas, parâmetros e taxas) |
 | UHs e tipos | Gestão → UHs (características, áreas, tipos e UHs, nessa ordem) |
 | Temporadas e planos | Gestão → Tarifas (temporadas e planos; a derivação na aba Planos) |
-| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |
+| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Pacotes, Preços e Restrições) |
 | Governança (setores, turnos, checklists, tipos de limpeza e faxinas) | carga inicial (E17), depois das quatro linhas acima |
 | Usuários e roles | Gestão → Perfis de acesso e Gestão → Usuários (perfis primeiro) |
-| Caixas e códigos | tela da etapa E07 do recorte (quando concluída) ou carga inicial (E17) |
+| Caixas e códigos | Gestão → Financeiro (Caixas e Códigos) |
 
 Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando a carga inicial pela tela dela.
 
@@ -93,6 +93,10 @@ No menu, clique em **Reservas**, na aba **Disponibilidade e cotação**. Digite 
 Na seção "Titular", busque o hóspede por nome e clique em **Escolher** (ou cadastre-o). Clique em **Criar reserva**.
 
 **Resultado esperado:** o diálogo mostra "Reserva R-… criada.", a situação "Confirmada" e o total. **Anote o código da reserva.** Clique em **Fechar**.
+
+**Roteamento das diárias para a empresa (reserva de empresa).** Em **Contas e caixa → Contas**, ou pelo botão **Conta** da reserva, abra a conta da reserva e clique em **Roteamento** (exige `billing.routing.manage` para alterar). Clique em **Nova regra**. Em "Conta de destino", escolha a conta da empresa; se a reserva ainda não tem uma, busque a empresa em "Abrir conta da empresa" e clique no nome dela (a conta nova vira o destino). Em "Quais lançamentos", clique em **Hospedagem** (o grupo das diárias). Deixe o **Início** na data operacional de hoje e o **Fim** vazio (sem fim) e clique em **Salvar regra**.
+
+**Resultado esperado:** a lista de regras mostra "Regra de roteamento criada.", com o número da conta da empresa como destino, "Hospedagem", "A partir de … , sem fim" e "Ativa". A conferência da diária na conta da empresa é feita no check-out (seção 10).
 
 **Reprovação:** a cotação vem vazia com UHs, tipos e preços cadastrados; a reserva nasce em outra situação que não "Confirmada"; uma mensagem com código técnico.
 
@@ -133,6 +137,8 @@ Deixe o valor sugerido, escolha a forma e clique em **Receber**, no pé do diál
 No menu, clique em **Recepção**, na aba **Saídas**, na linha da reserva e, no detalhe, em **Check-out**.
 
 **Resultado esperado:** abre o diálogo "Check-out", com "Nada pendente nas contas e nas cauções." e a conta sem saldo devido.
+
+**Se você criou a regra de roteamento (seção 6):** a diária da noite da chegada é lançada pelo próprio check-out, já roteada, e o check-out só conclui com saldo zero em todas as contas da reserva. Clique em **Concluir check-out**: o servidor recusa e o diálogo mostra o saldo devido, com o número da conta da empresa e "Falta receber" no valor da diária, e a conta do hóspede sem saldo. É a conferência de que a diária está na conta da empresa, e não na do hóspede. Até o M10 não há contas a receber: receba também o saldo da conta da empresa (abra a conta da empresa no diálogo **Conta** da reserva e use **Receber**, como na seção 9) e volte ao check-out.
 
 Clique em **Concluir check-out**.
 

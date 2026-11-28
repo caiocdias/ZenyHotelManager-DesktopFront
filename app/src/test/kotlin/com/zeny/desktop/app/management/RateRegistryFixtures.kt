@@ -5,6 +5,7 @@ import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.GuaranteePolicyInput
+import com.zeny.desktop.core.facade.PackageInput
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.SeasonInput
@@ -16,6 +17,7 @@ import com.zeny.desktop.sdk.model.RatePlanDerivationDto
 import com.zeny.desktop.sdk.model.RatePlanResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
+import com.zeny.desktop.sdk.model.TransactionCodeResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.uuid.Uuid
@@ -35,6 +37,7 @@ internal const val CANCEL_NEW = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e03"
 internal const val GUARANTEE_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f01"
 internal const val GUARANTEE_NEW = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9f03"
 internal const val PACKAGE_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
+internal const val PACKAGE_NEW = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a03"
 internal const val PACKAGE_OLD = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a02"
 private const val STAMP = "2026-11-12T10:00:00Z"
 
@@ -148,21 +151,28 @@ internal fun guaranteePolicyResponse(
     updatedAt = STAMP,
 )
 
+@Suppress("LongParameterList") // o pacote lido, campo a campo
 internal fun packageResponse(
     id: String,
     name: String,
     active: Boolean = true,
+    code: String = name.take(3).uppercase(),
+    price: String = "0.00",
+    pricing: PackageResponse.Pricing = PackageResponse.Pricing.PER_NIGHT,
+    postingRhythm: PackageResponse.PostingRhythm = PackageResponse.PostingRhythm.DAILY,
+    includedInRate: Boolean = true,
+    transactionCodeId: String = CODE_1,
 ) = PackageResponse(
     active = active,
-    code = name.take(3).uppercase(),
+    code = code,
     createdAt = STAMP,
     id = Uuid.parse(id),
-    includedInRate = true,
+    includedInRate = includedInRate,
     name = name,
-    postingRhythm = PackageResponse.PostingRhythm.DAILY,
-    price = "0.00",
-    pricing = PackageResponse.Pricing.PER_NIGHT,
-    transactionCodeId = Uuid.parse(PACKAGE_1),
+    postingRhythm = postingRhythm,
+    price = price,
+    pricing = pricing,
+    transactionCodeId = Uuid.parse(transactionCodeId),
     updatedAt = STAMP,
 )
 
@@ -504,7 +514,82 @@ internal class FakeRateRegistrySource :
         return guaranteePolicies
     }
 
-    override suspend fun packages(): List<PackageResponse> = packages
+    override suspend fun packages(): List<PackageResponse> {
+        packageListReads++
+        return packages
+    }
+
+    var packageListReads = 0
+    var packageFailWith: Exception? = null
+    var packageGate: CompletableDeferred<Unit>? = null
+    val packageOneReads = mutableListOf<String>()
+    val packageCreates = mutableListOf<PackageInput>()
+    val packageUpdates = mutableListOf<Triple<String, String, PackageInput>>()
+    val packageToggles = mutableListOf<String>()
+    var codes = listOf(transactionCodeResponse(), transactionCodeResponse(CODE_OLD, "ANTIGO", "Antigo", active = false))
+    val codeCalls = mutableListOf<Boolean>()
+    var codesFailWith: Exception? = null
+
+    override suspend fun packageVersion(id: String): RegistryVersion<PackageResponse> {
+        packageOneReads += id
+        return RegistryVersion(packages.first { it.id.toString() == id }, "\"k${packageOneReads.size}\"")
+    }
+
+    override suspend fun createPackage(input: PackageInput): RegistryVersion<PackageResponse> {
+        packageCreates += input
+        packageGate?.await()
+        packageFailWith?.let { throw it }
+        val created = packageOf(PACKAGE_NEW, input)
+        packages = packages + created
+        return RegistryVersion(created, "\"kc1\"")
+    }
+
+    override suspend fun updatePackage(
+        id: String,
+        etag: String,
+        input: PackageInput,
+    ): RegistryVersion<PackageResponse> {
+        packageUpdates += Triple(id, etag, input)
+        packageFailWith?.let { throw it }
+        val saved = packageOf(id, input)
+        packages = packages.map { if (it.id.toString() == id) saved else it }
+        return RegistryVersion(saved, "\"ku${packageUpdates.size}\"")
+    }
+
+    override suspend fun deactivatePackage(id: String): PackageResponse = togglePackage(id, false)
+
+    override suspend fun reactivatePackage(id: String): PackageResponse = togglePackage(id, true)
+
+    private fun togglePackage(
+        id: String,
+        active: Boolean,
+    ): PackageResponse {
+        packageToggles += id
+        packageFailWith?.let { throw it }
+        val changed = packages.first { it.id.toString() == id }.copy(active = active)
+        packages = packages.map { if (it.id.toString() == id) changed else it }
+        return changed
+    }
+
+    private fun packageOf(
+        id: String,
+        input: PackageInput,
+    ) = packageResponse(
+        id,
+        input.name,
+        code = input.code,
+        price = input.price.toPlainString(),
+        pricing = PackageResponse.Pricing.fromSerial(input.pricing.value),
+        postingRhythm = PackageResponse.PostingRhythm.fromSerial(input.postingRhythm.value),
+        includedInRate = input.includedInRate,
+        transactionCodeId = input.transactionCodeId,
+    )
+
+    override suspend fun transactionCodes(activeOnly: Boolean): List<TransactionCodeResponse> {
+        codeCalls += activeOnly
+        codesFailWith?.let { throw it }
+        return if (activeOnly) codes.filter { it.active } else codes
+    }
 
     override suspend fun roomTypes(): List<RoomTypeResponse> {
         roomTypeReads++

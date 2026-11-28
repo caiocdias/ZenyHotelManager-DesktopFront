@@ -90,7 +90,7 @@ object RateRegistryText {
     const val PLAN_ROOM_TYPES = "Tipos de UH"
     const val PLAN_CANCELLATION_POLICY = "Política de cancelamento"
     const val PLAN_GUARANTEE_POLICY = "Política de garantia"
-    const val PLAN_PACKAGES = "Pacotes (mantidos como estão)"
+    const val PLAN_PACKAGES = "Pacotes"
     const val CHANNEL_REQUIRED = "Escolha ao menos um canal."
     const val ROOM_TYPE_REQUIRED = "Escolha ao menos um tipo de UH."
     const val NO_CANCELLATION_POLICY =

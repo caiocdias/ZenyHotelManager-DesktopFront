@@ -14,7 +14,7 @@ import com.zeny.desktop.sdk.model.FolioResponse
  * reabertura vazio ou acima de 500 caracteres lançam `IllegalArgumentException` antes da rede. O CNPJ das
  * empresas não chega ao `app`.
  */
-interface FolioAccountSource {
+interface FolioAccountSource : CompanyPageSource {
     suspend fun versionedFolio(folioId: String): VersionedFolio
 
     suspend fun updateFolio(
@@ -24,10 +24,10 @@ interface FolioAccountSource {
         creditLimit: Money?,
     ): VersionedFolio
 
-    suspend fun activeCompanyPage(
+    override suspend fun activeCompanyPage(
         name: String?,
         cursor: String?,
-        limit: Int = 50,
+        limit: Int,
     ): Page<CompanyChoice>
 
     suspend fun company(companyId: String): CompanyChoice
@@ -37,4 +37,13 @@ interface FolioAccountSource {
         folioId: String,
         reason: String,
     ): ApprovableAction<FolioResponse>
+}
+
+/** A lista paginada das empresas ativas, que o pagador da conta e o destino do roteamento escolhem. */
+interface CompanyPageSource {
+    suspend fun activeCompanyPage(
+        name: String?,
+        cursor: String?,
+        limit: Int = 50,
+    ): Page<CompanyChoice>
 }

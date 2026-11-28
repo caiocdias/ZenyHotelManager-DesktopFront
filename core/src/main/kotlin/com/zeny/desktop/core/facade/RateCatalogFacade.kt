@@ -9,9 +9,14 @@ import com.zeny.desktop.sdk.model.CancellationPolicyRequest
 import com.zeny.desktop.sdk.model.CancellationPolicyResponse
 import com.zeny.desktop.sdk.model.GuaranteePolicyRequest
 import com.zeny.desktop.sdk.model.GuaranteePolicyResponse
+import com.zeny.desktop.sdk.model.PackageRequest
+import com.zeny.desktop.sdk.model.PackageResponse
 import de.quati.kotlin.util.Option
 import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.uuid.Uuid
+
+private const val PRICE_SCALE = 2
 
 /** O tipo de multa que o request de política de cancelamento aceita. */
 typealias CancellationPenaltyType = CancellationPolicyRequest.PenaltyType
@@ -40,11 +45,31 @@ data class GuaranteePolicyInput(
     val dueDaysBefore: Int?,
 )
 
+/** Como o pacote é cobrado (por diária, por estadia ou por pessoa por diária). */
+typealias PackagePricing = PackageRequest.Pricing
+
+/** Quando o pacote é lançado na conta (todo dia ou na chegada). */
+typealias PackagePostingRhythm = PackageRequest.PostingRhythm
+
 /**
- * As políticas de cancelamento e de garantia (as listas ficam na [RateRegistryFacade]). Leitura, criação e alteração
- * devolvem o valor com o `ETag` (sem ele, `IncompatibleResponse`); a alteração manda o `If-Match`. Todo campo do
- * request vai explícito: o que não é do tipo escolhido vai `null` (ADR 0014 e ADR 0016). Um `id` que não é UUID lança
- * `IllegalArgumentException` antes de ir à rede; nenhum `POST` leva `Idempotency-Key`.
+ * O pacote que a tela envia. O [price] vai com 2 casas (mais que isso é recusado antes da rede) e o
+ * [includedInRate] sempre explícito (ADR 0014).
+ */
+data class PackageInput(
+    val code: String,
+    val name: String,
+    val price: BigDecimal,
+    val pricing: PackagePricing,
+    val postingRhythm: PackagePostingRhythm,
+    val includedInRate: Boolean,
+    val transactionCodeId: String,
+)
+
+/**
+ * As políticas de cancelamento e de garantia e os pacotes (as listas ficam na [RateRegistryFacade]). Leitura, criação
+ * e alteração devolvem o valor com o `ETag` (sem ele, `IncompatibleResponse`); a alteração manda o `If-Match`. Todo
+ * campo do request vai explícito: o que não é do tipo escolhido vai `null` (ADR 0014 e ADR 0016). Um `id` que não é
+ * UUID lança `IllegalArgumentException` antes de ir à rede; nenhum `POST` leva `Idempotency-Key`.
  */
 @Suppress("TooManyFunctions") // cinco operações por cadastro
 class RateCatalogFacade internal constructor(
@@ -111,6 +136,56 @@ class RateCatalogFacade internal constructor(
     suspend fun reactivateGuaranteePolicy(id: String): GuaranteePolicyResponse {
         val policyId = uuidOf(id)
         return executor.execute { rates.reactivateGuaranteePolicy(policyId, it.headers) }.value
+    }
+
+    @Suppress("FunctionNaming") // o nome do contrato da tarefa; `package` é palavra reservada
+    suspend fun `package`(id: String): RegistryVersion<PackageResponse> {
+        val packageId = uuidOf(id)
+        return versionOf(executor.execute { rates.getPackage(packageId, it.headers) })
+    }
+
+    suspend fun createPackage(input: PackageInput): RegistryVersion<PackageResponse> {
+        val request = requestOf(input)
+        return versionOf(executor.execute { rates.createPackage(request, it.headers) })
+    }
+
+    suspend fun updatePackage(
+        id: String,
+        etag: String,
+        input: PackageInput,
+    ): RegistryVersion<PackageResponse> {
+        val packageId = uuidOf(id)
+        val request = requestOf(input)
+        require(etag.isNotBlank()) { "etag inválido" }
+        return versionOf(executor.execute { rates.updatePackage(packageId, etag, request, it.headers) })
+    }
+
+    suspend fun deactivatePackage(id: String): PackageResponse {
+        val packageId = uuidOf(id)
+        return executor.execute { rates.deactivatePackage(packageId, it.headers) }.value
+    }
+
+    suspend fun reactivatePackage(id: String): PackageResponse {
+        val packageId = uuidOf(id)
+        return executor.execute { rates.reactivatePackage(packageId, it.headers) }.value
+    }
+
+    /** O preço vai com 2 casas; o que tem mais ou é negativo não vai à rede. */
+    private fun requestOf(input: PackageInput): PackageRequest {
+        val price =
+            runCatching { input.price.setScale(PRICE_SCALE, RoundingMode.UNNECESSARY) }
+                .getOrNull()
+                ?.takeIf { it.signum() >= 0 }
+                ?: throw LocalValidationException("preço inválido")
+        return PackageRequest(
+            code = input.code,
+            includedInRate = Option.Some(input.includedInRate),
+            name = input.name,
+            postingRhythm = input.postingRhythm,
+            price = price.toPlainString(),
+            pricing = input.pricing,
+            transactionCodeId = uuidOf(input.transactionCodeId),
+        )
     }
 
     /** Só o valor do tipo escolhido segue; sem ele, o pedido não vai à rede. */

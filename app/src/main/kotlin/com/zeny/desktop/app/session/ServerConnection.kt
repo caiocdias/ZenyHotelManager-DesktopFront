@@ -10,6 +10,7 @@ import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
 import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
+import com.zeny.desktop.app.folio.RoutingSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.housekeeping.Housekeeper
@@ -18,6 +19,7 @@ import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.ChildAgeBand
+import com.zeny.desktop.app.management.FinanceRegistrySource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
@@ -62,6 +64,7 @@ import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.CaptureInput
 import com.zeny.desktop.core.facade.CashCount
 import com.zeny.desktop.core.facade.CashMovementType
+import com.zeny.desktop.core.facade.CashPointInput
 import com.zeny.desktop.core.facade.CheckInInput
 import com.zeny.desktop.core.facade.CheckOutResult
 import com.zeny.desktop.core.facade.ChecklistAnswer
@@ -110,6 +113,7 @@ import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
 import com.zeny.desktop.core.facade.OutOfOrderInput
 import com.zeny.desktop.core.facade.OutOfOrderVersion
+import com.zeny.desktop.core.facade.PackageInput
 import com.zeny.desktop.core.facade.PasswordReset
 import com.zeny.desktop.core.facade.PaymentInput
 import com.zeny.desktop.core.facade.PdfDocument
@@ -138,6 +142,7 @@ import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.RoomTypeInput
+import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SeasonInput
@@ -149,6 +154,8 @@ import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.TraceChange
 import com.zeny.desktop.core.facade.TraceFilter
 import com.zeny.desktop.core.facade.TraceVersion
+import com.zeny.desktop.core.facade.TransactionCodeCreateInput
+import com.zeny.desktop.core.facade.TransactionCodeUpdateInput
 import com.zeny.desktop.core.facade.UserNames
 import com.zeny.desktop.core.facade.VersionedFolio
 import com.zeny.desktop.core.facade.WalkInInput
@@ -212,6 +219,7 @@ import com.zeny.desktop.sdk.model.RoomStatusChangeResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
+import com.zeny.desktop.sdk.model.RoutingRuleResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.SessionResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
@@ -331,6 +339,9 @@ interface ServerConnection : AutoCloseable {
      */
     fun folioAccountSource(): FolioAccountSource? = null
 
+    /** O roteamento da conta (regras e a conta da empresa); `null` quando a conexão não o oferece. */
+    fun routingSource(): RoutingSource? = null
+
     /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
     fun guestSource(): GuestSource? = null
 
@@ -360,6 +371,9 @@ interface ServerConnection : AutoCloseable {
 
     /** As políticas de cancelamento e de garantia; `null` quando a conexão não as oferece (sem as duas abas). */
     fun rateCatalogSource(): RateCatalogSource? = null
+
+    /** Os pontos de caixa e os códigos de lançamento; `null` quando a conexão não os oferece (sem a seção). */
+    fun financeRegistrySource(): FinanceRegistrySource? = null
 
     /** O catálogo de permissões e os perfis de acesso; `null` quando a conexão não os oferece (sem a seção). */
     fun accessSource(): AccessSource? = null
@@ -1089,6 +1103,52 @@ class CoreConnection(
     /** O pagador, o limite e a reabertura da conta sobre `core.folios` e `core.companies`. */
     override fun folioAccountSource(): FolioAccountSource = account
 
+    private val routing =
+        object : RoutingSource {
+            override suspend fun rules(sourceFolioId: String): List<RoutingRuleResponse> =
+                core.folioRouting.rules(sourceFolioId)
+
+            override suspend fun rule(id: String): RegistryVersion<RoutingRuleResponse> = core.folioRouting.rule(id)
+
+            override suspend fun createRule(
+                input: RoutingRuleInput,
+                intent: Intent,
+            ): RegistryVersion<RoutingRuleResponse> = core.folioRouting.createRule(input, intent)
+
+            override suspend fun updateRule(
+                id: String,
+                etag: String,
+                input: RoutingRuleInput,
+            ): RegistryVersion<RoutingRuleResponse> = core.folioRouting.updateRule(id, etag, input)
+
+            override suspend fun deactivateRule(id: String): RoutingRuleResponse = core.folioRouting.deactivateRule(id)
+
+            override suspend fun reactivateRule(id: String): RoutingRuleResponse = core.folioRouting.reactivateRule(id)
+
+            override suspend fun openCompanyFolio(
+                reservationId: String,
+                payerCompanyId: String,
+                intent: Intent,
+            ): FolioResponse = core.folioRouting.openCompanyFolio(reservationId, payerCompanyId, intent)
+
+            override suspend fun reservationFolios(reservationId: String): List<FolioResponse> =
+                core.folios.reservationFolios(reservationId)
+
+            override suspend fun activeTransactionCodes(): List<TransactionCodeResponse> =
+                core.financeRegistry.transactionCodes(activeOnly = true)
+
+            override suspend fun businessDate(): BusinessDate = core.hotel.businessDate()
+
+            override suspend fun activeCompanyPage(
+                name: String?,
+                cursor: String?,
+                limit: Int,
+            ): Page<CompanyChoice> = core.companies.activeCompanyPage(name, cursor, limit)
+        }
+
+    /** O roteamento da conta sobre `core.folioRouting`, `core.folios` e `core.companies`. */
+    override fun routingSource(): RoutingSource = routing
+
     private val guests =
         object : GuestSource {
             override suspend fun searchByName(
@@ -1715,10 +1775,77 @@ class CoreConnection(
 
             override suspend fun reactivateGuaranteePolicy(id: String): GuaranteePolicyResponse =
                 catalog.reactivateGuaranteePolicy(id)
+
+            override suspend fun packages(): List<PackageResponse> = core.rateRegistry.packages()
+
+            override suspend fun packageVersion(id: String): RegistryVersion<PackageResponse> = catalog.`package`(id)
+
+            override suspend fun createPackage(input: PackageInput): RegistryVersion<PackageResponse> =
+                catalog.createPackage(input)
+
+            override suspend fun updatePackage(
+                id: String,
+                etag: String,
+                input: PackageInput,
+            ): RegistryVersion<PackageResponse> = catalog.updatePackage(id, etag, input)
+
+            override suspend fun deactivatePackage(id: String): PackageResponse = catalog.deactivatePackage(id)
+
+            override suspend fun reactivatePackage(id: String): PackageResponse = catalog.reactivatePackage(id)
+
+            override suspend fun transactionCodes(activeOnly: Boolean): List<TransactionCodeResponse> =
+                core.financeRegistry.transactionCodes(activeOnly)
         }
 
-    /** As políticas de cancelamento e de garantia sobre `core.rateCatalog` (as listas, sobre `core.rateRegistry`). */
+    /** As políticas e os pacotes sobre `core.rateCatalog` (as listas, sobre `core.rateRegistry`). */
     override fun rateCatalogSource(): RateCatalogSource = rateCatalog
+
+    private val financeRegistry =
+        object : FinanceRegistrySource {
+            private val finance = core.financeRegistry
+
+            override suspend fun cashPoints(): List<CashPointResponse> = finance.cashPoints()
+
+            override suspend fun cashPoint(id: String): RegistryVersion<CashPointResponse> = finance.cashPoint(id)
+
+            override suspend fun createCashPoint(input: CashPointInput): RegistryVersion<CashPointResponse> =
+                finance.createCashPoint(input)
+
+            override suspend fun updateCashPoint(
+                id: String,
+                etag: String,
+                input: CashPointInput,
+            ): RegistryVersion<CashPointResponse> = finance.updateCashPoint(id, etag, input)
+
+            override suspend fun deactivateCashPoint(id: String): CashPointResponse = finance.deactivateCashPoint(id)
+
+            override suspend fun reactivateCashPoint(id: String): CashPointResponse = finance.reactivateCashPoint(id)
+
+            override suspend fun transactionCodes(activeOnly: Boolean): List<TransactionCodeResponse> =
+                finance.transactionCodes(activeOnly)
+
+            override suspend fun transactionCode(id: String): RegistryVersion<TransactionCodeResponse> =
+                finance.transactionCode(id)
+
+            override suspend fun createTransactionCode(
+                input: TransactionCodeCreateInput,
+            ): RegistryVersion<TransactionCodeResponse> = finance.createTransactionCode(input)
+
+            override suspend fun updateTransactionCode(
+                id: String,
+                etag: String,
+                input: TransactionCodeUpdateInput,
+            ): RegistryVersion<TransactionCodeResponse> = finance.updateTransactionCode(id, etag, input)
+
+            override suspend fun deactivateTransactionCode(id: String): TransactionCodeResponse =
+                finance.deactivateTransactionCode(id)
+
+            override suspend fun reactivateTransactionCode(id: String): TransactionCodeResponse =
+                finance.reactivateTransactionCode(id)
+        }
+
+    /** Os pontos de caixa e os códigos de lançamento sobre `core.financeRegistry`. */
+    override fun financeRegistrySource(): FinanceRegistrySource = financeRegistry
 
     private val ratePricing =
         object : RatePricingSource {

@@ -49,16 +49,35 @@ fun RatePlansScreen(state: RatePlansState) {
             PlanCategory(state, editing, enabled)
             PlanChoices(state, enabled)
             PlanPolicies(state, enabled)
-            Warning(PLAN_TEXTS.tag, "packages", state)
-            if (state.packageLabels.isNotEmpty()) {
-                Text(RateRegistryText.PLAN_PACKAGES, style = MaterialTheme.typography.labelLarge)
-                Text(state.packageLabels.joinToString(", "), modifier = Modifier.testTag("$tag-packages"))
-            }
+            PlanPackages(state, enabled)
             PlanDerivation(state, editing)
             RegistryFormActions(state, tag)
         }
     }
     state.derivation?.let { RatePlanDerivationDialog(it, state::closeDerivation) }
+}
+
+@Composable
+private fun PlanPackages(
+    state: RatePlansState,
+    enabled: Boolean,
+) {
+    val tag = PLAN_TEXTS.tag
+    Text(RateRegistryText.PLAN_PACKAGES, style = MaterialTheme.typography.labelLarge)
+    Warning(tag, "packages", state)
+    FieldError(tag, "packageIds", state.fieldErrors["packageIds"])
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.packageChoices.forEach { item ->
+            val id = item.id.toString()
+            FilterChip(
+                selected = id in state.selectedPackages,
+                onClick = { state.togglePackage(id) },
+                label = { Text(inactiveMarked(item.name, item.active)) },
+                enabled = enabled,
+                modifier = Modifier.testTag("$tag-package-$id"),
+            )
+        }
+    }
 }
 
 @Composable

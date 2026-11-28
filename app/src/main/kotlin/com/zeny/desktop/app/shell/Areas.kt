@@ -27,6 +27,8 @@ enum class Area(
             "rooms.registry.manage",
             "rates.prices.manage",
             "rates.restrictions.manage",
+            "billing.cashpoints.manage",
+            "billing.codes.manage",
         ),
     ),
 }
@@ -35,7 +37,8 @@ enum class Area(
  * Áreas já construídas: a Recepção, com o painel do dia (M2), as Reservas, com a busca (M3), Contas e caixa, com o
  * turno de caixa (M4), os Hóspedes, com a busca e o perfil (M5), a Governança, com o mapa de UHs (E06) e as tarefas
  * do dia (M6 E09), os Checklists, com a execução (M6 E03), a Escala, com a escala do dia (M6 E06), e o Fechamento do
- * dia, com as pendências antes de fechar (M6 E08), e a Gestão, com as seções "Hotel" (M7 E06) e "UHs" (M7 E01).
+ * dia, com as pendências antes de fechar (M6 E08), e a Gestão, com as seções "Hotel" (M7 E06), "UHs" (M7 E01) e
+ * "Financeiro" (M7 E07).
  */
 val IMPLEMENTED_AREAS: Set<Area> =
     setOf(

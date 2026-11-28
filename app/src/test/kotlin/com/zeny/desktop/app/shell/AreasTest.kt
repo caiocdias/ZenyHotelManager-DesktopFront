@@ -149,6 +149,20 @@ class AreasTest {
     }
 
     @Test
+    fun cashPointsManageAndCodesManageOpenManagementButCodesReadAloneDoesNot() {
+        for (permission in listOf("billing.cashpoints.manage", "billing.codes.manage")) {
+            assertEquals(
+                listOf(Area.MANAGEMENT),
+                ids(visibleAreas(setOf(permission), IMPLEMENTED_AREAS, devMode = false)),
+                permission,
+            )
+            assertTrue(permission in Area.MANAGEMENT.permissions)
+        }
+        assertEquals(emptyList(), ids(visibleAreas(setOf("billing.codes.read"), IMPLEMENTED_AREAS, devMode = false)))
+        assertFalse("billing.codes.read" in Area.MANAGEMENT.permissions)
+    }
+
+    @Test
     fun managerSeesManagement() {
         assertTrue(Area.MANAGEMENT in ids(visibleAreas(manager, Area.entries.toSet(), devMode = false)))
         val withoutPlans = manager - "rates.plans.manage"

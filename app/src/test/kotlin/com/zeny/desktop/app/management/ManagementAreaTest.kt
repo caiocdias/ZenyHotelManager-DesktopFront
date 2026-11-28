@@ -26,6 +26,7 @@ class ManagementAreaTest {
         rooms: RoomRegistrySource? = FakeRoomRegistrySource(),
         rates: RateRegistrySource? = FakeRateRegistrySource(),
         access: AccessSource? = FakeAccessSource(),
+        finance: FinanceRegistrySource? = FakeFinanceRegistrySource(),
     ): ServerConnection {
         val flow = MutableStateFlow<SessionState>(SessionState.Active("u-1", "s-1", false))
         return Proxy.newProxyInstance(
@@ -40,6 +41,7 @@ class ManagementAreaTest {
                 "rateCatalogSource" -> rates as? RateCatalogSource
                 "ratePricingSource" -> FakeRatePricingSource()
                 "accessSource" -> access
+                "financeRegistrySource" -> finance
                 "close" -> Unit
                 else -> error("chamada inesperada: ${method.name}")
             }
@@ -521,5 +523,126 @@ class ManagementAreaTest {
                     ?.grants
                     ?.size,
             )
+        }
+
+    @Test
+    fun withCodesReadTheFinanceSectionOffersOnlyTheCodesTab() =
+        runComposeUiTest {
+            setContent { ZenyTheme { ManagementArea(connection(), "s-1", setOf(BILLING_CODES_READ), {}) } }
+            onNodeWithTag("management-section-FINANCE").assertExists()
+            onNodeWithTag("finance-tab-CODES").assertExists()
+            onNodeWithTag("finance-tab-CASH_POINTS").assertDoesNotExist()
+        }
+
+    @Test
+    fun withCashPointsManageTheFinanceSectionOffersOnlyTheCashPointsTab() =
+        runComposeUiTest {
+            setContent { ZenyTheme { ManagementArea(connection(), "s-1", setOf(BILLING_CASHPOINTS_MANAGE), {}) } }
+            onNodeWithTag("management-section-FINANCE").assertExists()
+            onNodeWithTag("finance-tab-CASH_POINTS").assertExists()
+            onNodeWithTag("finance-tab-CODES").assertDoesNotExist()
+        }
+
+    @Test
+    fun shiftsReadAddsTheCashPointsTabToCodesRead() =
+        runComposeUiTest {
+            val finance = FakeFinanceRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(finance = finance),
+                        "s-1",
+                        setOf(BILLING_CODES_READ, BILLING_SHIFTS_READ),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("finance-tab-CASH_POINTS").assertExists()
+            onNodeWithTag("finance-tab-CODES").assertExists()
+        }
+
+    @Test
+    fun codesManageWithoutAnyFinanceReadOffersNoSectionAndAsksForNothing() =
+        runComposeUiTest {
+            val finance = FakeFinanceRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(finance = finance),
+                        "s-1",
+                        setOf(BILLING_SHIFTS_READ, BILLING_CODES_MANAGE),
+                        {},
+                    )
+                }
+            }
+            onNodeWithTag("management-section-FINANCE").assertDoesNotExist()
+            onNodeWithText(HotelSettingsText.NO_SECTION).assertExists()
+            assertEquals(0, finance.cashPointReads + finance.codeReads)
+        }
+
+    @Test
+    fun financeTabsAreReadOnlyWithoutTheManagePermission() =
+        runComposeUiTest {
+            setContent {
+                ZenyTheme {
+                    ManagementArea(connection(), "s-1", setOf(BILLING_CODES_READ, BILLING_SHIFTS_READ), {})
+                }
+            }
+            waitForIdle()
+            onNodeWithTag("cashpoints-read-only").assertExists()
+            onNodeWithTag("cashpoints-create").assertDoesNotExist()
+            onNodeWithTag("cashpoints-edit-$CASH_POINT_1").assertDoesNotExist()
+            onNodeWithTag("cashpoints-toggle-$CASH_POINT_1").assertDoesNotExist()
+            onNodeWithTag("finance-tab-CODES").performClick()
+            waitForIdle()
+            onNodeWithTag("codes-read-only").assertExists()
+            onNodeWithTag("codes-create").assertDoesNotExist()
+            onNodeWithTag("codes-row-$CODE_1").assertExists()
+        }
+
+    @Test
+    fun creatingACashPointFromTheTabSendsItOnceWithTheBlindCloseDefault() =
+        runComposeUiTest {
+            val finance = FakeFinanceRegistrySource()
+            setContent {
+                ZenyTheme { ManagementArea(connection(finance = finance), "s-1", setOf(BILLING_CASHPOINTS_MANAGE), {}) }
+            }
+            waitForIdle()
+            onNodeWithTag("cashpoints-create").performClick()
+            onNodeWithTag("cashpoints-name").performTextInput("Piscina")
+            onNodeWithTag("cashpoints-save").performScrollTo().performClick()
+            waitForIdle()
+            val sent = finance.cashPointCreates.single()
+            assertEquals("Piscina", sent.name)
+            assertEquals(true, sent.blindClose)
+            onNodeWithTag("cashpoints-row-$CASH_POINT_NEW").assertExists()
+        }
+
+    @Test
+    fun creatingACodeFromTheTabSendsTheUppercasedCodeAndTheChosenKind() =
+        runComposeUiTest {
+            val finance = FakeFinanceRegistrySource()
+            setContent {
+                ZenyTheme {
+                    ManagementArea(
+                        connection(finance = finance),
+                        "s-1",
+                        setOf(BILLING_CODES_READ, BILLING_CODES_MANAGE),
+                        {},
+                    )
+                }
+            }
+            waitForIdle()
+            onNodeWithTag("codes-create").performClick()
+            onNodeWithTag("codes-code").performTextInput("lavanderia")
+            onNodeWithTag("codes-name").performTextInput("Lavanderia")
+            onNodeWithTag("codes-group-LAUNDRY").performScrollTo().performClick()
+            onNodeWithTag("codes-save").performScrollTo().performClick()
+            waitForIdle()
+            val sent = finance.codeCreates.single()
+            assertEquals("LAVANDERIA", sent.code)
+            assertEquals("LAUNDRY", sent.revenueGroup.value)
+            assertEquals("CHARGE", sent.kind.value)
+            onNodeWithTag("codes-row-$CODE_NEW").assertExists()
         }
 }

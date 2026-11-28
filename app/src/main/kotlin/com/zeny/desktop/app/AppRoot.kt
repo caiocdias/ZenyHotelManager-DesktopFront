@@ -972,6 +972,7 @@ internal fun folioWiring(
         expiring = payments?.let { connection.expiringPreAuthorizationSource() },
         account = connection.folioAccountSource(),
         approveReopen = { approveAction(approval, it) },
+        routing = connection.routingSource(),
     )
 }
 

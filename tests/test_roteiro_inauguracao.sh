@@ -59,15 +59,13 @@ assert_contains "$s" "| UHs e tipos | Gestão → UHs (características, áreas,
   "roteiro, cadastros: a linha UHs e tipos aponta a tela real de Gestão → UHs"
 assert_contains "$s" "| Temporadas e planos | Gestão → Tarifas (temporadas e planos; a derivação na aba Planos) |" \
   "roteiro, cadastros: a linha Temporadas e planos aponta a tela real de Gestão → Tarifas"
-assert_contains "$s" "| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Preços e Restrições) |" \
+assert_contains "$s" "| Preços e políticas | Gestão → Tarifas (Cancelamento, Garantia, Pacotes, Preços e Restrições) |" \
   "roteiro, cadastros: a linha Preços e políticas aponta a tela real de Gestão → Tarifas"
-for id in E07; do
-  assert_contains "$s" "tela da etapa $id do recorte (quando concluída) ou carga inicial (E17)" \
-    "roteiro, cadastros: a coluna como cita a etapa $id e a carga inicial"
-done
 assert_contains "$s" "cada etapa do recorte atualiza a sua linha" "roteiro, cadastros: nota de atualização por etapa"
 assert_contains "$s" "| Usuários e roles | Gestão → Perfis de acesso e Gestão → Usuários (perfis primeiro) |" \
   "roteiro, cadastros: a linha Usuários e roles aponta a tela real de Gestão"
+assert_contains "$s" "| Caixas e códigos | Gestão → Financeiro (Caixas e Códigos) |" \
+  "roteiro, cadastros: a linha Caixas e códigos aponta a tela real de Gestão → Financeiro"
 assert_contains "$s" "**Plano B se E05, E07 ou E17 não fecharem.**" "roteiro, cadastros: linha própria do plano B"
 assert_contains "$s" "login próprio de gerente, nunca com o do administrador" \
   "roteiro, cadastros: no plano B, o gerente usa o login próprio, não o do administrador"
@@ -81,6 +79,13 @@ for w in '`rooms.status.manage`' "clica no ladrilho da UH" '"Situação"' "**Mar
   assert_contains "$(section 5)" "$w" "roteiro, mapa: diz como outra pessoa muda o status da UH: $w"
 done
 assert_contains "$(section 6)" "Nova reserva" "roteiro, reserva: cita Nova reserva"
+for w in "Roteamento" "Nova regra" "Abrir conta da empresa" "Hospedagem" "Salvar regra" "sem fim" "billing.routing.manage"; do
+  assert_contains "$(section 6)" "$w" "roteiro, reserva: o roteamento das diárias cita $w"
+done
+s="$(section 10)"
+assert_contains "$s" "a diária está na conta da empresa" "roteiro, check-out: confere a diária na conta da empresa"
+assert_contains "$s" "receba também o saldo da conta da empresa" "roteiro, check-out: quita a conta da empresa antes de concluir"
+if grep -qF "a diária do dia fechado" <<<"$(section 11)"; then _assert_fail "roteiro, fechamento: sem a conferência da conta da empresa"; fi
 assert_contains "$(section 7)" "Fazer check-in" "roteiro, check-in: cita Fazer check-in"
 assert_contains "$(section 7)" "Ficha de registro" "roteiro, check-in: cita a ficha de registro"
 assert_contains "$(section 8)" "Lançar" "roteiro, lançamento: cita Lançar"
