@@ -244,7 +244,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E05 | Usuários, roles e sessões | #pendente | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
+| E05 | Usuários, roles e sessões | #em-andamento | — | Usuários, editor de roles com escopo e limites, senha, PIN e sessões |
 | E06 | Dados e parâmetros do hotel | #concluida | — | Dados com logotipo, parâmetros operacionais, políticas e impostos |
 | E07 | Financeiro: caixas, códigos e roteamento | #pendente | — | Pontos de caixa, códigos de lançamento e regras de roteamento |
 
@@ -592,7 +592,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E05 — Usuários, roles e sessões — #pendente
+## E05 — Usuários, roles e sessões — #em-andamento
 
 **Objetivo:** o administrador gerencia o acesso:
 
