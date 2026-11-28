@@ -238,7 +238,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E01 | UHs, tipos, áreas e características | #concluida | — | Cadastro completo das UHs e do que as classifica |
 | E02 | Temporadas, planos e derivação | #concluida | E01 | Temporadas, planos tarifários e plano derivado |
 | E03 | Preços, restrições, pacotes e políticas | #concluida | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
-| E04 | Grupos, bloqueios e inventário | #pendente | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
+| E04 | Grupos, bloqueios e inventário | #em-andamento | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
 
 **Bloco B — Acesso e hotel**
 
@@ -548,7 +548,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E04 — Grupos, bloqueios e inventário — #pendente
+## E04 — Grupos, bloqueios e inventário — #em-andamento
 
 **Objetivo:** o gerente cria bloqueios de UHs para grupos e acompanha o pick-up. Ele importa ou edita a rooming list, ajusta o limite de overbooking por tipo e pede a recontagem do inventário.
 
