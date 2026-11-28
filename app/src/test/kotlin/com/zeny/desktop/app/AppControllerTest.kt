@@ -121,8 +121,8 @@ class AppControllerTest {
     }
 
     private val serverA = ServerUrl.parse("http://localhost:8088")!!
-    private val serverB = ServerUrl.parse("http://outro:9090")!!
-    private val serverC = ServerUrl.parse("http://terceiro:7070")!!
+    private val serverB = ServerUrl.parse("http://outro.local:9090")!!
+    private val serverC = ServerUrl.parse("http://terceiro.local:7070")!!
 
     private class Fixture(
         val settings: RecordingSettings,
@@ -156,6 +156,25 @@ class AppControllerTest {
             assertEquals("ana", settings.lastLogin)
             assertSame(f.created.single(), f.controller.connection)
             assertNull(f.controller.notice)
+        }
+
+    @Test
+    fun plainHttpOutsideLanIsRefusedWithoutConnecting() =
+        runTest {
+            val settings = RecordingSettings()
+            val f = Fixture(settings, backgroundScope)
+
+            val outcome = f.controller.login(ServerUrl.parse("http://hotel.exemplo.com")!!, "ana", "segredo")
+            runCurrent()
+
+            assertEquals(
+                LoginOutcome.Failed("Endereço sem criptografia fora da rede local. Use https://endereço."),
+                outcome,
+            )
+            assertTrue(f.created.isEmpty())
+            assertEquals(Screen.Login, f.controller.screen.value)
+            assertNull(settings.serverUrl)
+            assertNull(settings.lastLogin)
         }
 
     @Test
@@ -352,7 +371,7 @@ class AppControllerTest {
             assertEquals(Screen.Login, reopened.controller.screen.value)
             assertNull(reopened.controller.connection)
             assertTrue(reopened.created.isEmpty())
-            assertEquals("http://outro:9090", settings.serverUrl)
+            assertEquals("http://outro.local:9090", settings.serverUrl)
             assertEquals("ana", settings.lastLogin)
         }
 
@@ -369,7 +388,7 @@ class AppControllerTest {
                     resolveServer = { serverB },
                 )
 
-            assertEquals("http://outro:9090", controller.initialServer)
+            assertEquals("http://outro.local:9090", controller.initialServer)
             assertEquals("ana", controller.initialLogin)
         }
 
