@@ -77,4 +77,31 @@ class AdminSignInTest {
             assertEquals("A conta do administrador está bloqueada por tentativas; espere e tente de novo.", e.message)
             assertTrue(iam.sessionsOpened.all { it.closed })
         }
+
+    @Test
+    fun loadOverloadChangesToNewPassword() =
+        runTest {
+            val iam = FakeIam()
+            val admin = iam.plant("admin", "Inicial-1", mustChange = true)
+            val session = AdminSignIn(iam).open("admin", Secret("Inicial-1"), Secret("Nova-Admin-1"), LOAD_HINT)
+            assertEquals("Nova-Admin-1", admin.password)
+            assertFalse(session.closed)
+        }
+
+    @Test
+    fun loadOverloadMustChangeCitesTheGivenHint() =
+        runTest {
+            val iam = FakeIam()
+            iam.plant("admin", "Inicial-1", mustChange = true)
+            val e =
+                assertFailsWith<SeedFailure> {
+                    AdminSignIn(iam).open("admin", Secret("Inicial-1"), null, LOAD_HINT)
+                }
+            assertEquals("O administrador precisa trocar a senha: informe ZENY_LOAD_ADMIN_NEW_PASSWORD.", e.message)
+            assertTrue(iam.sessionsOpened.all { it.closed })
+        }
+
+    private companion object {
+        const val LOAD_HINT = "ZENY_LOAD_ADMIN_NEW_PASSWORD"
+    }
 }
