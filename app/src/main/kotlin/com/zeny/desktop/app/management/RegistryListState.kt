@@ -73,7 +73,7 @@ abstract class RegistryListState<R : Any, I : Any>(
         private set
 
     /** Os itens que a lista mostra: só os ativos, ou todos com [showInactive]. */
-    val visible: List<R>
+    open val visible: List<R>
         get() = if (showInactive) items else items.filter(::isActive)
 
     /** Aberto, fora de leitura, envio e `412`, e com permissão. */

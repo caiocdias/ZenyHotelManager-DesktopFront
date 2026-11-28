@@ -55,7 +55,9 @@ for w in "Dados do hotel" "UHs e tipos" "Temporadas e planos" "Preços" "Usuári
 done
 assert_contains "$s" "| Dados do hotel | Gestão → Hotel (dados, logotipo, políticas, parâmetros e taxas) |" \
   "roteiro, cadastros: a linha Dados do hotel aponta a tela real de Gestão → Hotel"
-for id in E01 E02 E03 E05 E07; do
+assert_contains "$s" "| UHs e tipos | Gestão → UHs (características, áreas, tipos e UHs, nessa ordem) |" \
+  "roteiro, cadastros: a linha UHs e tipos aponta a tela real de Gestão → UHs"
+for id in E02 E03 E05 E07; do
   assert_contains "$s" "tela da etapa $id do recorte (quando concluída) ou carga inicial (E17)" \
     "roteiro, cadastros: a coluna como cita a etapa $id e a carga inicial"
 done

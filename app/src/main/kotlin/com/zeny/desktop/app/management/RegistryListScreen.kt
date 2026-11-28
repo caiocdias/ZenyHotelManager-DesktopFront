@@ -25,7 +25,8 @@ import com.zeny.desktop.design.feedback.EmptyState
 import com.zeny.desktop.design.feedback.LoadingState
 
 /**
- * A lista de um cadastro com o filtro "Mostrar inativos", as linhas ([rowText] e [rowDetail]) com "Editar" e
+ * A lista de um cadastro com o filtro "Mostrar inativos", o [beforeList] (um filtro, por exemplo), as linhas
+ * ([rowText] e [rowDetail]) com "Editar" e
  * "Desativar"/"Reativar" (só com `rooms.registry.manage`), o formulário ([form]) e a confirmação. Com a leitura falha,
  * "Tentar de novo"; com o `412`, "Recarregar" no lugar do salvar.
  */
@@ -36,6 +37,7 @@ internal fun <R : Any, I : Any> RegistryListScreen(
     texts: RegistryListTexts,
     rowText: (R) -> String,
     rowDetail: (R) -> String,
+    beforeList: @Composable () -> Unit = {},
     form: @Composable () -> Unit,
 ) {
     val tag = texts.tag
@@ -66,6 +68,7 @@ internal fun <R : Any, I : Any> RegistryListScreen(
                 if (!state.canManage) Text(texts.readOnly, modifier = Modifier.testTag("$tag-read-only"))
                 Toolbar(state, texts)
                 state.message?.let { Text(it, modifier = Modifier.testTag("$tag-message")) }
+                beforeList()
                 if (state.formOpen) form()
                 List(state, texts, rowText, rowDetail)
             }

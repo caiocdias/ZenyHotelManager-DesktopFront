@@ -44,7 +44,6 @@ object RoomRegistryText {
     const val TAB_TYPES = "Tipos"
     const val TAB_AREAS = "Áreas"
     const val TAB_FEATURES = "Características"
-    const val COMING_SOON = "Esta aba chega em breve."
 
     const val RETRY = "Tentar de novo"
     const val RELOAD = "Recarregar"
@@ -103,6 +102,25 @@ object RoomRegistryText {
     const val AREA_DESCRIPTION = "Descrição"
     const val PICK_AREA_KIND = "Escolha o tipo da área."
     const val DESCRIPTION_TOO_LONG = "A descrição pode ter no máximo 500 caracteres."
+
+    const val ROOMS_READ_ONLY = "Você pode ver as UHs, mas não alterá-las."
+    const val ROOM_NEW = "Nova UH"
+    const val ROOM_CREATED = "UH cadastrada."
+    const val ROOM_SAVED = "UH salva."
+    const val ROOM_DEACTIVATED = "UH desativada."
+    const val ROOM_REACTIVATED = "UH reativada."
+    const val ROOM_NUMBER = "Número"
+    const val ROOM_TYPE = "Tipo"
+    const val ROOM_FLOOR = "Andar ou ala"
+    const val ROOM_NOTES = "Observações"
+    const val ROOM_FEATURES = "Características da UH"
+    const val ALL_TYPES = "Todos os tipos"
+    const val FILTER_BY_TYPE = "Filtrar por tipo"
+    const val INVALID_NUMBER =
+        "Use de 1 a 10 letras, números ou hífen, começando por letra ou número."
+    const val PICK_TYPE = "Escolha o tipo da UH."
+    const val FLOOR_TOO_LONG = "O andar ou a ala pode ter no máximo 40 caracteres."
+    const val NOTES_TOO_LONG = "As observações podem ter no máximo 1000 caracteres."
 
     fun deactivateQuestion(name: String): String = "Desativar \"$name\"? Nada é apagado; dá para reativar depois."
 

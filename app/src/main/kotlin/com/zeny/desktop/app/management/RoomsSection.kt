@@ -14,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.zeny.desktop.design.feedback.EmptyState
 
 /** As abas da seção "UHs". */
 private enum class RoomsTab(
@@ -39,6 +38,8 @@ fun RoomsSection(
     val scope = rememberCoroutineScope()
     val areas = remember(source, sessionId, permissions) { AreasState(source, scope, permissions) }
     DisposableEffect(areas) { onDispose { areas.close() } }
+    val rooms = remember(source, sessionId, permissions) { RoomRegistryRoomsState(source, scope, permissions) }
+    DisposableEffect(rooms) { onDispose { rooms.close() } }
     val types = remember(source, sessionId, permissions) { RoomTypesState(source, scope, permissions) }
     DisposableEffect(types) { onDispose { types.close() } }
     val features = remember(source, sessionId, permissions) { RoomFeaturesState(source, scope, permissions) }
@@ -56,7 +57,7 @@ fun RoomsSection(
             }
         }
         when (tab) {
-            RoomsTab.ROOMS -> EmptyState(RoomRegistryText.COMING_SOON)
+            RoomsTab.ROOMS -> RoomRegistryRoomsScreen(rooms)
             RoomsTab.TYPES -> RoomTypesScreen(types)
             RoomsTab.AREAS -> AreasScreen(areas)
             RoomsTab.FEATURES -> RoomFeaturesScreen(features)

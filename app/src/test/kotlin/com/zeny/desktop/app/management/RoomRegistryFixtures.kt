@@ -83,7 +83,32 @@ internal fun roomTypeResponse(
     updatedAt = STAMP,
 )
 
-/** A fonte falsa do cadastro de UHs: as UHs não são usadas ainda e lançam. */
+internal const val ROOM_1 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d01"
+internal const val ROOM_2 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d02"
+internal const val ROOM_3 = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d03"
+
+@Suppress("LongParameterList") // um parâmetro por campo da UH
+internal fun roomResponse(
+    id: String = ROOM_1,
+    number: String = "101",
+    typeId: String = TYPE_1,
+    featureIds: List<String> = emptyList(),
+    floor: String? = "1º andar",
+    notes: String? = "Perto do elevador",
+    active: Boolean = true,
+) = RoomResponse(
+    active = active,
+    createdAt = STAMP,
+    featureIds = featureIds.map(Uuid::parse),
+    floor = Option.Some(floor),
+    id = Uuid.parse(id),
+    notes = Option.Some(notes),
+    number = number,
+    roomTypeId = Uuid.parse(typeId),
+    updatedAt = STAMP,
+)
+
+/** A fonte falsa do cadastro de UHs. */
 @Suppress("TooManyFunctions") // uma operação por método da interface
 internal class FakeRoomRegistrySource : RoomRegistrySource {
     val features = mutableListOf(featureResponse(), featureResponse(FEATURE_2, "ACESSO", "Acessível"))
@@ -104,6 +129,12 @@ internal class FakeRoomRegistrySource : RoomRegistrySource {
     val typeOneReads = mutableListOf<String>()
     val typeCreates = mutableListOf<RoomTypeInput>()
     val typeUpdates = mutableListOf<Triple<String, RoomTypeInput, String>>()
+
+    val rooms = mutableListOf(roomResponse(), roomResponse(ROOM_2, "102", TYPE_2, floor = null, notes = null))
+    var roomReads = 0
+    val roomOneReads = mutableListOf<String>()
+    val roomCreates = mutableListOf<RoomInput>()
+    val roomUpdates = mutableListOf<Triple<String, RoomInput, String>>()
 
     /** Com valor, a criação espera por ele (para provar o que sai enquanto ela voa). */
     var createGate: CompletableDeferred<Unit>? = null
@@ -203,21 +234,55 @@ internal class FakeRoomRegistrySource : RoomRegistrySource {
         return old.copy(active = active).also { new -> areas.replaceAll { if (it === old) new else it } }
     }
 
-    override suspend fun rooms(): List<RoomResponse> = unused()
+    override suspend fun rooms(): List<RoomResponse> {
+        roomReads++
+        return rooms.toList()
+    }
 
-    override suspend fun room(id: String): RegistryVersion<RoomResponse> = unused()
+    override suspend fun room(id: String): RegistryVersion<RoomResponse> {
+        roomOneReads += id
+        return RegistryVersion(rooms.first { it.id.toString() == id }, "\"r${roomOneReads.size}\"")
+    }
 
-    override suspend fun createRoom(input: RoomInput): RegistryVersion<RoomResponse> = unused()
+    override suspend fun createRoom(input: RoomInput): RegistryVersion<RoomResponse> {
+        roomCreates += input
+        createGate?.await()
+        failIfAsked()
+        val created = roomFrom(ROOM_3, input)
+        rooms += created
+        return RegistryVersion(created, "\"c1\"")
+    }
 
     override suspend fun updateRoom(
         id: String,
         input: RoomInput,
         etag: String,
-    ): RegistryVersion<RoomResponse> = unused()
+    ): RegistryVersion<RoomResponse> {
+        roomUpdates += Triple(id, input, etag)
+        failIfAsked()
+        val saved = roomFrom(id, input)
+        rooms.replaceAll { if (it.id.toString() == id) saved else it }
+        return RegistryVersion(saved, "\"u${roomUpdates.size}\"")
+    }
 
-    override suspend fun deactivateRoom(id: String): RoomResponse = unused()
+    override suspend fun deactivateRoom(id: String): RoomResponse = toggleRoom(id, false)
 
-    override suspend fun reactivateRoom(id: String): RoomResponse = unused()
+    override suspend fun reactivateRoom(id: String): RoomResponse = toggleRoom(id, true)
+
+    private fun toggleRoom(
+        id: String,
+        active: Boolean,
+    ): RoomResponse {
+        toggles += "${if (active) "reactivate" else "deactivate"}:$id"
+        failIfAsked()
+        val old = rooms.first { it.id.toString() == id }
+        return old.copy(active = active).also { new -> rooms.replaceAll { if (it === old) new else it } }
+    }
+
+    private fun roomFrom(
+        id: String,
+        input: RoomInput,
+    ) = roomResponse(id, input.number, input.roomTypeId, input.featureIds, input.floor, input.notes)
 
     override suspend fun roomTypes(): List<RoomTypeResponse> {
         typeReads++
@@ -275,6 +340,4 @@ internal class FakeRoomRegistrySource : RoomRegistrySource {
             maxAdults = input.maxAdults,
             maxChildren = input.maxChildren,
         )
-
-    private fun unused(): Nothing = error("não usado nesta tarefa")
 }
