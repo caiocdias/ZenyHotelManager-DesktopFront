@@ -12,7 +12,7 @@ import com.zeny.desktop.design.theme.ZenyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A seção "Pessoal": as abas "Setores" e "Turnos", só leitura sem `staff.employees.manage`. */
+/** A seção "Pessoal": as abas de setores, turnos, colaboradores e padrões, só leitura sem a permissão de escrita. */
 @OptIn(ExperimentalTestApi::class)
 class StaffConfigSectionTest {
     private val read = setOf(STAFF_EMPLOYEES_READ)
@@ -39,15 +39,85 @@ class StaffConfigSectionTest {
         }
 
     @Test
-    fun withOnlyScheduleReadThereIsNoTabOfThisSlice() =
+    fun withOnlyScheduleReadOnlyThePatternsTabAppears() =
         runComposeUiTest {
             val source = FakeStaffConfigSource()
             setContent { ZenyTheme { StaffConfigSection(source, "s-1", setOf(STAFF_SCHEDULE_READ)) } }
             waitForIdle()
             onNodeWithTag("staff-config-tab-DEPARTMENTS").assertDoesNotExist()
             onNodeWithTag("staff-config-tab-SHIFTS").assertDoesNotExist()
-            onNodeWithText(StaffConfigText.NO_TAB).assertExists()
+            onNodeWithTag("staff-config-tab-EMPLOYEES").assertDoesNotExist()
+            onNodeWithTag("staff-config-tab-PATTERNS").assertExists()
+            onNodeWithTag("patterns-read-only").assertExists()
+            onNodeWithTag("patterns-create").assertDoesNotExist()
+            onNodeWithTag("patterns-toggle-$PATTERN_FIXED").assertDoesNotExist()
+            onNodeWithTag("patterns-reminder").assertExists()
             assertEquals(0, source.departmentListReads, "sem a permissão, nem se lê")
+        }
+
+    @Test
+    fun withNoStaffPermissionThereIsOnlyTheNotice() =
+        runComposeUiTest {
+            setContent { ZenyTheme { StaffConfigSection(FakeStaffConfigSource(), "s-1", emptySet()) } }
+            waitForIdle()
+            onNodeWithText(StaffConfigText.NO_TAB).assertExists()
+        }
+
+    @Test
+    fun withEmployeesReadTheEmployeesTabIsReadOnly() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", read) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-PATTERNS").assertDoesNotExist()
+            onNodeWithTag("staff-config-tab-EMPLOYEES").performClick()
+            waitForIdle()
+            onNodeWithTag("employees-read-only").assertExists()
+            onNodeWithTag("employees-create").assertDoesNotExist()
+            onNodeWithTag("employees-toggle-$EMPLOYEE_ANA").assertDoesNotExist()
+            onNodeWithTag("employees-row-$EMPLOYEE_ANA").assertExists()
+        }
+
+    @Test
+    fun creatingAnEmployeeFromTheTabSendsItOnce() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", manage, FakeAccessSource()) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-EMPLOYEES").performClick()
+            waitForIdle()
+            onNodeWithTag("employees-create").performClick()
+            onNodeWithTag("employees-name").performTextInput("Carla Dias")
+            onNodeWithTag("employees-position").performTextInput("Camareira")
+            onNodeWithTag("employees-department-$DEPARTMENT_CUSTOM").performScrollTo().performClick()
+            onNodeWithTag("employees-save").performScrollTo().performClick()
+            waitForIdle()
+            val sent = source.employeeCreates.single()
+            assertEquals(
+                Triple(DEPARTMENT_CUSTOM, "Carla Dias", "Camareira"),
+                Triple(sent.departmentId, sent.name, sent.position),
+            )
+            onNodeWithTag("employees-row-$EMPLOYEE_NEW").assertExists()
+        }
+
+    @Test
+    fun creatingAPatternFromTheTabSendsItOnceAndRemindsToGenerate() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            val permissions = setOf(STAFF_EMPLOYEES_READ, STAFF_SCHEDULE_READ, STAFF_SCHEDULE_MANAGE)
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", permissions) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-PATTERNS").performClick()
+            waitForIdle()
+            onNodeWithTag("patterns-create").performClick()
+            onNodeWithTag("patterns-employee-$EMPLOYEE_ANA").performScrollTo().performClick()
+            onNodeWithTag("patterns-shift-$SHIFT_MORNING").performScrollTo().performClick()
+            onNodeWithTag("patterns-startsOn").performTextInput("01/12/2026")
+            onNodeWithTag("patterns-save").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(SHIFT_MORNING, source.patternCreates.single().shiftId)
+            onNodeWithText(StaffConfigText.PATTERN_CREATED).assertExists()
+            onNodeWithTag("patterns-row-$PATTERN_NEW").assertExists()
         }
 
     @Test

@@ -62,12 +62,13 @@ class ManagementAreaStaffConfigTest {
         }
 
     @Test
-    fun withScheduleReadAloneTheStaffSectionAppearsWithoutTheseTabs() =
+    fun withScheduleReadAloneTheStaffSectionOffersOnlyThePatternsTab() =
         runComposeUiTest {
             setContent { ZenyTheme { ManagementArea(connection(), "s-1", setOf(STAFF_SCHEDULE_READ), {}) } }
             waitForIdle()
             onNodeWithTag("management-section-STAFF").assertExists()
             onNodeWithTag("staff-config-tab-DEPARTMENTS").assertDoesNotExist()
+            onNodeWithTag("staff-config-tab-PATTERNS").assertExists()
         }
 
     @Test

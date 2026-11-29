@@ -38,6 +38,7 @@ internal fun <R : Any, I : Any> RegistryListScreen(
     rowText: (R) -> String,
     rowDetail: (R) -> String,
     beforeList: @Composable () -> Unit = {},
+    deactivateQuestion: (String) -> String = RoomRegistryText::deactivateQuestion,
     form: @Composable () -> Unit,
 ) {
     val tag = texts.tag
@@ -80,13 +81,7 @@ internal fun <R : Any, I : Any> RegistryListScreen(
         ConfirmDialog(
             title = if (deactivate) RoomRegistryText.DEACTIVATE else RoomRegistryText.REACTIVATE,
             message =
-                if (deactivate) {
-                    RoomRegistryText.deactivateQuestion(
-                        name,
-                    )
-                } else {
-                    RoomRegistryText.reactivateQuestion(name)
-                },
+                if (deactivate) deactivateQuestion(name) else RoomRegistryText.reactivateQuestion(name),
             confirmLabel = if (deactivate) RoomRegistryText.DEACTIVATE else RoomRegistryText.REACTIVATE,
             destructive = deactivate,
             onConfirm = state::confirmToggle,
@@ -152,7 +147,7 @@ private fun <R : Any, I : Any> List(
                     modifier = Modifier.testTag("${texts.tag}-edit-$id"),
                 ) { Text(RoomRegistryText.EDIT) }
             }
-            if (state.canManage && state.supportsDeactivation) {
+            if (state.canManage && state.supportsDeactivation && state.canToggle(item)) {
                 OutlinedButton(
                     onClick = { state.askToggle(item) },
                     enabled = !state.saving,

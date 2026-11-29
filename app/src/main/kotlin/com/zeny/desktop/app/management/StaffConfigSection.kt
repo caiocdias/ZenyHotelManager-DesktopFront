@@ -23,6 +23,8 @@ private enum class StaffConfigTab(
 ) {
     DEPARTMENTS(StaffConfigText.TAB_DEPARTMENTS, STAFF_EMPLOYEES_READ),
     SHIFTS(StaffConfigText.TAB_SHIFTS, STAFF_EMPLOYEES_READ),
+    EMPLOYEES(StaffConfigText.TAB_EMPLOYEES, STAFF_EMPLOYEES_READ),
+    PATTERNS(StaffConfigText.TAB_PATTERNS, STAFF_SCHEDULE_READ),
 }
 
 /** A seção "Pessoal" aparece com `staff.employees.read` ou `staff.schedule.read`. */
@@ -30,15 +32,17 @@ internal fun readsStaffConfig(permissions: Set<String>): Boolean =
     STAFF_EMPLOYEES_READ in permissions || STAFF_SCHEDULE_READ in permissions
 
 /**
- * A seção "Pessoal" da "Gestão": as abas "Setores" e "Turnos" (com `staff.employees.read`). As abas nascem com a chave
- * da porta, do [sessionId] e das [permissions] e fecham ao sair da seção. Sem `staff.employees.manage`, ficam só
- * leitura. Sem nenhuma aba para o perfil, só o aviso.
+ * A seção "Pessoal" da "Gestão": as abas "Setores", "Turnos" e "Colaboradores" (com `staff.employees.read`) e
+ * "Padrões" (com `staff.schedule.read`). As abas nascem com a chave da porta, do [sessionId] e das [permissions] e
+ * fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura. O vínculo do colaborador lista os
+ * usuários pela [access] (só com `iam.users.read`). Sem nenhuma aba para o perfil, só o aviso.
  */
 @Composable
 fun StaffConfigSection(
     source: StaffConfigSource,
     sessionId: String,
     permissions: Set<String>,
+    access: AccessSource? = null,
 ) {
     val scope = rememberCoroutineScope()
     val tabs = StaffConfigTab.entries.filter { it.readPermission in permissions }
@@ -46,10 +50,16 @@ fun StaffConfigSection(
         EmptyState(StaffConfigText.NO_TAB)
         return
     }
-    val departments = remember(source, sessionId, permissions) { DepartmentsState(source, scope, permissions) }
+    val departments = remember(source, sessionId, permissions) { lazy { DepartmentsState(source, scope, permissions) } }
     val shifts = remember(source, sessionId, permissions) { lazy { ShiftsState(source, scope, permissions) } }
-    DisposableEffect(departments) { onDispose { departments.close() } }
+    val employees =
+        remember(source, access, sessionId, permissions) { lazy { EmployeesState(source, access, scope, permissions) } }
+    val patterns =
+        remember(source, sessionId, permissions) { lazy { SchedulePatternsState(source, scope, permissions) } }
+    DisposableEffect(departments) { onDispose { if (departments.isInitialized()) departments.value.close() } }
     DisposableEffect(shifts) { onDispose { if (shifts.isInitialized()) shifts.value.close() } }
+    DisposableEffect(employees) { onDispose { if (employees.isInitialized()) employees.value.close() } }
+    DisposableEffect(patterns) { onDispose { if (patterns.isInitialized()) patterns.value.close() } }
     var chosen by remember(sessionId, permissions) { mutableStateOf(tabs.first()) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(chosen)) {
@@ -63,8 +73,10 @@ fun StaffConfigSection(
             }
         }
         when (chosen) {
-            StaffConfigTab.DEPARTMENTS -> DepartmentsScreen(departments)
+            StaffConfigTab.DEPARTMENTS -> DepartmentsScreen(departments.value)
             StaffConfigTab.SHIFTS -> ShiftsScreen(shifts.value)
+            StaffConfigTab.EMPLOYEES -> EmployeesScreen(employees.value)
+            StaffConfigTab.PATTERNS -> SchedulePatternsScreen(patterns.value)
         }
     }
 }

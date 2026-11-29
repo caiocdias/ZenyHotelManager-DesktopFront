@@ -290,7 +290,7 @@ private fun SectionBody(
         }
 
         section == ManagementSection.STAFF && sources.staffConfig != null -> {
-            StaffConfigSection(sources.staffConfig, sessionId, permissions)
+            StaffConfigSection(sources.staffConfig, sessionId, permissions, sources.access)
         }
 
         section == ManagementSection.GROUPS && sources.groups != null -> {

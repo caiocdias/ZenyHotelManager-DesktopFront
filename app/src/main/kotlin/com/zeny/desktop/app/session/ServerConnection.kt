@@ -102,6 +102,7 @@ import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.Employee
+import com.zeny.desktop.core.facade.EmployeeInput
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.ExportFile
@@ -175,6 +176,8 @@ import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
+import com.zeny.desktop.core.facade.SchedulePatternInput
+import com.zeny.desktop.core.facade.SchedulePatternUpdateInput
 import com.zeny.desktop.core.facade.ScheduledCleaningInput
 import com.zeny.desktop.core.facade.ScheduledCleaningUpdateInput
 import com.zeny.desktop.core.facade.SeasonInput
@@ -230,6 +233,7 @@ import com.zeny.desktop.sdk.model.DepartmentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
+import com.zeny.desktop.sdk.model.EmployeeResponse
 import com.zeny.desktop.sdk.model.FnrhStatusResponse
 import com.zeny.desktop.sdk.model.FnrhSubmissionResponse
 import com.zeny.desktop.sdk.model.FolioResponse
@@ -273,6 +277,7 @@ import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.RoutingRuleResponse
+import com.zeny.desktop.sdk.model.SchedulePatternResponse
 import com.zeny.desktop.sdk.model.ScheduledCleaningResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.SessionResponse
@@ -2207,6 +2212,45 @@ class CoreConnection(
                 etag: String,
                 input: ShiftUpdateInput,
             ): RegistryVersion<ShiftResponse> = config.updateShift(id, etag, input)
+
+            override suspend fun employees(
+                departmentId: String?,
+                active: Boolean?,
+            ): List<EmployeeResponse> = config.employees(departmentId, active)
+
+            override suspend fun employee(id: String): RegistryVersion<EmployeeResponse> = config.employee(id)
+
+            override suspend fun createEmployee(input: EmployeeInput): RegistryVersion<EmployeeResponse> =
+                config.createEmployee(input)
+
+            override suspend fun updateEmployee(
+                id: String,
+                etag: String,
+                input: EmployeeInput,
+            ): RegistryVersion<EmployeeResponse> = config.updateEmployee(id, etag, input)
+
+            override suspend fun deactivateEmployee(id: String): EmployeeResponse = config.deactivateEmployee(id)
+
+            override suspend fun reactivateEmployee(id: String): EmployeeResponse = config.reactivateEmployee(id)
+
+            override suspend fun schedulePatterns(employeeId: String?): List<SchedulePatternResponse> =
+                config.schedulePatterns(employeeId)
+
+            override suspend fun schedulePattern(id: String): RegistryVersion<SchedulePatternResponse> =
+                config.schedulePattern(id)
+
+            override suspend fun createSchedulePattern(
+                input: SchedulePatternInput,
+            ): RegistryVersion<SchedulePatternResponse> = config.createSchedulePattern(input)
+
+            override suspend fun updateSchedulePattern(
+                id: String,
+                etag: String,
+                input: SchedulePatternUpdateInput,
+            ): RegistryVersion<SchedulePatternResponse> = config.updateSchedulePattern(id, etag, input)
+
+            override suspend fun deactivateSchedulePattern(id: String): SchedulePatternResponse =
+                config.deactivateSchedulePattern(id)
         }
 
     /** Os setores e os turnos sobre `core.staffConfig`. */

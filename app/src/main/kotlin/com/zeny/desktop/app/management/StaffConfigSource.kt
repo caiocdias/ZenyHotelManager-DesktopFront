@@ -1,9 +1,14 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.facade.EmployeeInput
 import com.zeny.desktop.core.facade.RegistryVersion
+import com.zeny.desktop.core.facade.SchedulePatternInput
+import com.zeny.desktop.core.facade.SchedulePatternUpdateInput
 import com.zeny.desktop.core.facade.ShiftInput
 import com.zeny.desktop.core.facade.ShiftUpdateInput
 import com.zeny.desktop.sdk.model.DepartmentResponse
+import com.zeny.desktop.sdk.model.EmployeeResponse
+import com.zeny.desktop.sdk.model.SchedulePatternResponse
 import com.zeny.desktop.sdk.model.ShiftResponse
 
 /** A permissão de ver setores, turnos e colaboradores (as abas "Setores", "Turnos" e "Colaboradores"). */
@@ -19,9 +24,10 @@ internal const val STAFF_SCHEDULE_READ = "staff.schedule.read"
 internal const val STAFF_SCHEDULE_MANAGE = "staff.schedule.manage"
 
 /**
- * O que a seção "Pessoal" da "Gestão" usa do servidor: os setores e os turnos. A lista vem inteira; cada leitura,
- * criação e alteração traz o `ETag`, que a alteração devolve no `If-Match`. Os erros vêm como `ApiError`.
+ * O que a seção "Pessoal" da "Gestão" usa do servidor: setores, turnos, colaboradores e padrões. A lista vem inteira;
+ * cada leitura, criação e alteração traz o `ETag`, que a alteração devolve no `If-Match`. Os erros vêm como `ApiError`.
  */
+@Suppress("TooManyFunctions") // uma função por operação de cada cadastro
 interface StaffConfigSource {
     /** Os setores na ordem de criação do servidor. */
     suspend fun departments(): List<DepartmentResponse>
@@ -48,4 +54,40 @@ interface StaffConfigSource {
         etag: String,
         input: ShiftUpdateInput,
     ): RegistryVersion<ShiftResponse>
+
+    /** Os colaboradores; com [departmentId] e [active], só os que casam. */
+    suspend fun employees(
+        departmentId: String? = null,
+        active: Boolean? = null,
+    ): List<EmployeeResponse>
+
+    suspend fun employee(id: String): RegistryVersion<EmployeeResponse>
+
+    suspend fun createEmployee(input: EmployeeInput): RegistryVersion<EmployeeResponse>
+
+    suspend fun updateEmployee(
+        id: String,
+        etag: String,
+        input: EmployeeInput,
+    ): RegistryVersion<EmployeeResponse>
+
+    suspend fun deactivateEmployee(id: String): EmployeeResponse
+
+    suspend fun reactivateEmployee(id: String): EmployeeResponse
+
+    /** Os padrões de escala; com [employeeId], só os do colaborador. */
+    suspend fun schedulePatterns(employeeId: String? = null): List<SchedulePatternResponse>
+
+    suspend fun schedulePattern(id: String): RegistryVersion<SchedulePatternResponse>
+
+    suspend fun createSchedulePattern(input: SchedulePatternInput): RegistryVersion<SchedulePatternResponse>
+
+    suspend fun updateSchedulePattern(
+        id: String,
+        etag: String,
+        input: SchedulePatternUpdateInput,
+    ): RegistryVersion<SchedulePatternResponse>
+
+    /** Padrão só se desativa; o contrato não tem reativar. */
+    suspend fun deactivateSchedulePattern(id: String): SchedulePatternResponse
 }

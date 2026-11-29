@@ -82,6 +82,9 @@ abstract class RegistryListState<R : Any, I : Any>(
     /** O cadastro tem desativar e reativar; sem isso (setor, turno), a lista não mostra o filtro nem o botão. */
     open val supportsDeactivation: Boolean get() = true
 
+    /** O item tem o botão de desativar ou reativar; o padrão de escala só desativa (sem reativar no contrato). */
+    open fun canToggle(item: R): Boolean = supportsDeactivation
+
     /** Pode abrir um item (ler a versão); por padrão, quem escreve. Quem herda amplia para quem só age sobre o item. */
     open val canOpen: Boolean
         get() = canManage
@@ -288,7 +291,7 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /** Pede a confirmação de desativar (item ativo) ou reativar (item inativo). */
     fun askToggle(item: R) {
-        if (!supportsDeactivation) return
+        if (!supportsDeactivation || !canToggle(item)) return
         if (closed || !canManage || saving) return
         pendingToggle = item
     }
