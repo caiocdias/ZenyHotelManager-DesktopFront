@@ -20,9 +20,11 @@ private const val LIVE_TAG = "LivePaymentProvidersCheck"
 private const val NOT_FOUND_CODE = "PAYMENT_PROVIDER_NOT_FOUND"
 
 /**
- * Verificação ao vivo dos provedores de pagamento (M7 E14), só de leitura: contra o `zeny-front`, onde nenhum
+ * Verificação ao vivo dos provedores de pagamento (M7 E14): contra o `zeny-front`, onde nenhum
  * provedor está integrado (H4), a configuração e o status do `FAKE_PSP` e do `MANUAL` dão `404
- * PAYMENT_PROVIDER_NOT_FOUND` e a lista de pedidos ao provedor devolve uma página (vazia é aceitável).
+ * PAYMENT_PROVIDER_NOT_FOUND` e a lista de pedidos ao provedor devolve uma página (vazia é aceitável). As chamadas
+ * dos provedores são só de leitura, mas o login **pode trocar a senha do administrador** (a inicial, se ainda
+ * pendente, passa a `ZENY_LIVE_ADMIN_NEW_PASSWORD`).
  *
  * Pulada sem o opt-in `ZENY_LIVE_PAYMENTS=1`; com ele, a falta de credencial **falha**. Credenciais só do ambiente,
  * nunca impressas. Comando, só num subshell: `(set -a; . <arquivo 600>; set +a; ZENY_LIVE_PAYMENTS=1 ./gradlew

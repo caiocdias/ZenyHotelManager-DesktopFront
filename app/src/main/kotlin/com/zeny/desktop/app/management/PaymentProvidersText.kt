@@ -43,6 +43,7 @@ object PaymentProvidersText {
     const val WEBHOOK_GENERATE = "Gerar segredo do webhook"
     const val WEBHOOK_REPLACE_WARNING = "O segredo atual deixa de valer na hora, e o provedor precisa receber o novo."
     const val WEBHOOK_SECRET_TITLE = "Segredo do webhook"
+    const val WEBHOOK_PENDING_EDITS = "Grave ou descarte as alterações antes de gerar o segredo do webhook."
     const val WEBHOOK_SECRET_WARNING = "Guarde este segredo agora: ele não aparece de novo."
     const val WEBHOOK_UNCONFIRMED =
         "Não foi possível confirmar a geração do segredo. Se o provedor já usava um segredo, ele pode ter deixado " +
@@ -113,6 +114,9 @@ object PaymentProvidersText {
                 "INTERNAL_ERROR" to "Erro interno",
             ),
         )
+
+    /** O título do diálogo do segredo do webhook, com o provedor de que ele é. */
+    fun webhookTitle(provider: String): String = "$WEBHOOK_SECRET_TITLE — $provider"
 
     /** O ambiente em pt-BR ("Homologação", "Produção" ou "Outro (X)"). */
     fun environment(value: String): String = environments.label(value)

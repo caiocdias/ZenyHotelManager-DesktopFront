@@ -52,6 +52,7 @@ internal fun PaymentProviderSettingsScreen(state: PaymentProviderSettingsState) 
             codeError = state.fieldErrors["code"],
             onSelect = state::select,
             onOpenOther = state::openOther,
+            enabled = !state.saving,
         )
         val error = state.error
         val notFound = state.notFound
@@ -113,7 +114,7 @@ private fun WebhookSecretDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         modifier = Modifier.testTag("$TAG-webhook-dialog"),
-        title = { Text(PaymentProvidersText.WEBHOOK_SECRET_TITLE) },
+        title = { Text(PaymentProvidersText.webhookTitle(shown.provider)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -186,23 +187,27 @@ private fun SettingsForm(state: PaymentProviderSettingsState) {
         state.secretSummary,
     ) { state.clientSecret = it }
     state.message?.let { Text(it, modifier = Modifier.testTag("$TAG-message")) }
-    if (state.canManage) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = state::save, enabled = state.canSave, modifier = Modifier.testTag("$TAG-save")) {
-                Text(PaymentProvidersText.SAVE)
-            }
-            OutlinedButton(
-                onClick = state::requestClear,
-                enabled = state.canSave,
-                modifier = Modifier.testTag("$TAG-clear"),
-            ) { Text(PaymentProvidersText.CLEAR) }
-            OutlinedButton(
-                onClick = state::requestWebhookSecret,
-                enabled = state.canSave,
-                modifier = Modifier.testTag("$TAG-webhook"),
-            ) { Text(PaymentProvidersText.WEBHOOK_GENERATE) }
+    if (state.canManage) Actions(state)
+}
+
+@Composable
+private fun Actions(state: PaymentProviderSettingsState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = state::save, enabled = state.canSave, modifier = Modifier.testTag("$TAG-save")) {
+            Text(PaymentProvidersText.SAVE)
         }
+        OutlinedButton(
+            onClick = state::requestClear,
+            enabled = state.canSave,
+            modifier = Modifier.testTag("$TAG-clear"),
+        ) { Text(PaymentProvidersText.CLEAR) }
+        OutlinedButton(
+            onClick = state::requestWebhookSecret,
+            enabled = state.canSave && state.webhookBlockedReason == null,
+            modifier = Modifier.testTag("$TAG-webhook"),
+        ) { Text(PaymentProvidersText.WEBHOOK_GENERATE) }
     }
+    state.webhookBlockedReason?.let { Text(it, modifier = Modifier.testTag("$TAG-webhook-blocked")) }
 }
 
 @Composable

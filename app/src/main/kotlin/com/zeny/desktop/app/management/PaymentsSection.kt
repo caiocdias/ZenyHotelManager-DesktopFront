@@ -9,6 +9,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,19 +54,21 @@ fun PaymentsSection(
     val tab = chosen?.takeIf { it in tabs } ?: tabs.firstOrNull()
     if (tab == null) return
     var provider by remember(sessionId, permissions) { mutableStateOf(KNOWN_PAYMENT_PROVIDER_CODES.first()) }
+    var busy by remember(sessionId, permissions) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab)) {
             tabs.forEach {
                 Tab(
                     selected = tab == it,
                     onClick = { chosen = it },
+                    enabled = !busy,
                     text = { Text(it.label) },
                     modifier = Modifier.testTag("payments-tab-${it.name}"),
                 )
             }
         }
         when (tab) {
-            PaymentsTab.SETTINGS -> PaymentSettingsTab(source, permissions, provider) { provider = it }
+            PaymentsTab.SETTINGS -> PaymentSettingsTab(source, permissions, provider, { provider = it }) { busy = it }
             PaymentsTab.STATUS -> PaymentStatusTab(source, permissions, provider) { provider = it }
             PaymentsTab.REQUESTS -> PaymentRequestsTab(source, permissions)
         }
@@ -78,11 +81,19 @@ private fun PaymentSettingsTab(
     permissions: Set<String>,
     provider: String,
     onProvider: (String) -> Unit,
+    onBusy: (Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val state =
         remember(source, permissions) { PaymentProviderSettingsState(source, scope, permissions, provider, onProvider) }
-    DisposableEffect(state) { onDispose { state.close() } }
+    DisposableEffect(state) {
+        onDispose {
+            onBusy(false)
+            state.close()
+        }
+    }
+    // Trocar de aba com a geração do segredo em voo descartaria o estado e o segredo já gerado.
+    LaunchedEffect(state.saving) { onBusy(state.saving) }
     PaymentProviderSettingsScreen(state)
 }
 

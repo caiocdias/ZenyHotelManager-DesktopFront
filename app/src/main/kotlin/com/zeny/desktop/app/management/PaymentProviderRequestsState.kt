@@ -85,11 +85,14 @@ class PaymentProviderRequestsState(
         val mine = ++generation
         loading = true
         error = null
+        cursor = null
+        hasMore = false
         ownScope.launch { readPage(mine, null, append = false) }
     }
 
     fun chooseFilter(choice: PaymentRequestStatus?) {
         filter = choice
+        rows = emptyList()
         notice = null
         refresh()
     }

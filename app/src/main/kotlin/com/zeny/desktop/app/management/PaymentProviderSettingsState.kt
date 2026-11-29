@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.WriteFailure
 import com.zeny.desktop.core.error.classifyWriteFailure
+import com.zeny.desktop.core.facade.IssuedWebhookSecret
 import com.zeny.desktop.core.facade.PaymentEnvironment
 import com.zeny.desktop.core.facade.PaymentProviderSettings
 import com.zeny.desktop.core.facade.PaymentProviderStatus
@@ -34,9 +35,10 @@ private val WRITE_FIELDS = setOf(CLIENT_ID, CLIENT_SECRET)
 
 /** O segredo do webhook que o diálogo mostra. Nunca aparece em `toString`. */
 class ShownWebhookSecret(
+    val provider: String,
     val value: String,
 ) {
-    override fun toString(): String = "ShownWebhookSecret()"
+    override fun toString(): String = "ShownWebhookSecret(provider=$provider)"
 }
 
 /** O status do provedor em texto de pessoa, com as datas no fuso do hotel. */
@@ -140,6 +142,10 @@ class PaymentProviderSettingsState(
     val canSave: Boolean
         get() = canManage && !loading && !saving && version != null && !confirmingClear && !confirmingWebhook
 
+    /** Por que "Gerar segredo do webhook" está desligado (edição pendente), ou `null`. */
+    val webhookBlockedReason: String?
+        get() = PaymentProvidersText.WEBHOOK_PENDING_EDITS.takeIf { hasPendingEdits() }
+
     init {
         if (canManage) open(code)
     }
@@ -182,7 +188,7 @@ class PaymentProviderSettingsState(
 
     /** "Gerar segredo do webhook": com um segredo já gravado, pede a confirmação; o primeiro vai direto. */
     fun requestWebhookSecret() {
-        if (!canSave) return
+        if (!canSave || hasPendingEdits()) return
         message = null
         if (version?.value?.webhookSecretSet == true) confirmingWebhook = true else generateWebhookSecret()
     }
@@ -225,6 +231,15 @@ class PaymentProviderSettingsState(
 
     /** Nunca mostra o segredo digitado. */
     override fun toString(): String = "PaymentProviderSettingsState(code=$code, loading=$loading, saving=$saving)"
+
+    /** Há o que digitar ou mudar na tela que ainda não foi gravado (ou o ambiente lido é desconhecido e a tela não). */
+    private fun hasPendingEdits(): Boolean {
+        val read = version?.value ?: return false
+        return clientSecret.isNotEmpty() ||
+            enabled != read.enabled ||
+            environment != PaymentEnvironment.of(read.environment) ||
+            clientId.trim() != read.clientId.orEmpty()
+    }
 
     private fun reset(provider: String) {
         code = provider
@@ -348,37 +363,54 @@ class PaymentProviderSettingsState(
         val before = version?.etag ?: return
         val mine = generation
         val provider = code
-        clientSecret = ""
         saving = true
         ownScope.launch {
             try {
                 val issued = source.generateWebhookSecret(provider, before)
                 currentCoroutineContext().ensureActive()
-                webhookSecret = ShownWebhookSecret(issued.secret)
-                if (mine == generation) {
-                    version?.let { version = RegistryVersion(it.value.copy(webhookSecretSet = true), issued.etag) }
-                }
+                webhookSecret = ShownWebhookSecret(provider, issued.secret)
+                if (mine == generation) adopt(issued, provider, mine)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                if (mine == generation) webhookFailed(e.asApiError(), before)
+                if (mine == generation) webhookFailed(e.asApiError(), before, provider, mine)
             } finally {
                 saving = false
             }
         }
     }
 
+    /** O `ETag` novo vale na próxima gravação; sem ele na resposta, a versão é relida (o segredo já foi gerado). */
+    private suspend fun adopt(
+        issued: IssuedWebhookSecret,
+        provider: String,
+        mine: Int,
+    ) {
+        val current = version ?: return
+        val etag = issued.etag
+        if (etag != null) {
+            version = RegistryVersion(current.value.copy(webhookSecretSet = true), etag)
+            return
+        }
+        val reread = readOr(null) { source.settings(provider) }
+        currentCoroutineContext().ensureActive()
+        if (mine == generation && reread != null) show(reread, keepTyped = true)
+    }
+
     private suspend fun webhookFailed(
         failure: ApiError,
         before: String,
+        provider: String,
+        mine: Int,
     ) {
         if (classifyWriteFailure(failure) == WriteFailure.DEFINITIVE) {
             fail(failure)
             return
         }
-        val reread = readOr(null) { source.settings(code) }
+        val reread = readOr(null) { source.settings(provider) }
         currentCoroutineContext().ensureActive()
+        if (mine != generation) return
         reread?.let { show(it, keepTyped = true) }
         message =
             if (reread == null || reread.etag != before) {

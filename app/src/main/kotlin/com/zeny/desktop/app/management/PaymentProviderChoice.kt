@@ -24,6 +24,7 @@ internal fun ProviderChoice(
     codeError: String?,
     onSelect: (String) -> Unit,
     onOpenOther: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Text(PaymentProvidersText.PROVIDER, style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -31,6 +32,7 @@ internal fun ProviderChoice(
             FilterChip(
                 selected = code == known,
                 onClick = { onSelect(known) },
+                enabled = enabled,
                 label = { Text(known) },
                 modifier = Modifier.testTag("$tag-provider-$known"),
             )
@@ -42,11 +44,12 @@ internal fun ProviderChoice(
             onValueChange = onOtherCode,
             label = { Text(PaymentProvidersText.OTHER_CODE) },
             singleLine = true,
+            enabled = enabled,
             isError = codeError != null,
             supportingText = codeError?.let { text -> { Text(text, modifier = Modifier.testTag("$tag-error-code")) } },
             modifier = Modifier.testTag("$tag-other-code"),
         )
-        OutlinedButton(onClick = onOpenOther, modifier = Modifier.testTag("$tag-open-other")) {
+        OutlinedButton(onClick = onOpenOther, enabled = enabled, modifier = Modifier.testTag("$tag-open-other")) {
             Text(PaymentProvidersText.OPEN_OTHER)
         }
     }

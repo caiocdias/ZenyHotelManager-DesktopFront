@@ -1,14 +1,22 @@
 package com.zeny.desktop.app.management
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.design.theme.ZenyTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.lang.reflect.Proxy
 import kotlin.test.Test
@@ -109,6 +117,9 @@ class ManagementAreaPaymentsTest {
             waitForIdle()
             onNodeWithTag("payment-settings-webhook-value").assertExists()
             onNodeWithTag("payment-settings-webhook-warning").assertExists()
+            onNodeWithTag("payment-settings-webhook-dialog").performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            onNodeWithTag("payment-settings-webhook-value").assertExists()
             onNodeWithTag("payment-settings-webhook-close").performClick()
             waitForIdle()
             onNodeWithTag("payment-settings-webhook-value").assertDoesNotExist()
@@ -131,7 +142,23 @@ class ManagementAreaPaymentsTest {
             val source = FakePaymentProvidersSource().apply { readFailure = denied }
             setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
             waitForIdle()
-            onNodeWithTag("payment-settings-error").assertExists()
+            onNodeWithTag("payment-settings-error").assertTextEquals(denied.userMessage)
+        }
+
+    @Test
+    fun tabsAreDisabledWhileTheWebhookSecretIsBeingGenerated() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource().apply { webhookGate = CompletableDeferred() }
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", BOTH, {}) } }
+            waitForIdle()
+            onNodeWithTag("payment-settings-webhook").performClick()
+            waitForIdle()
+            onNodeWithTag("payments-tab-STATUS").assertIsNotEnabled()
+            source.webhookGate?.complete(Unit)
+            waitForIdle()
+            onNodeWithTag("payment-settings-webhook-close").performClick()
+            waitForIdle()
+            onNodeWithTag("payments-tab-STATUS").assertIsEnabled()
         }
 
     @Test
@@ -175,6 +202,7 @@ class ManagementAreaPaymentsTest {
             waitForIdle()
             onNodeWithTag("payment-settings-clear").performClick()
             waitForIdle()
+            onNodeWithText(PaymentProvidersText.CLEAR_WARNING).assertExists()
             assertTrue(source.clears.isEmpty())
         }
 

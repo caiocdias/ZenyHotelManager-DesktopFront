@@ -642,6 +642,73 @@ class PaymentProviderSettingsStateTest {
         }
 
     @Test
+    fun supersededRereadAfterUncertainWebhookFailureIsDiscarded() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            val state = state(source)
+            source.writeFailure = ApiError.Network(RuntimeException("caiu"))
+            val gate = CompletableDeferred<Unit>()
+            source.readGates[PSP] = gate
+            generated(state)
+            source.writeFailure = null
+            source.settings = paymentSettings(clientId = "do-outro", environment = "PRODUCTION")
+            source.etag = "\"5\""
+            state.otherCode = "OUTRO"
+            state.openOther()
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals("OUTRO", state.code)
+            assertEquals("do-outro", state.clientId, "a releitura do código anterior não preenche o novo")
+            assertNull(state.message, "o aviso do código anterior não aparece no novo")
+            saved(state)
+            assertEquals("OUTRO", source.updates.single().first)
+            assertEquals("\"5\"", source.updates.single().third)
+        }
+
+    @Test
+    fun webhookSecretDialogSaysWhichProvider() =
+        runTest {
+            val state = state(FakePaymentProvidersSource())
+            generated(state)
+            assertEquals(PSP, state.webhookSecret?.provider)
+            assertFalse(WEBHOOK_SECRET in state.webhookSecret.toString())
+        }
+
+    @Test
+    fun pendingEditsBlockWebhookGenerationAndKeepWhatWasTyped() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            val state = state(source)
+            assertNull(state.webhookBlockedReason)
+            state.clientSecret = MARK_SECRET
+            assertEquals(PaymentProvidersText.WEBHOOK_PENDING_EDITS, state.webhookBlockedReason)
+            generated(state)
+            assertTrue(source.webhookGenerations.isEmpty())
+            assertEquals(MARK_SECRET, state.clientSecret, "o segredo digitado não some sem aviso")
+            state.clientSecret = ""
+            state.enabled = !state.enabled
+            assertEquals(PaymentProvidersText.WEBHOOK_PENDING_EDITS, state.webhookBlockedReason)
+            state.enabled = !state.enabled
+            state.clientId = "outro"
+            assertEquals(PaymentProvidersText.WEBHOOK_PENDING_EDITS, state.webhookBlockedReason)
+        }
+
+    @Test
+    fun webhookResponseWithoutETagRereadsTheVersion() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            source.webhookEtagMissing = true
+            val state = state(source)
+            generated(state)
+            assertEquals(WEBHOOK_SECRET, state.webhookSecret?.value, "o segredo gerado não se perde")
+            assertEquals(2, source.reads.size, "relê a versão")
+            state.closeWebhookSecret()
+            saved(state)
+            assertEquals("\"2\"", source.updates.single().third)
+        }
+
+    @Test
     fun webhookSecretNeverReachesLogsOrPreferences() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/v1/payment-providers") { exchange ->

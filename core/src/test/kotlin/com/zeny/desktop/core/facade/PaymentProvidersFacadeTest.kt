@@ -16,6 +16,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.concurrent.CopyOnWriteArrayList
@@ -77,6 +78,20 @@ class PaymentProvidersFacadeTest {
             }
             assertEquals(HttpMethod.Get, requests.single().method)
             assertEquals("/api/v1/payment-providers/FAKE_PSP/settings", requests.single().url.encodedPath)
+        }
+
+    @Test
+    fun updateWithNullClientIdSendsExplicitNull() =
+        runTest {
+            core { json(SETTINGS_JSON, HttpStatusCode.OK, HttpHeaders.ETag to NEW_ETAG) }.use { core ->
+                core.paymentProviders.updateSettings(
+                    "FAKE_PSP",
+                    PaymentProviderUpdate(true, PaymentEnvironment.HOMOLOGATION, null, null),
+                    ETAG,
+                )
+            }
+            assertEquals(JsonNull, body(0).getValue("clientId"))
+            assertFalse("clientSecret" in bodies.single())
         }
 
     @Test
@@ -144,12 +159,12 @@ class PaymentProvidersFacadeTest {
         }
 
     @Test
-    fun webhookSecretWithoutETagIsAnIncompatibleResponse() =
+    fun webhookSecretWithoutETagStillReturnsTheSecret() =
         runTest {
             core { json("""{"secret":"$WEBHOOK_SECRET"}""", HttpStatusCode.Created) }.use { core ->
-                assertFailsWith<ApiError.IncompatibleResponse> {
-                    core.paymentProviders.generateWebhookSecret("FAKE_PSP", ETAG)
-                }
+                val issued = core.paymentProviders.generateWebhookSecret("FAKE_PSP", ETAG)
+                assertEquals(WEBHOOK_SECRET, issued.secret)
+                assertNull(issued.etag, "sem ETag na resposta, quem recebe relê a versão")
             }
         }
 

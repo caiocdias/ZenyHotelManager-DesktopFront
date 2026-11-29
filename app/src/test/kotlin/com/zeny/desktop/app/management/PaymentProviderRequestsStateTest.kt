@@ -266,4 +266,17 @@ class PaymentProviderRequestsStateTest {
             val state = state(FakePaymentProvidersSource().also { it.requestsFailure = denied })
             assertEquals(denied.userMessage, state.error)
         }
+
+    @Test
+    fun failedFilterReadDoesNotKeepTheOldFiltersRows() =
+        runTest {
+            val source = source(paymentRequest(1), paymentRequest(2))
+            val state = state(source)
+            assertEquals(2, state.rows.size)
+            source.requestsFailure = ApiError.Network(IOException("caiu"))
+            state.chooseFilter(PaymentRequestStatus.SENT)
+            runCurrent()
+            assertTrue(state.rows.isEmpty(), "as linhas do filtro anterior não ficam sob o filtro novo")
+            assertFalse(state.hasMore)
+        }
 }

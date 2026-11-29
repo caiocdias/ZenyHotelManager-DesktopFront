@@ -66,10 +66,11 @@ data class PaymentProviderUpdate(
         "PaymentProviderUpdate(enabled=$enabled, environment=$environment, secretGiven=${clientSecret != null})"
 }
 
-/** O segredo do webhook (`zpw_…`), que só vem na resposta que o gera, com o `ETag` novo da configuração. */
+/** O segredo do webhook (`zpw_…`), que só vem na resposta que o gera, com o `ETag` novo da configuração
+ * (`null` se a resposta veio sem ele: o segredo já foi gerado e não se perde; quem recebe relê a versão). */
 class IssuedWebhookSecret(
     val secret: String,
-    val etag: String,
+    val etag: String?,
 ) {
     /** Nunca mostra o segredo. */
     override fun toString(): String = "IssuedWebhookSecret(etag=$etag)"
@@ -170,7 +171,7 @@ class PaymentProvidersFacade internal constructor(
         val version = validVersion(ifMatch)
         val response =
             executor.execute { payments.generatePaymentProviderWebhookSecret(provider, version, it.headers) }
-        return IssuedWebhookSecret(response.value.secret, requireEtag(response))
+        return IssuedWebhookSecret(response.value.secret, response.etag?.takeIf { it.isNotBlank() })
     }
 
     suspend fun status(code: String): PaymentProviderStatus {

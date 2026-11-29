@@ -75,6 +75,9 @@ internal class FakePaymentProvidersSource(
     /** A geração do segredo do webhook que falha depois de o servidor tê-la feito (a resposta se perdeu). */
     var webhookFailureAfterWrite = false
 
+    /** A resposta `201` do segredo do webhook veio sem `ETag`. */
+    var webhookEtagMissing = false
+
     override suspend fun settings(code: String): RegistryVersion<PaymentProviderSettings> {
         reads += code
         readGates[code]?.await()
@@ -123,7 +126,7 @@ internal class FakePaymentProvidersSource(
         settings = settings.copy(webhookSecretSet = true)
         written(code)
         writeFailure?.takeIf { webhookFailureAfterWrite }?.let { throw it }
-        return IssuedWebhookSecret(WEBHOOK_SECRET, etag)
+        return IssuedWebhookSecret(WEBHOOK_SECRET, etag.takeUnless { webhookEtagMissing })
     }
 
     override suspend fun status(code: String): PaymentProviderStatus {
