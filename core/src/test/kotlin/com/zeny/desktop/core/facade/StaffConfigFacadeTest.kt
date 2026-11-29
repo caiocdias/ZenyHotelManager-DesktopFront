@@ -15,9 +15,13 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -27,6 +31,9 @@ import kotlin.test.assertNull
 
 private const val DEPARTMENT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e01"
 private const val SHIFT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e11"
+private const val EMPLOYEE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e21"
+private const val PATTERN = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e31"
+private const val USER = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e41"
 private const val VERSION = "\"4\""
 private const val STAMP = "2026-11-12T10:00:00Z"
 
@@ -175,5 +182,171 @@ class StaffConfigFacadeTest {
                 }
             }
             assertEquals(0, requests.size)
+        }
+
+    private val employee =
+        """{"active":true,"createdAt":"$STAMP","departmentId":"$DEPARTMENT","email":null,"id":"$EMPLOYEE",
+        "name":"Ana","phone":null,"position":"Recepcionista","updatedAt":"$STAMP","userId":"$USER"}"""
+
+    private val pattern =
+        """{"active":true,"createdAt":"$STAMP","employeeId":"$EMPLOYEE","endsOn":null,"id":"$PATTERN","kind":"FIXED",
+        "shiftId":"$SHIFT","startsOn":"2026-12-01","updatedAt":"$STAMP","weekdays":["MONDAY","FRIDAY"]}"""
+
+    @Test
+    fun createEmployeeSendsOptionalFieldsAsJsonNull() =
+        runTest {
+            core { versioned(employee) }.use { core ->
+                core.staffConfig.createEmployee(EmployeeInput(DEPARTMENT, "Ana", "Recepcionista", null, null, null))
+            }
+            assertEquals(HttpMethod.Post, requests.single().method)
+            assertEquals("/api/v1/employees", requests.single().url.encodedPath)
+            val body = lastBody()
+            assertEquals(setOf("departmentId", "name", "position", "email", "phone", "userId"), body.keys)
+            assertEquals(JsonNull, body.getValue("email"))
+            assertEquals(JsonNull, body.getValue("phone"))
+            assertEquals(JsonNull, body.getValue("userId"))
+        }
+
+    @Test
+    fun updateEmployeeResendsReadUserId() =
+        runTest {
+            core { versioned(employee) }.use { core ->
+                core.staffConfig.updateEmployee(
+                    EMPLOYEE,
+                    "\"3\"",
+                    EmployeeInput(DEPARTMENT, "Ana", "Gerente", "a@x.com", "+5511999999999", USER),
+                )
+            }
+            assertEquals(HttpMethod.Put, requests.last().method)
+            assertEquals("\"3\"", requests.last().headers[HttpHeaders.IfMatch])
+            assertEquals("/api/v1/employees/$EMPLOYEE", requests.last().url.encodedPath)
+            assertEquals(USER, lastBody().getValue("userId").jsonPrimitive.content)
+            assertEquals("a@x.com", lastBody().getValue("email").jsonPrimitive.content)
+        }
+
+    @Test
+    fun updateEmployeeWithNoLinkSendsJsonNull() =
+        runTest {
+            core { versioned(employee) }.use { core ->
+                core.staffConfig.updateEmployee(
+                    EMPLOYEE,
+                    "\"3\"",
+                    EmployeeInput(DEPARTMENT, "Ana", "Gerente", null, null, null),
+                )
+            }
+            assertEquals(JsonNull, lastBody().getValue("userId"))
+        }
+
+    @Test
+    fun employeeInputKeepsPersonalDataOutOfToString() {
+        val text = EmployeeInput(DEPARTMENT, "Ana Souza", "Gerente", "ana@x.com", "+5511999999999", null).toString()
+        listOf("Ana Souza", "ana@x.com", "+5511999999999").forEach { assertEquals(false, text.contains(it)) }
+    }
+
+    @Test
+    fun deactivateAndReactivateEmployeeUseTheirPaths() =
+        runTest {
+            core { json(employee, HttpStatusCode.OK) }.use { core ->
+                core.staffConfig.deactivateEmployee(EMPLOYEE)
+                core.staffConfig.reactivateEmployee(EMPLOYEE)
+            }
+            assertEquals("/api/v1/employees/$EMPLOYEE/deactivate", requests.first().url.encodedPath)
+            assertEquals("/api/v1/employees/$EMPLOYEE/reactivate", requests.last().url.encodedPath)
+        }
+
+    @Test
+    fun employeesReadEveryPageWithFilters() =
+        runTest {
+            core {
+                val next = if (it.url.parameters["cursor"] == null) ""","nextCursor":"c2"""" else ""
+                json("""{"items":[$employee]$next}""", HttpStatusCode.OK)
+            }.use { core ->
+                assertEquals(2, core.staffConfig.employees(DEPARTMENT, true).size)
+            }
+            assertEquals(DEPARTMENT, requests.first().url.parameters["departmentId"])
+            assertEquals("true", requests.first().url.parameters["active"])
+        }
+
+    @Test
+    fun createPatternSendsWeekdaysAlwaysExplicit() =
+        runTest {
+            core { versioned(pattern) }.use { core ->
+                val start = LocalDate.of(2026, 12, 1)
+                core.staffConfig.createSchedulePattern(
+                    SchedulePatternInput(EMPLOYEE, PatternKind.TWELVE_THIRTY_SIX, SHIFT, start, null, emptySet()),
+                )
+                assertEquals(JsonArray(emptyList()), lastBody().getValue("weekdays"))
+                assertEquals(JsonNull, lastBody().getValue("endsOn"))
+                core.staffConfig.createSchedulePattern(
+                    SchedulePatternInput(
+                        EMPLOYEE,
+                        PatternKind.SIX_ON_ONE_OFF,
+                        SHIFT,
+                        start,
+                        start.plusDays(9),
+                        emptySet(),
+                    ),
+                )
+                assertEquals(JsonArray(emptyList()), lastBody().getValue("weekdays"))
+                assertEquals("2026-12-10", lastBody().getValue("endsOn").jsonPrimitive.content)
+                core.staffConfig.createSchedulePattern(
+                    SchedulePatternInput(
+                        EMPLOYEE,
+                        PatternKind.FIXED,
+                        SHIFT,
+                        start,
+                        null,
+                        setOf(DayOfWeek.FRIDAY, DayOfWeek.MONDAY),
+                    ),
+                )
+                assertEquals(
+                    listOf("MONDAY", "FRIDAY"),
+                    (lastBody().getValue("weekdays") as JsonArray).map { it.jsonPrimitive.content },
+                )
+                assertEquals("FIXED", lastBody().getValue("kind").jsonPrimitive.content)
+                assertEquals("2026-12-01", lastBody().getValue("startsOn").jsonPrimitive.content)
+            }
+            assertEquals("/api/v1/schedule-patterns", requests.first().url.encodedPath)
+            assertNull(requests.first().headers["Idempotency-Key"])
+        }
+
+    @Test
+    fun updatePatternSendsWeekdaysWithIfMatch() =
+        runTest {
+            core { versioned(pattern) }.use { core ->
+                core.staffConfig.updateSchedulePattern(
+                    PATTERN,
+                    "\"3\"",
+                    SchedulePatternUpdateInput(
+                        PatternKind.SIX_ON_ONE_OFF,
+                        SHIFT,
+                        LocalDate.of(2026, 12, 1),
+                        null,
+                        emptySet(),
+                    ),
+                )
+            }
+            assertEquals(HttpMethod.Put, requests.last().method)
+            assertEquals("\"3\"", requests.last().headers[HttpHeaders.IfMatch])
+            assertEquals("/api/v1/schedule-patterns/$PATTERN", requests.last().url.encodedPath)
+            assertEquals(setOf("kind", "shiftId", "startsOn", "endsOn", "weekdays"), lastBody().keys)
+            assertEquals(JsonArray(emptyList()), lastBody().getValue("weekdays"))
+            assertEquals(JsonNull, lastBody().getValue("endsOn"))
+        }
+
+    @Test
+    fun patternsReadByEmployeeAndDeactivate() =
+        runTest {
+            core {
+                json(
+                    if (it.url.encodedPath.endsWith("deactivate")) pattern else """{"items":[$pattern]}""",
+                    HttpStatusCode.OK,
+                )
+            }.use { core ->
+                assertEquals(1, core.staffConfig.schedulePatterns(EMPLOYEE).size)
+                assertEquals(EMPLOYEE, requests.first().url.parameters["employeeId"])
+                core.staffConfig.deactivateSchedulePattern(PATTERN)
+            }
+            assertEquals("/api/v1/schedule-patterns/$PATTERN/deactivate", requests.last().url.encodedPath)
         }
 }
