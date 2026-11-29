@@ -55,6 +55,7 @@ private enum class ManagementSection(
     STAFF(StaffConfigText.SECTION),
     GROUPS(GroupsText.SECTION_GROUPS),
     FNRH(FnrhText.SECTION_FNRH),
+    PRINTING(PrintingText.SECTION),
     AUDIT(AuditText.SECTION_AUDIT),
 }
 
@@ -66,7 +67,8 @@ private enum class ManagementSection(
  * `billing.cashpoints.manage` (abas "Caixas" e "Códigos"), e a seção "Grupos", com `reservations.blocks.read` ou
  * `reservations.availability.read` (aba "Inventário"), e a seção "FNRH", com `fnrh.submissions.read`,
  * `fnrh.settings.manage` ou `fnrh.domains.read` (abas "Fila de envio", "Configuração", "Solicitantes" e
- * "Domínios"), e a seção "Auditoria", com `audit.read`, e a seção "Governança", com `housekeeping.config.read`
+ * "Domínios"), e a seção "Impressão", com `printing.agents.manage` ou `printing.jobs.read` (aba "Agentes", com o
+ * primeiro), e a seção "Auditoria", com `audit.read`, e a seção "Governança", com `housekeeping.config.read`
  * (abas "Tipos de limpeza" e "Faxinas programadas"), e a seção "Checklists", com `checklists.templates.read` ou
  * `checklists.routines.read` (abas "Modelos", com o primeiro, e "Rotinas", com o segundo), e a seção "Pessoal", com
  * `staff.employees.read` ou `staff.schedule.read` (abas "Setores" e "Turnos", com o primeiro); a escolha da seção
@@ -99,6 +101,7 @@ fun ManagementArea(
             ManagementSection.STAFF.takeIf { sources.staffConfig != null },
             ManagementSection.GROUPS.takeIf { sources.groups != null },
             ManagementSection.FNRH.takeIf { sources.fnrh != null },
+            ManagementSection.PRINTING.takeIf { sources.printing != null },
             ManagementSection.AUDIT.takeIf { sources.audit != null },
         )
     when {
@@ -156,6 +159,9 @@ private fun rememberSources(
     val readsAudit = AUDIT_READ in permissions
     val auditSource = remember(connection, readsAudit) { if (readsAudit) connection.auditSource() else null }
     val (fnrhSource, fnrhDetail) = rememberFnrh(connection, permissions)
+    val readsPrinting = readsPrinting(permissions)
+    val printingSource =
+        remember(connection, readsPrinting) { if (readsPrinting) connection.printingSource() else null }
     return Sources(
         hotelSource,
         roomsSource,
@@ -171,6 +177,7 @@ private fun rememberSources(
         auditSource,
         fnrhSource,
         fnrhDetail,
+        printingSource,
     )
 }
 
@@ -209,12 +216,13 @@ private class Sources(
     val audit: AuditSource?,
     val fnrh: FnrhSource?,
     val fnrhDetail: ReservationDetailState?,
+    val printing: PrintingSource?,
 ) {
     /** Nenhuma seção tem porta. */
     val none: Boolean get() =
         hotel == null && rooms == null && rates == null && access == null && finance == null &&
             housekeepingConfig == null && checklistConfig == null && staffConfig == null && groups == null &&
-            audit == null && fnrh == null
+            audit == null && fnrh == null && printing == null
 }
 
 @Composable
@@ -299,6 +307,10 @@ private fun SectionBody(
 
         section == ManagementSection.FNRH && sources.fnrh != null -> {
             FnrhSection(sources.fnrh, sources.fnrhDetail, sessionId, permissions)
+        }
+
+        section == ManagementSection.PRINTING && sources.printing != null -> {
+            PrintingSection(sources.printing, sessionId, permissions)
         }
 
         section == ManagementSection.AUDIT && sources.audit != null -> {

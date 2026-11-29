@@ -1,0 +1,75 @@
+package com.zeny.desktop.app.management
+
+import com.zeny.desktop.app.account.AccessText
+import com.zeny.desktop.core.types.ExtensibleEnumLabels
+import java.time.ZoneId
+
+/**
+ * Os textos da seção "Impressão". Valor desconhecido do servidor (tipo da impressora, situação, documento) aparece
+ * como "Outro (VALOR)"; nunca o código cru.
+ */
+object PrintingText {
+    const val SECTION = "Impressão"
+    const val TAB_AGENTS = "Agentes"
+    const val NEVER_CONNECTED = "Nunca conectado"
+    const val EMPTY_AGENTS = "Nenhum agente de impressão cadastrado."
+    const val INACTIVE = "Desativado"
+    const val ACTIVE = "Ativo"
+    const val AGENT_NAME = "Nome do agente"
+    const val CREATE_AGENT = "Cadastrar agente"
+    const val ROTATE_TOKEN = "Trocar token"
+    const val DEACTIVATE = "Desativar"
+    const val REFRESH = "Atualizar"
+    const val CANCEL = "Cancelar"
+    const val NAME_INVALID = "O nome precisa ter de 1 a 100 caracteres, sem caracteres de controle."
+    const val CREATE_UNCONFIRMED = "Não foi possível confirmar o cadastro; confira a lista antes de tentar de novo."
+    const val AGENT_DEACTIVATED = "Agente desativado."
+    const val ROTATE_TITLE = "Trocar o token do agente"
+    const val ROTATE_WARNING = "O token atual deixa de valer na hora: o agente para de imprimir até receber o novo."
+    const val DEACTIVATE_TITLE = "Desativar o agente"
+    const val DEACTIVATE_WARNING = "O agente deixa de receber trabalhos de impressão. Não há como reativá-lo."
+    const val TOKEN_TITLE = "Token do agente"
+    const val TOKEN_WARNING = "Guarde este token agora: ele não aparece de novo."
+    const val COPY = "Copiar"
+    const val COPY_WARNING = "Copiar envia o token para a área de transferência, onde outros programas podem lê-lo."
+    const val CLOSE = "Fechar"
+
+    private val kinds =
+        ExtensibleEnumLabels(mapOf("THERMAL_ESCPOS" to "Térmica (ESC/POS)", "A4_PDF" to "A4 (PDF)"))
+
+    private val statuses =
+        ExtensibleEnumLabels(
+            mapOf(
+                "PENDING" to "Pendente",
+                "SENT" to "Enviado ao agente",
+                "PRINTED" to "Impresso",
+                "FAILED" to "Falhou",
+            ),
+        )
+
+    private val documents =
+        ExtensibleEnumLabels(
+            mapOf(
+                "frontdesk.registration-card" to "Ficha de registro",
+                "reservations.confirmation" to "Confirmação da reserva",
+                "billing.statement" to "Extrato da conta",
+            ),
+        )
+
+    /** O tipo da impressora em pt-BR ("Térmica (ESC/POS)", "A4 (PDF)" ou "Outro (X)"). */
+    fun kind(value: String): String = kinds.label(value)
+
+    /** A situação de um trabalho de impressão em pt-BR. */
+    fun status(value: String): String = statuses.label(value)
+
+    /** O documento de um trabalho de impressão em pt-BR. */
+    fun document(value: String): String = documents.label(value)
+
+    /** "dd/MM/aaaa HH:mm" no fuso do hotel, ou "Nunca conectado" sem data. */
+    fun lastSeen(
+        iso: String?,
+        zone: ZoneId?,
+    ): String = iso?.let { AccessText.dateTime(it, zone) } ?: NEVER_CONNECTED
+
+    fun tokenFor(agentName: String): String = "$TOKEN_TITLE: $agentName"
+}

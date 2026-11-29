@@ -27,6 +27,7 @@ import com.zeny.desktop.app.management.FnrhSource
 import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.HousekeepingConfigSource
+import com.zeny.desktop.app.management.PrintingSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
 import com.zeny.desktop.app.management.RateRegistrySource
@@ -465,6 +466,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A fila de envio e o status da FNRH; `null` quando a conexão não os oferece (sem a seção "FNRH"). */
     fun fnrhSource(): FnrhSource? = null
+
+    /** Os agentes de impressão; `null` quando a conexão não os oferece (sem a seção "Impressão"). */
+    fun printingSource(): PrintingSource? = null
 
     /** Os preços do plano (grade, gravação e retirada em massa); `null` quando a conexão não os oferece (sem a aba). */
     fun ratePricingSource(): RatePricingSource? = null
@@ -1595,6 +1599,22 @@ class CoreConnection(
 
     /** A fila de envio e o status da FNRH sobre `core.fnrh` (o fuso vem de `core.hotel`). */
     override fun fnrhSource(): FnrhSource = fnrh
+
+    private val printing =
+        object : PrintingSource {
+            override suspend fun agents() = core.printing.agents()
+
+            override suspend fun createAgent(name: String) = core.printing.createAgent(name)
+
+            override suspend fun rotateToken(id: String) = core.printing.rotateToken(id)
+
+            override suspend fun deactivateAgent(id: String) = core.printing.deactivateAgent(id)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** Os agentes de impressão sobre `core.printing` (o fuso vem de `core.hotel`). */
+    override fun printingSource(): PrintingSource = printing
 
     private val housekeepingTasks =
         object : HousekeepingTasksSource {
