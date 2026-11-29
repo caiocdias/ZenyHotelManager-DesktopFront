@@ -142,6 +142,7 @@ internal class FakeHousekeepingConfigSource : HousekeepingConfigSource {
     var failWith: Exception? = null
 
     override suspend fun cleaningTypes(activeOnly: Boolean): List<CleaningTypeResponse> {
+        if (cleaningTypesFail) error("sem leitura")
         typeReads++
         return types.filter { !activeOnly || it.active }
     }
@@ -182,7 +183,15 @@ internal class FakeHousekeepingConfigSource : HousekeepingConfigSource {
         return templates
     }
 
-    override suspend fun roomTypes(): List<RoomTypeResponse> = roomTypes
+    var roomTypesFailWith: Exception? = null
+    var cleaningTypesFail = false
+    var roomTypeReads = 0
+
+    override suspend fun roomTypes(): List<RoomTypeResponse> {
+        roomTypeReads++
+        roomTypesFailWith?.let { throw it }
+        return roomTypes
+    }
 
     override suspend fun scheduledCleanings(): List<ScheduledCleaningResponse> {
         scheduleReads++
@@ -270,7 +279,7 @@ internal class FakeHousekeepingConfigSource : HousekeepingConfigSource {
         toggles += "${if (active) "reactivate" else "deactivate"}:$id"
         failWith?.let { throw it }
         if (!active && schedules.any { it.active && it.cleaningTypeId.toString() == id }) {
-            throw ApiError.Problem(409, "CLEANING_TYPE_HAS_ACTIVE_SCHEDULES", null, emptyList())
+            throw ApiError.Problem(422, "CLEANING_TYPE_HAS_ACTIVE_SCHEDULES", null, emptyList())
         }
         val old = types.first { it.id.toString() == id }
         return old.copy(active = active).also { new -> types.replaceAll { if (it === old) new else it } }

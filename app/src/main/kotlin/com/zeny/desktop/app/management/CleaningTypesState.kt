@@ -91,6 +91,14 @@ class CleaningTypesState(
     /** Pode trocar o vínculo: sem `checklists.templates.read` a lista nem é lida e o vínculo lido fica. */
     val canChooseTemplate = CHECKLIST_TEMPLATES_READ in permissions
 
+    /** O aviso sobre os tipos de UH que não deu para ler (sem permissão ou falha); vazio quando foram lidos. */
+    var creditsNote by mutableStateOf("")
+        private set
+
+    /** Os modelos foram lidos (lista vazia é "nenhum publicado"); `false` é falha de leitura. */
+    var templatesRead by mutableStateOf(true)
+        private set
+
     private var roomTypeNames = emptyMap<String, String>()
     private var hiddenCredits = emptyList<CleaningCreditInput>()
 
@@ -105,7 +113,10 @@ class CleaningTypesState(
 
     /** Os nomes dos tipos de UH que [item] ainda não tem crédito (o aviso do servidor), na ordem dele. */
     fun missingCreditNames(item: CleaningTypeResponse): List<String> =
-        item.missingCreditRoomTypeIds.map { roomTypeNames[it.toString()] ?: it.toString() }
+        item.missingCreditRoomTypeIds.map {
+            roomTypeNames[it.toString()]
+                ?: HousekeepingConfigText.shortId(it.toString())
+        }
 
     fun chooseTemplate(id: String?) {
         if (canChooseTemplate) templateId = id
@@ -130,10 +141,19 @@ class CleaningTypesState(
     ) = changeRow(index) { it.copy(credits = credits) }
 
     override suspend fun loadChoices() {
-        val all = source.roomTypes()
-        roomTypeNames = all.associate { it.id.toString() to it.name }
-        offeredRoomTypes = all.filter { it.active }
-        if (canChooseTemplate) templates = source.housekeepingTemplates()
+        if (canChooseTemplate) {
+            val read = readOr<List<ChecklistTemplateSummaryResponse>?>(null) { source.housekeepingTemplates() }
+            templatesRead = read != null
+            templates = read.orEmpty()
+        }
+        if (ROOMS_REGISTRY_READ !in permissions) {
+            creditsNote = HousekeepingConfigText.CREDITS_NO_READ
+            return
+        }
+        val all = readOr<List<RoomTypeResponse>?>(null) { source.roomTypes() }
+        creditsNote = if (all == null) HousekeepingConfigText.CREDITS_UNAVAILABLE else ""
+        roomTypeNames = all.orEmpty().associate { it.id.toString() to it.name }
+        offeredRoomTypes = all.orEmpty().filter { it.active }
     }
 
     override suspend fun fetchAll(): List<CleaningTypeResponse> = source.cleaningTypes().sortedBy { it.code }
@@ -241,7 +261,8 @@ class CleaningTypesState(
                 HousekeepingConfigText.CREDIT_INVALID
             }
 
-            creditRows.map { it.roomTypeId }.distinct().size != creditRows.size -> {
+            creditRows.map { it.roomTypeId }.distinct().size != creditRows.size ||
+                creditRows.any { row -> hiddenCredits.any { it.roomTypeId == row.roomTypeId } } -> {
                 HousekeepingConfigText.CREDIT_ROOM_TYPE_REPEATED
             }
 

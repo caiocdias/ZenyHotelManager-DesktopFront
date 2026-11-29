@@ -425,7 +425,7 @@ interface ServerConnection : AutoCloseable {
     /** Os pontos de caixa e os códigos de lançamento; `null` quando a conexão não os oferece (sem a seção). */
     fun financeRegistrySource(): FinanceRegistrySource? = null
 
-    /** Os tipos de limpeza (e, depois, as faxinas programadas); `null` quando a conexão não os oferece. */
+    /** Os tipos de limpeza e as faxinas programadas; `null` quando a conexão não os oferece. */
     fun housekeepingConfigSource(): HousekeepingConfigSource? = null
 
     /** O inventário por tipo de UH (e, depois, os bloqueios de grupo); `null` quando a conexão não o oferece. */

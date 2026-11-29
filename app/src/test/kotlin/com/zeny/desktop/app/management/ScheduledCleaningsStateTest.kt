@@ -172,7 +172,7 @@ class ScheduledCleaningsStateTest {
             types.confirmToggle()
             runCurrent()
             assertEquals(
-                ApiError.Problem(409, "CLEANING_TYPE_HAS_ACTIVE_SCHEDULES", null, emptyList()).userMessage,
+                ApiError.Problem(422, "CLEANING_TYPE_HAS_ACTIVE_SCHEDULES", null, emptyList()).userMessage,
                 types.message,
             )
             assertTrue(source.types.first().active)
@@ -361,5 +361,32 @@ class ScheduledCleaningsStateTest {
             assertFalse(state.formOpen)
             assertTrue(source.scheduleOneReads.isEmpty())
             assertEquals(1, state.visible.size)
+        }
+
+    @Test
+    fun forbiddenIsShownInPortuguese() =
+        runTest {
+            val source = seeded()
+            val state = state(source)
+            val forbidden = problem(403, "FORBIDDEN")
+            source.failWith = forbidden
+            state.fillNew()
+            state.save()
+            runCurrent()
+            assertTrue(state.formOpen)
+            assertEquals(forbidden.userMessage, state.message)
+            assertEquals(false, state.message.orEmpty().contains("FORBIDDEN"), "o código cru não aparece")
+            assertEquals(false, state.message.isNullOrBlank())
+        }
+
+    @Test
+    fun failingTypesReadIsSaidInTheForm() =
+        runTest {
+            val source = seeded().apply { cleaningTypesFail = true }
+            val state = state(source)
+            assertFalse(state.typesRead)
+            assertTrue(state.offeredTypes.isEmpty())
+            val healthy = state(seeded())
+            assertTrue(healthy.typesRead)
         }
 }

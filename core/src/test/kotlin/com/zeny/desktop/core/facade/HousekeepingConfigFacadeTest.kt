@@ -86,7 +86,8 @@ class HousekeepingConfigFacadeTest {
         id: String,
         context: String = "HOUSEKEEPING",
         published: Int? = 1,
-    ) = """{"active":true,"context":"$context","createdAt":"$STAMP","hasUnpublishedChanges":false,"id":"$id",
+        active: Boolean = true,
+    ) = """{"active":$active,"context":"$context","createdAt":"$STAMP","hasUnpublishedChanges":false,"id":"$id",
         "name":"Modelo $id","publishedVersion":${published ?: "null"},"updatedAt":"$STAMP","version":1}"""
 
     @Test
@@ -208,6 +209,7 @@ class HousekeepingConfigFacadeTest {
         runTest {
             val other = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c22"
             val draft = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c23"
+            val inactive = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c25"
             val maintenance = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c24"
             core {
                 val items =
@@ -216,6 +218,7 @@ class HousekeepingConfigFacadeTest {
                         summary(draft, published = null),
                         summary(maintenance, context = "MAINTENANCE"),
                         summary(other),
+                        summary(inactive, active = false),
                     )
                 json("""{"items":[${items.joinToString(",")}]}""", HttpStatusCode.OK)
             }.use { core ->

@@ -122,6 +122,9 @@ private fun TypeChoice(
     enabled: Boolean,
 ) {
     Text(HousekeepingConfigText.CLEANING_TYPE)
+    if (!state.typesRead) {
+        Text(HousekeepingConfigText.CLEANING_TYPES_UNAVAILABLE, modifier = Modifier.testTag("$tag-types-unavailable"))
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.offeredTypes.forEach {
             val id = it.id.toString()
@@ -138,12 +141,15 @@ private fun TypeChoice(
 
 /** "a cada 7 dias · última 10/11/2026 · próxima 17/11/2026"; a data da próxima é a do servidor. */
 private fun scheduleSummary(item: ScheduledCleaningResponse): String {
-    val last = (item.lastDoneOn as? Option.Some)?.value?.let(::dateText) ?: HousekeepingConfigText.LAST_DONE_NEVER
+    val last =
+        (item.lastDoneOn as? Option.Some)?.value?.let(::scheduleDateText) ?: HousekeepingConfigText.LAST_DONE_NEVER
     return listOf(
         "${HousekeepingConfigText.EVERY} ${item.frequencyDays} ${HousekeepingConfigText.DAYS}",
         "${HousekeepingConfigText.LAST_DONE_SHORT} $last",
-        "${HousekeepingConfigText.NEXT_DUE} ${dateText(item.nextDueOn)}",
+        "${HousekeepingConfigText.NEXT_DUE} ${scheduleDateText(item.nextDueOn)}",
     ).joinToString(" · ")
 }
 
-private fun dateText(iso: String): String = DateInput.format(BusinessDate(LocalDate.parse(iso)))
+/** A data como o servidor mandou, em dd/mm/aaaa; se não for uma data, o texto como veio (sem quebrar a tela). */
+internal fun scheduleDateText(iso: String): String =
+    runCatching { DateInput.format(BusinessDate(LocalDate.parse(iso))) }.getOrDefault(iso)

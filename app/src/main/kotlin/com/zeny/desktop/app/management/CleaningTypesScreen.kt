@@ -116,7 +116,11 @@ private fun TemplateChoice(
             )
         }
     }
-    if (state.templates.isEmpty()) Text(HousekeepingConfigText.TEMPLATE_NO_OPTIONS)
+    if (!state.templatesRead) {
+        Text(HousekeepingConfigText.TEMPLATES_UNAVAILABLE, modifier = Modifier.testTag("$tag-templates-unavailable"))
+    } else if (state.templates.isEmpty()) {
+        Text(HousekeepingConfigText.TEMPLATE_NO_OPTIONS)
+    }
 }
 
 /** As linhas de crédito: o tipo de UH, o valor e "Remover"; "Adicionar crédito" abre uma linha nova. */
@@ -164,7 +168,10 @@ private fun CreditRows(
         enabled = enabled,
         modifier = Modifier.testTag("$tag-credit-add"),
     ) { Text(HousekeepingConfigText.CREDIT_ADD) }
-    Text(HousekeepingConfigText.CREDITS_KEPT)
+    Text(
+        state.creditsNote.ifEmpty { HousekeepingConfigText.CREDITS_KEPT },
+        modifier = Modifier.testTag("$tag-credits-note"),
+    )
 }
 
 /** "Saída · prioridade 3 · exige inspeção · 2 créditos"; com o aviso dos tipos de UH sem crédito, pelo nome. */

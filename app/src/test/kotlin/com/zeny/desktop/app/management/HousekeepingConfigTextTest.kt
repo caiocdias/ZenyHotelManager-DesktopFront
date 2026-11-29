@@ -22,4 +22,10 @@ class HousekeepingConfigTextTest {
         assertNotNull(HousekeepingConfigText.refusal("SCHEDULED_CLEANING_LAST_DONE_IN_FUTURE"))
         assertNull(HousekeepingConfigText.refusal("TRANSACTION_CODE_ALREADY_IN_USE"))
     }
+
+    @Test
+    fun scheduleDateShowsTheServerTextWhenItIsNotADate() {
+        assertEquals("17/11/2026", scheduleDateText("2026-11-17"))
+        assertEquals("ontem", scheduleDateText("ontem"))
+    }
 }

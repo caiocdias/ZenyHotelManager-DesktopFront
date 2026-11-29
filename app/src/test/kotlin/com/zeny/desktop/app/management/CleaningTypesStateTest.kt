@@ -14,7 +14,8 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CleaningTypesStateTest {
-    private val manage = setOf(HOUSEKEEPING_CONFIG_READ, HOUSEKEEPING_CONFIG_MANAGE, CHECKLIST_TEMPLATES_READ)
+    private val manage =
+        setOf(HOUSEKEEPING_CONFIG_READ, HOUSEKEEPING_CONFIG_MANAGE, CHECKLIST_TEMPLATES_READ, ROOMS_REGISTRY_READ)
 
     private fun TestScope.state(
         source: FakeHousekeepingConfigSource,
@@ -467,11 +468,80 @@ class CleaningTypesStateTest {
         runTest {
             val source = FakeHousekeepingConfigSource()
             val state = state(source)
-            source.failWith = ApiError.Problem(403, "FORBIDDEN", null, emptyList())
+            val forbidden = state.problem(403, "FORBIDDEN")
+            source.failWith = forbidden
             state.fillNew()
             state.save()
             runCurrent()
             assertTrue(state.formOpen)
+            assertEquals(forbidden.userMessage, state.message)
+            assertEquals(false, state.message.orEmpty().contains("FORBIDDEN"), "o código cru não aparece")
             assertEquals(false, state.message.isNullOrBlank())
+        }
+
+    @Test
+    fun failingRoomTypesKeepsTemplatesAndSendsTheReadCreditsBack() =
+        runTest {
+            val source = FakeHousekeepingConfigSource()
+            source.roomTypesFailWith = ApiError.Network(java.io.IOException("fora"))
+            source.types[0] =
+                cleaningTypeResponse(credits = listOf(ROOM_TYPE_STANDARD to 3), template = TEMPLATE_CLEANING)
+            val state = state(source)
+            assertEquals(listOf(TEMPLATE_CLEANING, TEMPLATE_OTHER), state.templates.map { it.id.toString() })
+            assertEquals(HousekeepingConfigText.CREDITS_UNAVAILABLE, state.creditsNote)
+            state.edit(source.types.first())
+            runCurrent()
+            state.save()
+            runCurrent()
+            assertEquals(
+                listOf(ROOM_TYPE_STANDARD to 3),
+                source.updates
+                    .single()
+                    .third.credits
+                    .map { it.roomTypeId to it.credits },
+            )
+        }
+
+    @Test
+    fun withoutRoomsReadTheRoomTypesAreNotAskedAndTheNoteSaysWhy() =
+        runTest {
+            val source = FakeHousekeepingConfigSource()
+            val state =
+                state(source, setOf(HOUSEKEEPING_CONFIG_READ, HOUSEKEEPING_CONFIG_MANAGE, CHECKLIST_TEMPLATES_READ))
+            assertEquals(0, source.roomTypeReads)
+            assertEquals(HousekeepingConfigText.CREDITS_NO_READ, state.creditsNote)
+            assertEquals(2, state.templates.size)
+        }
+
+    @Test
+    fun creditForAHiddenRoomTypeIsRefusedAsRepeated() =
+        runTest {
+            val source = FakeHousekeepingConfigSource()
+            source.types[0] = cleaningTypeResponse(credits = listOf(ROOM_TYPE_OLD to 9))
+            val state = state(source)
+            state.edit(source.types.first())
+            runCurrent()
+            state.addCreditRow()
+            state.chooseCreditRoomType(0, ROOM_TYPE_OLD)
+            state.typeCredit(0, "2")
+            state.save()
+            assertEquals(HousekeepingConfigText.CREDIT_ROOM_TYPE_REPEATED, state.fieldErrors["credits"])
+            assertTrue(source.updates.isEmpty())
+        }
+
+    @Test
+    fun missingCreditNamesFallBackToTheShortIdWithoutRoomTypes() =
+        runTest {
+            val source = FakeHousekeepingConfigSource()
+            source.roomTypesFailWith = ApiError.Network(java.io.IOException("fora"))
+            val state = state(source)
+            val turndown = source.types.first { it.id.toString() == CLEANING_TYPE_TURNDOWN }
+            assertEquals(
+                listOf(
+                    HousekeepingConfigText.shortId(ROOM_TYPE_STANDARD),
+                    HousekeepingConfigText.shortId(ROOM_TYPE_SUITE),
+                ),
+                state.missingCreditNames(turndown),
+            )
         }
 }

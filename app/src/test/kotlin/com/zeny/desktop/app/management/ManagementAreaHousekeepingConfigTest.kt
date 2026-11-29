@@ -64,7 +64,13 @@ class ManagementAreaHousekeepingConfigTest {
     fun creatingATypeFromTheTabSendsItOnce() =
         runComposeUiTest {
             val config = FakeHousekeepingConfigSource()
-            val permissions = setOf(HOUSEKEEPING_CONFIG_READ, HOUSEKEEPING_CONFIG_MANAGE, CHECKLIST_TEMPLATES_READ)
+            val permissions =
+                setOf(
+                    HOUSEKEEPING_CONFIG_READ,
+                    HOUSEKEEPING_CONFIG_MANAGE,
+                    CHECKLIST_TEMPLATES_READ,
+                    ROOMS_REGISTRY_READ,
+                )
             setContent { ZenyTheme { ManagementArea(connection(config), "s-1", permissions, {}) } }
             waitForIdle()
             onNodeWithTag("cleaning-types-create").performClick()

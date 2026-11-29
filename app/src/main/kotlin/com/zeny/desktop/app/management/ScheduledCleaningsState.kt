@@ -91,6 +91,10 @@ class ScheduledCleaningsState(
     private var areas by mutableStateOf<List<AreaResponse>>(emptyList())
     private var operationalDate: LocalDate? = null
 
+    /** `false` quando a leitura dos tipos de limpeza falhou: o formulário não tem o que oferecer e diz por quê. */
+    var typesRead by mutableStateOf(true)
+        private set
+
     /** Lê as UHs e as áreas: exige `rooms.registry.read`; sem ela, o local fica pelo identificador curto. */
     val canListLocations = ROOMS_REGISTRY_READ in permissions
 
@@ -153,7 +157,9 @@ class ScheduledCleaningsState(
     }
 
     override suspend fun loadChoices() {
-        allTypes = readOr(emptyList()) { source.cleaningTypes() }
+        val types = readOr<List<CleaningTypeResponse>?>(null) { source.cleaningTypes() }
+        typesRead = types != null
+        allTypes = types.orEmpty()
         operationalDate = readOr(null) { source.operationalDate() }
         if (canListLocations) {
             rooms = readOr(emptyList()) { source.rooms() }

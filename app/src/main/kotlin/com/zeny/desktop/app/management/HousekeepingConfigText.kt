@@ -31,6 +31,8 @@ object HousekeepingConfigText {
     const val TEMPLATE_UNLISTED = "Modelo vinculado (fora da lista)"
     const val TEMPLATE_NO_READ =
         "Sem permissão para ver os modelos de checklist: o vínculo atual fica como está e não pode ser trocado."
+    const val TEMPLATES_UNAVAILABLE =
+        "Não foi possível ler os modelos de checklist: o vínculo atual fica como está. Recarregue a aba."
     const val TEMPLATE_NO_OPTIONS = "Nenhum modelo de governança publicado."
 
     const val CREDITS = "Créditos por tipo de UH (1 a 100)"
@@ -42,6 +44,12 @@ object HousekeepingConfigText {
     const val CREDIT_ROOM_TYPE_REQUIRED = "Escolha o tipo de UH de cada crédito."
     const val CREDIT_ROOM_TYPE_REPEATED = "Cada tipo de UH só pode aparecer uma vez nos créditos."
     const val CREDITS_TOO_MANY = "Os créditos vão até 200 linhas."
+    const val CREDITS_NO_READ =
+        "Sem permissão para ver os tipos de UH: os créditos lidos ficam como estão e não dá para trocar o tipo de UH."
+    const val CREDITS_UNAVAILABLE =
+        "Não foi possível ler os tipos de UH: os créditos lidos ficam como estão. Recarregue a aba para tentar de novo."
+    const val CLEANING_TYPES_UNAVAILABLE =
+        "Não foi possível ler os tipos de limpeza: não dá para escolher o tipo. Recarregue a aba para tentar de novo."
     const val CREDITS_KEPT = "Os créditos de tipos de UH inativos ficam como estão."
 
     const val INSPECTION_SHORT = "exige inspeção"
