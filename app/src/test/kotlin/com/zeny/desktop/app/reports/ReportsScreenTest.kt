@@ -4,6 +4,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -43,6 +44,28 @@ class ReportsScreenTest {
         }
 
     @Test
+    fun periodScreensShowTheReportsAndTheSaveButtons() =
+        runComposeUiTest {
+            setContent {
+                val scope = rememberCoroutineScope()
+                val export = FileExport(SaveLocationChooser { null }, Dispatchers.Unconfined, Dispatchers.Unconfined)
+                val housekeeping = remember { housekeepingReportState(source, scope, date(11, 28), export) }
+                val maintenance = remember { maintenanceReportState(source, scope, date(11, 28), export) }
+                ZenyTheme {
+                    HousekeepingReportScreen(housekeeping)
+                    MaintenanceReportScreen(maintenance)
+                }
+            }
+            waitForIdle()
+
+            onNodeWithTag("reports-housekeeping-from").assertTextContains("01/11/2026")
+            onNodeWithTag("reports-housekeeping-attendant-0").assertTextEquals("Maria Souza · UHs: 12 · Créditos: 15")
+            onNodeWithTag("reports-housekeeping-save-csv").assertTextEquals("Salvar CSV")
+            onNodeWithTag("reports-maintenance-cost-3").assertTextEquals("Total: R$ 1.234,56")
+            onNodeWithTag("reports-maintenance-save-xlsx").assertTextEquals("Salvar XLSX")
+        }
+
+    @Test
     fun archiveScreenShowsTheEmptyMessage() =
         runComposeUiTest {
             setContent {
@@ -79,7 +102,7 @@ class ReportsScreenTest {
             ReportSection.visible(setOf(ARCHIVE_READ, DASHBOARD_READ)),
         )
         assertEquals(
-            listOf("Painel do dia", "Arquivo do fechamento"),
+            listOf("Painel do dia", "Governança", "Manutenção", "Arquivo do fechamento"),
             ReportSection.entries.map { it.label },
         )
     }

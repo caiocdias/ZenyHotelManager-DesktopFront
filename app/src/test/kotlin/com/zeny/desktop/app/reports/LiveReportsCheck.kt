@@ -7,6 +7,7 @@ import com.zeny.desktop.app.session.CoreConnection
 import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
@@ -97,6 +98,57 @@ class LiveReportsCheck {
                     runBlocking(ui) {
                         panel.close()
                         archive.close()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun periodReportStatesMatchTheDirectFacade() {
+        assumeTrue(System.getenv("ZENY_LIVE_REPORTS") == "1", "sem ZENY_LIVE_REPORTS=1: verificação real pulada")
+        withAdmin { core, connection ->
+            val source = assertNotNull(connection.reportsSource())
+            val today = runBlocking { core.hotel.businessDate() }
+            val start = BusinessDate(today.value.withDayOfMonth(1))
+            withUi { ui, scope ->
+                val housekeeping = runBlocking(ui) { housekeepingReportState(source, scope, today) }
+                val maintenance = runBlocking(ui) { maintenanceReportState(source, scope, today) }
+                try {
+                    awaitOn(ui) { housekeeping.view != null || housekeeping.error != null }
+                    awaitOn(ui) { maintenance.view != null || maintenance.error != null }
+                    assertNull(runBlocking(ui) { housekeeping.error }, "a governança falhou")
+                    assertNull(runBlocking(ui) { maintenance.error }, "a manutenção falhou")
+                    val directHousekeeping = runBlocking { core.reports.housekeeping(start, today) }
+                    val directMaintenance = runBlocking { core.reports.maintenance(start, today) }
+                    val names = runBlocking { source.employeeNames() }
+                    val shownHousekeeping = assertNotNull(runBlocking(ui) { housekeeping.view })
+                    assertEquals(
+                        housekeepingView(
+                            directHousekeeping,
+                            names,
+                            runBlocking { source.cleaningTypeNames() },
+                            runBlocking { source.roomTypeNames() },
+                        ),
+                        shownHousekeeping,
+                    )
+                    assertEquals(maintenanceView(directMaintenance), runBlocking(ui) { maintenance.view })
+
+                    runBlocking(ui) {
+                        housekeeping.from = ReportsText.date(today)
+                        housekeeping.to = ReportsText.date(BusinessDate(today.value.minusDays(1)))
+                        housekeeping.apply()
+                    }
+                    awaitOn(ui) { housekeeping.error != null }
+                    assertEquals(
+                        ApiError.Problem(400, "REPORT_PERIOD_INVALID", null, emptyList()).userMessage,
+                        runBlocking(ui) { housekeeping.error },
+                    )
+                    println("LiveReportsCheck: governança e manutenção de ${start.toApi()} a ${today.toApi()} iguais")
+                } finally {
+                    runBlocking(ui) {
+                        housekeeping.close()
+                        maintenance.close()
                     }
                 }
             }

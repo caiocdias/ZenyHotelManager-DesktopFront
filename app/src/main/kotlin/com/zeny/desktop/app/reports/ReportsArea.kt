@@ -50,6 +50,8 @@ enum class ReportSection(
     val tag: String,
 ) {
     DAY_PANEL(ReportsText.SECTION_DAY_PANEL, "reporting.dashboard.read", "reports-tab-day-panel"),
+    HOUSEKEEPING(ReportsText.SECTION_HOUSEKEEPING, "reporting.housekeeping.read", "reports-tab-housekeeping"),
+    MAINTENANCE(ReportsText.SECTION_MAINTENANCE, "reporting.maintenance.read", "reports-tab-maintenance"),
     ARCHIVE(ReportsText.SECTION_ARCHIVE, "reporting.archive.read", "reports-tab-archive"),
     ;
 
@@ -60,8 +62,8 @@ enum class ReportSection(
 }
 
 /**
- * A área "Relatórios": o "Painel do dia" (`reporting.dashboard.read`) e o "Arquivo do fechamento"
- * (`reporting.archive.read`); a primeira seção visível é a padrão. Os estados nascem com a chave da porta e do
+ * A área "Relatórios": o "Painel do dia", "Governança", "Manutenção" e o "Arquivo do fechamento", cada um só com
+ * a leitura dele (`reporting.*.read`); a primeira seção visível é a padrão. Os estados nascem com a chave da porta e do
  * [sessionId] da casca e fecham ao sair da área, da casca ou da sessão. A data do arquivo começa na data operacional
  * anterior à de hoje ([businessDate], `dd/MM/aaaa`, a do topo da casca). Enquanto a sessão ativa da conexão não é a
  * [sessionId] da casca, o quadro fica vazio; sem a porta, só o aviso.
@@ -83,37 +85,68 @@ fun ReportsArea(
         }
 
         sessionId != null && sessionId == activeSessionId -> {
-            val window = LocalWindowFrame.current
-            val sections = ReportSection.visible(permissions)
-            val panel =
-                remember(source, sessionId, permissions) {
-                    if (ReportSection.DAY_PANEL in sections) {
-                        DayPanelState(source, scope, fileExport(window, "Salvar o painel do dia"))
-                    } else {
-                        null
-                    }
-                }
-            DisposableEffect(panel) { onDispose { panel?.close() } }
-            val archive =
-                remember(source, sessionId, permissions) {
-                    if (ReportSection.ARCHIVE in sections) {
-                        ArchiveState(source, scope, dayBefore(businessDate)) { id, code ->
-                            archiveViewer(source, id, code, scope, window)
-                        }
-                    } else {
-                        null
-                    }
-                }
-            DisposableEffect(archive) { onDispose { archive?.close() } }
-            ReportTabs(sessionId, sections) { section ->
-                when (section) {
-                    ReportSection.DAY_PANEL -> panel?.let { DayPanelScreen(it) }
-                    ReportSection.ARCHIVE -> archive?.let { ArchiveScreen(it) }
-                }
-            }
+            ReportsSections(source, sessionId, permissions, businessDate, scope)
         }
     }
 }
+
+/** As abas da sessão ativa: cada seção visível ganha o estado dela, fechado ao sair. */
+@Composable
+private fun ReportsSections(
+    source: ReportsSource,
+    sessionId: String,
+    permissions: Set<String>,
+    businessDate: String,
+    scope: CoroutineScope,
+) {
+    val window = LocalWindowFrame.current
+    val sections = ReportSection.visible(permissions)
+    val today = remember(businessDate) { businessDateOf(businessDate) }
+    val key = Triple(source, sessionId, permissions)
+    val panel =
+        rememberSection(key, ReportSection.DAY_PANEL in sections, DayPanelState::close) {
+            DayPanelState(source, scope, fileExport(window, "Salvar o painel do dia"))
+        }
+    val housekeeping =
+        rememberSection(key, ReportSection.HOUSEKEEPING in sections, PeriodReportState<HousekeepingView>::close) {
+            housekeepingReportState(source, scope, today, fileExport(window, "Salvar o relatório de governança"))
+        }
+    val maintenance =
+        rememberSection(key, ReportSection.MAINTENANCE in sections, PeriodReportState<MaintenanceView>::close) {
+            maintenanceReportState(source, scope, today, fileExport(window, "Salvar o relatório de manutenção"))
+        }
+    val archive =
+        rememberSection(key, ReportSection.ARCHIVE in sections, ArchiveState::close) {
+            ArchiveState(source, scope, dayBefore(businessDate)) { id, code ->
+                archiveViewer(source, id, code, scope, window)
+            }
+        }
+    ReportTabs(sessionId, sections) { section ->
+        when (section) {
+            ReportSection.DAY_PANEL -> panel?.let { DayPanelScreen(it) }
+            ReportSection.HOUSEKEEPING -> housekeeping?.let { HousekeepingReportScreen(it) }
+            ReportSection.MAINTENANCE -> maintenance?.let { MaintenanceReportScreen(it) }
+            ReportSection.ARCHIVE -> archive?.let { ArchiveScreen(it) }
+        }
+    }
+}
+
+/** O estado de uma seção, criado só se ela [present] e fechado ao sair; recriado quando a [key] muda. */
+@Composable
+private fun <S : Any> rememberSection(
+    key: Any,
+    present: Boolean,
+    close: (S) -> Unit,
+    create: () -> S,
+): S? {
+    val state = remember(key) { if (present) create() else null }
+    DisposableEffect(state) { onDispose { state?.let(close) } }
+    return state
+}
+
+/** A data operacional [businessDate] (`dd/MM/aaaa`); `null` se o texto não é uma data. */
+internal fun businessDateOf(businessDate: String): BusinessDate? =
+    (DateInput.parse(businessDate) as? InputResult.Valid)?.value
 
 /** A data operacional anterior à [businessDate] (`dd/MM/aaaa`); `null` se o texto não é uma data. */
 internal fun dayBefore(businessDate: String): BusinessDate? =

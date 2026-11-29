@@ -106,6 +106,7 @@ import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.HotelInput
 import com.zeny.desktop.core.facade.HotelVersion
+import com.zeny.desktop.core.facade.HousekeepingReport
 import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.LateCheckOutQuote
@@ -113,6 +114,7 @@ import com.zeny.desktop.core.facade.LocationHistoryEntry
 import com.zeny.desktop.core.facade.LogoUpload
 import com.zeny.desktop.core.facade.LostAndFoundItem
 import com.zeny.desktop.core.facade.LostAndFoundRequest
+import com.zeny.desktop.core.facade.MaintenanceReport
 import com.zeny.desktop.core.facade.Me
 import com.zeny.desktop.core.facade.NewGuest
 import com.zeny.desktop.core.facade.NewTrace
@@ -642,6 +644,25 @@ class CoreConnection(
                 request: ExportRequest,
                 format: ExportFormat,
             ): ExportFile = core.reports.export(request, format)
+
+            override suspend fun housekeeping(
+                from: BusinessDate,
+                to: BusinessDate,
+            ): HousekeepingReport = core.reports.housekeeping(from, to)
+
+            override suspend fun maintenance(
+                from: BusinessDate,
+                to: BusinessDate,
+            ): MaintenanceReport = core.reports.maintenance(from, to)
+
+            override suspend fun cleaningTypeNames(): Map<String, String> =
+                core.housekeeping.cleaningTypes().associate { it.id to it.name }
+
+            override suspend fun roomTypeNames(): Map<String, String> =
+                core.rooms.roomTypes().associate { it.id.toString() to it.name }
+
+            override suspend fun employeeNames(): Map<String, String> =
+                core.staff.employees().associate { it.id to it.name }
 
             override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
         }
