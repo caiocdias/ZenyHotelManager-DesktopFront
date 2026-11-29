@@ -108,12 +108,14 @@ private fun <R : Any, I : Any> Toolbar(
                 modifier = Modifier.testTag("${texts.tag}-create"),
             ) { Text(texts.newLabel) }
         }
-        Checkbox(
-            checked = state.showInactive,
-            onCheckedChange = { state.showInactive = it },
-            modifier = Modifier.testTag("${texts.tag}-show-inactive"),
-        )
-        Text(RoomRegistryText.SHOW_INACTIVE)
+        if (state.supportsDeactivation) {
+            Checkbox(
+                checked = state.showInactive,
+                onCheckedChange = { state.showInactive = it },
+                modifier = Modifier.testTag("${texts.tag}-show-inactive"),
+            )
+            Text(RoomRegistryText.SHOW_INACTIVE)
+        }
     }
 }
 
@@ -150,7 +152,7 @@ private fun <R : Any, I : Any> List(
                     modifier = Modifier.testTag("${texts.tag}-edit-$id"),
                 ) { Text(RoomRegistryText.EDIT) }
             }
-            if (state.canManage) {
+            if (state.canManage && state.supportsDeactivation) {
                 OutlinedButton(
                     onClick = { state.askToggle(item) },
                     enabled = !state.saving,

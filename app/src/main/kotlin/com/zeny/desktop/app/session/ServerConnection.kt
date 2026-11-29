@@ -31,6 +31,7 @@ import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
 import com.zeny.desktop.app.management.RateRegistrySource
 import com.zeny.desktop.app.management.RoomRegistrySource
+import com.zeny.desktop.app.management.StaffConfigSource
 import com.zeny.desktop.app.management.childBandsOf
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
@@ -178,6 +179,8 @@ import com.zeny.desktop.core.facade.ScheduledCleaningInput
 import com.zeny.desktop.core.facade.ScheduledCleaningUpdateInput
 import com.zeny.desktop.core.facade.SeasonInput
 import com.zeny.desktop.core.facade.SensitiveDataInput
+import com.zeny.desktop.core.facade.ShiftInput
+import com.zeny.desktop.core.facade.ShiftUpdateInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.facade.TaskRequest
@@ -223,6 +226,7 @@ import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
+import com.zeny.desktop.sdk.model.DepartmentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
@@ -272,6 +276,7 @@ import com.zeny.desktop.sdk.model.RoutingRuleResponse
 import com.zeny.desktop.sdk.model.ScheduledCleaningResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.SessionResponse
+import com.zeny.desktop.sdk.model.ShiftResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
 import com.zeny.desktop.sdk.model.TraceResponse
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
@@ -434,6 +439,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os tipos de limpeza e as faxinas programadas; `null` quando a conexão não os oferece. */
     fun housekeepingConfigSource(): HousekeepingConfigSource? = null
+
+    /** Os setores e os turnos; `null` quando a conexão não os oferece. */
+    fun staffConfigSource(): StaffConfigSource? = null
 
     /** Os modelos de checklist; `null` quando a conexão não os oferece. */
     fun checklistConfigSource(): ChecklistConfigSource? = null
@@ -2169,6 +2177,40 @@ class CoreConnection(
 
     /** Os tipos de limpeza e as faxinas sobre `core.housekeepingConfig` (UHs e áreas, sobre `core.roomRegistry`). */
     override fun housekeepingConfigSource(): HousekeepingConfigSource = housekeepingConfig
+
+    private val staffConfig =
+        object : StaffConfigSource {
+            private val config = core.staffConfig
+
+            override suspend fun departments(): List<DepartmentResponse> = config.departments()
+
+            override suspend fun department(id: String): RegistryVersion<DepartmentResponse> = config.department(id)
+
+            override suspend fun createDepartment(name: String): RegistryVersion<DepartmentResponse> =
+                config.createDepartment(name)
+
+            override suspend fun updateDepartment(
+                id: String,
+                etag: String,
+                name: String,
+            ): RegistryVersion<DepartmentResponse> = config.updateDepartment(id, etag, name)
+
+            override suspend fun shifts(departmentId: String?): List<ShiftResponse> = config.shifts(departmentId)
+
+            override suspend fun shift(id: String): RegistryVersion<ShiftResponse> = config.shift(id)
+
+            override suspend fun createShift(input: ShiftInput): RegistryVersion<ShiftResponse> =
+                config.createShift(input)
+
+            override suspend fun updateShift(
+                id: String,
+                etag: String,
+                input: ShiftUpdateInput,
+            ): RegistryVersion<ShiftResponse> = config.updateShift(id, etag, input)
+        }
+
+    /** Os setores e os turnos sobre `core.staffConfig`. */
+    override fun staffConfigSource(): StaffConfigSource = staffConfig
 
     private val checklistConfig =
         object : ChecklistConfigSource {

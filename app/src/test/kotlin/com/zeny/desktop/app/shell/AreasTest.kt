@@ -188,6 +188,14 @@ class AreasTest {
     }
 
     @Test
+    fun eachStaffManagePermissionAloneOpensManagement() {
+        listOf("staff.employees.manage", "staff.schedule.manage").forEach {
+            assertEquals(listOf(Area.MANAGEMENT), ids(visibleAreas(setOf(it), IMPLEMENTED_AREAS, devMode = false)), it)
+            assertTrue(it in Area.MANAGEMENT.permissions)
+        }
+    }
+
+    @Test
     fun housekeepingConfigManageAloneOpensManagement() {
         assertEquals(
             listOf(Area.MANAGEMENT),

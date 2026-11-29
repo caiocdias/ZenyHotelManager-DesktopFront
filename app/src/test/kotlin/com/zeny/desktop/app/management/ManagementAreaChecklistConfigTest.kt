@@ -26,7 +26,7 @@ class ManagementAreaChecklistConfigTest {
         ) { _, method, _ ->
             when (method.name) {
                 "getState" -> flow
-                "hotelSettingsSource", "roomRegistrySource" -> null
+                "hotelSettingsSource", "roomRegistrySource", "staffConfigSource" -> null
                 "checklistConfigSource" -> config
                 "close" -> Unit
                 else -> error("chamada inesperada: ${method.name}")
