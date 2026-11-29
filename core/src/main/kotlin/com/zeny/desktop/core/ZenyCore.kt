@@ -35,6 +35,7 @@ import com.zeny.desktop.core.facade.RateCatalogFacade
 import com.zeny.desktop.core.facade.RatePricingFacade
 import com.zeny.desktop.core.facade.RateRegistryFacade
 import com.zeny.desktop.core.facade.RatesFacade
+import com.zeny.desktop.core.facade.ReportsFacade
 import com.zeny.desktop.core.facade.ReservationsFacade
 import com.zeny.desktop.core.facade.RoomBlocksFacade
 import com.zeny.desktop.core.facade.RoomInventoryFacade
@@ -157,6 +158,7 @@ class ZenyCore internal constructor(
     val checklistReports: ChecklistReportsFacade = ChecklistReportsFacade(sdkApis.checklists, sdkExecutor)
     val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
     val staff: StaffFacade = StaffFacade(sdkApis.staff, sdkExecutor)
+    val reports: ReportsFacade = ReportsFacade(sdkApis.reporting, sdkApis.files, sdkExecutor)
     val endOfDay: EndOfDayFacade = EndOfDayFacade(sdkApis.reporting, sdkApis.endOfDay, sdkExecutor)
     val housekeeping: HousekeepingTasksFacade =
         HousekeepingTasksFacade(sdkApis.housekeeping, sdkApis.rooms, sdkExecutor)

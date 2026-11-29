@@ -14,7 +14,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.uuid.Uuid
 
 /** Teto de um PDF do servidor: acima disso a resposta não é a ficha, a confirmação nem o extrato da conta. */
-private const val MAX_PDF_BYTES = 20L * 1024 * 1024
+internal const val MAX_PDF_BYTES = 20L * 1024 * 1024
 private val PDF_MAGIC = "%PDF-".encodeToByteArray()
 private const val PDF_EXTENSION = ".pdf"
 private const val PERCENT_ESCAPE_LENGTH = 2
@@ -89,22 +89,27 @@ class DocumentsFacade internal constructor(
 
     private fun reservationUuid(reservationId: String): Uuid =
         Uuid.parseOrNull(reservationId) ?: throw IllegalArgumentException("id de reserva inválido")
-
-    /** Tipo `application/pdf`, assinatura `%PDF-` e corpo não vazio; senão `IncompatibleResponse`, sem os bytes. */
-    private fun pdfOf(response: BinaryResponse): PdfDocument {
-        val typeOk =
-            response.contentType
-                ?.takeIf(::wellFormedParameters)
-                ?.let { runCatching { ContentType.parse(it) }.getOrNull() }
-                ?.match(ContentType.Application.Pdf) == true
-        val magicOk =
-            response.bytes.size >= PDF_MAGIC.size && PDF_MAGIC.indices.all { response.bytes[it] == PDF_MAGIC[it] }
-        if (!typeOk || !magicOk) {
-            throw ApiError.IncompatibleResponse(ResponseFormatException(IllegalStateException("não é um PDF")))
-        }
-        return PdfDocument(response.bytes, fileNameOf(response.contentDisposition))
-    }
 }
+
+/** Tipo `application/pdf`, assinatura `%PDF-` e corpo não vazio; senão `IncompatibleResponse`, sem os bytes. */
+internal fun pdfOf(response: BinaryResponse): PdfDocument {
+    val magicOk =
+        response.bytes.size >= PDF_MAGIC.size && PDF_MAGIC.indices.all { response.bytes[it] == PDF_MAGIC[it] }
+    if (!mediaTypeMatches(response.contentType, ContentType.Application.Pdf) || !magicOk) {
+        throw ApiError.IncompatibleResponse(ResponseFormatException(IllegalStateException("não é um PDF")))
+    }
+    return PdfDocument(response.bytes, fileNameOf(response.contentDisposition))
+}
+
+/** O `Content-Type` bem formado (parâmetros com nome e `=`) que casa com [expected], com ou sem `charset`. */
+internal fun mediaTypeMatches(
+    header: String?,
+    expected: ContentType,
+): Boolean =
+    header
+        ?.takeIf(::wellFormedParameters)
+        ?.let { runCatching { ContentType.parse(it) }.getOrNull() }
+        ?.match(expected) == true
 
 /** Cada parâmetro depois do `;` precisa de nome e de `=`: o parser do Ktor deixa passar `; =`. */
 private fun wellFormedParameters(header: String): Boolean =
