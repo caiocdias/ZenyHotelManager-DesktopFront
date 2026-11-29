@@ -59,21 +59,28 @@ data class BlockReservationInput(
     val childAges: List<Int>,
     val specialRequests: String?,
     val guestId: String?,
-)
+) {
+    // Dado pessoal (idades das crianças, pedidos e hóspede): nunca em log nem em mensagem.
+    override fun toString(): String = "BlockReservationInput(roomTypeId=$roomTypeId, $arrival..$departure)"
+}
 
 /** O pick-up de uma reserva: [holderGuestId] `null` deixa o titular do bloqueio (obrigatório no de empresa). */
 data class BlockPickUpInput(
     val holderGuestId: String?,
     val origin: String,
     val reservation: BlockReservationInput,
-)
+) {
+    override fun toString(): String = "BlockPickUpInput(origin=$origin)"
+}
 
 /** A rooming list: de 1 a 30 reservas criadas numa só reserva agrupadora, tudo ou nada. */
 data class RoomingListInput(
     val holderGuestId: String?,
     val origin: String,
     val reservations: List<BlockReservationInput>,
-)
+) {
+    override fun toString(): String = "RoomingListInput(origin=$origin, reservations=${reservations.size})"
+}
 
 /**
  * Os bloqueios de grupo: a lista por cursor (do mais novo ao mais antigo), a leitura com o `ETag` (sem ele,

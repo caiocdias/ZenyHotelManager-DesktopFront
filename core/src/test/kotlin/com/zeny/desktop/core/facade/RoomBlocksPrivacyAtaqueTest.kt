@@ -7,7 +7,6 @@ import com.zeny.desktop.core.http.Intent
 import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.runBlocking
 import java.time.LocalDate
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -27,7 +26,6 @@ class RoomBlocksPrivacyAtaqueTest {
             guest,
         )
 
-    @Ignore("DEFEITO: BlockReservationInput é data class sem toString próprio e imprime specialRequests e childAges")
     @Test
     fun reservationInputToStringHidesSpecialRequestsAndChildAges() {
         val text = stay.toString()
@@ -35,7 +33,6 @@ class RoomBlocksPrivacyAtaqueTest {
         assertFalse("[7, 13]" in text, text)
     }
 
-    @Ignore("DEFEITO: BlockPickUpInput e RoomingListInput imprimem a reserva (specialRequests e childAges) no toString")
     @Test
     fun pickUpAndRoomingListInputsToStringHideTheReservationData() {
         val texts =
