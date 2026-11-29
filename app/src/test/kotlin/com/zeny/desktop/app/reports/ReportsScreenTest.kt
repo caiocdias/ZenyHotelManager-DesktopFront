@@ -1,0 +1,86 @@
+package com.zeny.desktop.app.reports
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.v2.runComposeUiTest
+import com.zeny.desktop.app.reception.PdfKind
+import com.zeny.desktop.app.reception.RegistrationCardState
+import com.zeny.desktop.app.reception.RegistrationCards
+import com.zeny.desktop.design.export.FileExport
+import com.zeny.desktop.design.pdf.SaveLocationChooser
+import com.zeny.desktop.design.theme.ZenyTheme
+import kotlinx.coroutines.Dispatchers
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** As seções da área "Relatórios" seguem as permissões do usuário. */
+@OptIn(ExperimentalTestApi::class)
+class ReportsScreenTest {
+    private val source = FakeReportsSource()
+
+    @Test
+    fun dayPanelScreenShowsTheGridTheDaysAndTheSaveButtons() =
+        runComposeUiTest {
+            setContent {
+                val scope = rememberCoroutineScope()
+                val export = FileExport(SaveLocationChooser { null }, Dispatchers.Unconfined, Dispatchers.Unconfined)
+                val state = remember { DayPanelState(source, scope, export) }
+                DisposableEffect(state) { onDispose { state.close() } }
+                ZenyTheme { DayPanelScreen(state) }
+            }
+            waitForIdle()
+
+            onNodeWithTag("reports-room-1").assertTextEquals("25", "Ocupadas")
+            onNodeWithTag("reports-day-line-1").assertTextEquals(
+                "29/11/2026 · Chegadas: 3 · Saídas: 2 · Hospedados: 25 · Ocupação: —",
+            )
+            onNodeWithTag("reports-day-panel-save-csv").assertTextEquals("Salvar CSV")
+            onNodeWithTag("reports-day-panel-save-xlsx").assertTextEquals("Salvar XLSX")
+        }
+
+    @Test
+    fun archiveScreenShowsTheEmptyMessage() =
+        runComposeUiTest {
+            setContent {
+                val scope = rememberCoroutineScope()
+                val state =
+                    remember {
+                        ArchiveState(source, scope, date(11, 27)) { id, code ->
+                            RegistrationCardState(
+                                RegistrationCards { error("sem download") },
+                                scope,
+                                id,
+                                code,
+                                { _, _ -> error("sem documento") },
+                                { _, _ -> error("sem ações") },
+                                PdfKind.DAY_REPORT,
+                            )
+                        }
+                    }
+                DisposableEffect(state) { onDispose { state.close() } }
+                ZenyTheme { ArchiveScreen(state) }
+            }
+            waitForIdle()
+
+            onNodeWithTag("reports-archive-empty").assertTextEquals("Nenhum documento arquivado nesta data.")
+        }
+
+    @Test
+    fun sectionsFollowPermissions() {
+        assertEquals(emptyList(), ReportSection.visible(setOf("reporting.pending.read")))
+        assertEquals(listOf(ReportSection.DAY_PANEL), ReportSection.visible(setOf(DASHBOARD_READ)))
+        assertEquals(listOf(ReportSection.ARCHIVE), ReportSection.visible(setOf(ARCHIVE_READ)))
+        assertEquals(
+            listOf(ReportSection.DAY_PANEL, ReportSection.ARCHIVE),
+            ReportSection.visible(setOf(ARCHIVE_READ, DASHBOARD_READ)),
+        )
+        assertEquals(
+            listOf("Painel do dia", "Arquivo do fechamento"),
+            ReportSection.entries.map { it.label },
+        )
+    }
+}

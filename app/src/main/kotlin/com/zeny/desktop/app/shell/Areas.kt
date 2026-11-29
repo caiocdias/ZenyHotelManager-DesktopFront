@@ -16,6 +16,16 @@ enum class Area(
     CHECKLISTS("checklists", "Checklists", setOf("checklists.executions.read")),
     SCHEDULE("escala", "Escala", setOf("staff.schedule.read")),
     END_OF_DAY("fechamento", "Fechamento do dia", setOf("endofday.runs.read", "reporting.pending.read")),
+    REPORTS(
+        "relatorios",
+        "Relatórios",
+        setOf(
+            "reporting.dashboard.read",
+            "reporting.housekeeping.read",
+            "reporting.maintenance.read",
+            "reporting.archive.read",
+        ),
+    ),
     MANAGEMENT(
         "gestao",
         "Gestão",
@@ -40,7 +50,8 @@ enum class Area(
  * Áreas já construídas: a Recepção, com o painel do dia (M2), as Reservas, com a busca (M3), Contas e caixa, com o
  * turno de caixa (M4), os Hóspedes, com a busca e o perfil (M5), a Governança, com o mapa de UHs (E06) e as tarefas
  * do dia (M6 E09), os Checklists, com a execução (M6 E03), a Escala, com a escala do dia (M6 E06), e o Fechamento do
- * dia, com as pendências antes de fechar (M6 E08), e a Gestão, com as seções "Hotel" (M7 E06), "UHs" (M7 E01) e
+ * dia, com as pendências antes de fechar (M6 E08), os Relatórios, com o painel do dia e o arquivo do fechamento
+ * (M6 E13), e a Gestão, com as seções "Hotel" (M7 E06), "UHs" (M7 E01) e
  * "Financeiro" (M7 E07) e "Grupos" (M7 E04).
  */
 val IMPLEMENTED_AREAS: Set<Area> =
@@ -53,6 +64,7 @@ val IMPLEMENTED_AREAS: Set<Area> =
         Area.CHECKLISTS,
         Area.SCHEDULE,
         Area.END_OF_DAY,
+        Area.REPORTS,
         Area.MANAGEMENT,
     )
 

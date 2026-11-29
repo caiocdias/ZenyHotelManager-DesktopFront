@@ -50,6 +50,12 @@ enum class PdfKind(
         "Não foi possível abrir o extrato interno.",
         "A conta não foi encontrada. Atualize a conta.",
     ),
+    DAY_REPORT(
+        "Relatório do dia — ",
+        "relatorio-do-dia",
+        "Não foi possível abrir o relatório do dia.",
+        "O documento não foi encontrado. Atualize a lista.",
+    ),
 }
 
 /** O que o visualizador mostra: um documento já aberto (nunca vazio) e as ações de salvar e imprimir. */

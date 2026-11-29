@@ -249,7 +249,7 @@ class AreasTest {
             ids(visibleAreas(setOf("endofday.runs.execute"), Area.entries.toSet(), devMode = false)),
         )
         assertEquals(Area.SCHEDULE.ordinal + 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
-        assertEquals(Area.MANAGEMENT.ordinal - 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
+        assertEquals(Area.REPORTS.ordinal - 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
         assertEquals("fechamento", Area.END_OF_DAY.id)
         assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
     }
@@ -320,6 +320,7 @@ class AreasTest {
                 Area.CHECKLISTS,
                 Area.SCHEDULE,
                 Area.END_OF_DAY,
+                Area.REPORTS,
                 Area.MANAGEMENT,
             ),
             IMPLEMENTED_AREAS,

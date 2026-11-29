@@ -35,6 +35,7 @@ import com.zeny.desktop.app.reception.ReceptionSource
 import com.zeny.desktop.app.reception.RegistrationCards
 import com.zeny.desktop.app.reception.toGuestPick
 import com.zeny.desktop.app.reception.toHolderSummary
+import com.zeny.desktop.app.reports.ReportsSource
 import com.zeny.desktop.app.reservations.AvailabilitySource
 import com.zeny.desktop.app.reservations.NewReservationSource
 import com.zeny.desktop.app.reservations.PendingSource
@@ -54,6 +55,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.AppNotification
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.ApprovalInput
+import com.zeny.desktop.core.facade.ArchivedReport
 import com.zeny.desktop.core.facade.AreaInput
 import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
@@ -83,6 +85,7 @@ import com.zeny.desktop.core.facade.DamageReport
 import com.zeny.desktop.core.facade.DamageRequest
 import com.zeny.desktop.core.facade.DamageReview
 import com.zeny.desktop.core.facade.DayList
+import com.zeny.desktop.core.facade.DayPanel
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.DocumentQuery
@@ -298,6 +301,9 @@ interface ServerConnection : AutoCloseable {
 
     /** As pendências antes de fechar o dia e o fuso do hotel; `null` quando a conexão não os oferece. */
     fun endOfDaySource(): EndOfDaySource? = null
+
+    /** Os relatórios (painel do dia, arquivo do fechamento e exportações), ou nulo sem a porta nesta conexão. */
+    fun reportsSource(): ReportsSource? = null
 
     /** A busca de reservas; `null` quando a conexão não a oferece. */
     fun reservationSearchSource(): ReservationSearchSource? = null
@@ -623,6 +629,25 @@ class CoreConnection(
 
     /** O fechamento do dia sobre `core.endOfDay`, o dia do hotel sobre `core.hotel` e o stream, `core.realtime`. */
     override fun endOfDaySource(): EndOfDaySource = endOfDay
+
+    private val reports =
+        object : ReportsSource {
+            override suspend fun dayPanel(days: Int): DayPanel = core.reports.dayPanel(days)
+
+            override suspend fun archive(date: BusinessDate): List<ArchivedReport> = core.reports.archive(date)
+
+            override suspend fun archivedPdf(fileId: String): PdfDocument = core.reports.archivedPdf(fileId)
+
+            override suspend fun export(
+                request: ExportRequest,
+                format: ExportFormat,
+            ): ExportFile = core.reports.export(request, format)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** Os relatórios sobre `core.reports` e o fuso do hotel sobre `core.hotel`. */
+    override fun reportsSource(): ReportsSource = reports
 
     @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
     private val reception =
