@@ -63,7 +63,7 @@ private fun RegistryVersion<ChecklistTemplateResponse>.asRow() = RegistryVersion
 @Suppress("TooManyFunctions") // a base pede uma função por papel; o resto é o formulário
 class ChecklistTemplatesState(
     private val source: ChecklistConfigSource,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val permissions: Set<String>,
 ) : RegistryListState<ChecklistTemplateRow, ChecklistTemplateInput>(
         scope,
@@ -95,6 +95,10 @@ class ChecklistTemplatesState(
     var editorMessage by mutableStateOf<String?>(null)
         private set
 
+    /** As versões publicadas do modelo aberto, quando a pessoa as abriu; `null` fechadas. */
+    var versions by mutableStateOf<ChecklistVersionsState?>(null)
+        private set
+
     private var roomTypeNames by mutableStateOf<Map<String, String>?>(null)
     private var areaNames by mutableStateOf<Map<String, String>?>(null)
     private var cleaningTypeNames by mutableStateOf<Map<String, String>?>(null)
@@ -107,6 +111,9 @@ class ChecklistTemplatesState(
     /** O contexto do modelo aberto, em pt-BR (só leitura). */
     val readContextLabel: String get() = ChecklistConfigText.context(readTemplate?.context?.value)
 
+    /** Pode publicar: o formulário de um modelo ativo lido, fora de leitura, envio e `412`, com a permissão. */
+    val canPublish: Boolean get() = canSave && readTemplate?.active == true
+
     override val createdText = ChecklistConfigText.TEMPLATE_CREATED
     override val savedText = ChecklistConfigText.TEMPLATE_SAVED
     override val deactivatedText = ChecklistConfigText.TEMPLATE_DEACTIVATED
@@ -118,6 +125,42 @@ class ChecklistTemplatesState(
 
     fun chooseContext(context: ChecklistTemplateResponse.Context) {
         if (readTemplate == null) contextChoice = context
+    }
+
+    /**
+     * Publica o rascunho que se viu. Com alterações não salvas no formulário, não vai à rede: pede para salvar antes.
+     * Publica com o `ETag` do rascunho lido e relê o modelo (a resposta é a versão, não o modelo), que traz o `ETag`
+     * novo, a versão publicada e o fim de "alterações não publicadas".
+     */
+    fun publish() {
+        val read = readTemplate
+        if (read == null || !canPublish) return
+        if (draft.differsFrom(read)) {
+            message = ChecklistConfigText.PUBLISH_FIRST_SAVE
+            return
+        }
+        writeOpen(successText = { ChecklistConfigText.published(it.publishedVersion) }) { id, etag ->
+            source.publishTemplate(id, etag)
+            source.template(id).asRow()
+        }
+    }
+
+    /** Abre as versões publicadas do modelo aberto, só para leitura (precisa de `checklists.templates.read`). */
+    fun openVersions() {
+        val read = readTemplate ?: return
+        if (CHECKLIST_TEMPLATES_READ !in permissions && !canManage) return
+        versions?.close()
+        versions = ChecklistVersionsState(source, scope, read.id.toString())
+    }
+
+    fun closeVersions() {
+        versions?.close()
+        versions = null
+    }
+
+    override fun close() {
+        closeVersions()
+        super.close()
     }
 
     /** O resultado de uma operação do editor: a recusa local vira [editorMessage]; a que deu certo a apaga. */
@@ -221,6 +264,7 @@ class ChecklistTemplatesState(
     }
 
     override fun onFormClosed() {
+        closeVersions()
         readTemplate = null
         problems = emptyList()
         editorMessage = null

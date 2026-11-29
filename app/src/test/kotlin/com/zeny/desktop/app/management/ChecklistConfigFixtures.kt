@@ -8,6 +8,8 @@ import com.zeny.desktop.sdk.model.ChecklistItemDto
 import com.zeny.desktop.sdk.model.ChecklistSectionDto
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.ChoiceOptionDto
 import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.ItemActionDto
@@ -120,6 +122,9 @@ internal class FakeChecklistConfigSource : ChecklistConfigSource {
     val creates = mutableListOf<ChecklistTemplateInput>()
     val updates = mutableListOf<Triple<String, String, ChecklistTemplateInput>>()
     val toggles = mutableListOf<String>()
+    val publishes = mutableListOf<Pair<String, String>>()
+    val frozen = mutableMapOf<String, MutableList<ChecklistVersionResponse>>()
+    var versionReads = 0
     var gate: CompletableDeferred<Unit>? = null
     var failWith: Exception? = null
 
@@ -151,7 +156,13 @@ internal class FakeChecklistConfigSource : ChecklistConfigSource {
         updates += Triple(id, etag, input)
         failWith?.let { throw it }
         val old = templates.first { it.id.toString() == id }
-        val saved = old.copy(name = input.name, sections = input.sections, applicability = input.applicability)
+        val saved =
+            old.copy(
+                name = input.name,
+                sections = input.sections,
+                applicability = input.applicability,
+                hasUnpublishedChanges = true,
+            )
         templates.replaceAll { if (it.id == old.id) saved else it }
         return RegistryVersion(saved, "\"u${updates.size}\"")
     }
@@ -159,6 +170,55 @@ internal class FakeChecklistConfigSource : ChecklistConfigSource {
     override suspend fun deactivateTemplate(id: String): ChecklistTemplateResponse = toggle(id, false)
 
     override suspend fun reactivateTemplate(id: String): ChecklistTemplateResponse = toggle(id, true)
+
+    override suspend fun publishTemplate(
+        id: String,
+        etag: String,
+    ): ChecklistVersionResponse {
+        publishes += id to etag
+        gate?.await()
+        failWith?.let { throw it }
+        val old = templates.first { it.id.toString() == id }
+        val number = (old.publishedVersion as? Option.Some)?.value.let { (it ?: 0) + 1 }
+        val version =
+            ChecklistVersionResponse(
+                applicability = old.applicability,
+                context = ChecklistVersionResponse.Context.fromSerial(old.context.value),
+                id = Uuid.parse(TEMPLATE_NEW),
+                name = old.name,
+                number = number,
+                publishedAt = STAMP,
+                sections = old.sections,
+                templateId = old.id,
+            )
+        frozen.getOrPut(id) { mutableListOf() }.add(0, version)
+        templates.replaceAll {
+            if (it === old) {
+                old.copy(publishedVersion = Option.Some(number), hasUnpublishedChanges = false)
+            } else {
+                it
+            }
+        }
+        return version
+    }
+
+    override suspend fun versions(id: String): List<ChecklistVersionSummaryResponse> {
+        versionReads++
+        failWith?.let { throw it }
+        return frozen[id].orEmpty().map {
+            ChecklistVersionSummaryResponse(
+                id = it.id,
+                name = it.name,
+                number = it.number,
+                publishedAt = it.publishedAt,
+            )
+        }
+    }
+
+    override suspend fun version(
+        id: String,
+        number: Int,
+    ): ChecklistVersionResponse = frozen.getValue(id).first { it.number == number }
 
     override suspend fun roomTypes(): List<RoomTypeResponse> {
         roomTypeReads++

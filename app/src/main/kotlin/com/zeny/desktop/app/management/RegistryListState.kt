@@ -63,7 +63,7 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /** O resultado da última ação, já em pt-BR. */
     var message by mutableStateOf<String?>(null)
-        private set
+        protected set
 
     /** `412`: a aba oferece "Recarregar" e não regrava. */
     var staleOffered by mutableStateOf(false)
@@ -241,6 +241,37 @@ abstract class RegistryListState<R : Any, I : Any>(
                     message = savedText
                     refresh()
                 }
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                fail(e.asApiError())
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    /**
+     * Uma escrita do item aberto que não é o "Salvar" (publicar): um envio por vez, com o `ETag` lido. [block] faz a
+     * escrita e devolve o item relido (valor e `ETag` novos), que o formulário adota; [successText] diz o resultado.
+     * A falha (o `412` inclusive) segue o caminho do "Salvar".
+     */
+    protected fun writeOpen(
+        successText: (R) -> String,
+        block: suspend (id: String, etag: String) -> RegistryVersion<R>,
+    ) {
+        val target = editingId?.let { id -> etag?.let { id to it } }
+        if (closed || !canSave || target == null) return
+        message = null
+        saving = true
+        ownScope.launch {
+            try {
+                val reread = block(target.first, target.second)
+                currentCoroutineContext().ensureActive()
+                adopt(reread)
+                message = successText(reread.value)
+                refresh()
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {

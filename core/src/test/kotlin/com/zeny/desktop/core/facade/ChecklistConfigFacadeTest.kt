@@ -39,6 +39,7 @@ private const val TEMPLATE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c21"
 private const val ROOM_TYPE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c11"
 private const val STOCK = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c31"
 private const val VERSION = "\"7\""
+private const val VERSION_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c41"
 private const val STAMP = "2026-11-12T10:00:00Z"
 
 /** A fachada dos modelos de checklist contra o `MockEngine`. */
@@ -258,6 +259,71 @@ class ChecklistConfigFacadeTest {
                     "/api/v1/checklist-templates/$TEMPLATE/reactivate",
                 ),
                 requests.map { it.url.encodedPath },
+            )
+        }
+
+    private val versionBody =
+        """{"applicability":[],"context":"HOUSEKEEPING","id":"$VERSION_ID","name":"Saída","number":3,
+        "publishedAt":"$STAMP","publishedBy":null,"templateId":"$TEMPLATE",
+        "sections":[{"title":"Quarto","items":[{"key":"a","label":"Limpo","type":"CHECK","required":true,
+        "options":[],"actions":[],"unit":null,"visibleWhen":null}]}]}"""
+
+    @Test
+    fun publishSendsIfMatchAndReturnsTheVersion() =
+        runTest {
+            val published =
+                core { json(versionBody, HttpStatusCode.Created) }.use {
+                    it.checklistConfig.publishTemplate(TEMPLATE, "\"5\"")
+                }
+            assertEquals(3, published.number)
+            assertEquals(HttpMethod.Post, requests.single().method)
+            assertEquals("/api/v1/checklist-templates/$TEMPLATE/publish", requests.single().url.encodedPath)
+            assertEquals("\"5\"", requests.single().headers[HttpHeaders.IfMatch])
+            assertNull(requests.single().headers["Idempotency-Key"])
+        }
+
+    @Test
+    fun publishRejectsBlankEtagAndBadIdBeforeTheNetwork() =
+        runTest {
+            core { json(versionBody, HttpStatusCode.Created) }.use { core ->
+                assertFailsWith<IllegalArgumentException> { core.checklistConfig.publishTemplate(TEMPLATE, " ") }
+                assertFailsWith<IllegalArgumentException> { core.checklistConfig.publishTemplate("x", "\"1\"") }
+                assertFailsWith<IllegalArgumentException> { core.checklistConfig.version("x", 1) }
+                assertFailsWith<IllegalArgumentException> { core.checklistConfig.versions("x") }
+            }
+            assertEquals(0, requests.size)
+        }
+
+    @Test
+    fun versionsReadAllPagesNewestFirst() =
+        runTest {
+            fun summary(number: Int) =
+                """{"id":"$VERSION_ID","name":"N$number","number":$number,"publishedAt":"$STAMP"}"""
+            val all =
+                core { request ->
+                    if (request.url.parameters["cursor"] == null) {
+                        json("""{"items":[${summary(3)},${summary(2)}],"nextCursor":"c2"}""", HttpStatusCode.OK)
+                    } else {
+                        json("""{"items":[${summary(1)}]}""", HttpStatusCode.OK)
+                    }
+                }.use { it.checklistConfig.versions(TEMPLATE) }
+            assertEquals(listOf(3, 2, 1), all.map { it.number })
+            assertEquals(2, requests.size)
+            assertEquals("/api/v1/checklist-templates/$TEMPLATE/versions", requests.first().url.encodedPath)
+        }
+
+    @Test
+    fun versionReadsTheFrozenContent() =
+        runTest {
+            val read = core { json(versionBody, HttpStatusCode.OK) }.use { it.checklistConfig.version(TEMPLATE, 3) }
+            assertEquals("/api/v1/checklist-templates/$TEMPLATE/versions/3", requests.single().url.encodedPath)
+            assertEquals(
+                "Limpo",
+                read.sections
+                    .single()
+                    .items
+                    .single()
+                    .label,
             )
         }
 }

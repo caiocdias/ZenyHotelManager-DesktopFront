@@ -5,6 +5,8 @@ import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.sdk.model.AreaResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 
@@ -24,7 +26,7 @@ internal const val CHECKLIST_ROUTINES_MANAGE = "checklists.routines.manage"
  * e as leituras de apoio, que só dão nomes à aplicabilidade mostrada para leitura (tipos de UH e áreas, com
  * `rooms.registry.read`; tipos de limpeza, com `housekeeping.config.read`). Os erros vêm como `ApiError`.
  */
-@Suppress("TooManyFunctions") // seis operações dos modelos e as leituras de apoio
+@Suppress("TooManyFunctions") // as operações dos modelos e das versões e as leituras de apoio
 interface ChecklistConfigSource {
     suspend fun templates(): List<ChecklistTemplateSummaryResponse>
 
@@ -41,6 +43,21 @@ interface ChecklistConfigSource {
     suspend fun deactivateTemplate(id: String): ChecklistTemplateResponse
 
     suspend fun reactivateTemplate(id: String): ChecklistTemplateResponse
+
+    /** Publica o rascunho lido (`If-Match`) e devolve a versão nova; o modelo, com o `ETag` novo, se relê. */
+    suspend fun publishTemplate(
+        id: String,
+        etag: String,
+    ): ChecklistVersionResponse
+
+    /** As versões publicadas, da mais nova para a mais antiga, sem o conteúdo. */
+    suspend fun versions(id: String): List<ChecklistVersionSummaryResponse>
+
+    /** O conteúdo congelado de uma versão. */
+    suspend fun version(
+        id: String,
+        number: Int,
+    ): ChecklistVersionResponse
 
     /** Os tipos de UH, ativos e inativos. */
     suspend fun roomTypes(): List<RoomTypeResponse>

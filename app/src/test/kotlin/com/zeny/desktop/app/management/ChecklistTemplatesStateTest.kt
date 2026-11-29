@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.management
 
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.error.FieldError
 import com.zeny.desktop.sdk.model.ApplicabilityRuleDto
 import com.zeny.desktop.sdk.model.ChecklistItemDto.Type
@@ -416,5 +417,140 @@ class ChecklistTemplatesStateTest {
             assertNull(state.conditionText(items[0]))
             assertEquals("Ações ao concluir: Abrir ocorrência", state.actionsText(items[1]))
             assertNull(state.actionsText(items[0]))
+        }
+
+    @Test
+    fun publishShowsTheNewVersionAndRereadsTheTemplate() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source)
+            open(state, TEMPLATE_B)
+            state.publish()
+            runCurrent()
+            assertEquals(listOf(TEMPLATE_B to "\"t1\""), source.publishes)
+            assertEquals(ChecklistConfigText.published(3), state.message)
+            assertEquals(2, source.oneReads.size, "o modelo é relido depois de publicar")
+            assertEquals(3, state.readTemplate?.publishedVersion?.let { (it as Option.Some).value })
+            val row = state.items.first { it.id == TEMPLATE_B }
+            assertEquals(3, row.publishedVersion)
+            assertFalse(row.hasUnpublishedChanges)
+            assertFalse(state.detailOf(row).contains(ChecklistConfigText.UNPUBLISHED_CHANGES))
+            assertTrue(state.formOpen)
+            state.publish()
+            runCurrent()
+            assertEquals("\"t2\"", source.publishes.last().second, "a segunda publicação usa o ETag relido")
+        }
+
+    @Test
+    fun publishWithUnsavedChangesAsksToSaveFirst() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source)
+            open(state, TEMPLATE_B)
+            state.draft.setItemLabel(0, 0, "Outro texto")
+            state.publish()
+            runCurrent()
+            assertTrue(source.publishes.isEmpty(), "nenhuma requisição")
+            assertEquals(ChecklistConfigText.PUBLISH_FIRST_SAVE, state.message)
+            state.save()
+            runCurrent()
+            state.publish()
+            runCurrent()
+            assertEquals(1, source.publishes.size)
+            assertEquals("\"u1\"", source.publishes.single().second)
+        }
+
+    @Test
+    fun publishPreconditionFailedRereads() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source)
+            open(state, TEMPLATE_B)
+            source.failWith = ApiError.PreconditionFailed(null)
+            state.publish()
+            runCurrent()
+            assertTrue(state.staleOffered)
+            assertEquals(ApiError.PreconditionFailed(null).userMessage, state.message)
+            assertFalse(state.canPublish, "não republica com o ETag velho")
+            source.failWith = null
+            state.reload()
+            runCurrent()
+            assertFalse(state.staleOffered)
+            assertEquals(1, source.publishes.size)
+        }
+
+    @Test
+    fun nothingToPublishShowsPortuguese() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source)
+            open(state, TEMPLATE_B)
+            source.failWith = ApiError.Problem(422, "CHECKLIST_NOTHING_TO_PUBLISH", null, emptyList())
+            state.publish()
+            runCurrent()
+            val message = checkNotNull(state.message)
+            assertEquals(ErrorCatalog.message("CHECKLIST_NOTHING_TO_PUBLISH"), message)
+            assertFalse(message.contains("CHECKLIST_"))
+            assertFalse(state.staleOffered)
+        }
+
+    @Test
+    fun inactiveTemplateCannotPublish() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source)
+            open(state, TEMPLATE_A)
+            assertFalse(state.canPublish)
+            state.publish()
+            runCurrent()
+            assertTrue(source.publishes.isEmpty())
+            source.failWith = ApiError.Problem(422, "CHECKLIST_TEMPLATE_INACTIVE", null, emptyList())
+            assertEquals(
+                ErrorCatalog.message("CHECKLIST_TEMPLATE_INACTIVE"),
+                ChecklistConfigText.refusal("CHECKLIST_TEMPLATE_INACTIVE"),
+            )
+        }
+
+    @Test
+    fun readersWithoutManageCannotPublish() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source, setOf(CHECKLIST_TEMPLATES_READ))
+            open(state, TEMPLATE_B)
+            assertFalse(state.canPublish)
+            state.publish()
+            runCurrent()
+            assertTrue(source.publishes.isEmpty())
+        }
+
+    @Test
+    fun doubleClickPublishesOnce() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source)
+            open(state, TEMPLATE_B)
+            source.gate = CompletableDeferred()
+            state.publish()
+            state.publish()
+            runCurrent()
+            assertEquals(1, source.publishes.size, "um clique, uma requisição")
+            source.gate?.complete(Unit)
+            runCurrent()
+            assertEquals(1, source.publishes.size)
+        }
+
+    @Test
+    fun versionsOpenOnlyForTheOpenTemplateAndCloseWithTheForm() =
+        runTest {
+            val source = FakeChecklistConfigSource()
+            val state = state(source)
+            state.openVersions()
+            assertNull(state.versions)
+            open(state, TEMPLATE_B)
+            state.openVersions()
+            runCurrent()
+            assertEquals(1, source.versionReads)
+            state.cancelForm()
+            assertNull(state.versions)
         }
 }

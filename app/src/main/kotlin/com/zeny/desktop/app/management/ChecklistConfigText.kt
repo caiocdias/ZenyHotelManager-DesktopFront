@@ -66,7 +66,35 @@ object ChecklistConfigText {
     const val RETYPE_WITH_ACTIONS = "Este item tem ações ao concluir: não dá para mudar o tipo dele."
     const val DRAFT_HAS_PROBLEMS = "Corrija os itens marcados antes de salvar."
 
+    const val PUBLISH = "Publicar"
     const val PUBLISH_FIRST_SAVE = "Salve o rascunho antes de publicar."
+    const val PUBLISH_INACTIVE = "Reative o modelo para publicar."
+
+    const val VERSIONS = "Versões"
+    const val VERSIONS_TITLE = "Versões publicadas"
+    const val VERSIONS_NONE = "Nenhuma versão publicada"
+    const val VERSIONS_CLOSE = "Fechar"
+    const val VERSIONS_RETRY = "Tentar de novo"
+    const val VERSION_LOADING = "Carregando…"
+    const val VERSION_FROZEN = "Conteúdo congelado na publicação, só para leitura."
+    const val VERSION_REQUIRED = "obrigatório"
+    const val VERSION_NO_SECTIONS = "Esta versão não tem seções."
+
+    /** "Versão 3 publicada." */
+    fun published(number: Int?): String = if (number == null) "Versão publicada." else "Versão $number publicada."
+
+    /** "Versão 3 · Limpeza de saída · 12/11/2026 10:00". */
+    fun versionLine(
+        number: Int,
+        name: String,
+        whenText: String,
+    ): String = "Versão $number · $name · $whenText"
+
+    /** "unidade: kg". */
+    fun unit(unit: String): String = "unidade: $unit"
+
+    /** "opções: A, B". */
+    fun options(labels: List<String>): String = "opções: ${labels.joinToString(", ")}"
 
     private val CONTEXTS =
         mapOf(

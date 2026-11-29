@@ -207,6 +207,10 @@ class ChecklistDraft private constructor(
         return DraftProblem(section, item, ChecklistConfigText.REMOVE_CITED_OPTION).takeIf { cited }
     }
 
+    /** O formulário tem o que o servidor não tem: nome, seções, itens ou opções diferentes do [response] lido. */
+    fun differsFrom(response: ChecklistTemplateResponse): Boolean =
+        name != response.name || sections != from(response).sections
+
     /** Os problemas que impedem salvar, na ordem da tela; vazio é "pode salvar". */
     fun validate(): List<DraftProblem> {
         val problems = mutableListOf<DraftProblem>()

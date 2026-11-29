@@ -216,6 +216,8 @@ import com.zeny.desktop.sdk.model.CheckInResponse
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
@@ -2189,6 +2191,18 @@ class CoreConnection(
 
             override suspend fun reactivateTemplate(id: String): ChecklistTemplateResponse =
                 config.reactivateTemplate(id)
+
+            override suspend fun publishTemplate(
+                id: String,
+                etag: String,
+            ): ChecklistVersionResponse = config.publishTemplate(id, etag)
+
+            override suspend fun versions(id: String): List<ChecklistVersionSummaryResponse> = config.versions(id)
+
+            override suspend fun version(
+                id: String,
+                number: Int,
+            ): ChecklistVersionResponse = config.version(id, number)
 
             override suspend fun roomTypes(): List<RoomTypeResponse> = core.roomRegistry.roomTypes()
 

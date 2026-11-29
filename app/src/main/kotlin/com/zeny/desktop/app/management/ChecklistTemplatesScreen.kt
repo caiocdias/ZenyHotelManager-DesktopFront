@@ -2,7 +2,10 @@ package com.zeny.desktop.app.management
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -34,6 +37,27 @@ fun ChecklistTemplatesScreen(state: ChecklistTemplatesState) {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("$tag-error-draft"))
             }
             RegistryFormActions(state, tag)
+            PublishActions(state, tag)
         }
     }
+}
+
+/** "Publicar" e "Versões" do modelo aberto (só na edição); "Versões" abre o diálogo só para leitura. */
+@Composable
+private fun PublishActions(
+    state: ChecklistTemplatesState,
+    tag: String,
+) {
+    if (state.readTemplate == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = state::publish,
+            enabled = state.canPublish,
+            modifier = Modifier.testTag("$tag-publish"),
+        ) { Text(ChecklistConfigText.PUBLISH) }
+        OutlinedButton(onClick = state::openVersions, modifier = Modifier.testTag("$tag-versions")) {
+            Text(ChecklistConfigText.VERSIONS)
+        }
+    }
+    state.versions?.let { ChecklistVersionsDialog(it, onClose = state::closeVersions) }
 }

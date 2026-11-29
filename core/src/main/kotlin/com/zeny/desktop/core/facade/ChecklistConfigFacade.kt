@@ -12,6 +12,8 @@ import com.zeny.desktop.sdk.model.ChecklistItemDto
 import com.zeny.desktop.sdk.model.ChecklistSectionDto
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CreateChecklistTemplateRequest
 import com.zeny.desktop.sdk.model.UpdateChecklistTemplateRequest
 import de.quati.kotlin.util.Option
@@ -86,6 +88,40 @@ class ChecklistConfigFacade internal constructor(
     suspend fun reactivateTemplate(id: String): ChecklistTemplateResponse {
         val templateId = uuidOf(id)
         return executor.execute { checklists.reactivateChecklistTemplate(templateId, it.headers) }.value
+    }
+
+    /**
+     * Publica o rascunho que se viu: manda o [etag] lido no `If-Match` e devolve a versão nova (não o modelo: quem
+     * precisa do `ETag` novo relê o modelo). Sem `Idempotency-Key`.
+     */
+    suspend fun publishTemplate(
+        id: String,
+        etag: String,
+    ): ChecklistVersionResponse {
+        val templateId = uuidOf(id)
+        require(etag.isNotBlank()) { "etag inválido" }
+        return executor.execute { checklists.publishChecklistTemplate(templateId, etag, it.headers) }.value
+    }
+
+    /** As versões publicadas do modelo, da mais nova para a mais antiga, todas as páginas, sem o conteúdo. */
+    suspend fun versions(id: String): List<ChecklistVersionSummaryResponse> {
+        val templateId = uuidOf(id)
+        return readAll { cursor, limit ->
+            val page =
+                executor
+                    .execute { checklists.listChecklistTemplateVersions(templateId, cursor, limit, it.headers) }
+                    .value
+            Page(page.items, nextOf(page.nextCursor))
+        }
+    }
+
+    /** O conteúdo congelado da versão [number] do modelo. */
+    suspend fun version(
+        id: String,
+        number: Int,
+    ): ChecklistVersionResponse {
+        val templateId = uuidOf(id)
+        return executor.execute { checklists.getChecklistTemplateVersion(templateId, number, it.headers) }.value
     }
 
     /** `unit` e `visibleWhen` nunca ficam ausentes: o que não tem valor vai `null` explícito. */
