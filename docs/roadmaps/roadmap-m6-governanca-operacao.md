@@ -208,7 +208,7 @@ Desde a rodada 5 do M0 (servidor em `c942a356df5f`), o marco cobre também a ope
 | H2 | Alguma operação do contrato já dispara notificações para o painel (por exemplo, a diferença de caixa do M4) | O roteiro mostra o painel vazio e o contador zerado; a demonstração fica para depois | E05 |
 | H3 | Na rodada do M0 que vier antes deste marco, o servidor já terá a M6 E11 dele (as etapas do fechamento e o avanço da data) | A E08 continua `#bloqueada`, e essa análise do M0 decide entre esperar ou tirar a E08 das dependências do gate, registrando no histórico | E08 — **confirmada (2026-11-15)** pela análise da rodada 3 do M0: a `main` do servidor em `5e06f16d51ff` tem a M6 E11 dele `#concluida`, e a M0 E03 fixa esse commit. A E08 passou a `#pendente` |
 | H4 | O seed consegue pôr camareiras escaladas na data operacional (funcionários, turnos e escala pelas operações de `staff`), para a distribuição ter a quem atribuir. A distribuição recusa colaborador não escalado na data (`422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`) | A sugestão deixa as tarefas sem camareira, e o roteiro mostra a publicação sem atribuição | E09, E07 — **confirmada (2026-11-27)** pela E09: contra o seed (escala da E06), a sugestão, a troca de camareira e a publicação deixaram as tarefas `ASSIGNED` com a camareira e a posição (`LiveHousekeepingTasksCheck`) |
-| H5 | O ogen gera as respostas `text/csv` e XLSX com acesso aos bytes do corpo, que o `core` entrega à tela sem conversão. A M0 E05 registra o tipo gerado | Sem os bytes, a exportação precisa de outra decisão de arquitetura (ADR 0007), e a E13 se bloqueia nesse trecho | E13 |
+| H5 | O ogen gera as respostas `text/csv` e XLSX com acesso aos bytes do corpo, que o `core` entrega à tela sem conversão. A M0 E05 registra o tipo gerado | Sem os bytes, a exportação precisa de outra decisão de arquitetura (ADR 0007), e a E13 se bloqueia nesse trecho | E13 — **confirmada (2026-11-28)** pela E13: o tipo gerado é `HttpResponseTyped<Any>`, mas as variantes `prepare*` do `ReportingApi` dão os bytes pelo `ApiExecutor.executeBytes`, como nos PDFs, sem código à mão no `sdk` |
 | H6 | O seed consegue criar um usuário com o modelo Manutenção e uma OS, pelas operações de `users` e `work-orders` | O roteiro faz as ações da OS como Gerente, que tem as mesmas permissões | E12, E07 |
 
 ## Definição global de pronto
@@ -328,7 +328,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E12 | Ordens de serviço da manutenção | #pendente | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
-| E13 | Relatórios operacionais e arquivo do fechamento | #em-andamento | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
+| E13 | Relatórios operacionais e arquivo do fechamento | #concluida | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
 | E14 | Hora prevista de chegada | #pendente | — | A hora na nova reserva, na alteração e no detalhe da reserva |
 
 **Gate**
@@ -1195,16 +1195,36 @@ Concluir a OS libera o bloqueio, e a UH volta Suja no mapa.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
-
+- **Plano:** `docs/superpowers/plans/2026-11-28-m6-governanca-operacao-e13.md`, 3 fatias em série. Revisão de arquitetura **dispensada**: sem ADR novo ou contrariado (a H5 se resolve pelo caminho dos PDFs, `prepare*` + `executeBytes`, sem código à mão no `sdk`), sem contrato quebrado, sem fronteira nova, sem peça de runtime; a `revisor-seguranca` confirmou a dispensa contra o diff.
+- **Commits** (`a792264..bb8eceb`):
+  - Task 1 (`ReportsFacade`, `StaffFacade.employees`, `FileExport` no `design`, exportação das pendências da E08), `8e839de..fa76338`: `36436e4`, `b5c7b42`, `fa76338`;
+  - Task 2 (área "Relatórios", painel do dia, arquivo do fechamento, `LiveReportsCheck`), `c731ab2..b1e0e92`: `e18be62`, `afe29db`; o testador adaptou o próprio `AreasAtaqueTest` à área nova em `b1e0e92`;
+  - Task 3 (governança e manutenção do período), `b1e0e92..ebe1f9d`: `1407700`, mais `ffcbfa8` e `ebe1f9d` (lint de tipos e de testes que o gate pegou);
+  - testador de etapa (opus): `fc3f501`, `1de41da`, `b126b91` (40 testes novos, 3 vermelhos reais: decimais fora do padrão do contrato);
+  - rodada de correção: `bb8eceb`.
+- **Revisão final** (`revisor-seguranca`, opus) sobre `a792264..ebe1f9d`: bloqueada por 1 Crítico (a verificação ao vivo do critério 3 falhou por defeito do próprio teste, sem evidência de abrir o PDF real), 1 Importante (o visualizador da produção não era o coberto pelos testes) e 9 Menores. Rodada única em `bb8eceb` com tudo, inclusive os 3 vermelhos do testador (corrigidos no código). Re-revisão escopada de `ebe1f9d..bb8eceb`: **aprovada com ressalvas**, 0 Críticos e 0 Importantes; os testes do testador julgados legítimos e fortes.
+- **Critérios verificados:** os cinco, com a evidência ao lado de cada um.
+  - **Gate do projeto** em `bb8eceb`: `./gradlew build` BUILD SUCCESSFUL e `bash tests/run.sh` com "84 arquivos, 0 falhas, 1 com casos pulados". As duas saídas vermelhas do fim da construção (`:app:detektMain` em `1407700` e `:app:detektTest` em `ffcbfa8`) eram de lint, corrigidas antes da revisão.
+  - **Integridade dos testes** (`check_test_integrity.py --base a792264`): 2 `ASSERCAO_REMOVIDA` (a ordem antiga do menu em `AreasAtaqueTest` e `AreasTest`), justificados pela revisora: trocados pela ordem com "Relatórios".
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `1407700`; nenhuma dependência mudou na etapa): 6 `gradle.lockfile`, "No issues found".
+  - **Verificação ao vivo:** `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_REPORTS=1 timeout 1200 ./gradlew :app:test --tests '*LiveReportsCheck' --rerun --max-workers=2)`, e o mesmo com `ZENY_LIVE_REPORTS_CLOSE=1` para o teste que **fecha a data do ambiente**. Os dois verdes em `bb8eceb`. Depois deles, o `zeny-front` foi recriado e semeado (seed 7,6 s) e voltou para 2026-11-28 sem execuções.
+- **Decisões para o usuário** (tomadas pela opção recomendada, revisáveis):
+  - **O nome sugerido do "Salvar como…" é composto pelo app** (`painel-do-dia-<data>`, `governanca-<de>-a-<até>`, `manutencao-<de>-a-<até>`, `pendencias-do-fechamento`, `relatorio-do-dia-<data>.pdf`), sem o `Content-Disposition` do servidor. Isso tira um parsing de entrada externa. Custo: o nome não segue o do servidor.
+  - **A verificação ao vivo entra como administrador, não como Gerente**, porque os segredos ao vivo não têm credencial de Gerente. A visão do Gerente real fica para o roteiro no Windows.
+  - **O fechamento manual no `zeny-front`** foi feito pela própria verificação ao vivo, que fecha o dia, seguida de recriação e seed, como na E08.
+- **Notas para a próxima etapa:**
+  - A H5 está resolvida: as respostas CSV e XLSX saem pelas variantes `prepare*` do `ReportingApi` e pelo `ApiExecutor.executeBytes`, e o tipo de conteúdo é conferido pelo `mediaTypeMatches`.
+  - O `FileExport` (`design/.../export/`) é o "Salvar como…" de bytes. A mensagem de salvo está em `ExportSaveResult.Saved.message`, e a fábrica no `app`, em `app/.../export/FileExports.kt`. Quem chama compõe um nome seguro.
+  - A validação no Windows desta etapa entra na lista "Validações acumuladas no Windows" do README (entrada 9) e vai ao gate E07.
+  - **Menores adiados** (re-revisão):
+    - `ArchiveLine.canOpen` tem padrão `true`;
+    - `ArchiveState.open` não confere `canOpen` (a regra só existe na tela);
+    - não há teste de UI do "Abrir" oculto no tipo desconhecido nem da ligação por `LaunchedEffect` das datas padrão;
+    - as pastas temporárias dos ataques novos não são apagadas.
+  - Nos commits das souls, o `Soul:` saiu duas vezes num parágrafo separado do `Co-Authored-By`, e o git não o lê como trailer. Foi corrigido na hora; vale lembrar no despacho.
 ---
 
-## E13 — Relatórios operacionais e arquivo do fechamento — #em-andamento
+## E13 — Relatórios operacionais e arquivo do fechamento — #concluida
 
 **Objetivo:** o Gerente vê, numa área Relatórios:
 
@@ -1233,11 +1253,11 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 **Critérios de aceite:**
 
-- [ ] Os três relatórios carregam contra o seed, com os números iguais aos da API, e um período sem dados mostra o estado vazio em pt-BR. Um período inválido mostra `REPORT_PERIOD_INVALID` em pt-BR.
-- [ ] "Salvar como…" grava o CSV e o XLSX com os bytes que o servidor mandou. Nada vai para o disco sem a ação, e não há arquivo temporário (teste).
-- [ ] Depois de um fechamento manual, o arquivo da data mostra o `DAY_REPORT`, e abrir mostra o PDF no visualizador. Uma data sem fechamento mostra o estado vazio.
-- [ ] Sem a permissão de um relatório, ele não aparece no menu, e o `403` forçado é tratado. A Camareira do seed não vê a área.
-- [ ] O token de acesso só vai à origem do servidor configurado: uma URL de download de outra origem não recebe o `Authorization` (teste do `core`).
+- [x] Os três relatórios carregam contra o seed, com os números iguais aos da API, e um período sem dados mostra o estado vazio em pt-BR. Um período inválido mostra `REPORT_PERIOD_INVALID` em pt-BR. *(`LiveReportsCheck` contra o `zeny-front` semeado: o painel de 2026-11-29 e a governança e a manutenção de 2026-11-01 a 2026-11-29 pelo estado do app iguais à `ReportsFacade` direta; estado vazio em `periodScreensShowTheEmptyState` e `emptyPeriodShowsEmptyState`; `periodInvalidShowsCatalogMessage` mostra "O período do relatório está inválido.".)*
+- [x] "Salvar como…" grava o CSV e o XLSX com os bytes que o servidor mandou. Nada vai para o disco sem a ação, e não há arquivo temporário (teste). *(`FileExportTest.savedFileHasTheServerBytes` (BOM e os 256 valores de byte), `cancelWritesNothing`, `noOtherFileInTheFolder`, `FileExportAtaqueTest`; `dayPanelExportSavesOnlyOnAction`, `periodExportSavesOnlyOnAction` e a exportação das pendências da E08 em `EndOfDayPendingExportTest`.)*
+- [x] Depois de um fechamento manual, o arquivo da data mostra o `DAY_REPORT`, e abrir mostra o PDF no visualizador. Uma data sem fechamento mostra o estado vazio. *(`LiveReportsCheck.closingTheDayArchivesTheDayReport` em `bb8eceb`: fechamento manual de 2026-11-29 `COMPLETED`, o arquivo lista "Relatório do dia" e "Abrir" carrega o PDF (`%PDF-`) no visualizador pela porta real; a data sem fechamento listou vazio; `archiveEmptyDate`.)*
+- [x] Sem a permissão de um relatório, ele não aparece no menu, e o `403` forçado é tratado. A Camareira do seed não vê a área. *(`reportsAreaNeedsAReportingPermission`, `sectionsFollowPermissions`, `periodSectionsFollowPermissions`, `pendingReadAloneOpensEndOfDayButNotReports`, o `403` em cada seção no `ReportsAtaqueTest` e em cada operação no `ReportsFacadeAtaqueTest`; a Camareira não tem `reporting.*` no modelo do servidor.)*
+- [x] O token de acesso só vai à origem do servidor configurado: uma URL de download de outra origem não recebe o `Authorization` (teste do `core`). *(`ReportsFacadeTest.archivedPdfNeverCallsAnotherOrigin` e o `ReportsFacadeAtaqueTest`: outra origem, relativa, userinfo, `ftp:`, `file:`, `//host`, sufixo de host e `token` duplicado só pedem ao servidor configurado.)*
 
 **Validação obrigatória:**
 
@@ -1411,3 +1431,4 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 - 2026-11-28 — quarto lote do M6 (`claude --agent orquestrador`, não interativo), sem etapa. O terceiro lote registrou a integração, mas o merge não chegou à `main`, que seguia em `e042c89` (M6 E01–E06); este lote integrou a branch (gate do projeto e merge local), levando a E08, a E09, a E11 e o recorte do M7. Pré-voo com o oasdiff: aditivo (código 11), sem breaking change, pin `c942a356df5f` × `main` do servidor `8b8917d5089d`, ambiente do servidor sem mudanças. Pin mantido. Tags inalteradas.
 - 2026-11-28 — **extensão do recorte de inauguração** (decisão do usuário; skill `development-roadmap` no modo atualização): segunda leva antes de 03/12, na ordem E13 (relatórios operacionais e arquivo do fechamento), E14 (hora prevista de chegada) e E12 (ordens de serviço da manutenção). O passo "Escolha" deixa de dizer que nenhuma etapa é elegível e segue a ordem da segunda leva. Dependências conferidas, nenhuma ajustada: as três só exigem o pin em `c942a356df5f` (M0 E05) e nenhuma depende de pedido ao servidor aberto. A E10 (bloqueada pela N7) e o gate E07 continuam fora. Linha de corte e build as do recorte do M7. Tags inalteradas.
 - 2026-11-28 — a build de 03/12 sai da tag `inauguracao-2026-12-03`, criada por quem fechar a última etapa pendente do recorte do M7 e da segunda leva do M6 (decisão do usuário). Tags inalteradas.
+- 2026-11-28 — quinto lote do M6 (`claude --agent orquestrador`, não interativo): a **E13** (relatórios operacionais e arquivo do fechamento), primeira da segunda leva, fechou `#concluida`, com a revisão final aprovada com ressalvas depois de uma rodada de correção. A H5 foi confirmada. A próxima da segunda leva é a E14. Pré-voo aditivo (pin mantido).

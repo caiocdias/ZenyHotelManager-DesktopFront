@@ -129,6 +129,8 @@ Pendentes da regra 7, na ordem em que entraram (histórico). Por decisão do usu
 
 8. **M0 E05** (servidor em `c942a356df5f`, entrou em 2026-11-26): a mesma execução das entradas 5 a 7, com o `roteiro-m6.md`, no gate do M6 (M6 E07), e o pacote dele, que roda neste servidor. Até lá, o pacote de referência é o de `build/demo-package/` regenerado no fechamento da E05. Antes, faça o `docker load` de `images/zeny-server-images.tar` e a recriação do zero (`down -v`, `up -d`, o seed): o servidor mudou, e os volumes antigos não servem. No notebook, o seed (9,0 s), o `smokeTest`, todas as verificações ao vivo (com a nova `LiveExpectedArrivalCheck`) e a queda do servidor já passaram (handoff da M0 E05). Esse pacote substitui o da M5 E05 em `build/demo-package/` e leva também o `roteiro-m5.md`: as entradas 5 a 7 passam a ser validadas em `c942a356df5f`. A aprovação fecha a M0 E05 `#concluida`; uma reprovação a reabre com uma rodada de correção.
 
+9. **M6 E13** (relatórios operacionais e arquivo do fechamento, segunda leva do recorte, entrou em 2026-11-28): no gate do M6 (M6 E07), com o `roteiro-m6.md` e o pacote dele. Abra a área "Relatórios" como Gerente e confira o painel do dia, a governança e a manutenção de um período, o "Salvar como…" em CSV e XLSX (também nas pendências do fechamento) e, depois de um fechamento manual, o PDF do dia no arquivo. No notebook, a `LiveReportsCheck` já passou, inclusive o fechamento e a abertura do PDF (handoff da E13). A segunda leva não muda o roteiro de inauguração (regra 9).
+
 ## Pendências do usuário antes da primeira execução
 
 Estão no design, §10:
