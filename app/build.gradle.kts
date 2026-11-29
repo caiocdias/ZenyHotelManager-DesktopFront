@@ -17,6 +17,8 @@ dependencies {
     implementation(compose.runtime)
     implementation(compose.foundation)
     implementation(compose.material3)
+    // O QR Code do copia e cola do Pix (E15): gerado em memória; Java puro, sem dependências transitivas.
+    implementation(libs.qrcodegen)
     // Os dois nativos, não o do SO atual: a Task 8 empacota um único JAR para Linux x64 e Windows x64.
     implementation(compose.desktop.linux_x64)
     implementation(compose.desktop.windows_x64)
@@ -218,6 +220,8 @@ val desktopJar =
         from(sourceSets.main.get().output)
         from(mergedServicesDir)
         from(mergedNoticesDir)
+        // Avisos de bibliotecas que não os trazem no próprio JAR (MIT: o aviso de copyright vai em toda cópia).
+        from("third-party-notices") { into("META-INF/third-party-notices") }
         from(runtime.map { cp -> cp.files.map { if (it.isDirectory) it else zipTree(it) } }) {
             exclude("META-INF/services/**", "META-INF/MANIFEST.MF", "**/module-info.class")
             exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/*.EC")

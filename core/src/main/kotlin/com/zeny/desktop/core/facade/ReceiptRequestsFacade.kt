@@ -1,0 +1,186 @@
+package com.zeny.desktop.core.facade
+
+import com.zeny.desktop.core.http.ApiExecutor
+import com.zeny.desktop.core.http.Intent
+import com.zeny.desktop.core.types.Money
+import com.zeny.desktop.core.types.toApi
+import com.zeny.desktop.sdk.client.BillingApi
+import com.zeny.desktop.sdk.model.ListReceiptRequestsParamStatus
+import com.zeny.desktop.sdk.model.ReceiptRequestPixResponse
+import com.zeny.desktop.sdk.model.ReceiptRequestResponse
+import com.zeny.desktop.sdk.model.RequestReceiptRequest
+import de.quati.kotlin.util.Option
+import java.math.BigDecimal
+import kotlin.uuid.Uuid
+
+/** As situações de um pedido de recebimento que o filtro da lista aceita. */
+enum class ReceiptRequestStatus(
+    internal val wire: ListReceiptRequestsParamStatus,
+) {
+    AWAITING_PAYMENT(ListReceiptRequestsParamStatus.AWAITING_PAYMENT),
+    UNALLOCATED(ListReceiptRequestsParamStatus.UNALLOCATED),
+    RECORDED(ListReceiptRequestsParamStatus.RECORDED),
+}
+
+/** O pedido de Pix da recepção: o valor, o sinal e a validade em minutos (ADR 0014: sempre explícita). */
+data class ReceiptRequestInput(
+    val amount: Money,
+    val deposit: Boolean = false,
+    val expiresInMinutes: Int = DEFAULT_EXPIRY_MINUTES,
+)
+
+/** O que o pedido de Pix tem de errado; a tela escolhe o texto. */
+enum class ReceiptRequestProblem { AMOUNT, EXPIRY }
+
+/** Valor de 0,01 a 1.000.000,00 e validade de 1 a 10080 minutos: as regras da fachada, para a tela avisar antes. */
+fun ReceiptRequestInput.problems(): Set<ReceiptRequestProblem> =
+    buildSet {
+        if (amount.amount < MIN_AMOUNT || amount.amount > MAX_AMOUNT) add(ReceiptRequestProblem.AMOUNT)
+        if (expiresInMinutes !in MIN_EXPIRY_MINUTES..MAX_EXPIRY_MINUTES) add(ReceiptRequestProblem.EXPIRY)
+    }
+
+/** A cobrança Pix do pedido. O `toString()` não mostra o [copyAndPaste]. */
+data class ReceiptRequestPix(
+    val txid: String,
+    val copyAndPaste: String?,
+    val expiresAt: String,
+    val chargeStatus: String,
+    val requestStatus: String,
+    val held: Boolean,
+) {
+    override fun toString(): String =
+        "ReceiptRequestPix(txid=$txid, expiresAt=$expiresAt, chargeStatus=$chargeStatus, " +
+            "requestStatus=$requestStatus, held=$held)"
+}
+
+/** Um pedido de recebimento; [status] e [method] são o texto do contrato. */
+data class ReceiptRequest(
+    val id: String,
+    val folioId: String,
+    val amount: Money,
+    val deposit: Boolean,
+    val method: String,
+    val status: String,
+    val requestedAt: String,
+    val requestedBy: String,
+    val confirmedAt: String?,
+    val paymentId: String?,
+    val pix: ReceiptRequestPix?,
+)
+
+/** Uma página de pedidos; [nextCursor] nulo é a última. */
+data class ReceiptRequestPage(
+    val items: List<ReceiptRequest>,
+    val nextCursor: String?,
+)
+
+internal const val DEFAULT_EXPIRY_MINUTES = 30
+
+private const val PAGE_SIZE = 50
+private const val MIN_EXPIRY_MINUTES = 1
+private const val MAX_EXPIRY_MINUTES = 10080
+private val MIN_AMOUNT = BigDecimal("0.01")
+private val MAX_AMOUNT = BigDecimal("1000000.00")
+
+/**
+ * Os pedidos de recebimento de uma conta (Pix): o pedido, a página (com filtro e cursor), a leitura e a alocação.
+ * As escritas levam `Idempotency-Key` pela `Intent`. A forma é sempre `PIX` e a validade vai sempre explícita.
+ * Valor fora de 0,01 a 1.000.000,00, validade fora de 1 a 10080 minutos e `id` que não é UUID lançam
+ * [LocalValidationException] antes da rede, sem o valor na mensagem. O copia e cola só vem na leitura e nunca sai
+ * em `toString()`: quem o recebe não o loga.
+ */
+class ReceiptRequestsFacade internal constructor(
+    private val billing: BillingApi,
+    private val executor: ApiExecutor,
+) {
+    suspend fun request(
+        folioId: String,
+        input: ReceiptRequestInput,
+        intent: Intent,
+    ): ReceiptRequest {
+        val folio = idOf(folioId, "conta")
+        val problems = input.problems()
+        if (problems.isNotEmpty()) throw LocalValidationException("pedido de recebimento inválido: $problems")
+        val body =
+            RequestReceiptRequest(
+                amount = input.amount.toApi(),
+                deposit = Option.Some(input.deposit),
+                expiresInMinutes = Option.Some(input.expiresInMinutes),
+                method = RequestReceiptRequest.Method.PIX,
+            )
+        return executor
+            .execute(intent) { billing.requestReceipt(folio, it.requireIdempotencyKey(), body, it.headers) }
+            .value
+            .toDomain()
+    }
+
+    suspend fun page(
+        folioId: String,
+        status: ReceiptRequestStatus?,
+        cursor: String? = null,
+    ): ReceiptRequestPage {
+        val folio = idOf(folioId, "conta")
+        val page =
+            executor
+                .execute { billing.listReceiptRequests(folio, status?.wire, cursor, PAGE_SIZE, it.headers) }
+                .value
+        val next = (page.nextCursor as? Option.Some)?.value?.takeIf { it.isNotBlank() }
+        return ReceiptRequestPage(page.items.map { it.toDomain() }, next)
+    }
+
+    suspend fun get(
+        folioId: String,
+        id: String,
+    ): ReceiptRequest {
+        val folio = idOf(folioId, "conta")
+        val request = idOf(id, "pedido")
+        return executor.execute { billing.getReceiptRequest(folio, request, it.headers) }.value.toDomain()
+    }
+
+    /** Registra o pedido `UNALLOCATED` na conta, no turno aberto de quem aloca; sem corpo. */
+    suspend fun allocate(
+        folioId: String,
+        id: String,
+        intent: Intent,
+    ): ReceiptRequest {
+        val folio = idOf(folioId, "conta")
+        val request = idOf(id, "pedido")
+        return executor
+            .execute(intent) {
+                billing.allocateReceiptRequest(folio, request, it.requireIdempotencyKey(), it.headers)
+            }.value
+            .toDomain()
+    }
+
+    private fun idOf(
+        id: String,
+        what: String,
+    ): Uuid = Uuid.parseOrNull(id) ?: throw LocalValidationException("id de $what inválido")
+}
+
+private fun <T> Option<T?>.value(): T? = (this as? Option.Some)?.value
+
+private fun ReceiptRequestPixResponse.toDomain() =
+    ReceiptRequestPix(
+        txid = txid,
+        copyAndPaste = copyAndPaste.value()?.takeIf { it.isNotBlank() },
+        expiresAt = expiresAt,
+        chargeStatus = chargeStatus,
+        requestStatus = requestStatus,
+        held = held,
+    )
+
+private fun ReceiptRequestResponse.toDomain() =
+    ReceiptRequest(
+        id = id.toString(),
+        folioId = folioId.toString(),
+        amount = Money.parse(amount),
+        deposit = deposit,
+        method = method,
+        status = status,
+        requestedAt = requestedAt,
+        requestedBy = requestedBy.toString(),
+        confirmedAt = confirmedAt.value(),
+        paymentId = paymentId.value()?.toString(),
+        pix = pix.value()?.toDomain(),
+    )

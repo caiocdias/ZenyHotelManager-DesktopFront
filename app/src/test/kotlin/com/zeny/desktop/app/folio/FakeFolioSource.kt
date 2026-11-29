@@ -282,10 +282,21 @@ class FakeFolioSource : FolioSource {
  * O portador com as duas fábricas de PDF desligadas; sem [approve], a ação corre sem aprovação. [payments] e
  * [openShift] são os dos pagamentos (nulos, sem a seção nem o atalho).
  */
+@Suppress("LongParameterList") // uma porta opcional por área, com padrão nulo
 fun wiringOf(
     source: FolioSource,
     permissions: Set<String> = setOf("billing.folios.read"),
     approve: suspend (ApprovableAction<PostingResponse>) -> ApiResponse<PostingResponse>? = { it.run(null) },
     payments: PaymentSource? = null,
     openShift: (() -> Unit)? = null,
-) = FolioWiring(source, permissions, approve, null, null, payments = payments, openShift = openShift)
+    receipts: ReceiptRequestSource? = null,
+) = FolioWiring(
+    source,
+    permissions,
+    approve,
+    null,
+    null,
+    payments = payments,
+    openShift = openShift,
+    receipts = receipts,
+)

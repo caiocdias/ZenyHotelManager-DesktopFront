@@ -18,7 +18,8 @@ import com.zeny.desktop.sdk.model.PostingResponse
  * reembolso, o atalho "Abrir turno" (nulo sem `billing.cashier.operate`), a porta das correções da conta (nula, sem
  * ajustar, remover a taxa, transferir nem dividir), a das cauções a vencer (nula sem a porta dos pagamentos) e a do
  * pagador, limite e reabertura da conta (nula, sem "Pagador e limite" nem "Reabrir conta") e a aprovação da
- * reabertura, e a do roteamento (nula, sem o botão "Roteamento"). O `AppRoot` monta as três entradas com o
+ * reabertura, a do roteamento (nula, sem o botão "Roteamento") e a dos pedidos de recebimento Pix (nula, sem "Pedir
+ * Pix"). O `AppRoot` monta as três entradas com o
  * coordenador de aprovação da sessão. O padrão de [approveRefund] e o de [approveReopen] nunca rodam a ação
  * (equivale à aprovação cancelada): existem só para quem
  * monta o portador sem coordenador compilar, e uma entrada assim não reembolsa nem reabre por engano.
@@ -38,6 +39,7 @@ class FolioWiring(
     val account: FolioAccountSource? = null,
     val approveReopen: suspend (ApprovableAction<FolioResponse>) -> ApiResponse<FolioResponse>? = { null },
     val routing: RoutingSource? = null,
+    val receipts: ReceiptRequestSource? = null,
 )
 
 /**

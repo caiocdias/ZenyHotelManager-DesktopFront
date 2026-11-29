@@ -228,6 +228,7 @@ fun FolioPanel(
                 Postings(state)
                 Payments(state)
                 state.preAuthorizations?.let { PreAuthorizationSection(it) }
+                state.receiptRequests?.let { ReceiptRequestSection(it) }
                 Statement(state)
             }
         }
@@ -242,6 +243,7 @@ private fun OpenDialogs(state: FolioState) {
     state.posting?.let { PostingDialog(it, onLeave = state::dismissPosting) }
     state.payment?.let { PaymentDialog(it, onLeave = state::finishPayment) }
     state.refund?.let { RefundDialog(it, onLeave = state::finishRefund) }
+    state.pix?.let { PixDialog(it, onLeave = state::finishPix) }
     state.preAuthorizations?.let { PreAuthorizationDialogs(it) }
     state.corrections?.let { CorrectionDialogs(it) }
     state.account?.let { FolioAccountDialog(it, onLeave = state::dismissAccount) }
@@ -402,6 +404,9 @@ private fun Payments(state: FolioState) {
     Text("Pagamentos", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
     if (state.canReceive) {
         Button(onClick = state::startPayment, modifier = Modifier.testTag("receive-payment")) { Text("Receber") }
+    }
+    if (state.canRequestPix) {
+        OutlinedButton(onClick = state::startPix, modifier = Modifier.testTag("request-pix")) { Text(PixText.TITLE) }
     }
     state.paymentsError?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("payments-error"))
