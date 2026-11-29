@@ -254,7 +254,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E08 | Modelos e rotinas de checklist | #pendente | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
 | E09 | Pessoal e montagem da escala | #pendente | — | Departamentos, funcionários, turnos, padrões e geração da escala |
-| E10 | FNRH e trilha de auditoria | #pendente | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
+| E10 | FNRH e trilha de auditoria | #em-andamento | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
 | E13 | Tipos de limpeza e faxinas programadas | #pendente | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
 
@@ -987,7 +987,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E10 — FNRH e trilha de auditoria — #pendente
+## E10 — FNRH e trilha de auditoria — #em-andamento
 
 **Objetivo:** o administrador cuida da FNRH e consulta a trilha de auditoria:
 
