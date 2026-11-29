@@ -31,6 +31,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -39,6 +40,7 @@ private const val ROOM = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c01"
 private const val AREA = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c02"
 private const val EMPLOYEE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d01"
 private const val FILE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
+private const val SESSION = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c01"
 private const val USER = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b01"
 private const val NOT_UUID = "id-que-nao-e-uuid"
 private const val ETAG = "\"wo-3\""
@@ -86,6 +88,7 @@ class WorkOrdersFacadeTest {
 
     private fun version(json: String = order()): WorkOrderVersion = WorkOrderVersion(Json.decodeFromString(json), ETAG)
 
+    @Suppress("LongParameterList") // os campos da edição que cada teste varia, todos com o valor lido por padrão
     private fun edit(
         location: FieldChange<WorkOrderLocation> = FieldChange.Unchanged,
         assignee: FieldChange<String> = FieldChange.Unchanged,
@@ -474,6 +477,15 @@ class WorkOrdersFacadeTest {
             val direct = "http://armazenamento.teste/zeny-files/$FILE?X-Amz-Expires=300&X-Amz-Signature=assinatura"
             core { request ->
                 when {
+                    request.url.encodedPath == "/api/v1/auth/login" -> {
+                        json(
+                            """{"accessToken":"A1","accessTokenExpiresAt":"2099-11-11T13:15:00Z",
+                            "passwordChangeRequired":false,"refreshToken":"R1",
+                            "refreshTokenExpiresAt":"2099-12-11T13:00:00Z","sessionId":"$SESSION",
+                            "tokenType":"Bearer","userId":"$USER"}""",
+                        )
+                    }
+
                     request.url.encodedPath.endsWith("/download-url") -> {
                         json("""{"expiresAt":"2026-11-20T10:05:00Z","url":"$direct"}""")
                     }
@@ -487,11 +499,32 @@ class WorkOrdersFacadeTest {
                     }
                 }
             }.use { core ->
+                core.session.login("maria", "segredo")
                 val content = core.workOrders.download(FILE)
                 assertTrue(content.bytes.contentEquals(CONTENT))
                 assertEquals("image/png", content.contentType)
             }
+            val lookup = requests.single { it.url.encodedPath.endsWith("/download-url") }
+            assertNotNull(lookup.headers[HttpHeaders.Authorization], "o pedido ao servidor saiu sem a sessão")
             assertNull(requests.last().headers[HttpHeaders.Authorization], "o token de acesso foi para o armazenamento")
+
+            @Test
+            fun documentRefusesTheDirectStorageUrl() =
+                runTest {
+                    val direct = "http://armazenamento.teste/zeny-files/$FILE?X-Amz-Signature=assinatura"
+                    core { request ->
+                        if (request.url.encodedPath.endsWith("/download-url")) {
+                            json("""{"expiresAt":"2026-11-20T10:05:00Z","url":"$direct"}""")
+                        } else {
+                            error("o documento foi buscar fora do servidor")
+                        }
+                    }.use { core ->
+                        assertFailsWith<ApiError.IncompatibleResponse> {
+                            core.workOrders.download(FILE, WorkOrderFilePurpose.DOCUMENT)
+                        }
+                    }
+                    assertTrue(requests.none { it.url.host == "armazenamento.teste" })
+                }
         }
 
     private fun MockRequestHandleScope.respondBytes(request: HttpRequestData): HttpResponseData {

@@ -411,11 +411,21 @@ class WorkOrdersFacade internal constructor(
     }
 
     /**
-     * Baixa o conteúdo só em memória, com teto de 20 MB: pela URL assinada do servidor (o documento em PDF) ou pela
-     * URL direta ao armazenamento (a foto, finalidade não sensível); veja `downloadSignedOrDirect`.
+     * Baixa o conteúdo só em memória, com teto de 20 MB. A foto ([WorkOrderFilePurpose.PHOTO], finalidade não sensível)
+     * vai pela URL assinada do servidor ou pela URL direta ao armazenamento (`downloadSignedOrDirect`); o documento
+     * ([WorkOrderFilePurpose.DOCUMENT]) só pelo token na origem do servidor (`downloadSigned`): a URL direta é recusada
+     * como `IncompatibleResponse`.
      */
-    suspend fun download(fileId: String): AttachmentContent {
-        val response = downloadSignedOrDirect(files, executor, storage, idOf(fileId, "anexo"), MAX_CONTENT_BYTES)
+    suspend fun download(
+        fileId: String,
+        purpose: WorkOrderFilePurpose = WorkOrderFilePurpose.PHOTO,
+    ): AttachmentContent {
+        val id = idOf(fileId, "anexo")
+        val response =
+            when (purpose) {
+                WorkOrderFilePurpose.PHOTO -> downloadSignedOrDirect(files, executor, storage, id, MAX_CONTENT_BYTES)
+                WorkOrderFilePurpose.DOCUMENT -> downloadSigned(files, executor, id, MAX_CONTENT_BYTES)
+            }
         return AttachmentContent(response.bytes, response.contentType)
     }
 
@@ -445,14 +455,18 @@ class WorkOrdersFacade internal constructor(
         return current.etag
     }
 
-    /** O `roomId`/`areaId` do pedido: o escolhido vai, o outro fica ausente. */
+    /**
+     * O `roomId`/`areaId` do pedido: o escolhido vai, o outro fica **ausente** (não `null`), também no PUT. É a
+     * exceção ao ADR 0016 ("o que a tela não edita vai com o valor lido"): o contrato aceita o local "numa UH ou numa
+     * área, uma só", e mandar os dois, mesmo um deles `null`, não é o formato que o servidor define.
+     */
     private fun locationIds(location: WorkOrderLocation): Pair<Option<Uuid?>, Option<Uuid?>> =
         when (location) {
             is WorkOrderLocation.Room -> Option.Some(idOf(location.roomId, "UH")) to Option.Undefined
             is WorkOrderLocation.Area -> Option.Undefined to Option.Some(idOf(location.areaId, "área"))
         }
 
-    /** O local lido da ordem, reenviado quando a edição não o muda. */
+    /** O local lido da ordem, reenviado quando a edição não o muda; o outro vai ausente, como em [locationIds]. */
     private fun readLocation(read: WorkOrderResponse): Pair<Option<Uuid?>, Option<Uuid?>> {
         val room = read.roomId.orNull()
         val area = read.areaId.orNull()
