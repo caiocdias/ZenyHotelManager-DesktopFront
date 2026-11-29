@@ -103,6 +103,7 @@ import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.facade.ExportRequest
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.FnrhSettingsInput
 import com.zeny.desktop.core.facade.FnrhSubmissionPage
 import com.zeny.desktop.core.facade.FnrhSubmissionStatus
 import com.zeny.desktop.core.facade.FoundOccupancy
@@ -1529,6 +1530,32 @@ class CoreConnection(
             override suspend fun dismiss(id: String): FnrhSubmissionResponse = core.fnrh.dismiss(id)
 
             override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+
+            override suspend fun settings() = core.fnrh.settings()
+
+            override suspend fun updateSettings(
+                etag: String,
+                input: FnrhSettingsInput,
+            ) = core.fnrh.updateSettings(etag, input)
+
+            override suspend fun clearCredentials(etag: String) = core.fnrh.clearCredentials(etag)
+
+            override suspend fun requesters() = core.fnrh.requesters()
+
+            override suspend fun setRequester(
+                userId: String,
+                cpf: String,
+            ) = core.fnrh.setRequester(userId, cpf)
+
+            override suspend fun deactivateRequester(userId: String) = core.fnrh.deactivateRequester(userId)
+
+            override suspend fun domainValues(domain: String) = core.fnrh.domainValues(domain)
+
+            override suspend fun refreshDomains() = core.fnrh.refreshDomains()
+
+            override suspend fun users(): List<UserResponse> = core.access.users()
+
+            override suspend fun userNames(): UserNames = core.account.userNames()
         }
 
     /** A fila de envio e o status da FNRH sobre `core.fnrh` (o fuso vem de `core.hotel`). */

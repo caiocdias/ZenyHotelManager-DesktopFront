@@ -27,6 +27,40 @@ object FnrhText {
     const val CONFIGURED_OFF = "Configurada, desligada"
     const val ON = "Ligada"
     const val NONE = "nenhum"
+    const val TAB_SETTINGS = "Configuração"
+    const val TAB_REQUESTERS = "Solicitantes"
+    const val TAB_DOMAINS = "Domínios"
+    const val PASSWORD_SET = "Senha configurada"
+    const val PASSWORD_UNSET = "Senha não configurada"
+    const val ENABLE_WARNING = "Ao ligar, todos os envios acumulados na fila serão enviados à FNRH"
+    const val CLEAR_WARNING =
+        "Limpar a credencial apaga o usuário e a senha do Serpro e desliga a integração. Os envios ficam na fila."
+    const val SETTINGS_CHANGED = "A configuração mudou; relida."
+    const val SETTINGS_SAVED = "Configuração gravada."
+    const val CREDENTIAL_CLEARED = "Credencial removida; a integração está desligada."
+    const val RETYPE_OR_REMOVE_CPF =
+        "O CPF padrão gravado não pode ser reenviado: digite-o de novo ou marque “Remover o CPF padrão”."
+    const val INVALID_CPF = "Informe um CPF válido (11 dígitos, com ou sem pontuação)."
+    const val ENVIRONMENT_REQUIRED = "Escolha o ambiente."
+    const val USER_REQUIRED = "Escolha o usuário."
+    const val REQUESTER_SAVED = "CPF do solicitante gravado."
+    const val REQUESTER_DEACTIVATED = "CPF do solicitante desativado."
+    const val DEACTIVATE_WARNING = "Desativar apaga o CPF deste usuário. Confirmar?"
+    const val CLEAR = "Limpar credencial"
+    const val SAVE = "Gravar"
+    const val CANCEL = "Cancelar"
+    const val CONFIRM = "Confirmar"
+    const val DEACTIVATE = "Desativar"
+    const val REFRESH_DOMAINS = "Atualizar do Serpro"
+    const val USERNAME = "Usuário do Serpro"
+    const val PASSWORD = "Senha do Serpro"
+    const val DEFAULT_CPF = "CPF solicitante padrão"
+    const val CPF = "CPF"
+    const val REMOVE_DEFAULT_CPF = "Remover o CPF padrão"
+    const val ENABLED = "Integração ligada"
+    const val NO_REQUESTERS = "Nenhum CPF de solicitante cadastrado."
+    const val DEFINE_REQUESTER = "Definir ou trocar o CPF de um usuário"
+    const val DOMAINS_NO_READ = "Seu perfil não pode ver os valores dos domínios."
     private const val SENSITIVE_FIELD = "person.sensitiveData"
     private const val SEPARATOR = " · "
 
@@ -73,6 +107,37 @@ object FnrhText {
             ),
         )
 
+    private val domainNames =
+        ExtensibleEnumLabels(
+            mapOf(
+                "transport-modes" to "Meios de transporte",
+                "travel-reasons" to "Motivos da viagem",
+                "guest-statuses" to "Situações do hóspede",
+                "genders" to "Gêneros",
+                "disability-options" to "Opções de deficiência",
+                "races" to "Raças ou cores",
+                "disability-types" to "Tipos de deficiência",
+                "document-types" to "Tipos de documento",
+                "booking-statuses" to "Situações da reserva",
+                "record-statuses" to "Situações da ficha",
+            ),
+        )
+
+    /** Os dez domínios oficiais, pelo nome da API, na ordem da tela. */
+    val domainApiNames =
+        listOf(
+            "transport-modes",
+            "travel-reasons",
+            "guest-statuses",
+            "genders",
+            "disability-options",
+            "races",
+            "disability-types",
+            "document-types",
+            "booking-statuses",
+            "record-statuses",
+        )
+
     private val environments =
         ExtensibleEnumLabels(mapOf("HOMOLOGATION" to "Homologação", "PRODUCTION" to "Produção"))
 
@@ -113,6 +178,12 @@ object FnrhText {
         )
 
     fun operation(value: String): String = operations.label(value)
+
+    /** O nome pt-BR do domínio ("Meios de transporte" ou "Outro (X)"). */
+    fun domain(apiName: String): String = domainNames.label(apiName)
+
+    /** "configurado (final NN)" com os 2 últimos caracteres do CPF mascarado que o servidor manda. */
+    fun cpfSummary(masked: String): String = "configurado (final ${masked.takeLast(2)})"
 
     fun status(value: String): String = statuses.label(value)
 

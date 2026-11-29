@@ -57,14 +57,17 @@ class ManagementAreaFnrhTest {
         }
 
     @Test
-    fun settingsManageAloneShowsTheSectionWithoutTheQueue() =
+    fun settingsManageAloneShowsTheConfigurationTabsWithoutTheQueue() =
         runComposeUiTest {
             val fnrh = FakeFnrhSource()
             setContent { ZenyTheme { ManagementArea(connection(fnrh), "s-1", setOf(FNRH_SETTINGS_MANAGE), {}) } }
             waitForIdle()
             onNodeWithTag("management-section-FNRH").assertExists()
             onNodeWithTag("fnrh-tab-QUEUE").assertDoesNotExist()
-            onNodeWithTag("fnrh-no-tab").assertExists()
+            onNodeWithTag("fnrh-tab-SETTINGS").assertExists()
+            onNodeWithTag("fnrh-tab-REQUESTERS").assertExists()
+            onNodeWithTag("fnrh-tab-DOMAINS").assertExists()
+            onNodeWithTag("fnrh-settings-save").assertExists()
             assertEquals(0, fnrh.reads)
         }
 

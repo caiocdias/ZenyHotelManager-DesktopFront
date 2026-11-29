@@ -153,7 +153,7 @@ class FnrhQueueState(
             val at = hotelZone()
             val read = source.status()
             currentCoroutineContext().ensureActive()
-            if (mine == generation) status = statusOf(read, at)
+            if (mine == generation) status = fnrhStatusView(read, at)
         } catch (
             @Suppress("TooGenericExceptionCaught") e: Exception,
         ) {
@@ -203,22 +203,6 @@ class FnrhQueueState(
             canAct = canManage && item.status in ACTIONABLE,
         )
 
-    private fun statusOf(
-        read: FnrhStatusResponse,
-        at: ZoneId?,
-    ): FnrhStatusView =
-        FnrhStatusView(
-            integration = FnrhText.integration(read.configured, read.enabled),
-            environment = FnrhText.environment(read.environment),
-            lastSuccess = FnrhText.lastSuccess((read.lastSuccessAt as? Option.Some)?.value, at),
-            lastFailure =
-                FnrhText.lastFailure(
-                    (read.lastFailureAt as? Option.Some)?.value,
-                    (read.lastFailureOutcome as? Option.Some)?.value,
-                    at,
-                ),
-        )
-
     /** O fuso do hotel, lido uma vez com sucesso; sem ele, o do computador. */
     private suspend fun hotelZone(): ZoneId? {
         zone?.let { return it }
@@ -228,3 +212,20 @@ class FnrhQueueState(
     private fun ApiError.isConflict(): Boolean =
         this is ApiError.Problem && status == HTTP_CONFLICT && code in CONFLICT_CODES
 }
+
+/** O status da integração em texto de pessoa, com as datas no fuso do hotel. */
+internal fun fnrhStatusView(
+    read: FnrhStatusResponse,
+    at: ZoneId?,
+): FnrhStatusView =
+    FnrhStatusView(
+        integration = FnrhText.integration(read.configured, read.enabled),
+        environment = FnrhText.environment(read.environment),
+        lastSuccess = FnrhText.lastSuccess((read.lastSuccessAt as? Option.Some)?.value, at),
+        lastFailure =
+            FnrhText.lastFailure(
+                (read.lastFailureAt as? Option.Some)?.value,
+                (read.lastFailureOutcome as? Option.Some)?.value,
+                at,
+            ),
+    )
