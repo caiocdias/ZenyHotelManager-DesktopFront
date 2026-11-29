@@ -267,7 +267,24 @@ class AreasAtaqueTest {
     fun checklistsExecuteOrTemplatesReadAloneDoNotOpenChecklists() {
         assertEquals(emptyList(), seen(setOf("checklists.executions.execute")))
         assertEquals(emptyList(), seen(setOf("checklists.templates.read")))
-        assertEquals(emptyList(), seen(setOf("checklists.templates.manage", "checklists.routines.read")))
+        // templates.manage abre a Gestão (E08), mas continua sem abrir a área de execução "Checklists".
+        assertEquals(
+            listOf(Area.MANAGEMENT),
+            seen(setOf("checklists.templates.manage", "checklists.routines.read")),
+        )
+    }
+
+    @Test
+    fun checklistsRoutinesManageAloneOpensOnlyManagement() {
+        assertEquals(listOf(Area.MANAGEMENT), seen(setOf("checklists.routines.manage")))
+        assertFalse(Area.CHECKLISTS in seen(setOf("checklists.routines.manage", "checklists.templates.manage")))
+    }
+
+    @Test
+    fun checklistsConfigReadAloneOpensNoArea() {
+        assertEquals(emptyList(), seen(setOf("checklists.templates.read")))
+        assertEquals(emptyList(), seen(setOf("checklists.routines.read")))
+        assertEquals(emptyList(), seen(setOf("checklists.templates.read", "checklists.routines.read")))
     }
 
     // StaffPermissions.kt do servidor: Gerente e Governanta têm staff.employees.read e staff.schedule.read (ALL);

@@ -20,6 +20,7 @@ import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.maintenance.MaintenanceSource
 import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.AuditSource
+import com.zeny.desktop.app.management.ChecklistConfigSource
 import com.zeny.desktop.app.management.ChildAgeBand
 import com.zeny.desktop.app.management.FinanceRegistrySource
 import com.zeny.desktop.app.management.FnrhSource
@@ -82,6 +83,8 @@ import com.zeny.desktop.core.facade.ChecklistAnswer
 import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
+import com.zeny.desktop.core.facade.ChecklistRoutineInput
+import com.zeny.desktop.core.facade.ChecklistTemplateInput
 import com.zeny.desktop.core.facade.CleaningType
 import com.zeny.desktop.core.facade.CleaningTypeInput
 import com.zeny.desktop.core.facade.CommonArea
@@ -212,7 +215,11 @@ import com.zeny.desktop.sdk.model.CashierShiftReportResponse
 import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistRoutineResponse
+import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionResponse
+import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
@@ -427,6 +434,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os tipos de limpeza e as faxinas programadas; `null` quando a conexão não os oferece. */
     fun housekeepingConfigSource(): HousekeepingConfigSource? = null
+
+    /** Os modelos de checklist; `null` quando a conexão não os oferece. */
+    fun checklistConfigSource(): ChecklistConfigSource? = null
 
     /** O inventário por tipo de UH (e, depois, os bloqueios de grupo); `null` quando a conexão não o oferece. */
     fun groupsSource(): GroupsSource? = null
@@ -2159,6 +2169,74 @@ class CoreConnection(
 
     /** Os tipos de limpeza e as faxinas sobre `core.housekeepingConfig` (UHs e áreas, sobre `core.roomRegistry`). */
     override fun housekeepingConfigSource(): HousekeepingConfigSource = housekeepingConfig
+
+    private val checklistConfig =
+        object : ChecklistConfigSource {
+            private val config = core.checklistConfig
+
+            override suspend fun templates(): List<ChecklistTemplateSummaryResponse> = config.templates()
+
+            override suspend fun template(id: String): RegistryVersion<ChecklistTemplateResponse> = config.template(id)
+
+            override suspend fun createTemplate(
+                input: ChecklistTemplateInput,
+            ): RegistryVersion<ChecklistTemplateResponse> = config.createTemplate(input)
+
+            override suspend fun updateTemplate(
+                id: String,
+                etag: String,
+                input: ChecklistTemplateInput,
+            ): RegistryVersion<ChecklistTemplateResponse> = config.updateTemplate(id, etag, input)
+
+            override suspend fun deactivateTemplate(id: String): ChecklistTemplateResponse =
+                config.deactivateTemplate(id)
+
+            override suspend fun reactivateTemplate(id: String): ChecklistTemplateResponse =
+                config.reactivateTemplate(id)
+
+            override suspend fun publishTemplate(
+                id: String,
+                etag: String,
+            ): ChecklistVersionResponse = config.publishTemplate(id, etag)
+
+            override suspend fun versions(id: String): List<ChecklistVersionSummaryResponse> = config.versions(id)
+
+            override suspend fun version(
+                id: String,
+                number: Int,
+            ): ChecklistVersionResponse = config.version(id, number)
+
+            override suspend fun routines(): List<ChecklistRoutineResponse> = config.routines()
+
+            override suspend fun routine(id: String): RegistryVersion<ChecklistRoutineResponse> = config.routine(id)
+
+            override suspend fun createRoutine(
+                input: ChecklistRoutineInput,
+            ): RegistryVersion<ChecklistRoutineResponse> = config.createRoutine(input)
+
+            override suspend fun updateRoutine(
+                id: String,
+                etag: String,
+                input: ChecklistRoutineInput,
+            ): RegistryVersion<ChecklistRoutineResponse> = config.updateRoutine(id, etag, input)
+
+            override suspend fun deactivateRoutine(id: String): ChecklistRoutineResponse = config.deactivateRoutine(id)
+
+            override suspend fun reactivateRoutine(id: String): ChecklistRoutineResponse = config.reactivateRoutine(id)
+
+            override suspend fun departments(): List<Department> = core.staff.departments()
+
+            override suspend fun rooms(): List<RoomResponse> = core.roomRegistry.rooms()
+
+            override suspend fun roomTypes(): List<RoomTypeResponse> = core.roomRegistry.roomTypes()
+
+            override suspend fun areas(): List<AreaResponse> = core.roomRegistry.areas()
+
+            override suspend fun cleaningTypes(): List<CleaningTypeResponse> = core.housekeepingConfig.cleaningTypes()
+        }
+
+    /** Os modelos e as rotinas de checklist sobre `core.checklistConfig` (os apoios, sobre as outras portas). */
+    override fun checklistConfigSource(): ChecklistConfigSource = checklistConfig
 
     private val groups =
         object : GroupsSource {

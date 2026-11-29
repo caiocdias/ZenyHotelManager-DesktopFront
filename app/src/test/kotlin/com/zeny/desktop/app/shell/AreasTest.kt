@@ -197,6 +197,21 @@ class AreasTest {
     }
 
     @Test
+    fun eachChecklistConfigManagePermissionAloneOpensManagement() {
+        listOf("checklists.templates.manage", "checklists.routines.manage").forEach {
+            assertEquals(
+                listOf(Area.MANAGEMENT),
+                ids(visibleAreas(setOf(it), IMPLEMENTED_AREAS, devMode = false)),
+                it,
+            )
+            assertTrue(it in Area.MANAGEMENT.permissions)
+        }
+        listOf("checklists.templates.read", "checklists.routines.read").forEach {
+            assertEquals(emptyList(), ids(visibleAreas(setOf(it), IMPLEMENTED_AREAS, devMode = false)), it)
+        }
+    }
+
+    @Test
     fun eachFnrhPermissionAloneOpensManagement() {
         listOf(
             "fnrh.settings.manage",

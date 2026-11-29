@@ -252,7 +252,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E08 | Modelos e rotinas de checklist | #pendente | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
+| E08 | Modelos e rotinas de checklist | #concluida | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
 | E09 | Pessoal e montagem da escala | #pendente | — | Departamentos, funcionários, turnos, padrões e geração da escala |
 | E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
@@ -891,7 +891,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E08 — Modelos e rotinas de checklist — #pendente
+## E08 — Modelos e rotinas de checklist — #concluida
 
 **Objetivo:** a governanta cria e edita o rascunho de um modelo de checklist, com itens, tipos de resposta e exigência de foto. Ela publica o modelo como versão nova, consulta as versões e cria rotinas que geram execuções.
 
@@ -908,8 +908,8 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Critérios de aceite:**
 
-- [ ] Um modelo criado e publicado pelo app pode ser executado na tela do M6.
-- [ ] Editar o rascunho depois de publicar não muda a versão publicada.
+- [x] Um modelo criado e publicado pelo app pode ser executado na tela do M6.
+- [x] Editar o rascunho depois de publicar não muda a versão publicada.
 
 **Validação obrigatória:**
 
@@ -929,12 +929,40 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-29. Entra na `main` depois da tag `inauguracao-2026-12-03` e vai à VPS numa atualização posterior (recorte, "Depois do recorte").
+- Pré-voo: `tools/server-drift.sh` → aditivo (código 11); o pin `c942a356df5f` não mudou.
+- Plano: [`docs/superpowers/plans/2026-11-29-m7-gestao-cadastros-e08.md`](../superpowers/plans/2026-11-29-m7-gestao-cadastros-e08.md), com 3 fatias e `Riscos:` concorrência. A revisão de arquitetura foi dispensada: a etapa não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo. A revisora confirmou a dispensa contra o diff.
+- Commits: `33cab7c..7d63df7` na `roadmap/m7-gestao-cadastros`:
+  - Task 1, modelos (`d372b1d..596d92d`): `ChecklistConfigFacade` no `core` e a seção "Checklists" da "Gestão", com a aba "Modelos" e o editor do rascunho (`ChecklistDraft`); o testador atualizou o `AreasAtaqueTest` ao contrato novo (`596d92d`);
+  - Task 2, publicação e versões (`596d92d..0650cda`);
+  - Task 3, rotinas (`0650cda..652ac29`): a aba "Rotinas";
+  - correção do gate (`9741484`): `LongParameterList` no `detektTest` de um teste do `core`;
+  - testador de etapa (`78a16f7`): 14 testes de ataque (concorrência, `412`, ADR 0014 e 0016), um deles vermelho por defeito do código;
+  - correção da revisão final (`7d63df7`).
+- Revisão final (`revisor-seguranca`, opus, `33cab7c..9741484`): **aprovado com ressalvas, 0 Críticos**, 3 Importantes e 8 Menores. Uma rodada de correção, sem re-revisão porque não houve Crítico, tratou:
+  - I1: o editor passou a recusar modelo sem seção, seção sem item e mais de 300 itens no modelo, em pt-BR, em vez do "dados inválidos" genérico do servidor;
+  - I2: o identificador gerado do item e da opção não começa mais com `-` nem `_`, e uma tentativa de salvar recusada não fixa mais os identificadores;
+  - I3: a aba "Rotinas" relê os modelos, setores e locais ao criar e ao editar, e um modelo recém-publicado na aba "Modelos" já aparece;
+  - o teste vermelho do testador e o M2: publicação feita com a releitura falha relê a lista e mostra "Versão N publicada";
+  - M3, M4, M6, M7 e M8: "Salvar" desligado no modelo inativo; remover item ou seção com ação lida é recusado; testes fortalecidos; KDocs; a recusa de conteúdo mostra o texto do servidor com a localização.
+- Critérios verificados:
+  - Modelo criado e publicado pelo app executado na tela do M6: `ChecklistConfigFacadeTest.createTemplateSendsAllFieldsExplicitly`, `ChecklistTemplatesStateTest.createdTemplateAppearsInNameOrderUnpublished` e `publishShowsTheNewVersionAndRereadsTheTemplate`. Ao vivo, pela API contra o `zeny-front` com o login da Governanta: modelo com item `PHOTO` obrigatório criado (`201`), publicado (`201`, versão 1) e executado avulso como o M6 faz (`201`, `IN_PROGRESS`, versão 1).
+  - Editar o rascunho depois de publicar não muda a versão: `ChecklistVersionsStateTest.versionContentStaysAfterDraftEdit` e `ChecklistConfigFacadeTest.versionReadsTheFrozenContent`. Ao vivo: `PUT` do rascunho `200`, `hasUnpublishedChanges` `true`, `publishedVersion` 1, e `GET …/versions/1` idêntico ao anterior.
+  - Concorrência: `If-Match` velho deu `412` no `PUT` do modelo, no `publish` e no `PUT` da rotina, ao vivo e nos testes (`ChecklistConfigAtaqueTest`, `ChecklistConfigFacadeAtaqueTest`); rotina semanal `201` e diária com `weekdays: []` `200`. Os cadastros `E08INSP` ficaram desativados no `zeny-front`; a execução avulsa da inspeção ficou `IN_PROGRESS` (o contrato não tem cancelamento).
+  - Gate (`./gradlew build` e `bash tests/run.sh`): verde em `7d63df7`, com BUILD SUCCESSFUL e 84 arquivos, 0 falhas. Integridade `--base 33cab7c`: exit 1, um `ASSERCAO_REMOVIDA` no `AreasAtaqueTest`, justificado pela revisora (o testador atualizou a própria asserção ao critério da Task 1). Scanner: `osv-scanner` (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - A aplicabilidade, as condições (`visibleWhen`) e as ações dos itens aparecem só para leitura e voltam como estão no `PUT` (ADR 0016); o modelo novo nasce sem aplicabilidade (o modelo geral do contexto). As ações de estoque e enxoval são do servidor M9; os editores de aplicabilidade e de condições ficam para uma etapa futura, se o usuário quiser.
+  - A chave do item e o valor da opção são gerados pelo app a partir do rótulo e não aparecem na tela; depois de aceitos pelo servidor, não mudam.
+  - Seção nova "Checklists" na "Gestão", fora da "Governança", porque os modelos servem também à manutenção, ao restaurante e a eventos. `checklists.templates.manage` e `checklists.routines.manage` abrem a área "Gestão"; a seção aparece com `checklists.templates.read` ou `checklists.routines.read`.
+  - O `docs/demo/roteiro-inauguracao.md` não mudou: ele descreve a build da tag de inauguração, e esta etapa entra depois dela.
+- Dívida (Menores abertos):
+  - M1: depois do `412`, o aviso e "Recarregar" relêem a lista e fecham o formulário; a releitura automática do formulário não existe. É o padrão herdado das abas da E01 à E13.
+  - As datas das versões aparecem no fuso do computador (helper `AccessText.dateTime` já usado no app), não no do hotel.
+  - Não atacado pelo testador: a UI Compose do editor, a concorrência real de coroutines, a edição do rascunho com um envio em voo e o `403`/`400` de conteúdo ao vivo.
+  - O RED dos testes do `app` não foi capturado à parte em todas as fatias.
+- Notas para a próxima etapa:
+  - A aba "Tipos de limpeza" (E13) passa a oferecer os modelos de contexto `HOUSEKEEPING` publicados por esta etapa, e a inspeção da tarefa (M6 E10) usa os de contexto `INSPECTION`.
+  - `RegistryListState` ganhou `refusalMessage` (mensagem da recusa por aba) e `writeOpen` (escrita do item aberto fora do "Salvar", com `WriteResult`), neutros para as abas antigas.
 
 ---
 

@@ -9,6 +9,7 @@ import com.zeny.desktop.core.facade.AuditFacade
 import com.zeny.desktop.core.facade.BookingsFacade
 import com.zeny.desktop.core.facade.CashierFacade
 import com.zeny.desktop.core.facade.CheckOutFacade
+import com.zeny.desktop.core.facade.ChecklistConfigFacade
 import com.zeny.desktop.core.facade.ChecklistReportsFacade
 import com.zeny.desktop.core.facade.ChecklistsFacade
 import com.zeny.desktop.core.facade.CompaniesFacade
@@ -164,6 +165,7 @@ class ZenyCore internal constructor(
     val checkOut: CheckOutFacade = CheckOutFacade(sdkApis.frontdesk, sdkExecutor)
     val companies: CompaniesFacade = CompaniesFacade(sdkApis.guests, sdkExecutor)
     val checklists: ChecklistsFacade = ChecklistsFacade(sdkApis.checklists, sdkApis.files, sdkExecutor, storageHttp)
+    val checklistConfig: ChecklistConfigFacade = ChecklistConfigFacade(sdkApis.checklists, sdkExecutor)
     val checklistReports: ChecklistReportsFacade = ChecklistReportsFacade(sdkApis.checklists, sdkExecutor)
     val notifications: NotificationsFacade = NotificationsFacade(sdkApis.notifications, sdkExecutor)
     val staff: StaffFacade = StaffFacade(sdkApis.staff, sdkExecutor)

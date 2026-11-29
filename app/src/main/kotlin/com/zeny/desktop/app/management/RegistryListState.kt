@@ -63,7 +63,7 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /** O resultado da última ação, já em pt-BR. */
     var message by mutableStateOf<String?>(null)
-        private set
+        protected set
 
     /** `412`: a aba oferece "Recarregar" e não regrava. */
     var staleOffered by mutableStateOf(false)
@@ -118,6 +118,12 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /** A versão (valor e `ETag`) que o formulário de edição adotou; quem herda a guarda se precisar dela. */
     protected open fun onAdopted(read: RegistryVersion<R>) = Unit
+
+    /**
+     * A mensagem de uma recusa do servidor que a aba sabe escrever melhor que o catálogo (por exemplo, com o local do
+     * erro); `null` deixa a mensagem padrão.
+     */
+    protected open fun refusalMessage(error: ApiError): String? = null
 
     /** O formulário fechou (ou a lista foi relida): a versão adotada não vale mais. */
     protected open fun onFormClosed() = Unit
@@ -235,6 +241,37 @@ abstract class RegistryListState<R : Any, I : Any>(
                     message = savedText
                     refresh()
                 }
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                fail(e.asApiError())
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    /**
+     * Uma escrita do item aberto que não é o "Salvar" (publicar): um envio por vez, com o `ETag` lido. [block] faz a
+     * escrita e devolve o [WriteResult]: o item relido (valor e `ETag` novos), que o formulário adota, e o texto do
+     * resultado. Se a escrita deu certo mas a releitura falhou, o item vem `null`: a lista é relida, o texto sai com o
+     * aviso e o formulário oferece "Recarregar" (o `ETag` lido não vale mais). A falha da escrita (o `412` inclusive)
+     * segue o caminho do "Salvar".
+     */
+    protected fun writeOpen(block: suspend (id: String, etag: String) -> WriteResult<R>) {
+        val target = editingId?.let { id -> etag?.let { id to it } }
+        if (closed || !canSave || target == null) return
+        message = null
+        saving = true
+        ownScope.launch {
+            try {
+                val written = block(target.first, target.second)
+                currentCoroutineContext().ensureActive()
+                written.reread?.let(::adopt)
+                if (written.reread == null) staleOffered = true
+                message = written.text
+                refresh()
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -365,8 +402,14 @@ abstract class RegistryListState<R : Any, I : Any>(
 
             is SaveFailure.Refused -> {
                 fieldErrors = outcome.fieldErrors
-                message = outcome.message
+                message = refusalMessage(failure) ?: outcome.message
             }
         }
     }
 }
+
+/** O resultado de uma escrita do item aberto: o item relido (`null` se a releitura falhou) e o texto para a pessoa. */
+class WriteResult<R : Any>(
+    val reread: RegistryVersion<R>?,
+    val text: String,
+)
