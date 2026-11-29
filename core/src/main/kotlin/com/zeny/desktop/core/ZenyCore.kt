@@ -43,6 +43,7 @@ import com.zeny.desktop.core.facade.RoomRegistryFacade
 import com.zeny.desktop.core.facade.RoomsFacade
 import com.zeny.desktop.core.facade.StaffFacade
 import com.zeny.desktop.core.facade.TracesFacade
+import com.zeny.desktop.core.facade.WorkOrdersFacade
 import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.createCoreHttpClient
 import com.zeny.desktop.core.http.createStorageHttpClient
@@ -64,6 +65,7 @@ import com.zeny.desktop.sdk.client.GuestsApi
 import com.zeny.desktop.sdk.client.HotelApi
 import com.zeny.desktop.sdk.client.HousekeepingApi
 import com.zeny.desktop.sdk.client.IamApi
+import com.zeny.desktop.sdk.client.MaintenanceApi
 import com.zeny.desktop.sdk.client.MetaApi
 import com.zeny.desktop.sdk.client.NotificationsApi
 import com.zeny.desktop.sdk.client.RatesApi
@@ -133,6 +135,7 @@ class ZenyCore internal constructor(
     val rateCatalog: RateCatalogFacade = RateCatalogFacade(sdkApis.rates, sdkExecutor)
     val ratePricing: RatePricingFacade = RatePricingFacade(sdkApis.rates, sdkExecutor)
     val outOfOrder: OutOfOrderFacade = OutOfOrderFacade(sdkApis.rooms, sdkExecutor)
+    val workOrders: WorkOrdersFacade = WorkOrdersFacade(sdkApis.maintenance, sdkApis.files, sdkExecutor)
     val reservations: ReservationsFacade = ReservationsFacade(sdkApis.reservations, sdkApis.frontdesk, sdkExecutor)
     val roomInventory: RoomInventoryFacade = RoomInventoryFacade(sdkApis.reservations, sdkExecutor)
     val roomBlocks: RoomBlocksFacade = RoomBlocksFacade(sdkApis.reservations, sdkExecutor)
@@ -220,6 +223,7 @@ class Apis(
     val staff: StaffApi by lazy { StaffApi(base) }
     val billing: BillingApi by lazy { BillingApi(base) }
     val files: FilesApi by lazy { FilesApi(base) }
+    val maintenance: MaintenanceApi by lazy { MaintenanceApi(base) }
     val checklists: ChecklistsApi by lazy { ChecklistsApi(base) }
     val notifications: NotificationsApi by lazy { NotificationsApi(base) }
     val endOfDay: EndOfDayApi by lazy { EndOfDayApi(base) }
