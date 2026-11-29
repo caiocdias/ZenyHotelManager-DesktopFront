@@ -1,0 +1,179 @@
+package com.zeny.desktop.core.facade
+
+import com.zeny.desktop.core.ZenyCore
+import com.zeny.desktop.core.config.LocalSettings
+import com.zeny.desktop.core.config.ServerUrl
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.json
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalTime
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+private const val DEPARTMENT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e01"
+private const val SHIFT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9e11"
+private const val VERSION = "\"4\""
+private const val STAMP = "2026-11-12T10:00:00Z"
+
+/** A fachada de setores e turnos contra o `MockEngine`. */
+class StaffConfigFacadeTest {
+    private val requests = CopyOnWriteArrayList<HttpRequestData>()
+    private val bodies = CopyOnWriteArrayList<String>()
+
+    private class MemorySettings : LocalSettings {
+        override var serverUrl: String? = null
+        override var lastLogin: String? = null
+        override val deviceId: String = "dispositivo-teste"
+    }
+
+    private fun core(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): ZenyCore =
+        ZenyCore(
+            checkNotNull(ServerUrl.parse("http://servidor.teste")),
+            MemorySettings(),
+            MockEngine { request ->
+                requests += request
+                bodies += request.body.toByteArray().decodeToString()
+                handler(request)
+            },
+        )
+
+    private val department =
+        """{"createdAt":"$STAMP","id":"$DEPARTMENT","key":"RECEPTION","name":"Recepção","updatedAt":"$STAMP"}"""
+
+    private val shift =
+        """{"createdAt":"$STAMP","crossesMidnight":true,"departmentId":"$DEPARTMENT","end":"07:00","id":"$SHIFT",
+        "name":"Noite","start":"19:00","updatedAt":"$STAMP"}"""
+
+    private fun MockRequestHandleScope.versioned(
+        body: String,
+        etag: String? = VERSION,
+    ): HttpResponseData =
+        if (etag == null) json(body, HttpStatusCode.OK) else json(body, HttpStatusCode.OK, HttpHeaders.ETag to etag)
+
+    private fun lastBody(): JsonObject = Json.parseToJsonElement(bodies.last()).jsonObject
+
+    @Test
+    fun createDepartmentSendsName() =
+        runTest {
+            core { versioned(department) }.use { core ->
+                val created = core.staffConfig.createDepartment("Recepção")
+                assertEquals(VERSION, created.etag)
+                assertEquals("Recepção", created.value.name)
+            }
+            assertEquals(HttpMethod.Post, requests.single().method)
+            assertEquals("/api/v1/departments", requests.single().url.encodedPath)
+            assertNull(requests.single().headers["Idempotency-Key"])
+            assertEquals(setOf("name"), lastBody().keys)
+            assertEquals("Recepção", lastBody().getValue("name").jsonPrimitive.content)
+        }
+
+    @Test
+    fun updateDepartmentSendsIfMatch() =
+        runTest {
+            core { versioned(department) }.use { core ->
+                assertEquals(VERSION, core.staffConfig.department(DEPARTMENT).etag)
+                core.staffConfig.updateDepartment(DEPARTMENT, "\"3\"", "Portaria")
+            }
+            assertEquals(HttpMethod.Put, requests.last().method)
+            assertEquals("\"3\"", requests.last().headers[HttpHeaders.IfMatch])
+            assertEquals("/api/v1/departments/$DEPARTMENT", requests.last().url.encodedPath)
+            assertEquals(setOf("name"), lastBody().keys)
+            assertEquals("Portaria", lastBody().getValue("name").jsonPrimitive.content)
+        }
+
+    @Test
+    fun createShiftSendsDepartmentAndTimes() =
+        runTest {
+            core { versioned(shift) }.use { core ->
+                val created =
+                    core.staffConfig.createShift(
+                        ShiftInput(DEPARTMENT, "Noite", LocalTime.of(19, 0), LocalTime.of(7, 5)),
+                    )
+                assertEquals(VERSION, created.etag)
+                assertEquals(true, created.value.crossesMidnight)
+            }
+            assertEquals(HttpMethod.Post, requests.single().method)
+            assertEquals("/api/v1/shifts", requests.single().url.encodedPath)
+            val body = lastBody()
+            assertEquals(setOf("departmentId", "name", "start", "end"), body.keys)
+            assertEquals(DEPARTMENT, body.getValue("departmentId").jsonPrimitive.content)
+            assertEquals("Noite", body.getValue("name").jsonPrimitive.content)
+            assertEquals("19:00", body.getValue("start").jsonPrimitive.content)
+            assertEquals("07:05", body.getValue("end").jsonPrimitive.content)
+        }
+
+    @Test
+    fun updateShiftSendsOnlyNameAndTimesWithIfMatch() =
+        runTest {
+            core { versioned(shift) }.use { core ->
+                assertEquals(VERSION, core.staffConfig.shift(SHIFT).etag)
+                core.staffConfig.updateShift(
+                    SHIFT,
+                    "\"3\"",
+                    ShiftUpdateInput("Manhã", LocalTime.of(6, 0), LocalTime.of(14, 0)),
+                )
+            }
+            assertEquals(HttpMethod.Put, requests.last().method)
+            assertEquals("\"3\"", requests.last().headers[HttpHeaders.IfMatch])
+            assertEquals("/api/v1/shifts/$SHIFT", requests.last().url.encodedPath)
+            val body = lastBody()
+            assertEquals(setOf("name", "start", "end"), body.keys)
+            assertEquals("06:00", body.getValue("start").jsonPrimitive.content)
+            assertEquals("14:00", body.getValue("end").jsonPrimitive.content)
+        }
+
+    @Test
+    fun listsReadEveryPageAndShiftsCanFilterByDepartment() =
+        runTest {
+            core {
+                val next = if (it.url.parameters["cursor"] == null) ""","nextCursor":"c2"""" else ""
+                val item = if (it.url.encodedPath.endsWith("/shifts")) shift else department
+                json("""{"items":[$item]$next}""", HttpStatusCode.OK)
+            }.use { core ->
+                assertEquals(2, core.staffConfig.departments().size)
+                assertEquals(2, core.staffConfig.shifts().size)
+                assertNull(requests.last().url.parameters["departmentId"])
+                requests.clear()
+                assertEquals(2, core.staffConfig.shifts(DEPARTMENT).size)
+                assertEquals(DEPARTMENT, requests.first().url.parameters["departmentId"])
+            }
+        }
+
+    @Test
+    fun missingEtagIsIncompatibleAndBadInputNeverReachesTheNetwork() =
+        runTest {
+            core { versioned(department, etag = null) }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> { core.staffConfig.department(DEPARTMENT) }
+                requests.clear()
+                assertFailsWith<IllegalArgumentException> { core.staffConfig.department("x") }
+                assertFailsWith<IllegalArgumentException> { core.staffConfig.shift("x") }
+                assertFailsWith<IllegalArgumentException> { core.staffConfig.updateDepartment(DEPARTMENT, " ", "A") }
+                assertFailsWith<IllegalArgumentException> {
+                    core.staffConfig.createShift(ShiftInput("x", "A", LocalTime.of(1, 0), LocalTime.of(2, 0)))
+                }
+                assertFailsWith<IllegalArgumentException> {
+                    core.staffConfig.updateShift(
+                        SHIFT,
+                        " ",
+                        ShiftUpdateInput("A", LocalTime.of(1, 0), LocalTime.of(2, 0)),
+                    )
+                }
+            }
+            assertEquals(0, requests.size)
+        }
+}
