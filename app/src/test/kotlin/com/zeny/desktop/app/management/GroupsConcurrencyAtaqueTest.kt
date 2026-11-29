@@ -148,7 +148,7 @@ class GroupsConcurrencyAtaqueTest {
         }
 
     @Test
-    fun createChangedLineAfterUnknownStartsANewKey() =
+    fun createEditAfterUnknownIsIgnoredAndRetryReusesTheKeyAndInput() =
         runTest {
             val source = FakeGroupsSource()
             val form = form(source)
@@ -157,9 +157,13 @@ class GroupsConcurrencyAtaqueTest {
             form.submit()
             runCurrent()
             form.lines.first().quantityText = "6"
+            form.name = "Outro nome"
+            assertEquals("5", form.lines.first().quantityText)
+            assertEquals("Casamento", form.name)
             form.submit()
             runCurrent()
-            assertNotEquals(source.created[0].second, source.created[1].second)
+            assertEquals(source.created[0].second, source.created[1].second)
+            assertEquals(source.created[0].first, source.created[1].first)
         }
 
     private fun pickUpSource() =
@@ -211,7 +215,7 @@ class GroupsConcurrencyAtaqueTest {
         }
 
     @Test
-    fun roomingListChangedRowsAfterUnknownStartANewKey() =
+    fun roomingListEditAfterUnknownIsIgnoredAndRetryReusesTheKeyAndInput() =
         runTest {
             val source = pickUpSource()
             val state = list(source)
@@ -220,16 +224,13 @@ class GroupsConcurrencyAtaqueTest {
             state.submit()
             runCurrent()
             state.addRow()
-            state.rows[1].apply {
-                typeId = TYPE_1
-                arrivalText = "10/12/2026"
-                departureText = "11/12/2026"
-            }
+            state.rows[0].adultsText = "4"
+            assertEquals(1, state.rows.size)
+            assertEquals("2", state.rows[0].adultsText)
             state.submit()
             runCurrent()
-            assertNotEquals(source.roomingLists[0].third, source.roomingLists[1].third)
-            val sent = source.roomingLists[1].second
-            assertEquals(2, sent.reservations.size)
+            assertEquals(source.roomingLists[0].third, source.roomingLists[1].third)
+            assertEquals(source.roomingLists[0].second, source.roomingLists[1].second)
         }
 
     @Test
