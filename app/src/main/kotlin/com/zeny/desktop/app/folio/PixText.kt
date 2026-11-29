@@ -20,6 +20,14 @@ internal object PixText {
     const val POLL_FAILED = "Não foi possível conferir o pedido agora. A tela tenta de novo em instantes."
     const val COPIED = "O copia e cola foi para a área de transferência."
 
+    const val LIST_FAILED = "Não foi possível ler os pedidos Pix."
+    const val ALLOCATE_FOLIO_CLOSED = "A conta está encerrada. Reabra a conta (Reabrir conta) e aloque de novo."
+    const val ALLOCATE_UNCONFIRMED =
+        "Não foi possível confirmar a alocação. Aloque de novo sem mudar nada; " +
+            "se sair, confira a lista antes de alocar de novo."
+    const val ALLOCATE_SERVER_UNCONFIRMED =
+        "O servidor não confirmou a alocação. Releia a lista e a conta antes de alocar de novo."
+
     private val requestStatuses =
         ExtensibleEnumLabels(
             mapOf(

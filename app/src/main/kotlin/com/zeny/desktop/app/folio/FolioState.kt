@@ -302,6 +302,22 @@ class FolioState(
             )
         }
 
+    /** A seção "Pedidos Pix", com `billing.folios.read` e a porta dos pedidos: relida junto da conta. */
+    val receiptRequests: ReceiptRequestsState? =
+        wiring.receipts?.takeIf { READ in wiring.permissions }?.let { receipts ->
+            val payments = wiring.payments
+            ReceiptRequestsState(
+                receipts,
+                ownScope,
+                folioId,
+                RECEIVE in wiring.permissions,
+                wiring.openShift,
+                { payments?.let { hotelZone(it) } },
+                { canReopen },
+                ::rereadFolio,
+            )
+        }
+
     /** As correções da conta, com a porta delas: fechadas com a conta e com os diálogos contados no [dialogOpen]. */
     val corrections: FolioCorrectionsState? =
         if (wiring.corrections == null) {
@@ -378,6 +394,7 @@ class FolioState(
         if (closed) return
         readFolio()
         preAuthorizations?.reload()
+        receiptRequests?.reload()
     }
 
     /** A conta, os lançamentos e os pagamentos. */
@@ -647,6 +664,7 @@ class FolioState(
         refund?.close()
         pix?.close()
         preAuthorizations?.close()
+        receiptRequests?.close()
         corrections?.close()
         closePdf()
     }
