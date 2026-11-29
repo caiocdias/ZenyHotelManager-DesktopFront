@@ -72,10 +72,7 @@ class ChecklistTemplatesStateTest {
             assertEquals(Type.PHOTO, items[1].type)
             assertTrue(items[1].required)
             assertFalse(state.formOpen)
-            assertEquals(
-                listOf("limpeza de saída", "Vistoria", "Vistoria final").sorted(),
-                state.visible.map { it.name }.sorted(),
-            )
+            assertEquals(listOf("limpeza de saída", "Vistoria", "Vistoria final"), state.visible.map { it.name })
             val created = state.visible.first { it.id == TEMPLATE_NEW }
             assertEquals("Manutenção · sem versão publicada · alterações não publicadas", state.detailOf(created))
             assertEquals(ChecklistConfigText.TEMPLATE_CREATED, state.message)
@@ -93,7 +90,10 @@ class ChecklistTemplatesStateTest {
             assertTrue(source.creates.isEmpty())
             assertEquals(ChecklistConfigText.NAME_REQUIRED, state.fieldErrors["name"])
             assertEquals(ChecklistConfigText.DRAFT_HAS_PROBLEMS, state.fieldErrors["draft"])
-            assertEquals(ChecklistConfigText.NAME_REQUIRED, state.problems.single().message)
+            assertEquals(
+                listOf(ChecklistConfigText.NAME_REQUIRED, ChecklistConfigText.SECTIONS_REQUIRED),
+                state.problems.map { it.message },
+            )
         }
 
     @Test
@@ -189,14 +189,13 @@ class ChecklistTemplatesStateTest {
                         400,
                         "VALIDATION_FAILED",
                         null,
-                        listOf(FieldError("sections[1].items[2].visibleWhen.itemKey", code, "Texto cru do servidor")),
+                        listOf(FieldError("sections[1].items[2].visibleWhen.itemKey", code, "Texto do servidor")),
                     )
                 state.save()
                 runCurrent()
                 val message = checkNotNull(state.message)
-                assertEquals("Seção 2, item 3: ${ChecklistConfigText.refusal(code)}", message, code)
+                assertEquals("Seção 2, item 3: Texto do servidor", message, code)
                 assertFalse(message.contains("CHECKLIST_"), code)
-                assertFalse(message.contains("Texto cru"), code)
                 assertFalse(state.staleOffered)
             }
         }
@@ -212,7 +211,7 @@ class ChecklistTemplatesStateTest {
                     400,
                     "VALIDATION_FAILED",
                     null,
-                    listOf(FieldError("sections[1]", "CHECKLIST_DATA_INVALID", "x")),
+                    listOf(FieldError("sections[1]", "CHECKLIST_DATA_INVALID", " ")),
                 )
             state.save()
             runCurrent()
@@ -504,11 +503,13 @@ class ChecklistTemplatesStateTest {
             state.publish()
             runCurrent()
             assertTrue(source.publishes.isEmpty())
+            val active = state(source)
+            open(active, TEMPLATE_B)
             source.failWith = ApiError.Problem(422, "CHECKLIST_TEMPLATE_INACTIVE", null, emptyList())
-            assertEquals(
-                ErrorCatalog.message("CHECKLIST_TEMPLATE_INACTIVE"),
-                ChecklistConfigText.refusal("CHECKLIST_TEMPLATE_INACTIVE"),
-            )
+            active.publish()
+            runCurrent()
+            assertEquals(1, source.publishes.size, "o servidor recusou o envio")
+            assertEquals(ErrorCatalog.message("CHECKLIST_TEMPLATE_INACTIVE"), active.message)
         }
 
     @Test

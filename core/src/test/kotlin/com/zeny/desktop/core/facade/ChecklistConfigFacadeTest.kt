@@ -132,22 +132,27 @@ class ChecklistConfigFacadeTest {
             assertEquals(setOf("context", "name", "applicability", "sections"), body.keys)
             assertEquals("HOUSEKEEPING", body.getValue("context").jsonPrimitive.content)
             assertEquals(JsonArray(emptyList()), body.getValue("applicability"))
-            val first =
+            val items =
                 body
                     .getValue("sections")
                     .jsonArray[0]
                     .jsonObject
                     .getValue("items")
-                    .jsonArray[0]
-                    .jsonObject
-            assertEquals(
-                setOf("key", "label", "type", "required", "options", "actions", "unit", "visibleWhen"),
-                first.keys,
-            )
-            assertEquals("true", first.getValue("required").jsonPrimitive.content)
-            assertEquals(JsonArray(emptyList()), first.getValue("actions"))
-            assertEquals(JsonNull, first.getValue("unit"))
-            assertEquals(JsonNull, first.getValue("visibleWhen"))
+                    .jsonArray
+                    .map { it.jsonObject }
+            assertEquals(2, items.size)
+            items.forEach {
+                assertEquals(
+                    setOf("key", "label", "type", "required", "options", "actions", "unit", "visibleWhen"),
+                    it.keys,
+                )
+                assertEquals(JsonArray(emptyList()), it.getValue("actions"))
+                assertEquals(JsonNull, it.getValue("unit"))
+                assertEquals(JsonNull, it.getValue("visibleWhen"))
+            }
+            assertEquals("true", items[0].getValue("required").jsonPrimitive.content)
+            assertEquals("false", items[1].getValue("required").jsonPrimitive.content)
+            assertEquals(1, items[1].getValue("options").jsonArray.size)
         }
 
     @Test

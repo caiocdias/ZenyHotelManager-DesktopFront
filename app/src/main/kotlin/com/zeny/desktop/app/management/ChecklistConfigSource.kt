@@ -24,11 +24,12 @@ internal const val CHECKLIST_ROUTINES_READ = "checklists.routines.read"
 internal const val CHECKLIST_ROUTINES_MANAGE = "checklists.routines.manage"
 
 /**
- * O que a seção "Checklists" da "Gestão" usa do servidor: os modelos (a lista inteira, ativos e inativos; cada leitura,
- * criação e alteração traz o `ETag`, que a alteração devolve no `If-Match`; desativar e reativar devolvem o novo
- * estado)
- * e as leituras de apoio, que só dão nomes à aplicabilidade mostrada para leitura (tipos de UH e áreas, com
- * `rooms.registry.read`; tipos de limpeza, com `housekeeping.config.read`). Os erros vêm como `ApiError`.
+ * O que a seção "Checklists" da "Gestão" usa do servidor: os modelos (a lista inteira, ativos e inativos; leitura,
+ * criação e alteração trazem o `ETag`, que a alteração e a publicação devolvem no `If-Match`; desativar e reativar
+ * devolvem o novo estado), as versões publicadas (só leitura), as rotinas (mesmas regras dos modelos) e as leituras
+ * de apoio: nomes da aplicabilidade mostrada para leitura (tipos de UH e áreas, com `rooms.registry.read`; tipos de
+ * limpeza, com `housekeeping.config.read`) e as escolhas da rotina (modelos, setores e locais). Os erros vêm como
+ * `ApiError`.
  */
 @Suppress("TooManyFunctions") // modelos, versões, rotinas e as leituras de apoio
 interface ChecklistConfigSource {

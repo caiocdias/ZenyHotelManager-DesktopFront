@@ -45,12 +45,58 @@ class ChecklistDraftTest {
                 .single()
                 .items
                 .single()
-                .key
-                .also { assertNotNull(it) },
+                .key,
         )
-        draft.setItemLabel(0, 0, "Outro texto completamente diferente")
+        assertNull(draft.sections[0].items[0].key, "montar não fixa nada no rascunho")
+        draft.setItemLabel(0, 0, "Toalhas")
         assertEquals(
-            "troca_de_agua_umida",
+            "toalhas",
+            draft
+                .toSections()
+                .single()
+                .items
+                .single()
+                .key,
+            "ainda não aceito: acompanha o texto",
+        )
+    }
+
+    @Test
+    fun acceptedKeysAreImmutableAfterTheServerReturnsThem() {
+        val sent = ChecklistDraft.empty()
+        sent.addSection()
+        sent.newItem(0, "Toalhas")
+        val accepted = ChecklistDraft.from(checklistTemplateResponse(sections = sent.toSections()))
+        accepted.setItemLabel(0, 0, "Outro texto")
+        assertEquals(
+            "toalhas",
+            accepted
+                .toSections()
+                .single()
+                .items
+                .single()
+                .key,
+        )
+    }
+
+    @Test
+    fun generatedIdentifiersStartWithALetterOrDigit() {
+        val draft = ChecklistDraft.empty()
+        draft.addSection()
+        val item = draft.newItem(0, "-- Cor --", Type.SINGLE_CHOICE)
+        draft.addOption(0, item)
+        draft.setOptionLabel(0, item, 0, "_-Azul")
+        val sent =
+            draft
+                .toSections()
+                .single()
+                .items
+                .single()
+        assertEquals("cor", sent.key)
+        assertEquals("azul", sent.options.single().value)
+        draft.setItemLabel(0, item, "---")
+        assertEquals(
+            "item",
             draft
                 .toSections()
                 .single()
@@ -58,6 +104,43 @@ class ChecklistDraftTest {
                 .single()
                 .key,
         )
+    }
+
+    @Test
+    fun modelNeedsASectionAndEachSectionNeedsAnItem() {
+        val draft = ChecklistDraft.empty()
+        draft.name = "M"
+        assertEquals(listOf(ChecklistConfigText.SECTIONS_REQUIRED), draft.validate().map { it.message })
+        draft.addSection()
+        draft.setSectionTitle(0, "S")
+        val problem = draft.validate().single()
+        assertEquals(ChecklistConfigText.ITEMS_REQUIRED, problem.message)
+        assertEquals(0, problem.sectionIndex)
+        assertNull(problem.itemIndex)
+    }
+
+    @Test
+    fun modelIsLimitedTo300Items() {
+        val draft = ChecklistDraft.empty()
+        draft.name = "M"
+        repeat(4) {
+            draft.addSection()
+            draft.setSectionTitle(it, "S$it")
+            repeat(75) { n -> draft.newItem(it, "Item $it-$n") }
+        }
+        assertEquals(emptyList(), draft.validate())
+        draft.newItem(0, "Mais um")
+        assertEquals(listOf(ChecklistConfigText.TOO_MANY_ITEMS_TOTAL), draft.validate().map { it.message })
+    }
+
+    @Test
+    fun removingAnItemOrSectionWithReadActionsIsRefused() {
+        val action = ItemActionDto(type = ItemActionDto.Type.OPEN_OCCURRENCE)
+        val draft = draftOf(listOf(readItemDto("a", actions = listOf(action)), readItemDto("b")))
+        assertEquals(ChecklistConfigText.REMOVE_WITH_ACTIONS, draft.removeItem(0, 0)?.message)
+        assertEquals(ChecklistConfigText.REMOVE_WITH_ACTIONS, draft.removeSection(0)?.message)
+        assertEquals(listOf("a", "b"), draft.sections[0].items.map { it.key })
+        assertNull(draft.removeItem(0, 1))
     }
 
     @Test
@@ -126,27 +209,17 @@ class ChecklistDraftTest {
                 .single()
                 .options
         assertEquals(listOf("azul_claro", "azul-claro", "azul_claro_2"), options.map { it.value })
-        draft.setOptionLabel(0, item, 0, "Vermelho")
-        assertEquals(
-            "azul_claro",
-            draft
+        val accepted = ChecklistDraft.from(checklistTemplateResponse(sections = draft.toSections()))
+        accepted.setOptionLabel(0, item, 0, "Vermelho")
+        val kept =
+            accepted
                 .toSections()
                 .single()
                 .items
                 .single()
                 .options[0]
-                .value,
-        )
-        assertEquals(
-            "Vermelho",
-            draft
-                .toSections()
-                .single()
-                .items
-                .single()
-                .options[0]
-                .label,
-        )
+        assertEquals("azul_claro", kept.value)
+        assertEquals("Vermelho", kept.label)
     }
 
     @Test
@@ -251,7 +324,10 @@ class ChecklistDraftTest {
             messages.toSet(),
         )
         val blank = ChecklistDraft.empty()
-        assertEquals(listOf(ChecklistConfigText.NAME_REQUIRED), blank.validate().map { it.message })
+        assertEquals(
+            listOf(ChecklistConfigText.NAME_REQUIRED, ChecklistConfigText.SECTIONS_REQUIRED),
+            blank.validate().map { it.message },
+        )
     }
 
     @Test
@@ -261,6 +337,7 @@ class ChecklistDraftTest {
         repeat(31) {
             draft.addSection()
             draft.setSectionTitle(it, "S$it")
+            draft.newItem(it, "Item $it")
         }
         assertEquals(listOf(ChecklistConfigText.TOO_MANY_SECTIONS), draft.validate().map { it.message })
         val items = ChecklistDraft.empty()

@@ -254,23 +254,23 @@ abstract class RegistryListState<R : Any, I : Any>(
 
     /**
      * Uma escrita do item aberto que não é o "Salvar" (publicar): um envio por vez, com o `ETag` lido. [block] faz a
-     * escrita e devolve o item relido (valor e `ETag` novos), que o formulário adota; [successText] diz o resultado.
-     * A falha (o `412` inclusive) segue o caminho do "Salvar".
+     * escrita e devolve o [WriteResult]: o item relido (valor e `ETag` novos), que o formulário adota, e o texto do
+     * resultado. Se a escrita deu certo mas a releitura falhou, o item vem `null`: a lista é relida, o texto sai com o
+     * aviso e o formulário oferece "Recarregar" (o `ETag` lido não vale mais). A falha da escrita (o `412` inclusive)
+     * segue o caminho do "Salvar".
      */
-    protected fun writeOpen(
-        successText: (R) -> String,
-        block: suspend (id: String, etag: String) -> RegistryVersion<R>,
-    ) {
+    protected fun writeOpen(block: suspend (id: String, etag: String) -> WriteResult<R>) {
         val target = editingId?.let { id -> etag?.let { id to it } }
         if (closed || !canSave || target == null) return
         message = null
         saving = true
         ownScope.launch {
             try {
-                val reread = block(target.first, target.second)
+                val written = block(target.first, target.second)
                 currentCoroutineContext().ensureActive()
-                adopt(reread)
-                message = successText(reread.value)
+                written.reread?.let(::adopt)
+                if (written.reread == null) staleOffered = true
+                message = written.text
                 refresh()
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -407,3 +407,9 @@ abstract class RegistryListState<R : Any, I : Any>(
         }
     }
 }
+
+/** O resultado de uma escrita do item aberto: o item relido (`null` se a releitura falhou) e o texto para a pessoa. */
+class WriteResult<R : Any>(
+    val reread: RegistryVersion<R>?,
+    val text: String,
+)

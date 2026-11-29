@@ -36,7 +36,7 @@ fun ChecklistTemplatesScreen(state: ChecklistTemplatesState) {
             state.fieldErrors["draft"]?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("$tag-error-draft"))
             }
-            RegistryFormActions(state, tag)
+            RegistryFormActions(state, tag, saveEnabled = state.canSave && !state.formReadOnly)
             PublishActions(state, tag)
         }
     }

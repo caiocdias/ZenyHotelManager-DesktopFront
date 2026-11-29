@@ -19,6 +19,7 @@ private const val OPTION_LABEL_MAX = 120
 private const val UNIT_MAX = 20
 private const val MAX_SECTIONS = 30
 private const val MAX_ITEMS = 100
+private const val MAX_ITEMS_TOTAL = 300
 private const val MIN_OPTIONS = 2
 private const val MAX_OPTIONS = 50
 private const val SLUG_MAX = 40
@@ -65,9 +66,10 @@ data class DraftSection(
  * O rascunho de um modelo de checklist, sem rede e sem Compose: seções, itens e opções com as regras do contrato.
  * Editar um modelo lido mantém a `key` de cada item, o `value` de cada opção, as ações e a condição lidas (ADR 0016),
  * mesmo depois de mudar rótulos e reordenar. Tirar ou mudar o tipo de um item que a condição de outro cita, ou que tem
- * ação lida, é recusado com um [DraftProblem]. A `key` do item novo e o `value` da opção nova nascem do texto
- * (minúsculas sem acento, dígitos, `_` e `-`, até 40, com sufixo `_2`, `_3`… na colisão) quando [toSections] monta o
- * rascunho pela primeira vez, e ficam fixos depois.
+ * ação lida, é recusado com um [DraftProblem] (tirar um item ou uma seção com ação lida também). A `key` do item
+ * novo e o `value` da opção nova nascem do texto (minúsculas sem acento, dígitos, `_` e `-`, começando por letra ou
+ * dígito, até 40, com sufixo `_2`, `_3`… na colisão) quando [toSections] monta o envio, sem alterar o rascunho; o
+ * servidor aceita, o rascunho relido traz os identificadores e eles não mudam mais.
  */
 @Suppress("TooManyFunctions") // uma operação por gesto do editor
 class ChecklistDraft private constructor(
@@ -101,8 +103,20 @@ class ChecklistDraft private constructor(
             sections.withIndex().any { (at, other) ->
                 at != section && other.items.any { candidate -> candidate.visibleWhen?.itemKey in doomed }
             }
-        if (!cited) sections = sections.filterIndexed { at, _ -> at != section }
-        return DraftProblem(section, null, ChecklistConfigText.REMOVE_CITED).takeIf { cited }
+        val withActions =
+            sections
+                .getOrNull(section)
+                ?.items
+                .orEmpty()
+                .any { it.actions.isNotEmpty() }
+        val refusal =
+            when {
+                cited -> ChecklistConfigText.REMOVE_CITED
+                withActions -> ChecklistConfigText.REMOVE_WITH_ACTIONS
+                else -> null
+            }
+        if (refusal == null) sections = sections.filterIndexed { at, _ -> at != section }
+        return refusal?.let { DraftProblem(section, null, it) }
     }
 
     fun moveSection(
@@ -161,9 +175,16 @@ class ChecklistDraft private constructor(
         section: Int,
         item: Int,
     ): DraftProblem? {
-        val cited = itemAt(section, item)?.let { isCited(it, section, item) } == true
-        if (!cited) changeSection(section) { it.copy(items = it.items.filterIndexed { at, _ -> at != item }) }
-        return DraftProblem(section, item, ChecklistConfigText.REMOVE_CITED).takeIf { cited }
+        val current = itemAt(section, item)
+        val refusal =
+            when {
+                current == null -> null
+                isCited(current, section, item) -> ChecklistConfigText.REMOVE_CITED
+                current.actions.isNotEmpty() -> ChecklistConfigText.REMOVE_WITH_ACTIONS
+                else -> null
+            }
+        if (refusal == null) changeSection(section) { it.copy(items = it.items.filterIndexed { at, _ -> at != item }) }
+        return refusal?.let { DraftProblem(section, item, it) }
     }
 
     fun moveItem(
@@ -219,7 +240,11 @@ class ChecklistDraft private constructor(
             typedName.isEmpty() -> problems += DraftProblem(null, null, ChecklistConfigText.NAME_REQUIRED)
             typedName.length > NAME_MAX -> problems += DraftProblem(null, null, ChecklistConfigText.NAME_TOO_LONG)
         }
+        if (sections.isEmpty()) problems += DraftProblem(null, null, ChecklistConfigText.SECTIONS_REQUIRED)
         if (sections.size > MAX_SECTIONS) problems += DraftProblem(null, null, ChecklistConfigText.TOO_MANY_SECTIONS)
+        if (sections.sumOf { it.items.size } > MAX_ITEMS_TOTAL) {
+            problems += DraftProblem(null, null, ChecklistConfigText.TOO_MANY_ITEMS_TOTAL)
+        }
         val seen = mutableSetOf<String>()
         sections.forEachIndexed { s, section ->
             problems += sectionProblems(s, section)
@@ -232,12 +257,12 @@ class ChecklistDraft private constructor(
     }
 
     /**
-     * O que vai ao servidor: tudo explícito, `unit` e `visibleWhen` `null` quando vazios. A primeira montagem fixa a
-     * `key` de cada item novo e o `value` de cada opção nova.
+     * O que vai ao servidor: tudo explícito, `unit` e `visibleWhen` `null` quando vazios. A `key` do item novo e o
+     * `value` da opção nova acompanham o texto até o servidor aceitar (o rascunho relido traz os aceitos, que não mudam
+     * mais); montar não altera o rascunho, então uma tentativa recusada não fixa nada.
      */
-    fun toSections(): List<ChecklistSectionDto> {
-        freezeIdentifiers()
-        return sections.map { section ->
+    fun toSections(): List<ChecklistSectionDto> =
+        withIdentifiers().map { section ->
             ChecklistSectionDto(
                 items =
                     section.items.map { item ->
@@ -255,7 +280,6 @@ class ChecklistDraft private constructor(
                 title = section.title.trim(),
             )
         }
-    }
 
     private fun sectionProblems(
         s: Int,
@@ -269,6 +293,7 @@ class ChecklistDraft private constructor(
                 null,
                 ChecklistConfigText.SECTION_TITLE_TOO_LONG,
             ).takeIf { title.length > SECTION_TITLE_MAX },
+            DraftProblem(s, null, ChecklistConfigText.ITEMS_REQUIRED).takeIf { section.items.isEmpty() },
             DraftProblem(s, null, ChecklistConfigText.TOO_MANY_ITEMS).takeIf { section.items.size > MAX_ITEMS },
         )
     }
@@ -327,18 +352,17 @@ class ChecklistDraft private constructor(
             }
     }
 
-    private fun freezeIdentifiers() {
+    private fun withIdentifiers(): List<DraftSection> {
         val taken = sections.flatMap { s -> s.items.mapNotNull { it.key } }.toMutableSet()
-        sections =
-            sections.map { section ->
-                section.copy(
-                    items =
-                        section.items.map { item ->
-                            val key = item.key ?: uniqueSlug(item.label, taken)
-                            item.copy(key = key, options = withValues(item.options))
-                        },
-                )
-            }
+        return sections.map { section ->
+            section.copy(
+                items =
+                    section.items.map { item ->
+                        val key = item.key ?: uniqueSlug(item.label, taken)
+                        item.copy(key = key, options = withValues(item.options))
+                    },
+            )
+        }
     }
 
     private fun withValues(options: List<DraftOption>): List<DraftOption> {
@@ -421,9 +445,9 @@ private fun uniqueSlug(
             .normalize(text.lowercase(), Normalizer.Form.NFD)
             .replace(DIACRITICS, "")
             .replace(NOT_SLUG, "_")
-            .trim('_')
+            .trim('_', '-')
             .take(SLUG_MAX)
-            .trim('_')
+            .trim('_', '-')
             .ifEmpty { FALLBACK_SLUG }
     var candidate = base
     var n = 2

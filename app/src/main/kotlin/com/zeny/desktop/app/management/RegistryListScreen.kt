@@ -167,6 +167,7 @@ private fun <R : Any, I : Any> List(
 internal fun <R : Any, I : Any> RegistryFormActions(
     state: RegistryListState<R, I>,
     tag: String,
+    saveEnabled: Boolean = state.canSave,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.staleOffered) {
@@ -174,7 +175,7 @@ internal fun <R : Any, I : Any> RegistryFormActions(
                 Text(RoomRegistryText.RELOAD)
             }
         } else {
-            Button(onClick = state::save, enabled = state.canSave, modifier = Modifier.testTag("$tag-save")) {
+            Button(onClick = state::save, enabled = saveEnabled, modifier = Modifier.testTag("$tag-save")) {
                 Text(RoomRegistryText.SAVE)
             }
         }

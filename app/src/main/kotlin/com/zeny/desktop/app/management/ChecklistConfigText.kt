@@ -63,6 +63,10 @@ object ChecklistConfigText {
     const val OPTIONS_COUNT = "Um item de escolha precisa de 2 a 50 opções."
     const val OPTION_LABEL_REQUIRED = "Escreva o texto de cada opção."
     const val OPTION_LABEL_TOO_LONG = "O texto da opção vai até 120 caracteres."
+    const val SECTIONS_REQUIRED = "Adicione ao menos uma seção."
+    const val ITEMS_REQUIRED = "A seção precisa de ao menos um item."
+    const val TOO_MANY_ITEMS_TOTAL = "O modelo vai até 300 itens no total."
+    const val REMOVE_WITH_ACTIONS = "Há ações ao concluir neste item (ou na seção): não dá para removê-lo."
     const val CONDITION_FORWARD = "A condição só pode citar um item que vem antes."
     const val REMOVE_CITED = "Este item é citado pela condição de outro item: retire a condição antes de removê-lo."
     const val REMOVE_CITED_OPTION =
@@ -72,6 +76,8 @@ object ChecklistConfigText {
     const val DRAFT_HAS_PROBLEMS = "Corrija os itens marcados antes de salvar."
 
     const val PUBLISH = "Publicar"
+    const val NOT_REREAD =
+        "Não deu para reler o modelo: use Recarregar para ver a versão nova."
     const val PUBLISH_FIRST_SAVE = "Salve o rascunho antes de publicar."
     const val PUBLISH_INACTIVE = "Reative o modelo para publicar."
 

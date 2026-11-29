@@ -139,9 +139,10 @@ class ChecklistTemplatesState(
             message = ChecklistConfigText.PUBLISH_FIRST_SAVE
             return
         }
-        writeOpen(successText = { ChecklistConfigText.published(it.publishedVersion) }) { id, etag ->
-            source.publishTemplate(id, etag)
-            source.template(id).asRow()
+        writeOpen { id, etag ->
+            val published = ChecklistConfigText.published(source.publishTemplate(id, etag).number)
+            val reread = readOr<RegistryVersion<ChecklistTemplateRow>?>(null) { source.template(id).asRow() }
+            WriteResult(reread, if (reread == null) "$published ${ChecklistConfigText.NOT_REREAD}" else published)
         }
     }
 
@@ -295,13 +296,15 @@ class ChecklistTemplatesState(
         ).takeIf { refusal == null }
     }
 
-    /** O `400` do conteúdo: cada erro com a seção e o item (de 1) do `errors[]`, em pt-BR. */
+    /** O `400` do conteúdo: cada erro com a seção e o item (de 1) do `errors[]`, com o texto pt-BR do servidor. */
     override fun refusalMessage(error: ApiError): String? {
         val problem = error as? ApiError.Problem
         val located = problem?.fieldErrors.orEmpty().filter { SECTION_ITEM_PATH.containsMatchIn(it.field) }
         if (problem == null || problem.status != BAD_REQUEST || located.isEmpty()) return null
         return located.joinToString("\n") { fieldError ->
-            val text = ChecklistConfigText.refusal(fieldError.code) ?: fieldError.message
+            val text =
+                fieldError.message.takeIf { it.isNotBlank() } ?: ChecklistConfigText.refusal(fieldError.code)
+                    ?: ApiError.Problem(BAD_REQUEST, fieldError.code, null, emptyList()).userMessage
             val match = checkNotNull(SECTION_ITEM_PATH.find(fieldError.field))
             val section = match.groupValues[1].toInt() + 1
             val item = match.groupValues[2].takeIf { it.isNotEmpty() }?.let { it.toInt() + 1 }

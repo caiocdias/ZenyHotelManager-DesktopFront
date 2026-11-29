@@ -152,6 +152,18 @@ class ChecklistRoutinesState(
     fun locationOf(item: ChecklistRoutineResponse): String =
         (item.location as? Option.Some)?.value?.let(::subjectText).orEmpty()
 
+    /** Abre o formulário vazio e relê as escolhas: um modelo publicado na outra aba já aparece. */
+    override fun startCreate() {
+        super.startCreate()
+        refreshChoices()
+    }
+
+    /** Abre a edição e relê as escolhas, pelo mesmo motivo de [startCreate]. */
+    override fun edit(item: ChecklistRoutineResponse) {
+        super.edit(item)
+        refreshChoices()
+    }
+
     override suspend fun loadChoices() {
         if (canListTemplates) templates = readOr(emptyList()) { source.templates() }
         if (canListDepartments) departments = readOr(emptyList()) { source.departments() }

@@ -67,8 +67,9 @@ private enum class ManagementSection(
  * `fnrh.settings.manage` ou `fnrh.domains.read` (abas "Fila de envio", "Configuração", "Solicitantes" e
  * "Domínios"), e a seção "Auditoria", com `audit.read`, e a seção "Governança", com `housekeeping.config.read`
  * (abas "Tipos de limpeza" e "Faxinas programadas"), e a seção "Checklists", com `checklists.templates.read` ou
- * `checklists.routines.read` (aba "Modelos"); a escolha da seção mostra só as que o perfil lê. As abas nascem
- * com a chave da porta, do [sessionId] e das [permissions] da casca e fecham ao sair da área, da casca ou da sessão.
+ * `checklists.routines.read` (abas "Modelos", com o primeiro, e "Rotinas", com o segundo); a escolha da seção mostra
+ * só as que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e fecham ao
+ * sair da área, da casca ou da sessão.
  * Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem nenhuma porta, só o
  * aviso; sem nenhuma leitura, `NO_SECTION`.
  * [onHotelChanged] é o que a aba "Dados" chama depois de salvar (a casca relê o nome e o logotipo do topo).
