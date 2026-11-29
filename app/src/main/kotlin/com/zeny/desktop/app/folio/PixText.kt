@@ -16,6 +16,7 @@ internal object PixText {
     const val PENDING_COPY_AND_PASTE =
         "O provedor ainda não devolveu o copia e cola. A tela confere de novo em instantes."
     const val HELD = "O pagamento está em conferência: o valor já chegou e aguarda a conciliação."
+    const val CONFIRMED = "Pagamento confirmado pelo provedor; registrando na conta…"
     const val POLL_FAILED = "Não foi possível conferir o pedido agora. A tela tenta de novo em instantes."
     const val COPIED = "O copia e cola foi para a área de transferência."
 

@@ -25,9 +25,11 @@ private const val DEFAULT_EXPIRY = "30"
 private const val FOLIO_CLOSED = "FOLIO_CLOSED"
 private const val PAYMENT_INVALID = "PAYMENT_INVALID"
 private const val PENDING = "PENDING"
+private const val SUCCEEDED = "SUCCEEDED"
+private const val AWAITING = "AWAITING_PAYMENT"
 private const val RECORDED = "RECORDED"
 private val FINAL_STATUSES = setOf("RECORDED", "UNALLOCATED")
-private val FINAL_CHARGES = setOf("SUCCEEDED", "FAILED", "EXPIRED")
+private val FINAL_CHARGES = setOf("FAILED", "EXPIRED")
 
 /**
  * O diálogo "Pedir Pix" da conta [folioId]: o valor, "Depósito (sinal)" (padrão desligado) e a "Validade (minutos)"
@@ -39,9 +41,11 @@ private val FINAL_CHARGES = setOf("SUCCEEDED", "FAILED", "EXPIRED")
  * O [copyAndPaste] só existe com a cobrança `PENDING` e não segurada (`held`); [copy] o entrega a quem o escreve na
  * área de transferência, só no clique, com o aviso [copyNotice]. Ele nunca vai a log, `toString` nem disco, e
  * [close] o apaga do estado. A situação é acompanhada por uma releitura a cada [PIX_POLL_MILLIS], uma por vez, que
- * para ao fechar e nos estados finais; a que chega depois de fechar é descartada. Só o pedido `RECORDED` chama
- * [onRecorded] (a conta é relida): o front nunca muda o saldo por conta própria. O `FOLIO_CLOSED` chama
- * [onFolioClosed]. O [readZone] é o fuso do hotel para a validade (`null`: a data UTC) e não lança.
+ * para ao fechar, com o pedido `RECORDED` ou `UNALLOCATED` ou com a cobrança `FAILED` ou `EXPIRED` (a `SUCCEEDED`
+ * com o pedido ainda aguardando continua: o servidor registra depois); a que chega depois de fechar é descartada. Só
+ * o pedido `RECORDED` chama [onRecorded] (a conta é relida): o front nunca muda o saldo por conta própria. O
+ * `FOLIO_CLOSED` chama [onFolioClosed]. O [readZone] é o fuso do hotel para a validade (`null`: a data UTC) e não
+ * lança.
  */
 @Suppress("LongParameterList", "TooManyFunctions") // a porta, a conta, o fuso e os dois avisos para o painel
 class PixRequestState(
@@ -134,13 +138,17 @@ class PixRequestState(
     /** A situação do envio da cobrança ao provedor, em pt-BR. */
     val sendText: String? get() = shownPix()?.let { PixText.sendStatus(it.requestStatus) }
 
-    /** O que a tela explica sobre a cobrança: o pagamento em conferência ou o copia e cola que ainda não veio. */
+    /** O que a tela explica: pagamento em conferência, confirmado e ainda a registrar, ou copia e cola que não veio. */
     val warning: String?
         get() {
             val pix = shownPix() ?: return null
             return when {
                 pix.held -> {
                     PixText.HELD
+                }
+
+                pix.chargeStatus == SUCCEEDED && current?.status == AWAITING -> {
+                    PixText.CONFIRMED
                 }
 
                 pix.copyAndPaste == null && pix.requestStatus == PENDING && pix.chargeStatus == PENDING -> {

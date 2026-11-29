@@ -28,6 +28,7 @@ private const val PENDING_TEXT =
     "O provedor ainda não devolveu o copia e cola. A tela confere de novo em instantes."
 private const val HELD_TEXT = "O pagamento está em conferência: o valor já chegou e aguarda a conciliação."
 private const val COPIED_TEXT = "O copia e cola foi para a área de transferência."
+private const val CONFIRMED_TEXT = "Pagamento confirmado pelo provedor; registrando na conta…"
 private const val POLL = 5_000L
 
 private fun problem(code: String) = ApiError.Problem(422, code, null, emptyList())
@@ -233,7 +234,6 @@ class PixRequestStateTest {
             assertEquals(2, source.getCalls.size, "fechado, não relê")
 
             listOf(
-                receiptRequestOf(chargeStatus = "SUCCEEDED"),
                 receiptRequestOf(chargeStatus = "FAILED"),
                 receiptRequestOf(chargeStatus = "EXPIRED"),
                 receiptRequestOf(status = "RECORDED"),
@@ -247,6 +247,28 @@ class PixRequestStateTest {
                 advanceTimeBy(POLL * 4)
                 assertEquals(reads, other.getCalls.size, "o estado final não relê")
             }
+        }
+
+    @Test
+    fun succeededKeepsPollingUntilRecorded() =
+        runTest {
+            val source = FakeReceiptRequestSource()
+            source.get = { receiptRequestOf(chargeStatus = "SUCCEEDED", copyAndPaste = null) }
+            val state = requested(source)
+
+            advanceTimeBy(POLL + 1)
+            assertEquals(CONFIRMED_TEXT, state.warning)
+            advanceTimeBy(POLL * 2)
+            assertEquals(3, source.getCalls.size, "cobrança paga com o pedido aguardando continua relendo")
+            assertEquals(0, recorded)
+
+            source.get = { receiptRequestOf(chargeStatus = "SUCCEEDED", status = "RECORDED", copyAndPaste = null) }
+            advanceTimeBy(POLL)
+            assertEquals(4, source.getCalls.size)
+            assertEquals(1, recorded)
+            advanceTimeBy(POLL * 4)
+            assertEquals(4, source.getCalls.size, "registrado, para")
+            assertNull(state.warning)
         }
 
     @Test
