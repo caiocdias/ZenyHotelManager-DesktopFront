@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.zeny.desktop.app.LocalWindowFrame
 import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
 import com.zeny.desktop.app.folio.FolioPanel
 import com.zeny.desktop.app.folio.FolioState
@@ -44,8 +45,16 @@ import com.zeny.desktop.app.reception.ReservationDetailState
 import com.zeny.desktop.app.rememberFolioWiring
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.SessionUser
+import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.session.SessionState
+import com.zeny.desktop.design.export.FileExport
 import com.zeny.desktop.design.feedback.LoadingState
+import com.zeny.desktop.design.pdf.FileDialogSaveChooser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.awt.EventQueue
+import java.awt.Frame
+import java.util.concurrent.Executor
 
 private const val PENDING_READ = "reporting.pending.read"
 private const val RUNS_READ = "endofday.runs.read"
@@ -92,9 +101,15 @@ fun EndOfDayArea(
         }
 
         sessionId != null && sessionId == activeSessionId -> {
+            val window = LocalWindowFrame.current
+            val export = remember(window) { fileExport(window) }
             val pending =
-                remember(source, sessionId, permissions, user) {
-                    if (PENDING_READ in permissions) EndOfDayPendingState(source, scope, permissions, user) else null
+                remember(source, sessionId, permissions, user, export) {
+                    if (PENDING_READ in permissions) {
+                        EndOfDayPendingState(source, scope, permissions, user, export)
+                    } else {
+                        null
+                    }
                 }
             DisposableEffect(pending) { onDispose { pending?.close() } }
             // Fora da casca (sem coordenador) o disparo segue sem aprovação: o servidor decide se pede.
@@ -133,6 +148,14 @@ fun EndOfDayArea(
             }
         }
     }
+}
+
+/** O "Salvar como…" das exportações: o diálogo na thread de UI e a escrita no pool de E/S. */
+private fun fileExport(window: Frame?): FileExport {
+    @Suppress("InjectDispatcher") // a escrita vai para o pool de E/S, sem injeção nesta fábrica
+    val io = Dispatchers.IO
+    val awt = Executor { EventQueue.invokeLater(it) }.asCoroutineDispatcher()
+    return FileExport(FileDialogSaveChooser(window, "Salvar as pendências do fechamento"), awt, io)
 }
 
 @Composable
@@ -189,6 +212,7 @@ internal fun EndOfDayPendingScreen(
                 enabled = !state.loading,
                 modifier = Modifier.testTag("eod-pending-refresh"),
             ) { Text(EndOfDayText.REFRESH) }
+            if (state.canExport) ExportBar(state)
             PendingBody(state, links)
         }
         if (detail?.openId != null) ReservationDetailPanel(detail)
@@ -196,6 +220,27 @@ internal fun EndOfDayPendingScreen(
     val shownFolio = openFolio
     if (folio != null && shownFolio != null) {
         FolioDialog(folio, shownFolio, onWritten = state::refresh) { openFolio = null }
+    }
+}
+
+/** "Salvar CSV" e "Salvar XLSX", e logo abaixo o aviso de onde o arquivo ficou ou a falha da exportação. */
+@Composable
+private fun ExportBar(state: EndOfDayPendingState) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { state.save(ExportFormat.CSV) },
+            enabled = !state.saving,
+            modifier = Modifier.testTag("eod-pending-save-csv"),
+        ) { Text(EndOfDayText.SAVE_CSV) }
+        OutlinedButton(
+            onClick = { state.save(ExportFormat.XLSX) },
+            enabled = !state.saving,
+            modifier = Modifier.testTag("eod-pending-save-xlsx"),
+        ) { Text(EndOfDayText.SAVE_XLSX) }
+    }
+    state.savedMessage?.let { Text(it, modifier = Modifier.testTag("eod-pending-saved")) }
+    state.exportError?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("eod-pending-export-error"))
     }
 }
 

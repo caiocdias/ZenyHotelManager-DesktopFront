@@ -4,6 +4,8 @@ import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
+import com.zeny.desktop.core.facade.ExportFile
+import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.facade.PendingCashierShift
 import com.zeny.desktop.core.facade.PendingFnrhSubmission
 import com.zeny.desktop.core.facade.PendingFolio
@@ -174,6 +176,17 @@ internal class FakeEndOfDaySource : EndOfDaySource {
     }
 
     override suspend fun hotelZone(): ZoneId? = zone
+
+    /** Cada pedido de exportação das pendências, na ordem; a falha, se houver, sobe no lugar dos bytes. */
+    val exports = mutableListOf<ExportFormat>()
+    var exportBytes: ByteArray = byteArrayOf(1, 2, 3)
+    var exportFailure: Exception? = null
+
+    override suspend fun exportPending(format: ExportFormat): ExportFile {
+        exports += format
+        exportFailure?.let { throw it }
+        return ExportFile(exportBytes, format)
+    }
 
     /** As páginas das execuções, pelo cursor pedido (nulo: a primeira). */
     val runPages = mutableMapOf<String?, Page<EndOfDayRun>>(null to Page(listOf(eodRun()), null))

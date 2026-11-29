@@ -30,6 +30,9 @@ object EndOfDayText {
     const val NO_SHIFTS = "Nenhum turno de caixa aberto."
     const val NO_FNRH = "Nenhum envio à FNRH pendente."
     const val NO_PIX = "Nenhum Pix a alocar."
+    const val SAVE_CSV = "Salvar CSV"
+    const val SAVE_XLSX = "Salvar XLSX"
+    const val PENDING_FILE_NAME = "pendencias-do-fechamento"
     const val REFRESH = "Atualizar"
     const val RETRY = "Tentar de novo"
     const val OPEN_FOLIO = "Abrir conta"
@@ -102,6 +105,10 @@ object EndOfDayText {
         )
 
     private val triggers = ExtensibleEnumLabels(mapOf("AUTOMATIC" to "Automático", "MANUAL" to "Manual"))
+
+    /** O aviso depois de salvar na [folder] escolhida: o arquivo sai do controle do app. */
+    fun saved(folder: String): String =
+        "Arquivo salvo em $folder. Ele fica fora do controle do app: guarde-o em local seguro."
 
     /** "Conta <número> · Reserva <código> · Saída: dd/MM/aaaa · Saldo: R$ …". */
     fun folio(

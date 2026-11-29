@@ -6,6 +6,9 @@ import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.EndOfDayPending
+import com.zeny.desktop.core.facade.ExportFormat
+import com.zeny.desktop.design.export.ExportSaveResult
+import com.zeny.desktop.design.export.FileExport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -69,13 +72,16 @@ data class EndOfDayPendingView(
  * Pix a alocar, numa leitura só, ao nascer e em [refresh] ("Atualizar" e "Tentar de novo"); a resposta de uma leitura
  * superada é descartada. Os instantes vão no fuso do hotel, lido uma vez com sucesso (sem ele, "—"). Cada ligação
  * segue a permissão dela nas [permissions] da casca; "Ir para o caixa" só no turno cujo operador é o [user] da casca,
- * porque o app só tem a tela do turno do próprio usuário. [close] cancela o que voa.
+ * porque o app só tem a tela do turno do próprio usuário. Com o [export], "Salvar CSV" e "Salvar XLSX" ([save]) pedem
+ * a exportação, abrem o "Salvar como…" e avisam onde o arquivo ficou; sem ele, a aba não exporta. [close] cancela o
+ * que voa.
  */
 class EndOfDayPendingState(
     private val source: EndOfDaySource,
     scope: CoroutineScope,
     permissions: Set<String>,
     private val user: SessionUser?,
+    private val export: FileExport? = null,
 ) {
     private val readsFolios = FOLIOS_READ in permissions
     private val readsReservations = RESERVATIONS_READ in permissions
@@ -86,6 +92,7 @@ class EndOfDayPendingState(
     private var generation = 0
     private var closed = false
     private var shownBefore = false
+    private var saveJob: Job? = null
 
     var view by mutableStateOf<EndOfDayPendingView?>(null)
         private set
@@ -96,8 +103,59 @@ class EndOfDayPendingState(
     var error by mutableStateOf<ApiError?>(null)
         private set
 
+    /** A aba oferece "Salvar CSV" e "Salvar XLSX". */
+    val canExport: Boolean get() = export != null
+
+    /** Há uma exportação em curso (o pedido ao servidor ou o "Salvar como…"). */
+    var saving by mutableStateOf(false)
+        private set
+
+    /** O "Arquivo salvo em …" do último salvamento, ou `null`. */
+    var savedMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** A falha da última exportação, em pt-BR, ou `null`. */
+    var exportError by mutableStateOf<String?>(null)
+        private set
+
     init {
         refresh()
+    }
+
+    /**
+     * Pede as pendências no [format] e abre o "Salvar como…" com `pendencias-do-fechamento.<ext>`. Cancelar o diálogo
+     * não grava nem avisa; a falha do pedido ou da escrita vira [exportError]. Com uma exportação em curso, nada faz.
+     */
+    fun save(format: ExportFormat) {
+        val target = export
+        if (closed || target == null || saving) return
+        saving = true
+        savedMessage = null
+        exportError = null
+        saveJob =
+            ownScope.launch {
+                try {
+                    val file = source.exportPending(format)
+                    when (
+                        val result =
+                            target.save(
+                                file.bytes,
+                                "${EndOfDayText.PENDING_FILE_NAME}.${format.extension}",
+                            )
+                    ) {
+                        is ExportSaveResult.Saved -> savedMessage = EndOfDayText.saved(result.folder)
+                        is ExportSaveResult.Failed -> exportError = result.message
+                        ExportSaveResult.Cancelled -> Unit
+                    }
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    exportError = (e as? ApiError ?: ApiError.Network(e)).userMessage
+                } finally {
+                    saving = false
+                }
+            }
     }
 
     /**

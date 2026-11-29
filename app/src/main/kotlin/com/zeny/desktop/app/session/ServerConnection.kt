@@ -88,6 +88,9 @@ import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
+import com.zeny.desktop.core.facade.ExportFile
+import com.zeny.desktop.core.facade.ExportFormat
+import com.zeny.desktop.core.facade.ExportRequest
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
 import com.zeny.desktop.core.facade.FoundOccupancy
@@ -586,6 +589,9 @@ class CoreConnection(
             override suspend fun pending(): EndOfDayPending = core.endOfDay.pending()
 
             override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+
+            override suspend fun exportPending(format: ExportFormat): ExportFile =
+                core.reports.export(ExportRequest.EndOfDayPending, format)
 
             override suspend fun runs(
                 cursor: String?,
