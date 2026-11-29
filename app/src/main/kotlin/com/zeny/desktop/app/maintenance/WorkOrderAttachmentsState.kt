@@ -39,7 +39,6 @@ private val NO_PRINT = PrintDialog { PrintOutcome.CANCELLED }
 data class AttachmentLine(
     val id: String,
     val label: String,
-    val purpose: String,
 )
 
 /** Um envio já lido do disco, à espera do servidor: a nova tentativa reusa a [intent] e os bytes. */
@@ -90,7 +89,7 @@ class WorkOrderAttachmentsState internal constructor(
                 ?.order
                 ?.attachments
                 .orEmpty()
-                .map { AttachmentLine(it.id.toString(), purposeLabel(it.purpose), it.purpose) }
+                .map { AttachmentLine(it.id.toString(), purposeLabel(it.purpose)) }
 
     val canAttach: Boolean
         get() = detail.canManage && files != null && live && !detail.writing && !choosing
@@ -169,7 +168,7 @@ class WorkOrderAttachmentsState internal constructor(
         openJob =
             scope.launch {
                 try {
-                    val content = source.download(fileId, purposeOf(item.purpose))
+                    val content = source.download(fileId)
                     val type =
                         content.contentType
                             ?.substringBefore(';')
@@ -261,6 +260,3 @@ private fun refusalMessage(reason: Refusal): String =
         Refusal.TOO_LARGE -> MaintenanceText.ATTACH_TOO_LARGE
         Refusal.EMPTY -> MaintenanceText.ATTACH_EMPTY
     }
-
-private fun purposeOf(serial: String): WorkOrderFilePurpose =
-    WorkOrderFilePurpose.entries.firstOrNull { it.serial == serial } ?: WorkOrderFilePurpose.DOCUMENT

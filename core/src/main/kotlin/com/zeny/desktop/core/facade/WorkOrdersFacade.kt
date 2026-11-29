@@ -411,21 +411,12 @@ class WorkOrdersFacade internal constructor(
     }
 
     /**
-     * Baixa o conteúdo só em memória, com teto de 20 MB. A foto ([WorkOrderFilePurpose.PHOTO], finalidade não sensível)
-     * vai pela URL assinada do servidor ou pela URL direta ao armazenamento (`downloadSignedOrDirect`); o documento
-     * ([WorkOrderFilePurpose.DOCUMENT]) só pelo token na origem do servidor (`downloadSigned`): a URL direta é recusada
-     * como `IncompatibleResponse`.
+     * Baixa o conteúdo só em memória, com teto de 20 MB, pela URL assinada do servidor ou pela URL direta ao
+     * armazenamento (`downloadSignedOrDirect`): a foto e o PDF da ordem são de finalidade não sensível, e o servidor os
+     * emite como URL direta.
      */
-    suspend fun download(
-        fileId: String,
-        purpose: WorkOrderFilePurpose = WorkOrderFilePurpose.PHOTO,
-    ): AttachmentContent {
-        val id = idOf(fileId, "anexo")
-        val response =
-            when (purpose) {
-                WorkOrderFilePurpose.PHOTO -> downloadSignedOrDirect(files, executor, storage, id, MAX_CONTENT_BYTES)
-                WorkOrderFilePurpose.DOCUMENT -> downloadSigned(files, executor, id, MAX_CONTENT_BYTES)
-            }
+    suspend fun download(fileId: String): AttachmentContent {
+        val response = downloadSignedOrDirect(files, executor, storage, idOf(fileId, "anexo"), MAX_CONTENT_BYTES)
         return AttachmentContent(response.bytes, response.contentType)
     }
 

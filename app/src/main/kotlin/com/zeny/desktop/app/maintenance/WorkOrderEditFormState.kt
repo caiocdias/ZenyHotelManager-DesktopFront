@@ -42,6 +42,9 @@ class WorkOrderEditFormState internal constructor(
     private val labels: WorkOrderLabels,
 ) {
     private var original: WorkOrderResponse? = null
+
+    /** O fuso do hotel fixado ao abrir: o que chega depois não desloca o prazo mostrado. */
+    private var zone: ZoneId? by mutableStateOf(null)
     private var originalDue: Pair<String, String> = "" to ""
 
     var visible by mutableStateOf(false)
@@ -66,7 +69,7 @@ class WorkOrderEditFormState internal constructor(
     private var costErrors by mutableStateOf<Map<CostField, String>>(emptyMap())
 
     /** O prazo só se edita com o fuso do hotel lido; sem ele, os campos mostram o prazo lido em UTC, desabilitados. */
-    val dueEditable: Boolean get() = labels.zone != null
+    val dueEditable: Boolean get() = zone != null
 
     /** "Editar" aparece: quem gere, com a ordem lida, situação viva e categoria e prioridade conhecidas. */
     val offered: Boolean
@@ -85,6 +88,7 @@ class WorkOrderEditFormState internal constructor(
         val read = detail.version?.order
         if (!offered || read == null) return
         original = read
+        zone = labels.zone
         roomId = read.roomIdText()
         areaId = read.areaIdText()
         assigneeId = read.assigneeIdText()
@@ -95,7 +99,7 @@ class WorkOrderEditFormState internal constructor(
         laborCost = costText(read.laborCost)
         partsCost = costText(read.partsCost)
         thirdPartyCost = costText(read.thirdPartyCost)
-        originalDue = dueTexts(read.dueAt.textOrNull(), labels.zone ?: ZoneOffset.UTC)
+        originalDue = dueTexts(read.dueAt.textOrNull(), zone ?: ZoneOffset.UTC)
         dueDate = originalDue.first
         dueTime = originalDue.second
         fieldErrors = emptyMap()
@@ -222,7 +226,7 @@ class WorkOrderEditFormState internal constructor(
             }
 
             else -> {
-                dueInstant(dueDate, dueTime, labels.zone, errors)?.let { FieldChange.Set(it) }
+                dueInstant(dueDate, dueTime, zone, errors)?.let { FieldChange.Set(it) }
                     ?: FieldChange.Unchanged
             }
         }

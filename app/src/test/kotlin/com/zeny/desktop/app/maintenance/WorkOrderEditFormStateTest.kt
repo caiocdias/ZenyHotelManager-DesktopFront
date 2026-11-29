@@ -259,4 +259,30 @@ class WorkOrderEditFormStateTest {
             save(form)
             assertEquals(FieldChange.Unchanged, source.edits.single().dueAt)
         }
+
+    @Test
+    fun theZoneArrivingAfterTheFormOpenedDoesNotShiftTheDue() =
+        runTest {
+            source.orders[WO_A] = WorkOrderVersion(full(), "v1")
+            val labels = WorkOrderLabels()
+            val state =
+                WorkOrderDetailState(
+                    source,
+                    backgroundScope,
+                    MT_MANAGER,
+                    WO_A,
+                    labels,
+                    AuthorNames(source, MT_MANAGER, null),
+                    { it.run(null) },
+                ) {}.also { runCurrent() }
+            val form = checkNotNull(state.edit)
+            form.open()
+            labels.zone = source.zone
+            runCurrent()
+
+            assertFalse(form.dueEditable)
+            assertEquals("15:30", form.dueTime)
+            save(form)
+            assertEquals(FieldChange.Unchanged, source.edits.single().dueAt)
+        }
 }

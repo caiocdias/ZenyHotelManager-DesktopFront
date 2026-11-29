@@ -507,24 +507,45 @@ class WorkOrdersFacadeTest {
             val lookup = requests.single { it.url.encodedPath.endsWith("/download-url") }
             assertNotNull(lookup.headers[HttpHeaders.Authorization], "o pedido ao servidor saiu sem a sessão")
             assertNull(requests.last().headers[HttpHeaders.Authorization], "o token de acesso foi para o armazenamento")
+        }
 
-            @Test
-            fun documentRefusesTheDirectStorageUrl() =
-                runTest {
-                    val direct = "http://armazenamento.teste/zeny-files/$FILE?X-Amz-Signature=assinatura"
-                    core { request ->
-                        if (request.url.encodedPath.endsWith("/download-url")) {
-                            json("""{"expiresAt":"2026-11-20T10:05:00Z","url":"$direct"}""")
-                        } else {
-                            error("o documento foi buscar fora do servidor")
-                        }
-                    }.use { core ->
-                        assertFailsWith<ApiError.IncompatibleResponse> {
-                            core.workOrders.download(FILE, WorkOrderFilePurpose.DOCUMENT)
-                        }
+    @Test
+    fun documentAlsoFollowsTheDirectStorageUrlWithoutTheSession() =
+        runTest {
+            val direct = "http://armazenamento.teste/zeny-files/$FILE?X-Amz-Signature=assinatura"
+            core { request ->
+                when {
+                    request.url.encodedPath == "/api/v1/auth/login" -> {
+                        json(
+                            """{"accessToken":"A1","accessTokenExpiresAt":"2099-11-11T13:15:00Z",
+                            "passwordChangeRequired":false,"refreshToken":"R1",
+                            "refreshTokenExpiresAt":"2099-12-11T13:00:00Z","sessionId":"$SESSION",
+                            "tokenType":"Bearer","userId":"$USER"}""",
+                        )
                     }
-                    assertTrue(requests.none { it.url.host == "armazenamento.teste" })
+
+                    request.url.encodedPath.endsWith("/download-url") -> {
+                        json("""{"expiresAt":"2026-11-20T10:05:00Z","url":"$direct"}""")
+                    }
+
+                    request.url.host == "armazenamento.teste" -> {
+                        respond(CONTENT, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/pdf"))
+                    }
+
+                    else -> {
+                        error("pedido inesperado")
+                    }
                 }
+            }.use { core ->
+                core.session.login("maria", "segredo")
+                val content = core.workOrders.download(FILE)
+                assertTrue(content.bytes.contentEquals(CONTENT))
+                assertEquals("application/pdf", content.contentType)
+            }
+            val lookup = requests.single { it.url.encodedPath.endsWith("/download-url") }
+            assertNotNull(lookup.headers[HttpHeaders.Authorization], "o pedido ao servidor saiu sem a sessão")
+            val storage = requests.single { it.url.host == "armazenamento.teste" }
+            assertNull(storage.headers[HttpHeaders.Authorization], "o token de acesso foi para o armazenamento")
         }
 
     private fun MockRequestHandleScope.respondBytes(request: HttpRequestData): HttpResponseData {

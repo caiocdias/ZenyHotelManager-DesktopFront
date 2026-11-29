@@ -218,7 +218,12 @@ class LiveWorkOrdersCheck {
             awaitOn(ui) { attachments.viewer != null || attachments.error != null }
             assertNull(runBlocking(ui) { attachments.error }, "abrir o anexo falhou")
             runBlocking(ui) { attachments.closeViewer() }
-            println("LiveWorkOrdersCheck: PNG e PDF anexados e o PNG aberto em memória")
+            val pdfId = runBlocking(ui) { attachments.items[1].id }
+            val pdf = runBlocking { adminSource.download(pdfId) }
+            assertTrue(pdf.bytes.isNotEmpty() && pdf.bytes.decodeToString(0, 4) == "%PDF", "o PDF baixado não é um PDF")
+            println(
+                "LiveWorkOrdersCheck: PNG e PDF anexados; PDF baixado (${pdf.bytes.size} bytes)",
+            )
 
             val areaOrder = openAreaOrder(ui, orders, area.id)
             // Uma lista só abre um detalhe por vez: a da OS de área é outra, para não fechar a da OS de UH.
