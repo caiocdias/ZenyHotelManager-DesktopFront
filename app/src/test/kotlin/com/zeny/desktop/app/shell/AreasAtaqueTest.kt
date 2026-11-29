@@ -42,6 +42,11 @@ class AreasAtaqueTest {
             "endofday.runs.read",
             "endofday.runs.execute",
             "reporting.pending.read",
+            // ReportingPermissions.kt do servidor: o Gerente (e o Financeiro, no arquivo) tem os quatro de Relatórios.
+            "reporting.dashboard.read",
+            "reporting.housekeeping.read",
+            "reporting.maintenance.read",
+            "reporting.archive.read",
         )
 
     private val receptionist =
@@ -212,6 +217,7 @@ class AreasAtaqueTest {
                 "checklists",
                 "escala",
                 "fechamento",
+                "relatorios",
                 "gestao",
             ),
             ids,
@@ -307,12 +313,22 @@ class AreasAtaqueTest {
     }
 
     @Test
-    fun endOfDaySitsBetweenScheduleAndManagement() {
+    fun endOfDaySitsBetweenScheduleAndReportsAndReportsBeforeManagement() {
         val entries = Area.entries
         assertEquals(entries.indexOf(Area.SCHEDULE) + 1, entries.indexOf(Area.END_OF_DAY))
-        assertEquals(entries.indexOf(Area.END_OF_DAY) + 1, entries.indexOf(Area.MANAGEMENT))
+        assertEquals(entries.indexOf(Area.END_OF_DAY) + 1, entries.indexOf(Area.REPORTS))
+        assertEquals(entries.indexOf(Area.REPORTS) + 1, entries.indexOf(Area.MANAGEMENT))
         assertEquals(setOf("endofday.runs.read", "reporting.pending.read"), Area.END_OF_DAY.permissions)
         assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
+    }
+
+    @Test
+    fun pendingReadAloneOpensEndOfDayButNotReports() {
+        // reporting.pending.read é do Fechamento do dia; Relatórios exige os quatro reporting.* próprios.
+        val result = seen(setOf("reporting.pending.read"))
+
+        assertEquals(listOf(Area.END_OF_DAY), result)
+        assertFalse(Area.REPORTS in result)
     }
 
     @Test
