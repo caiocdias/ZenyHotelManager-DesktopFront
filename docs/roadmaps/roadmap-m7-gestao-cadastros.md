@@ -263,7 +263,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E14 | Provedores de pagamento | #concluida | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
-| E15 | Pix na conta | #em-andamento | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
+| E15 | Pix na conta | #concluida | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
 
 **Inauguração (recorte de 03/12/2026)**
 
@@ -1423,7 +1423,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E15 — Pix na conta — #em-andamento
+## E15 — Pix na conta — #concluida
 
 **Objetivo:** na conta da hospedagem (M4), a recepção pede um recebimento por Pix: escolhe o valor (e se é sinal) e mostra ao hóspede o copia e cola, com a validade. A tela acompanha a situação do pedido até o servidor registrar o pagamento na conta. A conta lista os pedidos de recebimento, e quem tem turno aberto aloca um pedido "a alocar" (pago quando não havia turno aberto ou com a conta encerrada).
 
@@ -1479,12 +1479,41 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-29 (`Revisão humana: não`). Entra na `main` depois da tag `inauguracao-2026-12-03` e vai à VPS numa atualização posterior (recorte, "Depois do recorte"). A base (E14) tem a revisão humana pendente.
+- Pré-voo: `tools/server-drift.sh` → aditivo (código 11, alvo `1ee60bd00ae7`); o pin `c942a356df5f` não mudou.
+- Plano: [`docs/superpowers/plans/2026-11-29-m7-gestao-cadastros-e15.md`](../superpowers/plans/2026-11-29-m7-gestao-cadastros-e15.md), com 3 fatias. A revisão de arquitetura foi dispensada: a etapa não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo (a biblioteca do QR é dependência de código, escolhida pelo planejador conforme a nota da etapa). A revisora confirmou a dispensa contra o diff.
+- Commits: `9817c24..` o fechamento, na `roadmap/m7-gestao-cadastros`.
+  - Plano: `c0da0dd`.
+  - Task 1, `ReceiptRequestsFacade` no `core` e o diálogo "Pedir Pix" (copia e cola, validade, releitura): `c0da0dd..84253fe`.
+  - Task 2, seção "Pedidos Pix" na conta (filtro, cursor e "Alocar"): `84253fe..bcb48ce`.
+  - Task 3, QR em memória (`io.nayuki:qrcodegen` 1.8.0) e `LiveReceiptRequestsCheck`: `bcb48ce..549dbdf`.
+  - Testador de etapa: `fbd20ce`. Emenda do plano: `c4a65d1`. Rodada de correção: `be388a4`, `76fae25`.
+- Revisão final (`revisor-seguranca`, opus, `9817c24..549dbdf`): **aprovado com ressalvas, 0 Críticos**, 1 Importante e 11 Menores. O testador de etapa (sonnet) escreveu 15 testes de ataque (respostas tardias, cursor, `held`, chave repetida), todos verdes, sem defeito. Uma rodada de correção tratou:
+  - I1: o diálogo relê a lista "Pedidos Pix" ao criar o pedido e quando a releitura chega a `UNALLOCATED`, sem reler a conta (antes, o "a alocar" só aparecia trocando de filtro ou reabrindo a conta).
+  - Os Menores M1 (texto grande demais para o QR não derruba a composição; fica só o copia e cola), M2 (`reload()` destrava a alocação depois de um `5xx` guardado), M3 ("Tentar de novo" na falha da primeira página), M6 (KDoc), M7 (o aviso MIT do `qrcodegen` vai no `zeny-desktop.jar`, em `META-INF/third-party-notices/qrcodegen-1.8.0/LICENSE`, exigido pelo `verifyDesktopJar`), M8 (a resposta repetida com a mesma chave é conferida por um `GET` antes de mostrar o copia e cola), M9 (testes de `RECEIPT_REQUEST_NOT_FOUND` e `RECEIPT_REQUEST_METHOD_NOT_SUPPORTED`, e a asserção do teste de preferências que se cumpria sozinha), M10 (o check ao vivo pula fora de endereço local e documenta o turno aberto) e M11 (`PAYMENT_INVALID` só no campo do valor). O M5 (plano desatualizado quanto a `SUCCEEDED`) foi emendado no plano.
+  - Sem Crítico, não houve re-revisão: o orquestrador conferiu o I1 no diff da correção.
+- Critérios verificados:
+  - `PAYMENT_PIX_NOT_CONFIGURED` em pt-BR sem mudar a conta: `PixRequestStateTest.pixNotConfiguredShowsPortugueseAndLeavesTheFolio`. Ao vivo, `LiveReceiptRequestsCheck` contra o `zeny-front` (`ZENY_LIVE_PIX=1`, Recepcionista): a recusa `CASHIER_SHIFT_REQUIRED` vem antes; com o turno aberto (`CX-2026-000001`, fundo zero, deixado aberto), `422 PAYMENT_PIX_NOT_CONFIGURED`, e saldo, pagamentos e lista de pedidos (0) iguais.
+  - Copia e cola e validade; `PENDING` sem copia e cola avisa e relê; `held` esconde e explica: `requestShowsCopyAndPasteAndExpiry`, `pendingWithoutCopyAndPasteWarnsAndRereads`, `heldHidesCopyAndPasteAndExplains`, e os ataques do testador (`PixRequestStateAtaqueTest`).
+  - Saldo só muda com `RECORDED`, e o "a alocar" não entra: `requestDoesNotRereadTheFolio`, `recordedRereadsTheFolio`, `unallocatedDoesNotRereadTheFolio`, `requestRereadsTheListButNotTheFolio`, `unallocatedRereadsTheListButNotTheFolio`, `ReceiptRequestsStateTest.unallocatedRowDoesNotChangeTheBalance`.
+  - Alocar: `CASHIER_SHIFT_REQUIRED` com "Abrir turno", `FOLIO_CLOSED` com o caminho da reabertura, mesma `Idempotency-Key` depois de erro de rede: `allocateShiftRequiredOffersOpenShift`, `allocateFolioClosedShowsReopenPath`, `allocateNetworkFailureRetryReusesTheKey`, `doubleClickAllocatesOnce` e o ataque do testador com a mesma `Intent`.
+  - Copia e cola fora de log, preferências e disco, copiado só por clique: `copyOnlyOnExplicitClickWithNotice`, `closeClearsCopyAndPaste`, `stateToStringHidesCopyAndPaste`, `PixRequestLeakTest` (servidor HTTP real, `java.util.prefs` real, captura de JUL, stdout e stderr), `ReceiptRequestsFacadeTest.toStringHidesCopyAndPaste`; o QR é desenhado em `Canvas`, e o guarda `tests/test_pdf_disk_apis_ataque.sh` cobre `app/src/main`.
+  - Gate (`./gradlew build` e `bash tests/run.sh`): verde em `549dbdf` e em `76fae25` (84 arquivos, 0 falhas; 1 com casos pulados, `test_gen_env_ataque.sh`, por falta do `busybox`, de antes desta etapa). Integridade `--base 9817c24`: exit 0, nenhum apontamento, antes e depois da correção. Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1430 pacotes, com o `qrcodegen`), "No issues found".
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - **QR Code com `io.nayuki:qrcodegen` 1.8.0** (MIT, Java puro, sem dependências transitivas, sem rede), só no `app`, desenhado em memória. O aviso MIT vai no JAR. Alternativa: só o copia e cola, sem dependência nova.
+  - **Releitura a cada 5 s com o diálogo aberto:** o pin não publica evento de tempo real do pedido nem da cobrança (os tópicos são `rooms`, `housekeeping`, `notifications` e `end-of-day`). Para ao fechar, em `RECORDED` ou `UNALLOCATED`, ou com a cobrança `FAILED` ou `EXPIRED`. `SUCCEEDED` não para: o servidor registra o pedido pelo outbox, depois da cobrança.
+  - Fechar o diálogo com o resultado desconhecido relê a conta (M4, aceito): é leitura do servidor, como no recebimento manual.
+  - O copia e cola vai para a área de transferência só no clique em "Copiar", com aviso, e não é limpo de lá automaticamente (como o segredo do webhook, E14).
+- Dívida:
+  - `APPROVAL_REQUIRED` mostra a mensagem do catálogo em vez do diálogo do M1, como na E14 (o `requestReceipt` e o `allocate` do pin não pedem aprovação).
+  - TDD: na Task 1, os testes de UI e de vazamento vieram depois do código; na Task 2, o vermelho só veio por mutação. A revisora julgou os testes como de comportamento real.
+  - O guarda de disco não barra `FileOutputStream`, `Files.write` nem `ImageIO.write`: "o QR não escreve em disco" se sustenta pela inspeção.
+  - O teste do QR compara a matriz com a saída do próprio `QrCode.encodeText`; nenhum leitor real de QR foi usado.
+  - A "Inspeção manual contra `zeny-front`" ficou só com o check ao vivo: sem provedor (H4), o caminho feliz não aparece na tela.
+- Notas para a próxima etapa:
+  - `LiveReceiptRequestsCheck` usa o opt-in `ZENY_LIVE_PIX=1`, a Recepcionista do seed (`ZENY_LIVE_VIEWER_*`) e só roda contra endereço local; deixa um turno de caixa aberto no `zeny-front` (a recriação da regra 5 limpa).
+  - Sem ataque do testador: a fachada do `core`, as telas Compose e o QR.
+  - O "a alocar" também aparece nas pendências do fechamento (M6 E08); o caminho de alocá-lo é a seção "Pedidos Pix" da conta.
 
 ---
 
@@ -1847,3 +1876,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
   Custo, se a ruling estiver errada: a E10 atrasa até a volta do M7 na fila, depois do M6. Pré-voo: aditivo (código 11, alvo `5546f865d391`), sem trocar o pin. Nenhuma tag mudou. **A próxima é a E10, quando a tag existir.** Quem fechar a última etapa da segunda leva do M6 cria a tag.
 - 2026-11-29 — **lote da E09 do M7** (orquestrador, não interativo): a E09 (pessoal e montagem da escala) fechou `#concluida`, retomada numa sessão nova depois de a anterior cair no meio do gate pós-correção. A revisão final aprovou com ressalvas (0 Críticos, 3 Importantes, 7 Menores), e a rodada única corrigiu os Importantes e os Menores; gate verde em `d14304a`. Pré-voo da retomada com código 2 (Docker indisponível no WSL), valendo o aditivo (código 11) do início da etapa, com o mesmo alvo `1772346d1985`. A próxima elegível é a E12.
 - 2026-11-29 — **lote da E14 do M7** (orquestrador, não interativo): a E14 (provedores de pagamento) fechou `#concluida`, com a revisão humana pendente (`Revisão humana: sim`): o lote para para o usuário conferir a tela de credencial e o segredo do webhook. A revisão final aprovou com ressalvas (0 Críticos, 2 Importantes, 8 Menores), e a rodada única corrigiu os Importantes, 7 Menores e o defeito do testador. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima elegível é a E15.
+- 2026-11-29 — **lote da E15 do M7** (orquestrador, não interativo): a E15 (Pix na conta) fechou `#concluida` (`Revisão humana: não`). A revisão final aprovou com ressalvas (0 Críticos, 1 Importante, 11 Menores), o testador de etapa não achou defeito, e a rodada única corrigiu o Importante e 9 Menores. Entrou a dependência `io.nayuki:qrcodegen` 1.8.0 (QR em memória, aviso MIT no JAR). Pré-voo: aditivo (código 11, alvo `1ee60bd00ae7`), sem trocar o pin. Com a E15, todas as etapas do M7 fora do gate estão concluídas. A E11 (gate) tem as dependências concluídas, mas o recorte a deixa para depois da inauguração de 03/12: antes disso, não há etapa elegível neste roadmap.
