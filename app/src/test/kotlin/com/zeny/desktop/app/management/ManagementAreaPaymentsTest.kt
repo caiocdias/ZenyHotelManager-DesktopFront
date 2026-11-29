@@ -177,4 +177,27 @@ class ManagementAreaPaymentsTest {
             waitForIdle()
             assertTrue(source.clears.isEmpty())
         }
+
+    @Test
+    fun requestsTabAppearsOnlyWithIntegrationManage() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource().apply { requestItems = listOf(paymentRequest(1)) }
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", BOTH, {}) } }
+            waitForIdle()
+            onNodeWithTag("payments-tab-REQUESTS").performClick()
+            waitForIdle()
+            onNodeWithTag("payment-requests-row-${paymentRequestId(1)}").assertExists()
+            onNodeWithTag("payment-requests-retry-${paymentRequestId(1)}").performClick()
+            waitForIdle()
+            assertEquals(listOf(paymentRequestId(1)), source.retries)
+        }
+
+    @Test
+    fun settingsManageAloneHasNoRequestsTab() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payments-tab-REQUESTS").assertDoesNotExist()
+        }
 }

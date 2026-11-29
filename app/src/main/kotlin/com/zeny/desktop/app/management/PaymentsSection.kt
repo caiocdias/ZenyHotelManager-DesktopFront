@@ -17,23 +17,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
-/** As abas da seção "Pagamentos"; "Status" (`payments.integration.manage`) e "Pedidos ao provedor" vêm depois. */
+/** As abas da seção "Pagamentos"; "Status" e "Pedidos" vêm com `payments.integration.manage`. */
 enum class PaymentsTab(
     val label: String,
 ) {
     SETTINGS(PaymentProvidersText.TAB_SETTINGS),
     STATUS(PaymentProvidersText.TAB_STATUS),
+    REQUESTS(PaymentProvidersText.TAB_REQUESTS),
 }
 
 /** A seção "Pagamentos" aparece com `payments.settings.manage` ou `payments.integration.manage`. */
 internal fun readsPayments(permissions: Set<String>): Boolean =
     PAYMENTS_SETTINGS_MANAGE in permissions || PAYMENTS_INTEGRATION_MANAGE in permissions
 
-/** As abas do perfil: "Configuração" com `payments.settings.manage`, "Status" com `payments.integration.manage`. */
+/** As abas do perfil: "Configuração" com `payments.settings.manage`, as outras com `payments.integration.manage`. */
 private fun tabsOf(permissions: Set<String>): List<PaymentsTab> =
     listOfNotNull(
         PaymentsTab.SETTINGS.takeIf { PAYMENTS_SETTINGS_MANAGE in permissions },
         PaymentsTab.STATUS.takeIf { PAYMENTS_INTEGRATION_MANAGE in permissions },
+        PaymentsTab.REQUESTS.takeIf { PAYMENTS_INTEGRATION_MANAGE in permissions },
     )
 
 /**
@@ -65,6 +67,7 @@ fun PaymentsSection(
         when (tab) {
             PaymentsTab.SETTINGS -> PaymentSettingsTab(source, permissions, provider) { provider = it }
             PaymentsTab.STATUS -> PaymentStatusTab(source, permissions, provider) { provider = it }
+            PaymentsTab.REQUESTS -> PaymentRequestsTab(source, permissions)
         }
     }
 }
@@ -95,4 +98,15 @@ private fun PaymentStatusTab(
         remember(source, permissions) { PaymentProviderStatusState(source, scope, permissions, provider, onProvider) }
     DisposableEffect(state) { onDispose { state.close() } }
     PaymentProviderStatusScreen(state)
+}
+
+@Composable
+private fun PaymentRequestsTab(
+    source: PaymentProvidersSource,
+    permissions: Set<String>,
+) {
+    val scope = rememberCoroutineScope()
+    val state = remember(source, permissions) { PaymentProviderRequestsState(source, scope, permissions) }
+    DisposableEffect(state) { onDispose { state.close() } }
+    PaymentProviderRequestsScreen(state)
 }

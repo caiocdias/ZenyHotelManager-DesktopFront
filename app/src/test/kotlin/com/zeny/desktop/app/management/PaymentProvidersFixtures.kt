@@ -134,14 +134,50 @@ internal class FakePaymentProvidersSource(
         return answer
     }
 
+    /** Os pedidos, do mais antigo ao mais novo; a página tem [requestPageSize] itens e o cursor é o índice. */
+    var requestItems: List<PaymentProviderRequest> = emptyList()
+    var requestPageSize = 50
+    val requestReads = mutableListOf<Pair<PaymentRequestStatus?, String?>>()
+    val retries = mutableListOf<String>()
+    val dismissals = mutableListOf<String>()
+    var requestsFailure: Exception? = null
+    var actionFailure: Exception? = null
+
+    /** Com um portão, `retryRequest` e `dismissRequest` só respondem quando o teste o libera. */
+    var actionGate: CompletableDeferred<Unit>? = null
+
     override suspend fun requests(
         status: PaymentRequestStatus?,
         cursor: String?,
-    ): PaymentProviderRequestPage = PaymentProviderRequestPage(emptyList(), null)
+    ): PaymentProviderRequestPage {
+        requestReads += status to cursor
+        requestsFailure?.let { throw it }
+        val all = requestItems.filter { status == null || it.status == status.name }
+        val from = cursor?.toInt() ?: 0
+        val items = all.drop(from).take(requestPageSize)
+        return PaymentProviderRequestPage(items, (from + items.size).takeIf { it < all.size }?.toString())
+    }
 
-    override suspend fun retryRequest(id: String): PaymentProviderRequest = error("não usado na aba Configuração")
+    override suspend fun retryRequest(id: String): PaymentProviderRequest {
+        retries += id
+        return act(id, "PENDING")
+    }
 
-    override suspend fun dismissRequest(id: String): PaymentProviderRequest = error("não usado na aba Configuração")
+    override suspend fun dismissRequest(id: String): PaymentProviderRequest {
+        dismissals += id
+        return act(id, "DISMISSED")
+    }
+
+    private suspend fun act(
+        id: String,
+        status: String,
+    ): PaymentProviderRequest {
+        actionGate?.await()
+        actionFailure?.let { throw it }
+        val changed = requestItems.first { it.id == id }.copy(status = status)
+        requestItems = requestItems.map { if (it.id == id) changed else it }
+        return changed
+    }
 
     override suspend fun hotelZone(): ZoneId? = zone
 
@@ -150,3 +186,29 @@ internal class FakePaymentProvidersSource(
         return RegistryVersion(settings.copy(code = code), etag)
     }
 }
+
+@Suppress("LongParameterList") // um parâmetro por campo que os testes variam
+internal fun paymentRequest(
+    n: Int,
+    status: String = "FAILED",
+    operation: String = "CREATE_PIX_CHARGE",
+    provider: String = PSP,
+    attempts: Int = 2,
+    inFlight: Boolean = false,
+    lastFailure: String? = "UNAVAILABLE",
+    sentAt: String? = null,
+) = PaymentProviderRequest(
+    id = "00000000-0000-0000-0000-${n.toString().padStart(12, '0')}",
+    provider = provider,
+    operation = operation,
+    status = status,
+    attempts = attempts,
+    inFlight = inFlight,
+    lastFailure = lastFailure,
+    nextAttemptAt = "2026-11-10T15:00:00Z",
+    sentAt = sentAt,
+    createdAt = "2026-11-10T12:00:00Z",
+    updatedAt = "2026-11-10T12:30:00Z",
+)
+
+internal fun paymentRequestId(n: Int) = paymentRequest(n).id

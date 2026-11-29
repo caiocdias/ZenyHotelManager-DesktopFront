@@ -62,6 +62,19 @@ object PaymentProvidersText {
     const val TAB_STATUS = "Status"
     const val NO_CALLS = "Nenhuma chamada registrada"
     const val IN_FLIGHT = "Em envio"
+    const val TAB_REQUESTS = "Pedidos ao provedor"
+    const val ALL_STATUSES = "Todos"
+    const val LOAD_MORE = "Carregar mais"
+    const val RETRY = "Reenviar"
+    const val DISMISS = "Encerrar"
+    const val DISMISS_WARNING = "O pedido não será mais enviado ao provedor."
+    const val NO_REQUESTS = "Nenhum pedido ao provedor."
+    const val IN_FLIGHT_NOTE = "Escrita em curso: o próximo envio consulta o provedor antes de repetir."
+    const val REQUEST_INVALID_TRANSITION = "Só um pedido que falhou pode ser reenviado ou encerrado."
+    const val REQUEST_NOT_FOUND = "O pedido ao provedor não foi encontrado."
+    const val REQUEST_UNCONFIRMED =
+        "Não foi possível confirmar o resultado. A lista foi relida; confira a situação do pedido antes de agir."
+    const val NOT_SENT = "ainda não enviado"
     private const val SEPARATOR = " · "
 
     private val environments =
@@ -112,6 +125,24 @@ object PaymentProvidersText {
 
     /** O resultado da falha (da última do provedor ou a do pedido). */
     fun failure(value: String): String = failures.label(value)
+
+    /** "Tentativas: N". */
+    fun attempts(count: Int): String = "Tentativas: $count"
+
+    /** "Próxima tentativa: dd/MM/aaaa HH:mm". */
+    fun nextAttempt(
+        at: String,
+        zone: ZoneId?,
+    ): String = "Próxima tentativa: ${AccessText.dateTime(at, zone)}"
+
+    /** "Enviado em: dd/MM/aaaa HH:mm" ou "…: ainda não enviado". */
+    fun sentAt(
+        at: String?,
+        zone: ZoneId?,
+    ): String = "Enviado em: ${at?.let { AccessText.dateTime(it, zone) } ?: NOT_SENT}"
+
+    /** "Última falha: <resultado>"; um texto que não é resultado conhecido vira "Outro (VALOR)". */
+    fun requestFailure(value: String): String = "Última falha: ${failure(value)}"
 
     /** "Este servidor não tem integração com o provedor CÓDIGO." */
     fun notFoundDetail(code: String): String = "Este servidor não tem integração com o provedor $code."
