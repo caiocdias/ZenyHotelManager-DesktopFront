@@ -78,6 +78,8 @@ class RegistrationCardState(
     private val newDocument: (ByteArray, CoroutineScope) -> PdfDocumentState,
     private val newActions: (bytes: ByteArray, suggestedName: String) -> PdfActions,
     private val kind: PdfKind = PdfKind.REGISTRATION_CARD,
+    /** "Enviar à impressora do hotel" deste documento; nulo sem a porta nesta conexão. */
+    val hotelPrint: DocumentPrintState? = null,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -92,9 +94,14 @@ class RegistrationCardState(
         private set
 
     private var closed = false
+    private var printStarted = false
 
     fun start() {
         if (closed || loading || viewer != null) return
+        if (!printStarted) {
+            printStarted = true
+            hotelPrint?.start()
+        }
         loading = true
         error = null
         ownScope.launch {
@@ -123,6 +130,7 @@ class RegistrationCardState(
 
     fun close() {
         closed = true
+        hotelPrint?.close()
         jobs.cancel()
         viewer?.document?.close()
         viewer = null

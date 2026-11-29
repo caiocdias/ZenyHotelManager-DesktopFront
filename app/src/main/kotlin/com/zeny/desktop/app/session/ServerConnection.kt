@@ -27,6 +27,7 @@ import com.zeny.desktop.app.management.FnrhSource
 import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.HousekeepingConfigSource
+import com.zeny.desktop.app.management.PrintingSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
 import com.zeny.desktop.app.management.RateRegistrySource
@@ -35,6 +36,8 @@ import com.zeny.desktop.app.management.StaffConfigSource
 import com.zeny.desktop.app.management.childBandsOf
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
+import com.zeny.desktop.app.reception.DocumentPrintSource
+import com.zeny.desktop.app.reception.DocumentTarget
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
 import com.zeny.desktop.app.reception.ReceptionSource
@@ -155,6 +158,8 @@ import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.PriceValuesInput
+import com.zeny.desktop.core.facade.PrintJobStatus
+import com.zeny.desktop.core.facade.PrinterKind
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RateSelectionInput
 import com.zeny.desktop.core.facade.RecordEntriesInput
@@ -465,6 +470,12 @@ interface ServerConnection : AutoCloseable {
 
     /** A fila de envio e o status da FNRH; `null` quando a conexão não os oferece (sem a seção "FNRH"). */
     fun fnrhSource(): FnrhSource? = null
+
+    /** Os agentes de impressão; `null` quando a conexão não os oferece (sem a seção "Impressão"). */
+    fun printingSource(): PrintingSource? = null
+
+    /** O envio da ficha, da confirmação e do extrato à impressora do hotel; `null` quando a conexão não o oferece. */
+    fun documentPrintSource(): DocumentPrintSource? = null
 
     /** Os preços do plano (grade, gravação e retirada em massa); `null` quando a conexão não os oferece (sem a aba). */
     fun ratePricingSource(): RatePricingSource? = null
@@ -1595,6 +1606,75 @@ class CoreConnection(
 
     /** A fila de envio e o status da FNRH sobre `core.fnrh` (o fuso vem de `core.hotel`). */
     override fun fnrhSource(): FnrhSource = fnrh
+
+    private val printing =
+        object : PrintingSource {
+            override suspend fun agents() = core.printing.agents()
+
+            override suspend fun createAgent(name: String) = core.printing.createAgent(name)
+
+            override suspend fun rotateToken(id: String) = core.printing.rotateToken(id)
+
+            override suspend fun deactivateAgent(id: String) = core.printing.deactivateAgent(id)
+
+            override suspend fun printers() = core.printing.printers()
+
+            override suspend fun printer(id: String) = core.printing.printer(id)
+
+            override suspend fun createPrinter(
+                name: String,
+                kind: PrinterKind,
+                address: String,
+                agentId: String,
+            ) = core.printing.createPrinter(name, kind, address, agentId)
+
+            override suspend fun updatePrinter(
+                id: String,
+                name: String,
+                address: String,
+                agentId: String,
+                ifMatch: String,
+            ) = core.printing.updatePrinter(id, name, address, agentId, ifMatch)
+
+            override suspend fun deactivatePrinter(id: String) = core.printing.deactivatePrinter(id)
+
+            override suspend fun jobs(
+                status: PrintJobStatus?,
+                printerId: String?,
+                cursor: String?,
+            ) = core.printing.jobs(status, printerId, cursor)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** Os agentes, as impressoras e a fila de impressão sobre `core.printing` (o fuso vem de `core.hotel`). */
+    override fun printingSource(): PrintingSource = printing
+
+    private val documentPrint =
+        object : DocumentPrintSource {
+            override suspend fun printers() = core.printing.printers()
+
+            override suspend fun send(
+                target: DocumentTarget,
+                printerId: String,
+                intent: Intent,
+            ) = when (target) {
+                is DocumentTarget.Registration -> {
+                    core.printing.printRegistrationCard(target.reservationId, printerId, intent)
+                }
+
+                is DocumentTarget.Confirmation -> {
+                    core.printing.printConfirmation(target.reservationId, printerId, intent)
+                }
+
+                is DocumentTarget.Statement -> {
+                    core.printing.printStatement(target.folioId, target.audience, printerId, intent)
+                }
+            }
+        }
+
+    /** O envio dos documentos à impressora do hotel sobre `core.printing`. */
+    override fun documentPrintSource(): DocumentPrintSource = documentPrint
 
     private val housekeepingTasks =
         object : HousekeepingTasksSource {

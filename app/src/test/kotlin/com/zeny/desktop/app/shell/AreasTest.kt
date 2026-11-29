@@ -236,6 +236,17 @@ class AreasTest {
     }
 
     @Test
+    fun eachPrintingPermissionAloneOpensManagement() {
+        listOf("printing.agents.manage", "printing.jobs.read").forEach {
+            assertEquals(
+                listOf(Area.MANAGEMENT),
+                ids(visibleAreas(setOf(it), IMPLEMENTED_AREAS, devMode = false)),
+                it,
+            )
+        }
+    }
+
+    @Test
     fun managerSeesManagement() {
         assertTrue(Area.MANAGEMENT in ids(visibleAreas(manager, Area.entries.toSet(), devMode = false)))
         val withoutPlans = manager - "rates.plans.manage"

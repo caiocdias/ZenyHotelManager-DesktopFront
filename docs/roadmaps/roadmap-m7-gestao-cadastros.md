@@ -255,7 +255,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E08 | Modelos e rotinas de checklist | #concluida | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
 | E09 | Pessoal e montagem da escala | #concluida | — | Departamentos, funcionários, turnos, padrões e geração da escala |
 | E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
-| E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
+| E12 | Impressoras, agentes e fila de impressão | #concluida | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
 | E13 | Tipos de limpeza e faxinas programadas | #concluida | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
 
 **Bloco D — Pagamentos integrados (rodada 5 do M0)**
@@ -1144,7 +1144,7 @@ Partes independentes, para as ondas do plano: a trilha de auditoria (`GET /api/v
 
 ---
 
-## E12 — Impressoras, agentes e fila de impressão — #pendente
+## E12 — Impressoras, agentes e fila de impressão — #concluida
 
 **Objetivo:** o administrador cadastra os agentes de impressão e as impressoras do hotel e acompanha a fila de jobs:
 
@@ -1169,10 +1169,10 @@ Partes independentes, para as ondas do plano: a trilha de auditoria (`GET /api/v
 
 **Critérios de aceite:**
 
-- [ ] Criar um agente mostra o token uma vez, com "copiar". Fechar o diálogo o apaga da tela, e ele não aparece em log, preferências nem disco (teste do *state holder*).
-- [ ] Uma impressora cadastrada para o agente aparece ativa. Desativá-la a tira da escolha das telas de documento.
-- [ ] "Enviar à impressora do hotel" na ficha de um hospedado cria um job que aparece na fila (H3), e repetir após erro de rede reaproveita a mesma `Idempotency-Key` (teste).
-- [ ] `UNKNOWN_PRINTER` e `PRINTER_INACTIVE` aparecem em pt-BR, sem `code` cru.
+- [x] Criar um agente mostra o token uma vez, com "copiar". Fechar o diálogo o apaga da tela, e ele não aparece em log, preferências nem disco (teste do *state holder*).
+- [x] Uma impressora cadastrada para o agente aparece ativa. Desativá-la a tira da escolha das telas de documento.
+- [x] "Enviar à impressora do hotel" na ficha de um hospedado cria um job que aparece na fila (H3), e repetir após erro de rede reaproveita a mesma `Idempotency-Key` (teste).
+- [x] `UNKNOWN_PRINTER` e `PRINTER_INACTIVE` aparecem em pt-BR, sem `code` cru.
 
 **Validação obrigatória:**
 
@@ -1195,12 +1195,41 @@ Partes independentes, para as ondas do plano: o envio de documento entra em trê
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-29. Entra na `main` depois da tag `inauguracao-2026-12-03` e vai à VPS numa atualização posterior (recorte, "Depois do recorte").
+- Pré-voo: `tools/server-drift.sh` → aditivo (código 11); o pin `c942a356df5f` não mudou.
+- Plano: [`docs/superpowers/plans/2026-11-29-m7-gestao-cadastros-e12.md`](../superpowers/plans/2026-11-29-m7-gestao-cadastros-e12.md), com 3 fatias. A revisão de arquitetura foi dispensada: a etapa executa a decisão 3 do ADR 0009, não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo. A revisora confirmou a dispensa contra o diff.
+- Commits: `4a0b3fe..` o fechamento, na `roadmap/m7-gestao-cadastros`.
+  - Task 1, `PrintingFacade` no `core` (agentes, impressoras, fila e os três `…/print`) e "Gestão → Impressão → Agentes", com o token exibido uma vez: `d688346..02ea4c9`.
+  - Task 2, abas "Impressoras" (cadastro, alteração com `If-Match`/`412`, desativação) e "Fila" (filtros por situação e impressora, cursor): `02ea4c9..a480745`.
+  - Task 3, "Enviar à impressora do hotel" no diálogo compartilhado da ficha, da confirmação e do extrato, e o `LivePrintingCheck`: `a480745..bcbcb59`.
+  - Testador de etapa: `4ce627f`. Rodada de correção: `e937f9b`.
+- Revisão final (`revisor-seguranca`, opus, `4a0b3fe..bcbcb59`): **aprovado com ressalvas, 0 Críticos**, 2 Importantes e 9 Menores. O testador de etapa (sonnet) escreveu 20 testes de ataque, 3 vermelhos de propósito: a leitura tardia de uma alteração de impressora abandonada preenchia o cadastro novo ou a alteração seguinte (2), e a Fila dizia "Impressora removida" quando a leitura das impressoras falhava. Uma rodada de correção tratou tudo:
+  - I1: o envio de documento e os dois cadastros sem `Idempotency-Key` passaram a usar o `classifyWriteFailure` do `core`. No resultado incerto (502/504, resposta incompatível, `IDEMPOTENCY_KEY_IN_USE`), o envio mantém a chave e os cadastros mostram "confira a lista antes de tentar de novo".
+  - I2: a alteração de impressora descarta a leitura superada (geração do formulário e id alvo). Sem isso, os dados e o `ETag` de A podiam ser gravados em B, porque o `ETag` é só a versão.
+  - Os Menores M1 a M9: o diálogo do token só fecha por "Fechar"; aviso na troca de token incerta; "Atualizar" na Fila e nas Impressoras; "Impressora não identificada" na falha de leitura; `permissions` na chave do `remember` da confirmação; aviso de falha na leitura dos agentes; o `LivePrintingCheck` desativa o agente e a impressora num `finally`; três testes fracos reforçados; "Tentar de novo" na leitura das impressoras do diálogo de documento.
+  - Os 3 testes do testador ficaram verdes sem alteração. Sem Crítico, não houve re-revisão: o orquestrador conferiu I1 e I2 no diff da correção.
+- Critérios verificados:
+  - Token uma vez, com "Copiar", apagado ao fechar, fora de log, preferências e disco: `PrintAgentsStateTest` (`createShowsTokenOnceAndCloseClearsIt`, `tokenNeverReachesLogsOrPreferences`, pelo *state holder* depois da correção, `stateToStringHidesTheToken`), `PrintingFacadeTest.issuedTokenToStringHidesTheToken` e `PrintingAttackTest` (testador).
+  - Impressora cadastrada aparece ativa e, desativada, sai da escolha: `PrintersStateTest.createdPrinterAppearsActive` e `DocumentPrintStateTest.inactivePrintersAreNotOffered`. Ao vivo, o `LivePrintingCheck` desativou a impressora e conferiu que ela saiu das ativas.
+  - Envio da ficha de um hospedado cria um job na fila (H3) e a repetição após erro de rede reaproveita a `Idempotency-Key`: `LivePrintingCheck` contra o `zeny-front` (`ZENY_LIVE_PRINTING=1`, JUnit 1 teste, 0 falhas) leu 1 job `PENDING`; `DocumentPrintStateTest.retryAfterNetworkErrorReusesTheKey` e `DocumentPrintAttackTest`.
+  - `UNKNOWN_PRINTER` e `PRINTER_INACTIVE` em pt-BR: `DocumentPrintStateTest.unknownOrInactivePrinterShowsPortugueseAndRereads`.
+  - Gate (`./gradlew build` e `bash tests/run.sh`): verde em `bcbcb59` (84 arquivos, 0 falhas) e no HEAD do fechamento; o resultado vai na mensagem do merge na `main`. Integridade `--base 4a0b3fe`: exit 0, nenhum apontamento, com o aviso `SEM_SOUL` no commit do plano (`d688346`, do orquestrador). Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile`, "No issues found". Nenhuma dependência mudou.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - **`POST /api/v1/print-jobs` manual sem tela:** exige `printing.jobs.manage` e conteúdo base64 arbitrário; os documentos do hotel chegam à fila pelas três telas. Fica na tabela de cobertura do gate E11 como sem tela.
+  - Todas as impressoras ativas entram na escolha do documento, de qualquer tipo: o servidor renderiza no formato do tipo (térmica em ESC/POS, A4 em PDF).
+  - O token do agente vai para a área de transferência só no clique em "Copiar", com aviso, e não é limpo de lá automaticamente.
+  - Cadastrar agente ou impressora não tem `Idempotency-Key` no contrato: o resultado incerto não repete sozinho, avisa e relê a lista.
+  - Quem tem só `printing.jobs.read` vê o agente da impressora como "Agente não identificado": a lista de agentes exige `printing.agents.manage`.
+  - `printing.agents.manage` e `printing.jobs.read` abrem a área "Gestão".
+  - O envio de documento não passa pelo diálogo de aprovação: os controllers do servidor não pedem aprovação.
+  - O desenvolvedor da Task 3 religou o contêiner `zeny-front-proxy-1`, que estava parado (Exited 127), para o check ao vivo. Cada execução do `LivePrintingCheck` cria um agente e uma impressora no `zeny-front` e os desativa no fim.
+- Dívida: nenhuma (os Importantes e os Menores foram corrigidos).
+- Notas para a próxima etapa:
+  - A E14 (provedores de pagamento) acrescenta a sua seção em `ManagementArea.kt`, como "Impressão"; os testes de seção ficam numa classe própria (`ManagementAreaPrintingTest` é o modelo), por causa do detekt `LargeClass`.
+  - O segredo do webhook da E14 aparece uma vez, como o token do agente: `PrintAgentsState` e o diálogo do token (`DialogProperties` sem fechar por clique fora nem Esc) são o modelo.
+  - Escrita sem `Idempotency-Key`: use `classifyWriteFailure` para separar o resultado incerto do definitivo.
+  - `LivePrintingCheck` usa o opt-in `ZENY_LIVE_PRINTING=1` e as variáveis do administrador do seed, lidas de `<checkout principal>/.server/live-secrets.env` num subshell.
+  - Sem ataque do testador: as telas Compose, a fachada do `core`, o `LivePrintingCheck`, a permissão na casca e o `5xx` no envio (depois coberto pela correção do I1).
 
 ---
 

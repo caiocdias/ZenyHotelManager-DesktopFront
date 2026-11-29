@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -20,11 +22,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.zeny.desktop.app.management.PrintingText
 import com.zeny.desktop.design.feedback.LoadingState
 import com.zeny.desktop.design.pdf.PdfViewer
 
@@ -57,9 +61,20 @@ internal fun RegistrationCardDialog(
             val viewer = state.viewer
             val error = state.error
             when {
-                viewer != null -> PdfViewer(state.title, viewer.document, viewer.actions, onClose)
-                error != null -> CardError(error, onRetry = state::retry, onClose = onClose)
-                else -> CardLoading(onClose)
+                viewer != null -> {
+                    Column(Modifier.fillMaxSize()) {
+                        state.hotelPrint?.takeIf { it.visible }?.let { HotelPrintBar(it) }
+                        Box(Modifier.weight(1f)) { PdfViewer(state.title, viewer.document, viewer.actions, onClose) }
+                    }
+                }
+
+                error != null -> {
+                    CardError(error, onRetry = state::retry, onClose = onClose)
+                }
+
+                else -> {
+                    CardLoading(onClose)
+                }
             }
         }
     }
@@ -145,5 +160,60 @@ private fun CardLoading(onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.weight(1f)) { LoadingState() }
         OutlinedButton(onClick = onClose, modifier = Modifier.testTag("registration-card-close")) { Text("Cancelar") }
+    }
+}
+
+/** A escolha da impressora e "Enviar à impressora do hotel", ao lado do visualizador (que tem o "Imprimir" local). */
+@Composable
+private fun HotelPrintBar(print: DocumentPrintState) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            var expanded by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(
+                    onClick = { expanded = true },
+                    enabled = print.enabled && !print.busy,
+                    modifier = Modifier.testTag("document-print-printer"),
+                ) {
+                    Text(print.options.firstOrNull { it.id == print.selectedId }?.label ?: PrintingText.CHOOSE_PRINTER)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    print.options.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            onClick = {
+                                print.choose(option.id)
+                                expanded = false
+                            },
+                            modifier = Modifier.testTag("document-print-option-${option.id}"),
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = print::send,
+                enabled = print.enabled && !print.busy && print.selectedId != null,
+                modifier = Modifier.testTag("document-print-hotel"),
+            ) {
+                Text(PrintingText.SEND_TO_HOTEL_PRINTER)
+            }
+        }
+        if (print.disabledReason != null) {
+            OutlinedButton(onClick = print::retry, modifier = Modifier.testTag("document-print-retry")) {
+                Text(PrintingText.TRY_AGAIN)
+            }
+        }
+        val note = print.disabledReason ?: print.error ?: print.message
+        note?.let {
+            val failed = print.disabledReason != null || print.error != null
+            Text(
+                it,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("document-print-note"),
+            )
+        }
     }
 }
