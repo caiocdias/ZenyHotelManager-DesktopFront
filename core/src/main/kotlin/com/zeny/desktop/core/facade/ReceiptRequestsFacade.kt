@@ -29,6 +29,16 @@ data class ReceiptRequestInput(
     val expiresInMinutes: Int = DEFAULT_EXPIRY_MINUTES,
 )
 
+/** O que o pedido de Pix tem de errado; a tela escolhe o texto. */
+enum class ReceiptRequestProblem { AMOUNT, EXPIRY }
+
+/** Valor de 0,01 a 1.000.000,00 e validade de 1 a 10080 minutos: as regras da fachada, para a tela avisar antes. */
+fun ReceiptRequestInput.problems(): Set<ReceiptRequestProblem> =
+    buildSet {
+        if (amount.amount < MIN_AMOUNT || amount.amount > MAX_AMOUNT) add(ReceiptRequestProblem.AMOUNT)
+        if (expiresInMinutes !in MIN_EXPIRY_MINUTES..MAX_EXPIRY_MINUTES) add(ReceiptRequestProblem.EXPIRY)
+    }
+
 /** A cobrança Pix do pedido. O `toString()` não mostra o [copyAndPaste]. */
 data class ReceiptRequestPix(
     val txid: String,
@@ -89,12 +99,8 @@ class ReceiptRequestsFacade internal constructor(
         intent: Intent,
     ): ReceiptRequest {
         val folio = idOf(folioId, "conta")
-        if (input.amount.amount < MIN_AMOUNT || input.amount.amount > MAX_AMOUNT) {
-            throw LocalValidationException("valor do pedido fora do limite")
-        }
-        if (input.expiresInMinutes !in MIN_EXPIRY_MINUTES..MAX_EXPIRY_MINUTES) {
-            throw LocalValidationException("validade do pedido fora do limite")
-        }
+        val problems = input.problems()
+        if (problems.isNotEmpty()) throw LocalValidationException("pedido de recebimento inválido: $problems")
         val body =
             RequestReceiptRequest(
                 amount = input.amount.toApi(),

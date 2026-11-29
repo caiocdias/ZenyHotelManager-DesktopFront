@@ -10,6 +10,7 @@ import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
 import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
+import com.zeny.desktop.app.folio.ReceiptRequestSource
 import com.zeny.desktop.app.folio.RoutingSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
@@ -165,6 +166,10 @@ import com.zeny.desktop.core.facade.PrintJobStatus
 import com.zeny.desktop.core.facade.PrinterKind
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RateSelectionInput
+import com.zeny.desktop.core.facade.ReceiptRequest
+import com.zeny.desktop.core.facade.ReceiptRequestInput
+import com.zeny.desktop.core.facade.ReceiptRequestPage
+import com.zeny.desktop.core.facade.ReceiptRequestStatus
 import com.zeny.desktop.core.facade.RecordEntriesInput
 import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.RegistryVersion
@@ -419,6 +424,9 @@ interface ServerConnection : AutoCloseable {
 
     /** O roteamento da conta (regras e a conta da empresa); `null` quando a conexão não o oferece. */
     fun routingSource(): RoutingSource? = null
+
+    /** Os pedidos de recebimento Pix da conta; `null` quando a conexão não os oferece. */
+    fun receiptRequestSource(): ReceiptRequestSource? = null
 
     /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
     fun guestSource(): GuestSource? = null
@@ -1294,6 +1302,35 @@ class CoreConnection(
 
     /** O roteamento da conta sobre `core.folioRouting`, `core.folios` e `core.companies`. */
     override fun routingSource(): RoutingSource = routing
+
+    private val receiptRequests =
+        object : ReceiptRequestSource {
+            override suspend fun request(
+                folioId: String,
+                input: ReceiptRequestInput,
+                intent: Intent,
+            ): ReceiptRequest = core.receiptRequests.request(folioId, input, intent)
+
+            override suspend fun page(
+                folioId: String,
+                status: ReceiptRequestStatus?,
+                cursor: String?,
+            ): ReceiptRequestPage = core.receiptRequests.page(folioId, status, cursor)
+
+            override suspend fun get(
+                folioId: String,
+                id: String,
+            ): ReceiptRequest = core.receiptRequests.get(folioId, id)
+
+            override suspend fun allocate(
+                folioId: String,
+                id: String,
+                intent: Intent,
+            ): ReceiptRequest = core.receiptRequests.allocate(folioId, id, intent)
+        }
+
+    /** Os pedidos de recebimento Pix da conta sobre `core.receiptRequests`. */
+    override fun receiptRequestSource(): ReceiptRequestSource = receiptRequests
 
     private val guests =
         object : GuestSource {

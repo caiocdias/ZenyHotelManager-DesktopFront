@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 private const val CREATE = "billing.postings.create"
 private const val REVERSE = "billing.postings.reverse"
@@ -265,6 +266,10 @@ class FolioState(
     var reopen by mutableStateOf<ReopenState?>(null)
         private set
 
+    /** O diálogo "Pedir Pix" aberto. */
+    var pix by mutableStateOf<PixRequestState?>(null)
+        private set
+
     /** O diálogo "Roteamento" aberto. */
     var routing by mutableStateOf<RoutingState?>(null)
         private set
@@ -321,7 +326,7 @@ class FolioState(
     private val ownDialogOpen: Boolean
         get() =
             posting != null || reversal != null || payment != null || refund != null || account != null ||
-                reopen != null || routing != null
+                reopen != null || routing != null || pix != null
 
     private val dialogOpen: Boolean
         get() = ownDialogOpen || preAuthorizations?.dialogOpen == true || corrections?.dialogOpen == true
@@ -337,6 +342,10 @@ class FolioState(
 
     /** "Receber": com a porta dos pagamentos, `billing.payments.receive` e a conta aberta. */
     val canReceive: Boolean get() = !closed && canReceiveAny && view?.closed == false
+
+    /** "Pedir Pix": com a porta dos pedidos, `billing.payments.receive` e a conta aberta. */
+    val canRequestPix: Boolean
+        get() = !closed && RECEIVE in wiring.permissions && wiring.receipts != null && view?.closed == false
 
     /** "Reembolsar" na linha: um recebimento com reembolsável, com uma das duas permissões e a conta aberta. */
     fun canRefund(row: PaymentRow): Boolean = !closed && canRefundAny && view?.closed == false && row.refundable != null
@@ -515,6 +524,34 @@ class FolioState(
         if (form.unconfirmed || form.closeOnly) rereadAfterWrite()
     }
 
+    /** Abre "Pedir Pix"; com outro diálogo aberto, nada. */
+    fun startPix() {
+        val source = wiring.receipts
+        if (!canRequestPix || dialogOpen || source == null) return
+        notice = null
+        val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishPix, open) } }
+        val payments = wiring.payments
+        pix =
+            PixRequestState(
+                source,
+                ownScope,
+                folioId,
+                shortcut,
+                { payments?.let { hotelZone(it) } },
+                ::rereadAfterWrite,
+                ::rereadAfterWrite,
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Pedir Pix" (e o atalho do turno); sem resultado conhecido, a conta é relida. */
+    fun finishPix() {
+        val form = pix ?: return
+        if (form.busy) return
+        form.close()
+        pix = null
+        if (form.unconfirmed) rereadAfterWrite()
+    }
+
     /** Abre "Reembolsar" para o recebimento [row], com o reembolsável sugerido; com outro diálogo aberto, nada. */
     fun startRefund(row: PaymentRow) {
         val source = wiring.payments
@@ -608,6 +645,7 @@ class FolioState(
         reversal?.close()
         payment?.close()
         refund?.close()
+        pix?.close()
         preAuthorizations?.close()
         corrections?.close()
         closePdf()
@@ -647,6 +685,17 @@ class FolioState(
     }
 
     /** O recebimento deu certo: o diálogo sai, a conta é relida e o aviso traz o troco que o servidor devolveu. */
+    private suspend fun hotelZone(payments: PaymentSource): ZoneId? =
+        try {
+            payments.businessDay().zone
+        } catch (
+            // Sem o fuso, a validade cai para a data UTC.
+            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+
     private fun received(response: PaymentResponse) {
         payment?.close()
         payment = null

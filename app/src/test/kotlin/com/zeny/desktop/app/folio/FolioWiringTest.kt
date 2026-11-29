@@ -148,6 +148,19 @@ class FolioWiringTest {
         }
 
     @Test
+    fun wiringCarriesTheReceiptRequestPortOrNone() =
+        runTest {
+            val receipts = FakeReceiptRequestSource()
+            val with = FolioConnection(FakeFolioSource(), receipts = receipts)
+            val wiring = assertNotNull(folioWiring(with, setOf(READ), backgroundScope, null, null))
+            assertSame(receipts, wiring.receipts)
+
+            val without =
+                assertNotNull(folioWiring(FolioConnection(FakeFolioSource()), setOf(READ), backgroundScope, null, null))
+            assertNull(without.receipts)
+        }
+
+    @Test
     fun wiringCarriesPaymentsAndApproval() =
         runTest {
             val payments = FakePaymentSource()
