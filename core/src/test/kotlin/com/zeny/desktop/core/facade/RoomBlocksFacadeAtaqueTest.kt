@@ -23,7 +23,6 @@ import kotlin.test.assertTrue
 
 private const val BLOCK = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c01"
 private const val TYPE_A = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c02"
-private const val PLAN = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c03"
 private const val GUEST = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c04"
 private const val BOOKING = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c07"
 private const val STAMP = "2026-11-12T10:00:00Z"
