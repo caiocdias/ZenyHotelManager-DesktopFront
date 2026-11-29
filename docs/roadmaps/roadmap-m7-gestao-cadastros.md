@@ -256,7 +256,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E09 | Pessoal e montagem da escala | #pendente | — | Departamentos, funcionários, turnos, padrões e geração da escala |
 | E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
-| E13 | Tipos de limpeza e faxinas programadas | #pendente | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
+| E13 | Tipos de limpeza e faxinas programadas | #em-andamento | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
 
 **Bloco D — Pagamentos integrados (rodada 5 do M0)**
 
@@ -1150,7 +1150,7 @@ Partes independentes, para as ondas do plano: o envio de documento entra em trê
 
 ---
 
-## E13 — Tipos de limpeza e faxinas programadas — #pendente
+## E13 — Tipos de limpeza e faxinas programadas — #em-andamento
 
 **Objetivo:** a governanta e o gerente configuram a governança pelo app:
 - os **tipos de limpeza**: código, nome, prioridade padrão, se exige inspeção, troca de enxoval, o modelo de checklist vinculado e os créditos por tipo de UH;
