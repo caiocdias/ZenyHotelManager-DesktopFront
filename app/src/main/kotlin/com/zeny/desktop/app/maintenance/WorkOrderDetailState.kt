@@ -3,6 +3,7 @@ package com.zeny.desktop.app.maintenance
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.guests.GuestFileTools
 import com.zeny.desktop.app.housekeeping.HousekeepingText
 import com.zeny.desktop.app.rooms.AuthorNames
 import com.zeny.desktop.core.error.ApiError
@@ -127,9 +128,10 @@ class WorkOrderDetailState(
     scope: CoroutineScope,
     private val permissions: Set<String>,
     private val id: String,
-    private val labels: WorkOrderLabels,
+    internal val labels: WorkOrderLabels,
     private val authors: AuthorNames,
     private val approve: ApproveWorkOrder,
+    files: GuestFileTools? = null,
     private val onChanged: (WorkOrderVersion) -> Unit,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -171,6 +173,26 @@ class WorkOrderDetailState(
     private var costErrors by mutableStateOf<Map<CostField, String>>(emptyMap())
 
     val canManage: Boolean = MANAGE in permissions
+
+    /** A edição da ordem; nula sem `maintenance.workorders.manage`. */
+    val edit: WorkOrderEditFormState? = if (canManage) WorkOrderEditFormState(this, source, labels) else null
+
+    /** O bloqueio da UH pela ordem; nulo sem `maintenance.workorders.manage`. */
+    val block: WorkOrderBlockState? =
+        if (canManage) {
+            WorkOrderBlockState(
+                this,
+                source,
+                labels,
+                approve,
+                ownScope,
+            )
+        } else {
+            null
+        }
+
+    /** Os anexos da ordem; anexar e retirar só com `maintenance.workorders.manage` e o seletor de arquivos. */
+    val attachments = WorkOrderAttachmentsState(this, source, files, ownScope)
 
     private val canWriteNote = MANAGE in permissions || REQUEST in permissions
 
@@ -285,6 +307,7 @@ class WorkOrderDetailState(
 
     fun close() {
         closed = true
+        attachments.close()
         jobs.cancel()
     }
 
@@ -473,7 +496,7 @@ private fun instantText(
     }
 
 /** O custo do contrato (`12.50`) como o `MoneyInput` o lê (`12,50`), para o campo; ilegível, vazio. */
-private fun costText(text: String): String =
+internal fun costText(text: String): String =
     try {
         BigDecimal(text).setScale(MONEY_SCALE).toPlainString().replace('.', ',')
     } catch (_: NumberFormatException) {

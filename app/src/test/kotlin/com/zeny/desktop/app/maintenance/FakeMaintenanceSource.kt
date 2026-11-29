@@ -11,6 +11,7 @@ import com.zeny.desktop.core.facade.Employee
 import com.zeny.desktop.core.facade.UserNames
 import com.zeny.desktop.core.facade.WorkOrderCompletion
 import com.zeny.desktop.core.facade.WorkOrderEdit
+import com.zeny.desktop.core.facade.WorkOrderFilePurpose
 import com.zeny.desktop.core.facade.WorkOrderFilter
 import com.zeny.desktop.core.facade.WorkOrderOpenInput
 import com.zeny.desktop.core.facade.WorkOrderUpload
@@ -18,6 +19,7 @@ import com.zeny.desktop.core.facade.WorkOrderVersion
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
+import com.zeny.desktop.sdk.model.WorkOrderAttachmentResponse
 import com.zeny.desktop.sdk.model.WorkOrderNoteResponse
 import com.zeny.desktop.sdk.model.WorkOrderResponse
 import de.quati.kotlin.util.Option
@@ -95,6 +97,13 @@ internal fun noteOf(text: String) =
         text = text,
     )
 
+internal const val MT_FILE = "0190f000-0000-7000-8000-0000000f0001"
+
+internal fun attachmentOf(
+    purpose: WorkOrderFilePurpose = WorkOrderFilePurpose.PHOTO,
+    id: String = MT_FILE,
+) = WorkOrderAttachmentResponse(Uuid.parse(id), purpose.serial)
+
 internal fun versionOf(
     order: WorkOrderResponse = workOrder(),
     etag: String = "v1",
@@ -113,6 +122,13 @@ internal class FakeMaintenanceSource : MaintenanceSource {
     val opened = mutableListOf<WorkOrderOpenInput>()
     val completions = mutableListOf<WorkOrderCompletion>()
     val cancelTokens = mutableListOf<String?>()
+    val edits = mutableListOf<WorkOrderEdit>()
+    val blocks = mutableListOf<String>()
+    val blockTokens = mutableListOf<String?>()
+    val uploads = mutableListOf<WorkOrderUpload>()
+    val uploadIntents = mutableListOf<String>()
+    val detached = mutableListOf<String>()
+    var downloadContent = AttachmentContent(ByteArray(0), "image/png")
     var employeeList: List<Employee>? = listOf(Employee(MT_EMPLOYEE, "Joana Técnica"))
     var areaList: List<CommonArea>? = listOf(CommonArea(MT_LOBBY, "Lobby", true))
     var roomMap: Map<String, String>? = mapOf(MT_ROOM_101 to "101", MT_ROOM_205 to "205")
@@ -175,7 +191,10 @@ internal class FakeMaintenanceSource : MaintenanceSource {
     override suspend fun update(
         current: WorkOrderVersion,
         edit: WorkOrderEdit,
-    ): WorkOrderVersion = next("update", current)
+    ): WorkOrderVersion {
+        edits += edit
+        return next("update", current)
+    }
 
     override suspend fun start(current: WorkOrderVersion) = next("start", current, "IN_PROGRESS")
 
@@ -209,7 +228,13 @@ internal class FakeMaintenanceSource : MaintenanceSource {
         kind: BlockKind,
         startsOn: BusinessDate,
         endsOn: BusinessDate,
-    ): ApprovableAction<WorkOrderVersion> = ApprovableAction { ApiResponse(current, current.etag, 200) }
+    ): ApprovableAction<WorkOrderVersion> =
+        ApprovableAction { token ->
+            blockTokens += token
+            blocks += "${kind.name}:${startsOn.toApi()}:${endsOn.toApi()}:${current.etag}"
+            check("block")
+            ApiResponse(current, current.etag, 200)
+        }
 
     override suspend fun addNote(
         current: WorkOrderVersion,
@@ -220,19 +245,38 @@ internal class FakeMaintenanceSource : MaintenanceSource {
         current: WorkOrderVersion,
         input: WorkOrderUpload,
         intent: AttachmentIntent,
-    ): WorkOrderVersion = current
+    ): WorkOrderVersion {
+        uploads += input
+        uploadIntents += intent.clientFileId
+        check("upload")
+        return withAttachments(current, current.order.attachments + attachmentOf(input.purpose))
+    }
 
     override suspend fun link(
         current: WorkOrderVersion,
         fileId: String,
-    ): WorkOrderVersion = current
+    ): WorkOrderVersion {
+        check("link")
+        return current
+    }
 
     override suspend fun detach(
         current: WorkOrderVersion,
         fileId: String,
-    ): WorkOrderVersion = current
+    ): WorkOrderVersion {
+        detached += fileId
+        check("detach")
+        return withAttachments(current, current.order.attachments.filter { it.id.toString() != fileId })
+    }
 
-    override suspend fun download(fileId: String): AttachmentContent = AttachmentContent(ByteArray(0), "image/png")
+    override suspend fun download(fileId: String): AttachmentContent = downloadContent
+
+    private fun withAttachments(
+        current: WorkOrderVersion,
+        attachments: List<WorkOrderAttachmentResponse>,
+    ) = WorkOrderVersion(current.order.copy(attachments = attachments), current.etag).also {
+        orders[current.order.id.toString()] = it
+    }
 
     override suspend fun employees(): List<Employee> = employeeList ?: throw forbidden()
 

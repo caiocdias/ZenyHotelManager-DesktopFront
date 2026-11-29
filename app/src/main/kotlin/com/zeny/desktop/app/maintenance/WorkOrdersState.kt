@@ -3,6 +3,7 @@ package com.zeny.desktop.app.maintenance
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.guests.GuestFileTools
 import com.zeny.desktop.app.housekeeping.RequestOption
 import com.zeny.desktop.app.rooms.AuthorNames
 import com.zeny.desktop.core.error.ApiError
@@ -55,6 +56,7 @@ class WorkOrdersState(
     scope: CoroutineScope,
     private val permissions: Set<String>,
     private val authors: AuthorNames,
+    private val files: GuestFileTools? = null,
     private val approve: ApproveWorkOrder,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -183,7 +185,7 @@ class WorkOrdersState(
     fun open(id: String) {
         if (closed) return
         detail?.close()
-        detail = WorkOrderDetailState(source, ownScope, permissions, id, labels, authors, approve, ::replace)
+        detail = WorkOrderDetailState(source, ownScope, permissions, id, labels, authors, approve, files, ::replace)
     }
 
     fun closeDetail() {

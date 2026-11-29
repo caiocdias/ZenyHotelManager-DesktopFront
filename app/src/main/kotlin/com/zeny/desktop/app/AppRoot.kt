@@ -1383,6 +1383,9 @@ private fun MaintenanceArea(
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
     val approval = LocalApprovalCoordinatorOrNull.current
+    val window = LocalWindowFrame.current
+    val fileTools = LocalGuestFileToolsFactory.current
+    val files = remember(window, fileTools) { fileTools(window) }
     when {
         source == null -> {
             Unavailable(MaintenanceText.UNAVAILABLE)
@@ -1390,9 +1393,9 @@ private fun MaintenanceArea(
 
         sessionId != null && sessionId == activeSessionId -> {
             val orders =
-                remember(source, sessionId, permissions, user) {
+                remember(source, sessionId, permissions, user, files) {
                     val authors = AuthorNames(source, permissions, user)
-                    WorkOrdersState(source, scope, permissions, authors) { approveAction(approval, it) }
+                    WorkOrdersState(source, scope, permissions, authors, files) { approveAction(approval, it) }
                 }
             DisposableEffect(orders) { onDispose { orders.close() } }
             MaintenanceScreen(orders)

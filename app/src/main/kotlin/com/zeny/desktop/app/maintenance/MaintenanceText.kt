@@ -62,6 +62,36 @@ object MaintenanceText {
     const val RESUME = "Retomar"
     const val COMPLETE = "Concluir"
     const val CANCEL_ORDER = "Cancelar OS"
+    const val EDIT = "Editar"
+    const val EDIT_TITLE = "Editar OS"
+    const val SAVE = "Salvar"
+    const val THIRD_PARTY = "Terceiro"
+    const val THIRD_PARTY_TOO_LONG = "O terceiro pode ter no máximo 200 caracteres."
+    const val BLOCK_ROOM = "Bloquear UH"
+    const val BLOCK_KIND = "Tipo do bloqueio"
+    const val BLOCK_STARTS = "Início (dd/mm/aaaa)"
+    const val BLOCK_ENDS = "Fim (dd/mm/aaaa)"
+    const val BLOCK_START_REQUIRED = "Informe o início."
+    const val BLOCK_END_REQUIRED = "Informe o fim."
+    const val BLOCK_END_BEFORE_START = "O fim não pode ser antes do início."
+    const val BLOCK_TOO_LONG = "O bloqueio pode ter no máximo 365 dias."
+    const val OUT_OF_ORDER = "Fora de ordem"
+    const val OUT_OF_SERVICE = "Fora de serviço"
+    const val ATTACHMENTS = "Anexos"
+    const val NO_ATTACHMENTS = "Nenhum anexo."
+    const val ATTACH = "Anexar arquivo"
+    const val ATTACHING = "Enviando…"
+    const val OPEN_ATTACHMENT = "Abrir"
+    const val OPENING = "Abrindo…"
+    const val REMOVE = "Retirar"
+    const val REMOVE_CONFIRM = "Retirar este anexo da ordem de serviço?"
+    const val PHOTO = "Foto"
+    const val DOCUMENT = "Documento (PDF)"
+    const val ATTACH_EXTENSION = "Escolha uma foto (jpg, jpeg ou png) ou um PDF."
+    const val ATTACH_UNREADABLE = "Não foi possível ler o arquivo escolhido."
+    const val ATTACH_TOO_LARGE = "O arquivo passa de 10 MB."
+    const val ATTACH_EMPTY = "O arquivo está vazio."
+    const val ATTACH_NOT_OPENED = "Não foi possível abrir o arquivo."
 
     private val statuses =
         ExtensibleEnumLabels(
@@ -99,6 +129,13 @@ object MaintenanceText {
                 "CHECKLIST" to "Checklist",
             ),
         )
+
+    fun blockKind(value: String): String =
+        when (value) {
+            "OUT_OF_ORDER" -> OUT_OF_ORDER
+            "OUT_OF_SERVICE" -> OUT_OF_SERVICE
+            else -> "Outro ($value)"
+        }
 
     fun status(value: String): String = statuses.label(value)
 

@@ -85,4 +85,33 @@ class MaintenanceScreenTest {
             click("mt-action-CANCEL")
             onNodeWithTag("mt-cancel-reason-warning", useUnmergedTree = true).assertTextContains(warning)
         }
+
+    @Test
+    fun managerSeesEditBlockAndAttachmentsAndTheirWarnings() =
+        runComposeUiTest {
+            screen(MT_MANAGER)
+            click("mt-item-0")
+
+            onNodeWithTag("mt-attachments").assertExists()
+            onNodeWithTag("mt-block-open").assertExists()
+            click("mt-edit-open")
+            onNodeWithTag("mt-edit-description-warning", useUnmergedTree = true)
+                .assertTextContains(MaintenanceText.NO_GUEST_DATA)
+            onNodeWithTag("mt-edit-third-party-warning", useUnmergedTree = true)
+                .assertTextContains(MaintenanceText.NO_GUEST_DATA)
+            click("mt-edit-cancel")
+            click("mt-block-open")
+            onNodeWithTag("mt-block-summary").assertTextContains("UH", substring = true)
+        }
+
+    @Test
+    fun receptionistSeesNoEditNorBlock() =
+        runComposeUiTest {
+            screen(MT_RECEPTION)
+            click("mt-item-0")
+
+            onNodeWithTag("mt-edit-open").assertDoesNotExist()
+            onNodeWithTag("mt-block-open").assertDoesNotExist()
+            onNodeWithTag("mt-attach").assertDoesNotExist()
+        }
 }

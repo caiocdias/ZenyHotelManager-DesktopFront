@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
 private const val MANAGE = "maintenance.workorders.manage"
@@ -162,7 +163,7 @@ class WorkOrderOpenFormState(
         val text = description.trim()
         val errors = mutableMapOf<String, String>()
         if (text.length > MAX_DESCRIPTION) errors[DESCRIPTION_FIELD] = MaintenanceText.DESCRIPTION_TOO_LONG
-        val due = dueOf(errors)
+        val due = dueInstant(dueDate, dueTime, labels.zone, errors)
         fieldErrors = errors
         val location =
             roomId?.let { WorkOrderLocation.Room(it) } ?: areaId?.let { WorkOrderLocation.Area(it) }
@@ -173,56 +174,6 @@ class WorkOrderOpenFormState(
             null
         }
     }
-
-    /** O prazo local do hotel como instante; data e hora andam juntas, e sem o fuso lido não há prazo. */
-    private fun dueOf(errors: MutableMap<String, String>): Instant? {
-        val dateText = dueDate.trim()
-        val timeText = dueTime.trim()
-        if (dateText.isEmpty() && timeText.isEmpty()) return null
-        val date = DateInput.parse(dateText)
-        val time = parseTime(timeText)
-        val zone = labels.zone
-        return when {
-            dateText.isEmpty() || timeText.isEmpty() -> {
-                errors[DUE_FIELD] = MaintenanceText.DUE_INCOMPLETE
-                null
-            }
-
-            date is InputResult.Invalid -> {
-                errors[DUE_FIELD] = date.message
-                null
-            }
-
-            time == null -> {
-                errors[DUE_FIELD] = MaintenanceText.INVALID_TIME
-                null
-            }
-
-            zone == null -> {
-                errors[DUE_FIELD] = MaintenanceText.NO_ZONE
-                null
-            }
-
-            date is InputResult.Valid -> {
-                LocalDateTime.of(date.value.value, time).atZone(zone).toInstant()
-            }
-
-            else -> {
-                null
-            }
-        }
-    }
-
-    private fun parseTime(text: String): LocalTime? =
-        if (TIME_SHAPE.matches(text)) {
-            try {
-                LocalTime.parse(text)
-            } catch (_: DateTimeParseException) {
-                null
-            }
-        } else {
-            null
-        }
 
     private fun refused(e: Exception) {
         val api = e as? ApiError
@@ -242,3 +193,60 @@ class WorkOrderOpenFormState(
         }
     }
 }
+
+/**
+ * O prazo local do hotel como instante; data e hora andam juntas, e sem o fuso lido não há prazo. Os dois em branco
+ * são "sem prazo" (nulo, sem recusa); a recusa vai a [errors] em [DUE_FIELD].
+ */
+internal fun dueInstant(
+    dateText: String,
+    timeText: String,
+    zone: ZoneId?,
+    errors: MutableMap<String, String>,
+): Instant? {
+    val dateTrimmed = dateText.trim()
+    val timeTrimmed = timeText.trim()
+    if (dateTrimmed.isEmpty() && timeTrimmed.isEmpty()) return null
+    val date = DateInput.parse(dateTrimmed)
+    val time = parseTime(timeTrimmed)
+    return when {
+        dateTrimmed.isEmpty() || timeTrimmed.isEmpty() -> {
+            errors[DUE_FIELD] = MaintenanceText.DUE_INCOMPLETE
+            null
+        }
+
+        date is InputResult.Invalid -> {
+            errors[DUE_FIELD] = date.message
+            null
+        }
+
+        time == null -> {
+            errors[DUE_FIELD] = MaintenanceText.INVALID_TIME
+            null
+        }
+
+        zone == null -> {
+            errors[DUE_FIELD] = MaintenanceText.NO_ZONE
+            null
+        }
+
+        date is InputResult.Valid -> {
+            LocalDateTime.of(date.value.value, time).atZone(zone).toInstant()
+        }
+
+        else -> {
+            null
+        }
+    }
+}
+
+private fun parseTime(text: String): LocalTime? =
+    if (TIME_SHAPE.matches(text)) {
+        try {
+            LocalTime.parse(text)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    } else {
+        null
+    }

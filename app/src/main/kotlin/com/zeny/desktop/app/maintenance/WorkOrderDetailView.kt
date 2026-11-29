@@ -67,6 +67,8 @@ fun WorkOrderDetailPane(
         }
     }
     ActionPanel(state)
+    ManagementSection(state)
+    AttachmentsSection(state.attachments)
     NotesSection(state, view)
 }
 
@@ -183,4 +185,25 @@ private fun NotesSection(
             Text(MaintenanceText.ADD_NOTE)
         }
     }
+}
+
+/** "Editar" e "Bloquear UH" (só para quem gere, quando a ordem aceita) e o formulário aberto de cada um. */
+@Composable
+private fun ManagementSection(state: WorkOrderDetailState) {
+    val edit = state.edit
+    val block = state.block
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (edit != null && edit.offered && !edit.visible) {
+            OutlinedButton(onClick = edit::open, modifier = Modifier.testTag("mt-edit-open")) {
+                Text(MaintenanceText.EDIT)
+            }
+        }
+        if (block != null && block.offered && !block.visible) {
+            OutlinedButton(onClick = block::open, modifier = Modifier.testTag("mt-block-open")) {
+                Text(MaintenanceText.BLOCK_ROOM)
+            }
+        }
+    }
+    if (edit != null && edit.visible) EditForm(state, edit)
+    if (block != null && block.visible) BlockForm(state, block)
 }
