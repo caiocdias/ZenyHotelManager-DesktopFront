@@ -262,7 +262,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E14 | Provedores de pagamento | #pendente | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
+| E14 | Provedores de pagamento | #em-andamento | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
 | E15 | Pix na conta | #pendente | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
 
 **Inauguração (recorte de 03/12/2026)**
@@ -1325,7 +1325,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E14 — Provedores de pagamento — #pendente
+## E14 — Provedores de pagamento — #em-andamento
 
 **Objetivo:** o gerente cuida dos provedores de pagamento integrado pelo app:
 
