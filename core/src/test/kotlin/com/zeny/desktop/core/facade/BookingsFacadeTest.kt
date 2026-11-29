@@ -98,7 +98,6 @@ class BookingsFacadeTest {
         holder: String = GUEST,
         specialRequests: String? = "Berço",
         nightlyRates: List<NightlyRateInput> = rates(),
-        expectedArrivalTime: String? = null,
     ) = BookingInput(
         holderGuestId = holder,
         origin = origin,
@@ -111,7 +110,6 @@ class BookingsFacadeTest {
         segment = segment,
         specialRequests = specialRequests,
         nightlyRates = nightlyRates,
-        expectedArrivalTime = expectedArrivalTime,
     )
 
     private fun changeInput(
@@ -191,8 +189,8 @@ class BookingsFacadeTest {
     fun createBookingSendsExpectedArrivalTimeOrExplicitNull() =
         runTest {
             core { json(booking(), HttpStatusCode.Created) }.use { core ->
-                core.bookings.createBooking(bookingInput(expectedArrivalTime = "14:30"), Intent()).run(null)
-                core.bookings.createBooking(bookingInput(expectedArrivalTime = null), Intent()).run(null)
+                core.bookings.createBooking(bookingInput().copy(expectedArrivalTime = "14:30"), Intent()).run(null)
+                core.bookings.createBooking(bookingInput().copy(expectedArrivalTime = null), Intent()).run(null)
                 val sent = requests.map { bodyOf(it)["reservations"]!!.jsonArray.single().jsonObject }
                 assertEquals("14:30", sent[0]["expectedArrivalTime"]!!.jsonPrimitive.content)
                 assertTrue(sent[1].containsKey("expectedArrivalTime"))
