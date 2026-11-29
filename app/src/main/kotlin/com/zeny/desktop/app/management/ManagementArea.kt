@@ -52,6 +52,7 @@ private enum class ManagementSection(
     FINANCE(FinanceText.SECTION_FINANCE),
     HOUSEKEEPING_CONFIG(HousekeepingConfigText.SECTION),
     CHECKLIST_CONFIG(ChecklistConfigText.SECTION),
+    STAFF(StaffConfigText.SECTION),
     GROUPS(GroupsText.SECTION_GROUPS),
     FNRH(FnrhText.SECTION_FNRH),
     AUDIT(AuditText.SECTION_AUDIT),
@@ -67,9 +68,10 @@ private enum class ManagementSection(
  * `fnrh.settings.manage` ou `fnrh.domains.read` (abas "Fila de envio", "Configuração", "Solicitantes" e
  * "Domínios"), e a seção "Auditoria", com `audit.read`, e a seção "Governança", com `housekeeping.config.read`
  * (abas "Tipos de limpeza" e "Faxinas programadas"), e a seção "Checklists", com `checklists.templates.read` ou
- * `checklists.routines.read` (abas "Modelos", com o primeiro, e "Rotinas", com o segundo); a escolha da seção mostra
- * só as que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e fecham ao
- * sair da área, da casca ou da sessão.
+ * `checklists.routines.read` (abas "Modelos", com o primeiro, e "Rotinas", com o segundo), e a seção "Pessoal", com
+ * `staff.employees.read` ou `staff.schedule.read` (abas "Setores" e "Turnos", com o primeiro); a escolha da seção
+ * mostra só as que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e
+ * fecham ao sair da área, da casca ou da sessão.
  * Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem nenhuma porta, só o
  * aviso; sem nenhuma leitura, `NO_SECTION`.
  * [onHotelChanged] é o que a aba "Dados" chama depois de salvar (a casca relê o nome e o logotipo do topo).
@@ -94,6 +96,7 @@ fun ManagementArea(
             ManagementSection.FINANCE.takeIf { sources.finance != null },
             ManagementSection.HOUSEKEEPING_CONFIG.takeIf { sources.housekeepingConfig != null },
             ManagementSection.CHECKLIST_CONFIG.takeIf { sources.checklistConfig != null },
+            ManagementSection.STAFF.takeIf { sources.staffConfig != null },
             ManagementSection.GROUPS.takeIf { sources.groups != null },
             ManagementSection.FNRH.takeIf { sources.fnrh != null },
             ManagementSection.AUDIT.takeIf { sources.audit != null },
@@ -145,6 +148,9 @@ private fun rememberSources(
         remember(connection, readsChecklistConfig) {
             if (readsChecklistConfig) connection.checklistConfigSource() else null
         }
+    val readsStaffConfig = readsStaffConfig(permissions)
+    val staffConfigSource =
+        remember(connection, readsStaffConfig) { if (readsStaffConfig) connection.staffConfigSource() else null }
     val readsGroups = readsGroups(permissions)
     val groupsSource = remember(connection, readsGroups) { if (readsGroups) connection.groupsSource() else null }
     val readsAudit = AUDIT_READ in permissions
@@ -160,6 +166,7 @@ private fun rememberSources(
         financeSource,
         housekeepingConfigSource,
         checklistConfigSource,
+        staffConfigSource,
         groupsSource,
         auditSource,
         fnrhSource,
@@ -197,6 +204,7 @@ private class Sources(
     val finance: FinanceRegistrySource?,
     val housekeepingConfig: HousekeepingConfigSource?,
     val checklistConfig: ChecklistConfigSource?,
+    val staffConfig: StaffConfigSource?,
     val groups: GroupsSource?,
     val audit: AuditSource?,
     val fnrh: FnrhSource?,
@@ -205,7 +213,8 @@ private class Sources(
     /** Nenhuma seção tem porta. */
     val none: Boolean get() =
         hotel == null && rooms == null && rates == null && access == null && finance == null &&
-            housekeepingConfig == null && checklistConfig == null && groups == null && audit == null && fnrh == null
+            housekeepingConfig == null && checklistConfig == null && staffConfig == null && groups == null &&
+            audit == null && fnrh == null
 }
 
 @Composable
@@ -278,6 +287,10 @@ private fun SectionBody(
 
         section == ManagementSection.CHECKLIST_CONFIG && sources.checklistConfig != null -> {
             ChecklistConfigSection(sources.checklistConfig, sessionId, permissions)
+        }
+
+        section == ManagementSection.STAFF && sources.staffConfig != null -> {
+            StaffConfigSection(sources.staffConfig, sessionId, permissions, sources.access)
         }
 
         section == ManagementSection.GROUPS && sources.groups != null -> {

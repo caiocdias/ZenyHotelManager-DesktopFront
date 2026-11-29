@@ -77,7 +77,7 @@ class StaffFacade internal constructor(
                             block = it.headers,
                         )
                     }.value
-            Page(page.items.map(::entryOf), page.nextCursor.valueOrNull())
+            Page(page.items.map(::scheduleEntryOf), page.nextCursor.valueOrNull())
         }
 
     /** Os setores, na ordem do servidor. */
@@ -100,31 +100,32 @@ class StaffFacade internal constructor(
             val page = executor.execute { staff.listEmployees(null, null, cursor, limit, it.headers) }.value
             Page(page.items.map { Employee(it.id.toString(), it.name) }, page.nextCursor.valueOrNull())
         }
-
-    private fun entryOf(it: ScheduleEntryResponse) =
-        ScheduleEntry(
-            id = it.id.toString(),
-            date = dateOf(it.date),
-            employeeId = it.employeeId.toString(),
-            employeeName = it.employeeName,
-            departmentId = it.departmentId.toString(),
-            kind = kindOf(it.kind),
-            shift = (it.shift as? Option.Some)?.value?.let(::shiftOf),
-            note = (it.note as? Option.Some)?.value,
-        )
-
-    private fun kindOf(kind: ScheduleEntryResponse.Kind): ScheduleKind =
-        when (kind) {
-            ScheduleEntryResponse.Kind.SHIFT -> ScheduleKind.SHIFT
-            ScheduleEntryResponse.Kind.SWAP -> ScheduleKind.SWAP
-            ScheduleEntryResponse.Kind.DAY_OFF -> ScheduleKind.DAY_OFF
-            ScheduleEntryResponse.Kind.ABSENCE -> ScheduleKind.ABSENCE
-            ScheduleEntryResponse.Kind.VACATION -> ScheduleKind.VACATION
-        }
-
-    private fun shiftOf(it: EntryShiftResponse) =
-        EntryShift(it.id.toString(), it.name, timeOf(it.start), timeOf(it.end), it.crossesMidnight)
 }
+
+/** A entrada do contrato como a fachada a entrega; também usada ao lançar entradas. */
+internal fun scheduleEntryOf(it: ScheduleEntryResponse) =
+    ScheduleEntry(
+        id = it.id.toString(),
+        date = dateOf(it.date),
+        employeeId = it.employeeId.toString(),
+        employeeName = it.employeeName,
+        departmentId = it.departmentId.toString(),
+        kind = kindOf(it.kind),
+        shift = (it.shift as? Option.Some)?.value?.let(::shiftOf),
+        note = (it.note as? Option.Some)?.value,
+    )
+
+private fun kindOf(kind: ScheduleEntryResponse.Kind): ScheduleKind =
+    when (kind) {
+        ScheduleEntryResponse.Kind.SHIFT -> ScheduleKind.SHIFT
+        ScheduleEntryResponse.Kind.SWAP -> ScheduleKind.SWAP
+        ScheduleEntryResponse.Kind.DAY_OFF -> ScheduleKind.DAY_OFF
+        ScheduleEntryResponse.Kind.ABSENCE -> ScheduleKind.ABSENCE
+        ScheduleEntryResponse.Kind.VACATION -> ScheduleKind.VACATION
+    }
+
+private fun shiftOf(it: EntryShiftResponse) =
+    EntryShift(it.id.toString(), it.name, timeOf(it.start), timeOf(it.end), it.crossesMidnight)
 
 /** O `time-local` do contrato: hora e minuto, com segundos e fração opcionais, sem fuso. */
 private val TIME_TEXT = Regex("""^\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?$""")

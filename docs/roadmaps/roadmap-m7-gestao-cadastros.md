@@ -1,6 +1,6 @@
 # Roadmap — M7 Gestão e cadastros
 
-> Arquivo: `docs/roadmaps/roadmap-m7-gestao-cadastros.md` · branch de execução: `roadmap/m7-gestao-cadastros` · criado em 2026-11-10 · última revisão 2026-11-27
+> Arquivo: `docs/roadmaps/roadmap-m7-gestao-cadastros.md` · branch de execução: `roadmap/m7-gestao-cadastros` · criado em 2026-11-10 · última revisão 2026-11-29
 
 > **Pré-requisito:** a etapa E07 ("Gate do marco M6") de `docs/roadmaps/roadmap-m6-governanca-operacao.md` precisa estar `#concluida`. Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). Para a inauguração de 03/12/2026 valem as exceções da seção "Recorte de inauguração (03/12/2026)", logo abaixo.
 
@@ -253,7 +253,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E08 | Modelos e rotinas de checklist | #concluida | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
-| E09 | Pessoal e montagem da escala | #pendente | — | Departamentos, funcionários, turnos, padrões e geração da escala |
+| E09 | Pessoal e montagem da escala | #concluida | — | Departamentos, funcionários, turnos, padrões e geração da escala |
 | E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
 | E13 | Tipos de limpeza e faxinas programadas | #concluida | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
@@ -966,7 +966,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E09 — Pessoal e montagem da escala — #pendente
+## E09 — Pessoal e montagem da escala — #concluida
 
 **Objetivo:** o gerente cadastra departamentos, funcionários, turnos e padrões de escala. Ele gera a escala de um período a partir dos padrões e ajusta entradas avulsas. A tela de consulta do M6 mostra o resultado.
 
@@ -1006,12 +1006,38 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-29. Entra na `main` depois da tag `inauguracao-2026-12-03` e vai à VPS numa atualização posterior (recorte, "Depois do recorte").
+- Pré-voo: `tools/server-drift.sh` → aditivo (código 11) no início da etapa (base `c942a356df5f` × `main` do servidor `1772346d1985`); o pin não mudou. Na retomada do fechamento, o script saiu com código 2 (Docker indisponível no WSL, imagem do oasdiff não inspecionável); a `main` do servidor continuava em `1772346d1985`, por isso valeu o resultado anterior.
+- Plano: [`docs/superpowers/plans/2026-11-29-m7-gestao-cadastros-e09.md`](../superpowers/plans/2026-11-29-m7-gestao-cadastros-e09.md), com 3 fatias e `Riscos:` concorrência, dado pessoal e (depois da revisão final) escrita destrutiva feita pelo servidor. A revisão de arquitetura foi dispensada: a etapa não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo. A revisora confirmou a dispensa contra o diff.
+- Commits: `732d81a..d14304a` na `roadmap/m7-gestao-cadastros`:
+  - Task 1, setores e turnos (`e07101a..f51059f`): `StaffConfigFacade` no `core` e a seção "Pessoal" da "Gestão", com as abas "Setores" e "Turnos"; o testador corrigiu o próprio `AreasAtaqueTest` do M6 ao critério novo (a "Gestão" abre com `staff.employees.manage` ou `staff.schedule.manage`) em `f51059f`;
+  - Task 2, colaboradores e padrões (`f51059f..afdab34`): as abas "Colaboradores" (com o vínculo a usuário) e "Padrões" (12x36, 6x1 e fixo, com `weekdays` sempre explícito, ADR 0014);
+  - Task 3, montar escala (`afdab34..54bd194`): a aba "Montar escala" (gerar o período e lançar entrada avulsa) e o `LiveStaffConfigCheck`;
+  - testador de etapa (`0bd8775`): 18 testes de ataque (5 no `core`, 13 no `app`), todos verdes, nenhum defeito;
+  - plano (`d724c44`): escrita destrutiva acrescentada aos `Riscos:`;
+  - correção da revisão final (`d14304a`).
+- Revisão final (`revisor-seguranca`, opus, `732d81a..54bd194`): **aprovado com ressalvas, 0 Críticos**, 3 Importantes e 7 Menores. Uma rodada de correção, sem re-revisão porque não houve Crítico, tratou:
+  - I1: a confirmação de desativar colaborador dizia "Nada é apagado; dá para reativar depois"; agora diz que as entradas de turno e troca a partir da data operacional saem da escala, inclusive as lançadas à mão, e que reativar não as traz de volta;
+  - I2: as abas "Turnos", "Colaboradores", "Padrões" e "Montar escala" relêem as escolhas (setores, colaboradores, turnos) ao serem abertas; um colaborador criado numa aba aparece nas outras sem sair da seção;
+  - I3: `Riscos:` do plano com a escrita destrutiva; o testador de etapa não foi redespachado (roda uma vez), e a cobertura vem do teste do texto da desativação, de `StaffConfigFacadeTest.generateSendsPeriodAndOptionalFiltersAsJsonNull` (escopo exato) e de `ScheduleBuildFlowTest` (entradas manuais mantidas na regeração);
+  - M1 a M6: recusas com o vocabulário da tela ("colaborador" e "setor", não "funcionário" e "departamento"); "Padrões" e "Montar escala" sem `staff.employees.read` não lêem as escolhas e dizem por quê; trocar o filtro com o formulário aberto não o fecha mais; recusas do vínculo marcam o campo; "Gerar" e "Lançar" desligados até a leitura terminar; M7 (processo): o arquivo do gate traz o HEAD.
+- Critérios verificados:
+  - Gerar a escala da semana a partir de um padrão criado pelo app a mostra na tela de escala do M6: `ScheduleBuildFlowTest.generatedWeekShowsInTheScheduleArea` (padrão criado pelo estado da aba "Padrões", lido pelo `ScheduleState` do M6) e `StaffConfigFacadeTest.generateSendsPeriodAndOptionalFiltersAsJsonNull`. Ao vivo, `LiveStaffConfigCheck` contra o `zeny-front` (admin): geração de 2026-11-29 a 2026-12-05 com `created=2`, e o colaborador de teste lido pela `StaffFacade.scheduleOf` no turno em 2026-11-29 e 2026-12-01.
+  - Uma entrada avulsa aparece na data escolhida: `ScheduleBuildFlowTest.recordedDayOffShowsOnTheChosenDate` e `StaffConfigFacadeTest.recordEntriesSendsShiftOnlyForShiftAndSwap`. Ao vivo: folga lançada e lida em 2026-12-01. Resíduo no `zeny-front`: o colaborador e o padrão `E09LIVE-192f9bff` desativados e a folga manual (a regeração a manteve, `keptManual=1`).
+  - Concorrência e dado pessoal: `preconditionFailedRereadsTheForm` e `doubleClickSavesOnce` nas quatro abas de cadastro, `doubleClickGeneratesOnce` e `doubleClickRecordsOnce`, `personalDataStaysOutOfToString` e `noteStaysOutOfToString`, e os 18 testes do testador (`StaffConfigFacadeAtaqueTest`, `StaffConfigAtaqueTest`).
+  - Gate (`./gradlew build` e `bash tests/run.sh`): verde em `d14304a`: a metade `./gradlew build` com BUILD SUCCESSFUL e o `tests/run.sh` com 84 arquivos, 0 falhas, 1 com casos pulados (o `tests/run.sh` foi rodado de novo no mesmo HEAD depois de a sessão anterior cair no meio dele). Também verde em `54bd194`, antes da correção. Integridade `--base 732d81a`: exit 1, um `ASSERCAO_REMOVIDA` no `AreasAtaqueTest` (`f51059f`), justificado pela revisora (o testador trocou a própria asserção por uma igualdade exata mais forte). Scanner: `osv-scanner` (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - `DepartmentResponse.key` e `SchedulePatternResponse.kind` são enums fechados no contrato (sem `x-extensible-enum`). O SDK recusa valor desconhecido (`IncompatibleResponse`), como no resto do projeto; se o servidor acrescentar uma chave ou um tipo, a lista cai até a rodada do M0. A tela já mostra "Outro" para valor desconhecido, caso o contrato passe a declará-los extensíveis.
+  - A "Gestão" passa a abrir com `staff.employees.manage` ou `staff.schedule.manage`, e a seção "Pessoal" aparece com `staff.employees.read` ou `staff.schedule.read`. O teste de ataque do M6 que dizia o contrário foi corrigido pelo testador; a área "Escala" continua com as regras do M6.
+  - `APPROVAL_REQUIRED` não tem tratamento próprio nas abas de pessoal, como na E13: nenhuma operação de `staff` declara aprovação no contrato. Se o servidor passar a exigir, a tela mostra a mensagem genérica em vez do diálogo do M1.
+  - O `docs/demo/roteiro-inauguracao.md` não mudou: ele descreve a build da tag de inauguração, e esta etapa entra depois dela.
+- Dívida (Menores e não atacados):
+  - Depois do `412`, o aviso e "Recarregar" relêem a lista e fecham o formulário, o padrão herdado das abas da E01 à E13.
+  - Não atacado pelo testador: as telas Compose (`*Screen.kt`), o adaptador real em `ServerConnection`, o `LiveStaffConfigCheck`, a concorrência real entre abas e o `detail` do `412` do servidor. O desligar de "Gerar" e "Lançar" durante a leitura tem teste do estado (`loadingIsTrueUntilTheChoicesAreRead`), não da tela.
+  - O RED do `app` foi capturado por mutação na Task 3, não à parte em todas as fatias.
+- Notas para a próxima etapa:
+  - A distribuição das tarefas de governança (M6 E09) só atribui a quem está escalado: uma camareira escalada em "Montar escala" fica disponível no plano do dia.
+  - `RegistryListState` ganhou `supportsDeactivation` (padrão `true`), `canToggle` e `deactivateQuestion`, neutros para as abas antigas. O `LiveStaffConfigCheck` só roda com `ZENY_LIVE_STAFF=1`.
 
 ---
 
@@ -1759,3 +1785,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
   - executar a E10 sem integrar: encerraria o laço do `rodar_lotes.sh` com `parado` e seguraria a segunda leva do M6, que vai para a build.
   
   Custo, se a ruling estiver errada: a E10 atrasa até a volta do M7 na fila, depois do M6. Pré-voo: aditivo (código 11, alvo `5546f865d391`), sem trocar o pin. Nenhuma tag mudou. **A próxima é a E10, quando a tag existir.** Quem fechar a última etapa da segunda leva do M6 cria a tag.
+- 2026-11-29 — **lote da E09 do M7** (orquestrador, não interativo): a E09 (pessoal e montagem da escala) fechou `#concluida`, retomada numa sessão nova depois de a anterior cair no meio do gate pós-correção. A revisão final aprovou com ressalvas (0 Críticos, 3 Importantes, 7 Menores), e a rodada única corrigiu os Importantes e os Menores; gate verde em `d14304a`. Pré-voo da retomada com código 2 (Docker indisponível no WSL), valendo o aditivo (código 11) do início da etapa, com o mesmo alvo `1772346d1985`. A próxima elegível é a E12.

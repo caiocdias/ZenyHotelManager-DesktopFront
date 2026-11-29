@@ -31,6 +31,7 @@ import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
 import com.zeny.desktop.app.management.RateRegistrySource
 import com.zeny.desktop.app.management.RoomRegistrySource
+import com.zeny.desktop.app.management.StaffConfigSource
 import com.zeny.desktop.app.management.childBandsOf
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
@@ -101,6 +102,7 @@ import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.Employee
+import com.zeny.desktop.core.facade.EmployeeInput
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.ExportFile
@@ -112,6 +114,8 @@ import com.zeny.desktop.core.facade.FnrhSettingsInput
 import com.zeny.desktop.core.facade.FnrhSubmissionPage
 import com.zeny.desktop.core.facade.FnrhSubmissionStatus
 import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.GenerateInput
+import com.zeny.desktop.core.facade.GenerationResult
 import com.zeny.desktop.core.facade.GuaranteePolicyInput
 import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
@@ -153,6 +157,7 @@ import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.PriceValuesInput
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RateSelectionInput
+import com.zeny.desktop.core.facade.RecordEntriesInput
 import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ReportPeriod
@@ -174,10 +179,14 @@ import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
+import com.zeny.desktop.core.facade.SchedulePatternInput
+import com.zeny.desktop.core.facade.SchedulePatternUpdateInput
 import com.zeny.desktop.core.facade.ScheduledCleaningInput
 import com.zeny.desktop.core.facade.ScheduledCleaningUpdateInput
 import com.zeny.desktop.core.facade.SeasonInput
 import com.zeny.desktop.core.facade.SensitiveDataInput
+import com.zeny.desktop.core.facade.ShiftInput
+import com.zeny.desktop.core.facade.ShiftUpdateInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.facade.TaskRequest
@@ -223,9 +232,11 @@ import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
+import com.zeny.desktop.sdk.model.DepartmentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
+import com.zeny.desktop.sdk.model.EmployeeResponse
 import com.zeny.desktop.sdk.model.FnrhStatusResponse
 import com.zeny.desktop.sdk.model.FnrhSubmissionResponse
 import com.zeny.desktop.sdk.model.FolioResponse
@@ -269,9 +280,11 @@ import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.RoutingRuleResponse
+import com.zeny.desktop.sdk.model.SchedulePatternResponse
 import com.zeny.desktop.sdk.model.ScheduledCleaningResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.SessionResponse
+import com.zeny.desktop.sdk.model.ShiftResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
 import com.zeny.desktop.sdk.model.TraceResponse
 import com.zeny.desktop.sdk.model.TransactionCodeResponse
@@ -434,6 +447,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os tipos de limpeza e as faxinas programadas; `null` quando a conexão não os oferece. */
     fun housekeepingConfigSource(): HousekeepingConfigSource? = null
+
+    /** Os setores e os turnos; `null` quando a conexão não os oferece. */
+    fun staffConfigSource(): StaffConfigSource? = null
 
     /** Os modelos de checklist; `null` quando a conexão não os oferece. */
     fun checklistConfigSource(): ChecklistConfigSource? = null
@@ -2169,6 +2185,87 @@ class CoreConnection(
 
     /** Os tipos de limpeza e as faxinas sobre `core.housekeepingConfig` (UHs e áreas, sobre `core.roomRegistry`). */
     override fun housekeepingConfigSource(): HousekeepingConfigSource = housekeepingConfig
+
+    private val staffConfig =
+        object : StaffConfigSource {
+            private val config = core.staffConfig
+
+            override suspend fun departments(): List<DepartmentResponse> = config.departments()
+
+            override suspend fun department(id: String): RegistryVersion<DepartmentResponse> = config.department(id)
+
+            override suspend fun createDepartment(name: String): RegistryVersion<DepartmentResponse> =
+                config.createDepartment(name)
+
+            override suspend fun updateDepartment(
+                id: String,
+                etag: String,
+                name: String,
+            ): RegistryVersion<DepartmentResponse> = config.updateDepartment(id, etag, name)
+
+            override suspend fun shifts(departmentId: String?): List<ShiftResponse> = config.shifts(departmentId)
+
+            override suspend fun shift(id: String): RegistryVersion<ShiftResponse> = config.shift(id)
+
+            override suspend fun createShift(input: ShiftInput): RegistryVersion<ShiftResponse> =
+                config.createShift(input)
+
+            override suspend fun updateShift(
+                id: String,
+                etag: String,
+                input: ShiftUpdateInput,
+            ): RegistryVersion<ShiftResponse> = config.updateShift(id, etag, input)
+
+            override suspend fun employees(
+                departmentId: String?,
+                active: Boolean?,
+            ): List<EmployeeResponse> = config.employees(departmentId, active)
+
+            override suspend fun employee(id: String): RegistryVersion<EmployeeResponse> = config.employee(id)
+
+            override suspend fun createEmployee(input: EmployeeInput): RegistryVersion<EmployeeResponse> =
+                config.createEmployee(input)
+
+            override suspend fun updateEmployee(
+                id: String,
+                etag: String,
+                input: EmployeeInput,
+            ): RegistryVersion<EmployeeResponse> = config.updateEmployee(id, etag, input)
+
+            override suspend fun deactivateEmployee(id: String): EmployeeResponse = config.deactivateEmployee(id)
+
+            override suspend fun reactivateEmployee(id: String): EmployeeResponse = config.reactivateEmployee(id)
+
+            override suspend fun schedulePatterns(employeeId: String?): List<SchedulePatternResponse> =
+                config.schedulePatterns(employeeId)
+
+            override suspend fun schedulePattern(id: String): RegistryVersion<SchedulePatternResponse> =
+                config.schedulePattern(id)
+
+            override suspend fun createSchedulePattern(
+                input: SchedulePatternInput,
+            ): RegistryVersion<SchedulePatternResponse> = config.createSchedulePattern(input)
+
+            override suspend fun updateSchedulePattern(
+                id: String,
+                etag: String,
+                input: SchedulePatternUpdateInput,
+            ): RegistryVersion<SchedulePatternResponse> = config.updateSchedulePattern(id, etag, input)
+
+            override suspend fun deactivateSchedulePattern(id: String): SchedulePatternResponse =
+                config.deactivateSchedulePattern(id)
+
+            override suspend fun generateSchedule(input: GenerateInput): GenerationResult =
+                config.generateSchedule(input)
+
+            override suspend fun recordEntries(input: RecordEntriesInput): List<ScheduleEntry> =
+                config.recordEntries(input)
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+        }
+
+    /** Os setores e os turnos sobre `core.staffConfig`. */
+    override fun staffConfigSource(): StaffConfigSource = staffConfig
 
     private val checklistConfig =
         object : ChecklistConfigSource {

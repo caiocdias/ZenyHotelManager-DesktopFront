@@ -300,7 +300,9 @@ class AreasAtaqueTest {
     @Test
     fun staffEmployeesReadOrScheduleManageAloneDoNotOpenSchedule() {
         assertEquals(emptyList(), seen(setOf("staff.employees.read")))
-        assertEquals(emptyList(), seen(setOf("staff.employees.manage", "staff.schedule.manage")))
+        val manageOnly = seen(setOf("staff.employees.manage", "staff.schedule.manage"))
+        assertFalse(Area.SCHEDULE in manageOnly)
+        assertEquals(listOf(Area.MANAGEMENT), manageOnly)
     }
 
     @Test
