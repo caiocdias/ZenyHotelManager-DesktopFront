@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.zeny.desktop.design.feedback.EmptyState
+import kotlinx.coroutines.CoroutineScope
 
 /** As abas da seção "Pessoal"; cada uma com a permissão de leitura que a oferece. */
 private enum class StaffConfigTab(
@@ -52,36 +53,63 @@ fun StaffConfigSection(
         EmptyState(StaffConfigText.NO_TAB)
         return
     }
-    val departments = remember(source, sessionId, permissions) { lazy { DepartmentsState(source, scope, permissions) } }
-    val shifts = remember(source, sessionId, permissions) { lazy { ShiftsState(source, scope, permissions) } }
-    val employees =
-        remember(source, access, sessionId, permissions) { lazy { EmployeesState(source, access, scope, permissions) } }
-    val patterns =
-        remember(source, sessionId, permissions) { lazy { SchedulePatternsState(source, scope, permissions) } }
-    val build = remember(source, sessionId, permissions) { lazy { ScheduleBuildState(source, scope, permissions) } }
-    DisposableEffect(departments) { onDispose { if (departments.isInitialized()) departments.value.close() } }
-    DisposableEffect(shifts) { onDispose { if (shifts.isInitialized()) shifts.value.close() } }
-    DisposableEffect(employees) { onDispose { if (employees.isInitialized()) employees.value.close() } }
-    DisposableEffect(patterns) { onDispose { if (patterns.isInitialized()) patterns.value.close() } }
-    DisposableEffect(build) { onDispose { if (build.isInitialized()) build.value.close() } }
+    val states =
+        remember(source, access, sessionId, permissions) { StaffConfigStates(source, access, scope, permissions) }
+    DisposableEffect(states) { onDispose { states.close() } }
     var chosen by remember(sessionId, permissions) { mutableStateOf(tabs.first()) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(chosen)) {
             tabs.forEach {
                 Tab(
                     selected = chosen == it,
-                    onClick = { chosen = it },
+                    onClick = {
+                        chosen = it
+                        states.refreshChoices(it)
+                    },
                     text = { Text(it.label) },
                     modifier = Modifier.testTag("staff-config-tab-${it.name}"),
                 )
             }
         }
         when (chosen) {
-            StaffConfigTab.DEPARTMENTS -> DepartmentsScreen(departments.value)
-            StaffConfigTab.SHIFTS -> ShiftsScreen(shifts.value)
-            StaffConfigTab.EMPLOYEES -> EmployeesScreen(employees.value)
-            StaffConfigTab.PATTERNS -> SchedulePatternsScreen(patterns.value)
-            StaffConfigTab.BUILD -> ScheduleBuildScreen(build.value)
+            StaffConfigTab.DEPARTMENTS -> DepartmentsScreen(states.departments.value)
+            StaffConfigTab.SHIFTS -> ShiftsScreen(states.shifts.value)
+            StaffConfigTab.EMPLOYEES -> EmployeesScreen(states.employees.value)
+            StaffConfigTab.PATTERNS -> SchedulePatternsScreen(states.patterns.value)
+            StaffConfigTab.BUILD -> ScheduleBuildScreen(states.build.value)
         }
+    }
+}
+
+/** Os estados das abas, criados quando a aba abre pela primeira vez; ao voltar a uma aba, as escolhas são relidas. */
+private class StaffConfigStates(
+    source: StaffConfigSource,
+    access: AccessSource?,
+    scope: CoroutineScope,
+    permissions: Set<String>,
+) {
+    val departments = lazy { DepartmentsState(source, scope, permissions) }
+    val shifts = lazy { ShiftsState(source, scope, permissions) }
+    val employees = lazy { EmployeesState(source, access, scope, permissions) }
+    val patterns = lazy { SchedulePatternsState(source, scope, permissions) }
+    val build = lazy { ScheduleBuildState(source, scope, permissions) }
+
+    /** Relê o que a aba [tab] pega de outros cadastros (colaboradores, turnos, setores), se ela já foi aberta. */
+    fun refreshChoices(tab: StaffConfigTab) {
+        when (tab) {
+            StaffConfigTab.SHIFTS -> if (shifts.isInitialized()) shifts.value.refreshChoices()
+            StaffConfigTab.EMPLOYEES -> if (employees.isInitialized()) employees.value.refreshChoices()
+            StaffConfigTab.PATTERNS -> if (patterns.isInitialized()) patterns.value.refreshChoices()
+            StaffConfigTab.BUILD -> if (build.isInitialized()) build.value.refreshChoices()
+            StaffConfigTab.DEPARTMENTS -> Unit
+        }
+    }
+
+    fun close() {
+        if (departments.isInitialized()) departments.value.close()
+        if (shifts.isInitialized()) shifts.value.close()
+        if (employees.isInitialized()) employees.value.close()
+        if (patterns.isInitialized()) patterns.value.close()
+        if (build.isInitialized()) build.value.close()
     }
 }

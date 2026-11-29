@@ -398,7 +398,7 @@ abstract class RegistryListState<R : Any, I : Any>(
             }
         val field = duplicate?.code?.let(duplicateFields::get)
         if (duplicate != null && field != null) {
-            fieldErrors = mapOf(field to duplicate.userMessage)
+            fieldErrors = mapOf(field to (refusalMessage(failure) ?: duplicate.userMessage))
             return
         }
         when (val outcome = saveFailureOf(failure, formFields)) {

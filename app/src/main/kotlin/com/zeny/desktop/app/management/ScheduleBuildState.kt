@@ -48,6 +48,8 @@ class ScheduleBuildState(
     scope: CoroutineScope,
     permissions: Set<String>,
 ) {
+    /** Pode ler colaboradores, turnos e setores (`staff.employees.read`); sem isso, as escolhas não são lidas. */
+    val choicesAllowed = STAFF_EMPLOYEES_READ in permissions
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private var closed = false
@@ -193,7 +195,7 @@ class ScheduleBuildState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                recordMessage = e.asApiError().userMessage
+                recordMessage = e.asApiError().let { StaffConfigText.refusalOf(it) ?: it.userMessage }
             } finally {
                 recording = false
             }
@@ -210,14 +212,19 @@ class ScheduleBuildState(
 
     private val busy: Boolean get() = generating || recording
 
+    /** Relê o dia operacional e as escolhas (colaboradores, turnos e setores), sem tocar no que foi digitado. */
+    fun refreshChoices() {
+        if (!closed) load()
+    }
+
     private fun load() {
         ownScope.launch {
             val day = readOr<BusinessDay?>(null) { source.businessDay() }
             businessDate = day?.date
-            val people = readOr<List<EmployeeResponse>?>(null) { source.employees() }
-            val read = readOr<List<ShiftResponse>?>(null) { source.shifts() }
-            val named = readOr<List<DepartmentResponse>?>(null) { source.departments() }
-            choicesRead = people != null && read != null && named != null
+            val people = if (choicesAllowed) readOr<List<EmployeeResponse>?>(null) { source.employees() } else null
+            val read = if (choicesAllowed) readOr<List<ShiftResponse>?>(null) { source.shifts() } else null
+            val named = if (choicesAllowed) readOr<List<DepartmentResponse>?>(null) { source.departments() } else null
+            choicesRead = !choicesAllowed || (people != null && read != null && named != null)
             people?.let { employees = it }
             read?.let { shifts = it }
             named?.let { departments = it }
@@ -234,7 +241,7 @@ class ScheduleBuildState(
         if (error is ApiError.Problem && error.code == PERIOD_IN_PAST) {
             generateErrors = mapOf(FIELD_FROM to error.userMessage)
         } else {
-            generateMessage = error.userMessage
+            generateMessage = StaffConfigText.refusalOf(error) ?: error.userMessage
         }
     }
 

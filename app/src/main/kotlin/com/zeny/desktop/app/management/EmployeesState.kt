@@ -3,6 +3,7 @@ package com.zeny.desktop.app.management
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.EmployeeInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.sdk.model.DepartmentResponse
@@ -46,7 +47,11 @@ class EmployeesState(
         permissions,
         STAFF_EMPLOYEES_MANAGE,
         setOf(EMPLOYEE_NAME, EMPLOYEE_POSITION, EMPLOYEE_EMAIL, EMPLOYEE_PHONE, EMPLOYEE_DEPARTMENT, EMPLOYEE_USER),
-        emptyMap(),
+        mapOf(
+            "USER_ALREADY_LINKED" to EMPLOYEE_USER,
+            "USER_INACTIVE" to EMPLOYEE_USER,
+            "UNKNOWN_USER" to EMPLOYEE_USER,
+        ),
     ) {
     var name by mutableStateOf("")
     var position by mutableStateOf("")
@@ -101,6 +106,8 @@ class EmployeesState(
     init {
         reload()
     }
+
+    override fun refusalMessage(error: ApiError): String? = StaffConfigText.refusalOf(error)
 
     fun chooseDepartment(id: String) {
         departmentId = id

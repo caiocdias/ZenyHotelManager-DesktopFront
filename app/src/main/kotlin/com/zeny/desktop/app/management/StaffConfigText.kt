@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.facade.GenerationResult
 import com.zeny.desktop.core.types.BusinessDate
@@ -208,6 +209,30 @@ object StaffConfigText {
     /** O dia da semana abreviado em pt-BR. */
     fun weekday(day: DayOfWeek): String = WEEKDAYS_PT.getValue(day)
 
+    /** Os textos do catálogo que dizem "funcionário" e "departamento", no vocabulário destas telas. */
+    private val REFUSAL_WORDING =
+        mapOf(
+            "DEPARTMENT_NAME_ALREADY_IN_USE" to "Já existe um setor com este nome.",
+            "DEPARTMENT_NOT_FOUND" to "O setor não foi encontrado.",
+            "UNKNOWN_DEPARTMENT" to "O setor informado não existe.",
+            "EMPLOYEE_INACTIVE" to "O colaborador está inativo.",
+            "EMPLOYEE_NOT_FOUND" to "O colaborador não foi encontrado.",
+            "UNKNOWN_EMPLOYEE" to "O colaborador informado não existe.",
+            "USER_ALREADY_LINKED" to "O usuário já está vinculado a outro colaborador.",
+        )
+
     /** A recusa [code] em pt-BR, ou `null` quando não é uma recusa desta seção. */
-    fun refusal(code: String): String? = code.takeIf { it in REFUSALS }?.let(ErrorCatalog::message)
+    fun refusal(code: String): String? =
+        code.takeIf { it in REFUSALS }?.let { REFUSAL_WORDING[it] ?: ErrorCatalog.message(it) }
+
+    /** A recusa do servidor em [error] no vocabulário da seção, ou `null` quando não é uma recusa dela. */
+    fun refusalOf(error: ApiError): String? = (error as? ApiError.Problem)?.code?.let(::refusal)
+
+    /** A pergunta de desativar o colaborador: as entradas futuras saem da escala e reativar não as traz. */
+    fun employeeDeactivateQuestion(name: String): String =
+        "Desativar o colaborador \"$name\"? As entradas de turno e troca a partir da data operacional saem da " +
+            "escala, inclusive as lançadas à mão; reativar não as traz de volta."
+
+    const val CHOICES_NEED_EMPLOYEES_READ =
+        "Sem a permissão de ver colaboradores, setores e turnos, não dá para escolhê-los aqui."
 }

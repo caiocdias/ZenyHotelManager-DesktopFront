@@ -163,7 +163,7 @@ class SchedulePatternsStateTest {
             listOf(
                 "SCHEDULE_PATTERN_OVERLAP" to "O padrão de escala se sobrepõe a outro.",
                 "SCHEDULE_PATTERN_INVALID" to "O padrão de escala está inválido.",
-                "EMPLOYEE_INACTIVE" to "O funcionário está inativo.",
+                "EMPLOYEE_INACTIVE" to "O colaborador está inativo.",
                 "SCHEDULE_PATTERN_INACTIVE" to "O padrão de escala está inativo.",
                 "UNKNOWN_SHIFT" to "O turno informado não existe.",
             ).forEach { (code, text) ->
@@ -201,6 +201,40 @@ class SchedulePatternsStateTest {
             runCurrent()
             assertEquals(listOf(PATTERN_NEW), state.visible.map { it.id.toString() })
             assertEquals("Bruno Lima", state.employeeNameOf(state.visible.first()))
+        }
+
+    @Test
+    fun changingTheFilterWhileTheFormIsOpenKeepsTheForm() =
+        runTest {
+            val state = state(FakeStaffConfigSource())
+            state.fillNew(endsOn = "31/12/2026")
+            state.chooseEmployeeFilter(EMPLOYEE_BRUNO)
+            runCurrent()
+            assertTrue(state.formOpen)
+            assertEquals("31/12/2026", state.endsOn)
+            assertEquals(null, state.employeeFilter)
+        }
+
+    @Test
+    fun withoutEmployeesReadTheChoicesAreNotReadAndTheNoticeSaysWhy() =
+        runTest {
+            val source = FakeStaffConfigSource()
+            val state = state(source, setOf(STAFF_SCHEDULE_READ, STAFF_SCHEDULE_MANAGE))
+            assertFalse(state.choicesAllowed)
+            assertEquals(0, source.employeeListReads)
+            assertEquals(0, source.shiftListReads)
+            assertEquals(1, source.patternListReads)
+        }
+
+    @Test
+    fun refreshChoicesPicksUpANewEmployee() =
+        runTest {
+            val source = FakeStaffConfigSource()
+            val state = state(source)
+            source.employees += employeeResponse(EMPLOYEE_NEW, name = "Zélia")
+            state.refreshChoices()
+            runCurrent()
+            assertTrue(state.activeEmployees.any { it.id.toString() == EMPLOYEE_NEW })
         }
 
     @Test

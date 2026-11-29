@@ -34,7 +34,9 @@ fun ScheduleBuildScreen(state: ScheduleBuildState) {
             Text(StaffConfigText.BUILD_READ_ONLY, modifier = Modifier.testTag("$TAG-read-only"))
             return@Column
         }
-        if (!state.choicesRead) {
+        if (!state.choicesAllowed) {
+            Text(StaffConfigText.CHOICES_NEED_EMPLOYEES_READ, modifier = Modifier.testTag("$TAG-choices-not-allowed"))
+        } else if (!state.choicesRead) {
             Text(StaffConfigText.CHOICES_UNAVAILABLE, modifier = Modifier.testTag("$TAG-choices-unavailable"))
         }
         GenerateForm(state)
@@ -44,7 +46,7 @@ fun ScheduleBuildScreen(state: ScheduleBuildState) {
 
 @Composable
 private fun GenerateForm(state: ScheduleBuildState) {
-    val enabled = !state.generating && !state.recording
+    val enabled = !state.generating && !state.recording && !state.loading
     Text(StaffConfigText.GENERATE_TITLE, style = MaterialTheme.typography.titleMedium)
     DateField(
         state.generateFrom,
@@ -122,7 +124,7 @@ private fun GenerateScope(
 
 @Composable
 private fun EntryForm(state: ScheduleBuildState) {
-    val enabled = !state.generating && !state.recording
+    val enabled = !state.generating && !state.recording && !state.loading
     Text(StaffConfigText.ENTRY_TITLE, style = MaterialTheme.typography.titleMedium)
     EntryChoices(state, enabled)
     EntryDetails(state, enabled)

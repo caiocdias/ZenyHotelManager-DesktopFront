@@ -3,6 +3,7 @@ package com.zeny.desktop.app.management
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.sdk.model.DepartmentResponse
 import de.quati.kotlin.util.Option
@@ -44,6 +45,8 @@ class DepartmentsState(
     init {
         reload()
     }
+
+    override fun refusalMessage(error: ApiError): String? = StaffConfigText.refusalOf(error)
 
     override suspend fun fetchAll(): List<DepartmentResponse> = source.departments()
 

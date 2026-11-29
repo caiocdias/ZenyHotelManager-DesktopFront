@@ -264,8 +264,8 @@ class ScheduleBuildStateTest {
         runTest {
             listOf(
                 "SCHEDULE_ENTRY_INVALID" to "A entrada da escala é inválida.",
-                "EMPLOYEE_INACTIVE" to "O funcionário está inativo.",
-                "UNKNOWN_EMPLOYEE" to "O funcionário informado não existe.",
+                "EMPLOYEE_INACTIVE" to "O colaborador está inativo.",
+                "UNKNOWN_EMPLOYEE" to "O colaborador informado não existe.",
                 "UNKNOWN_SHIFT" to "O turno informado não existe.",
             ).forEach { (code, text) ->
                 val source = FakeStaffConfigSource()
@@ -277,6 +277,38 @@ class ScheduleBuildStateTest {
                 assertEquals(text, state.recordMessage, code)
                 assertNull(state.recordResult)
             }
+        }
+
+    @Test
+    fun refreshChoicesPicksUpANewEmployeeAndKeepsWhatWasTyped() =
+        runTest {
+            val source = FakeStaffConfigSource()
+            val state = state(source)
+            state.entryNote = "ficou"
+            source.employees += employeeResponse(EMPLOYEE_NEW, name = "Zélia")
+            state.refreshChoices()
+            runCurrent()
+            assertTrue(state.activeEmployees.any { it.id.toString() == EMPLOYEE_NEW })
+            assertEquals("ficou", state.entryNote)
+        }
+
+    @Test
+    fun withoutEmployeesReadTheChoicesAreNotReadAndTheNoticeSaysWhy() =
+        runTest {
+            val source = FakeStaffConfigSource()
+            val state = state(source, setOf(STAFF_SCHEDULE_READ, STAFF_SCHEDULE_MANAGE))
+            assertFalse(state.choicesAllowed)
+            assertEquals(0, source.employeeListReads + source.shiftListReads + source.departmentListReads)
+            assertFalse(state.loading)
+        }
+
+    @Test
+    fun loadingIsTrueUntilTheChoicesAreRead() =
+        runTest {
+            val state = ScheduleBuildState(FakeStaffConfigSource(), backgroundScope, manage)
+            assertTrue(state.loading)
+            runCurrent()
+            assertFalse(state.loading)
         }
 
     @Test

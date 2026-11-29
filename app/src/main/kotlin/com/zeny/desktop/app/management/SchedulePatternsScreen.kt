@@ -31,7 +31,7 @@ fun SchedulePatternsScreen(state: SchedulePatternsState) {
         rowDetail = state::summaryOf,
         beforeList = {
             Text(StaffConfigText.PATTERN_REMINDER, modifier = Modifier.testTag("$tag-reminder"))
-            EmployeeFilter(state, tag)
+            if (!state.formOpen && state.choicesAllowed) EmployeeFilter(state, tag)
         },
         deactivateQuestion = ::deactivateQuestion,
     ) {
@@ -112,7 +112,9 @@ private fun EmployeeChoice(
             )
         }
     }
-    if (!state.employeesRead) {
+    if (!state.choicesAllowed) {
+        Text(StaffConfigText.CHOICES_NEED_EMPLOYEES_READ, modifier = Modifier.testTag("$tag-choices-not-allowed"))
+    } else if (!state.employeesRead) {
         Text(StaffConfigText.EMPLOYEES_UNAVAILABLE, modifier = Modifier.testTag("$tag-employees-unavailable"))
     }
     ErrorText(state.fieldErrors["employeeId"], "$tag-error-employeeId")
@@ -157,9 +159,10 @@ private fun ShiftChoice(
             )
         }
     }
-    if (!state.shiftsRead) {
+    // sem `staff.employees.read`, o aviso de permissão já está no colaborador
+    if (state.choicesAllowed && !state.shiftsRead) {
         Text(StaffConfigText.SHIFTS_UNAVAILABLE, modifier = Modifier.testTag("$tag-shifts-unavailable"))
-    } else if (state.employeeId != null && state.shiftsOffered.isEmpty()) {
+    } else if (state.choicesAllowed && state.employeeId != null && state.shiftsOffered.isEmpty()) {
         Text(StaffConfigText.NO_SHIFTS, modifier = Modifier.testTag("$tag-no-shifts"))
     }
     ErrorText(state.fieldErrors["shiftId"], "$tag-error-shiftId")

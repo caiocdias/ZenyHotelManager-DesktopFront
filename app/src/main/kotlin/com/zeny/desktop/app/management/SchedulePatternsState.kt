@@ -3,6 +3,7 @@ package com.zeny.desktop.app.management
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.PatternKind
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.SchedulePatternInput
@@ -80,6 +81,9 @@ class SchedulePatternsState(
     /** Os colaboradores foram lidos; `false` é falha (ou falta de permissão) de leitura. */
     var employeesRead by mutableStateOf(true)
         private set
+
+    /** Pode ler colaboradores e turnos (`staff.employees.read`); sem isso, as escolhas não são lidas. */
+    val choicesAllowed = STAFF_EMPLOYEES_READ in permissions
     private var shifts by mutableStateOf<List<ShiftResponse>>(emptyList())
 
     /** Os turnos foram lidos; `false` é falha (ou falta de permissão) de leitura. */
@@ -117,10 +121,14 @@ class SchedulePatternsState(
         reload()
     }
 
+    override fun refusalMessage(error: ApiError): String? = StaffConfigText.refusalOf(error)
+
     /** Padrão só se desativa. */
     override fun canToggle(item: SchedulePatternResponse): Boolean = item.active
 
+    /** Muda o filtro e relê a lista; com o formulário aberto (ou um envio em voo), não muda, para não perdê-lo. */
     fun chooseEmployeeFilter(id: String?) {
+        if (formOpen || saving) return
         employeeFilter = id
         reload()
     }
@@ -161,6 +169,7 @@ class SchedulePatternsState(
     }
 
     override suspend fun loadChoices() {
+        if (!choicesAllowed) return
         val people = readOr<List<EmployeeResponse>?>(null) { source.employees() }
         employeesRead = people != null
         if (people != null) employees = people

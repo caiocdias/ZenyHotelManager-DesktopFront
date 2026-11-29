@@ -174,7 +174,7 @@ class ShiftsStateTest {
         runTest {
             listOf(
                 "SHIFT_TIMES_INVALID" to "Os horários do turno estão inválidos.",
-                "UNKNOWN_DEPARTMENT" to "O departamento informado não existe.",
+                "UNKNOWN_DEPARTMENT" to "O setor informado não existe.",
             ).forEach { (code, text) ->
                 val source = FakeStaffConfigSource().apply { failWith = ApiError.Problem(400, code, null, emptyList()) }
                 val state = state(source)
@@ -234,6 +234,17 @@ class ShiftsStateTest {
             assertEquals(listOf("Manhã", "Noite"), state.visible.map { it.name })
             assertEquals("Lavanderia", state.departmentNameOf(state.visible.last()))
             assertEquals("Recepção", state.departmentNameOf(state.visible.first()))
+        }
+
+    @Test
+    fun refreshChoicesPicksUpANewDepartment() =
+        runTest {
+            val source = FakeStaffConfigSource()
+            val state = state(source)
+            source.departments += departmentResponse(DEPARTMENT_NEW, "Eventos externos", key = null)
+            state.refreshChoices()
+            runCurrent()
+            assertTrue(state.departments.any { it.id.toString() == DEPARTMENT_NEW })
         }
 
     @Test

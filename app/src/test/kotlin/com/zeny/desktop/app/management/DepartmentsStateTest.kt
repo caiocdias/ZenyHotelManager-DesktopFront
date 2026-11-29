@@ -85,8 +85,7 @@ class DepartmentsStateTest {
             state.name = "Recepção"
             state.save()
             runCurrent()
-            assertEquals(error.userMessage, state.fieldErrors["name"])
-            assertEquals("Já existe um departamento com este nome.", state.fieldErrors["name"])
+            assertEquals("Já existe um setor com este nome.", state.fieldErrors["name"])
             assertTrue(state.formOpen)
             assertEquals("Recepção", state.name)
         }

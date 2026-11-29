@@ -135,20 +135,39 @@ class EmployeesStateTest {
     fun serverRefusalsShowInPortuguese() =
         runTest {
             listOf(
-                "USER_ALREADY_LINKED" to "O usuário já está vinculado a um funcionário.",
+                "USER_ALREADY_LINKED" to "O usuário já está vinculado a outro colaborador.",
                 "USER_INACTIVE" to "O usuário está inativo.",
                 "UNKNOWN_USER" to "O usuário informado não existe.",
-                "UNKNOWN_DEPARTMENT" to "O departamento informado não existe.",
             ).forEach { (code, text) ->
                 val source = FakeStaffConfigSource().apply { failWith = ApiError.Problem(409, code, null, emptyList()) }
                 val state = state(source)
                 state.fillNew()
                 state.save()
                 runCurrent()
-                assertEquals(text, state.message, code)
+                assertEquals(text, state.fieldErrors["userId"], "$code marca o vínculo")
                 assertTrue(state.formOpen)
             }
+            val source =
+                FakeStaffConfigSource().apply {
+                    failWith = ApiError.Problem(400, "UNKNOWN_DEPARTMENT", null, emptyList())
+                }
+            val state = state(source)
+            state.fillNew()
+            state.save()
+            runCurrent()
+            assertEquals("O setor informado não existe.", state.message)
+            assertTrue(state.formOpen)
         }
+
+    @Test
+    fun deactivationQuestionStatesTheRealConsequence() {
+        val text = StaffConfigText.employeeDeactivateQuestion("Ana")
+        assertTrue(text.contains("Ana"))
+        assertTrue(text.contains("saem da escala"), text)
+        assertTrue(text.contains("lançadas à mão"), text)
+        assertTrue(text.contains("reativar não as traz de volta"), text)
+        assertFalse(text.contains("dá para reativar depois"), text)
+    }
 
     @Test
     fun phoneOutsideThePatternIsRefusedWithoutNetwork() =

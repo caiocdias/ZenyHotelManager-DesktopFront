@@ -197,4 +197,44 @@ class StaffConfigSectionTest {
             onNodeWithTag("schedule-build-error-employeeId").assertExists()
             assertEquals(0, source.recordings.size)
         }
+
+    @Test
+    fun deactivatingAnEmployeeAsksWithTheRealConsequence() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", manage, FakeAccessSource()) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-EMPLOYEES").performClick()
+            waitForIdle()
+            onNodeWithTag("employees-toggle-$EMPLOYEE_ANA").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithText(StaffConfigText.employeeDeactivateQuestion("Ana Souza")).assertExists()
+        }
+
+    @Test
+    fun anEmployeeCreatedInOneTabShowsInTheOthersWithoutLeavingTheSection() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            val all = setOf(STAFF_EMPLOYEES_READ, STAFF_EMPLOYEES_MANAGE, STAFF_SCHEDULE_READ, STAFF_SCHEDULE_MANAGE)
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", all, FakeAccessSource()) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-PATTERNS").performClick()
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-BUILD").performClick()
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-EMPLOYEES").performClick()
+            waitForIdle()
+            onNodeWithTag("employees-create").performClick()
+            onNodeWithTag("employees-name").performTextInput("Carla Dias")
+            onNodeWithTag("employees-position").performTextInput("Camareira")
+            onNodeWithTag("employees-department-$DEPARTMENT_CUSTOM").performScrollTo().performClick()
+            onNodeWithTag("employees-save").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-PATTERNS").performClick()
+            waitForIdle()
+            onNodeWithTag("patterns-filter-$EMPLOYEE_NEW").assertExists()
+            onNodeWithTag("staff-config-tab-BUILD").performClick()
+            waitForIdle()
+            onNodeWithTag("schedule-build-entry-employee-$EMPLOYEE_NEW").assertExists()
+        }
 }

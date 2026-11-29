@@ -24,6 +24,7 @@ fun EmployeesScreen(state: EmployeesState) {
         rowText = { "${it.name} · ${it.position}" },
         rowDetail = state::departmentNameOf,
         beforeList = { DepartmentFilter(state, tag) },
+        deactivateQuestion = StaffConfigText::employeeDeactivateQuestion,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val enabled = !state.opening && !state.saving
@@ -107,6 +108,9 @@ private fun UserLink(
     if (!state.canChooseUser) {
         Text(state.linkLabel(state.linkUserId), modifier = Modifier.testTag("$tag-link-current"))
         state.linkNote?.let { Text(it, modifier = Modifier.testTag("$tag-link-note")) }
+        state.fieldErrors["userId"]?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("$tag-error-userId"))
+        }
         return
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

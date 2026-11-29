@@ -3,6 +3,7 @@ package com.zeny.desktop.app.management
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ShiftInput
 import com.zeny.desktop.core.facade.ShiftUpdateInput
@@ -69,6 +70,8 @@ class ShiftsState(
         reload()
     }
 
+    override fun refusalMessage(error: ApiError): String? = StaffConfigText.refusalOf(error)
+
     fun chooseDepartment(id: String) {
         if (departmentEditable) departmentId = id
     }
@@ -85,19 +88,24 @@ class ShiftsState(
         return parts.joinToString(" · ")
     }
 
-    override suspend fun fetchAll(): List<ShiftResponse> {
+    override suspend fun loadChoices() {
         val read = readOr<List<DepartmentResponse>?>(null) { source.departments() }
         departmentsRead = read != null
         if (read != null) departments = read
-        val order = departments.mapIndexed { index, department -> department.id to index }.toMap()
-        return source
-            .shifts()
-            .sortedWith(
+    }
+
+    /** Por setor (na ordem do servidor), depois pelo início e pelo nome. */
+    override val visible: List<ShiftResponse>
+        get() {
+            val order = departments.mapIndexed { index, department -> department.id to index }.toMap()
+            return super.visible.sortedWith(
                 compareBy<ShiftResponse> { order[it.departmentId] ?: Int.MAX_VALUE }
                     .thenBy { hourMinute(it.start) }
                     .thenBy { it.name },
             )
-    }
+        }
+
+    override suspend fun fetchAll(): List<ShiftResponse> = source.shifts()
 
     override suspend fun fetchOne(id: String): RegistryVersion<ShiftResponse> = source.shift(id)
 
