@@ -119,6 +119,12 @@ abstract class RegistryListState<R : Any, I : Any>(
     /** A versão (valor e `ETag`) que o formulário de edição adotou; quem herda a guarda se precisar dela. */
     protected open fun onAdopted(read: RegistryVersion<R>) = Unit
 
+    /**
+     * A mensagem de uma recusa do servidor que a aba sabe escrever melhor que o catálogo (por exemplo, com o local do
+     * erro); `null` deixa a mensagem padrão.
+     */
+    protected open fun refusalMessage(error: ApiError): String? = null
+
     /** O formulário fechou (ou a lista foi relida): a versão adotada não vale mais. */
     protected open fun onFormClosed() = Unit
 
@@ -365,7 +371,7 @@ abstract class RegistryListState<R : Any, I : Any>(
 
             is SaveFailure.Refused -> {
                 fieldErrors = outcome.fieldErrors
-                message = outcome.message
+                message = refusalMessage(failure) ?: outcome.message
             }
         }
     }

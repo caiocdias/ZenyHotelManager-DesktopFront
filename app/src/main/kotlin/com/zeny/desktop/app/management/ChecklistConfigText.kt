@@ -1,0 +1,141 @@
+package com.zeny.desktop.app.management
+
+import com.zeny.desktop.core.error.ErrorCatalog
+
+/** Os textos de pessoa da seção "Checklists" da "Gestão". */
+object ChecklistConfigText {
+    const val SECTION = "Checklists"
+    const val TAB_TEMPLATES = "Modelos"
+    const val NO_TAB = "Sem permissão para ver os modelos de checklist."
+
+    const val TEMPLATE_NEW = "Novo modelo"
+    const val TEMPLATE_READ_ONLY = "Você pode ver os modelos de checklist, mas não alterá-los."
+    const val TEMPLATE_CREATED = "Modelo cadastrado como rascunho."
+    const val TEMPLATE_SAVED = "Rascunho salvo."
+    const val TEMPLATE_DEACTIVATED = "Modelo desativado."
+    const val TEMPLATE_REACTIVATED = "Modelo reativado."
+    const val TEMPLATE_INACTIVE_READ_ONLY = "Este modelo está desativado: reative-o para alterar o rascunho."
+
+    const val NAME = "Nome do modelo (até 120)"
+    const val CONTEXT = "Contexto"
+    const val CONTEXT_FIXED = "O contexto não muda depois de criado."
+    const val NOT_PUBLISHED = "sem versão publicada"
+    const val PUBLISHED = "versão publicada"
+    const val UNPUBLISHED_CHANGES = "alterações não publicadas"
+
+    const val SECTION_ADD = "Adicionar seção"
+    const val SECTION_REMOVE = "Remover seção"
+    const val SECTION_TITLE = "Título da seção (até 120)"
+    const val ITEM_ADD = "Adicionar item"
+    const val ITEM_REMOVE = "Remover item"
+    const val ITEM_LABEL = "Pergunta do item (até 200)"
+    const val ITEM_TYPE = "Tipo de resposta"
+    const val ITEM_REQUIRED = "Resposta obrigatória"
+    const val ITEM_UNIT = "Unidade (até 20)"
+    const val OPTION_ADD = "Adicionar opção"
+    const val OPTION_REMOVE = "Remover opção"
+    const val OPTION_LABEL = "Opção (até 120)"
+    const val MOVE_UP = "Subir"
+    const val MOVE_DOWN = "Descer"
+
+    const val READ_ONLY_TITLE = "Só para leitura neste momento"
+    const val APPLICABILITY = "Aplica-se a"
+    const val APPLICABILITY_GENERAL = "Modelo geral do contexto (sem regra de aplicabilidade)."
+    const val ACTIONS = "Ações ao concluir"
+    const val CONDITION = "Aparece se"
+    const val EMPTY_SECTIONS = "Nenhuma seção ainda."
+    const val EMPTY_ITEMS = "Nenhum item ainda."
+
+    const val NAME_REQUIRED = "Dê um nome ao modelo."
+    const val NAME_TOO_LONG = "O nome vai até 120 caracteres."
+    const val SECTION_TITLE_REQUIRED = "Dê um título à seção."
+    const val SECTION_TITLE_TOO_LONG = "O título da seção vai até 120 caracteres."
+    const val TOO_MANY_SECTIONS = "O modelo vai até 30 seções."
+    const val TOO_MANY_ITEMS = "A seção vai até 100 itens."
+    const val ITEM_LABEL_REQUIRED = "Escreva a pergunta do item."
+    const val ITEM_LABEL_TOO_LONG = "A pergunta do item vai até 200 caracteres."
+    const val UNIT_TOO_LONG = "A unidade vai até 20 caracteres."
+    const val OPTIONS_COUNT = "Um item de escolha precisa de 2 a 50 opções."
+    const val OPTION_LABEL_REQUIRED = "Escreva o texto de cada opção."
+    const val OPTION_LABEL_TOO_LONG = "O texto da opção vai até 120 caracteres."
+    const val CONDITION_FORWARD = "A condição só pode citar um item que vem antes."
+    const val REMOVE_CITED = "Este item é citado pela condição de outro item: retire a condição antes de removê-lo."
+    const val REMOVE_CITED_OPTION =
+        "Esta opção é citada pela condição de outro item: retire a condição antes de removê-la."
+    const val RETYPE_CITED = "Este item é citado pela condição de outro item: não dá para mudar o tipo dele."
+    const val RETYPE_WITH_ACTIONS = "Este item tem ações ao concluir: não dá para mudar o tipo dele."
+    const val DRAFT_HAS_PROBLEMS = "Corrija os itens marcados antes de salvar."
+
+    const val PUBLISH_FIRST_SAVE = "Salve o rascunho antes de publicar."
+
+    private val CONTEXTS =
+        mapOf(
+            "HOUSEKEEPING" to "Governança",
+            "INSPECTION" to "Inspeção",
+            "MAINTENANCE" to "Manutenção",
+            "COMMON_AREA" to "Área comum",
+            "RESTAURANT" to "Restaurante",
+            "EVENT" to "Evento",
+            "OTHER" to "Diversos",
+        )
+
+    private val ITEM_TYPES =
+        mapOf(
+            "CHECK" to "Marcação (ok / não ok)",
+            "QUANTITY" to "Quantidade",
+            "NUMBER" to "Número",
+            "TEXT" to "Texto",
+            "SINGLE_CHOICE" to "Escolha única",
+            "MULTI_CHOICE" to "Escolha múltipla",
+            "PHOTO" to "Foto",
+        )
+
+    private val ACTION_TYPES =
+        mapOf(
+            "CONSUME_STOCK" to "Baixa de estoque",
+            "LINEN_EXCHANGE" to "Troca de enxoval",
+            "OPEN_OCCURRENCE" to "Abrir ocorrência",
+        )
+
+    /** As recusas do servidor nas abas "Modelos" e "Rotinas", que o catálogo de erros já traz em pt-BR. */
+    private val REFUSALS =
+        setOf(
+            "CHECKLIST_DATA_INVALID",
+            "CHECKLIST_ITEM_KEY_DUPLICATED",
+            "CHECKLIST_ITEM_OPTIONS_INVALID",
+            "CHECKLIST_CONDITION_UNKNOWN_ITEM",
+            "CHECKLIST_CONDITION_FORWARD_REFERENCE",
+            "CHECKLIST_CONDITION_INCOMPATIBLE",
+            "CHECKLIST_ACTION_INVALID",
+            "CHECKLIST_ACTION_ITEM_TYPE_MISMATCH",
+            "CHECKLIST_APPLICABILITY_INVALID",
+            "CHECKLIST_TEMPLATE_INACTIVE",
+            "CHECKLIST_TEMPLATE_NOT_FOUND",
+            "CHECKLIST_TEMPLATE_NOT_PUBLISHED",
+            "CHECKLIST_NOTHING_TO_PUBLISH",
+            "CHECKLIST_VERSION_NOT_FOUND",
+            "CHECKLIST_ROUTINE_INVALID",
+            "CHECKLIST_ROUTINE_NOT_FOUND",
+        )
+
+    /** O contexto do modelo em pt-BR; valor desconhecido aparece como "Outro (<valor>)". */
+    fun context(value: String?): String = labelOf(CONTEXTS, value)
+
+    /** O tipo de resposta do item em pt-BR; valor desconhecido aparece como "Outro (<valor>)". */
+    fun itemType(value: String?): String = labelOf(ITEM_TYPES, value)
+
+    /** O tipo de ação ao concluir em pt-BR; valor desconhecido aparece como "Outro (<valor>)". */
+    fun actionType(value: String?): String = labelOf(ACTION_TYPES, value)
+
+    /** A recusa [code] em pt-BR, ou `null` quando não é uma recusa destas abas. */
+    fun refusal(code: String): String? = code.takeIf { it in REFUSALS }?.let(ErrorCatalog::message)
+
+    private fun labelOf(
+        labels: Map<String, String>,
+        value: String?,
+    ): String =
+        when {
+            value.isNullOrBlank() -> "Outro"
+            else -> labels[value] ?: "Outro ($value)"
+        }
+}
