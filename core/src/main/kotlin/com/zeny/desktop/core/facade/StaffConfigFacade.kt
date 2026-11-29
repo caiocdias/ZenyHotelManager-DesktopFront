@@ -13,11 +13,14 @@ import com.zeny.desktop.sdk.model.DepartmentRequest
 import com.zeny.desktop.sdk.model.DepartmentResponse
 import com.zeny.desktop.sdk.model.EmployeeRequest
 import com.zeny.desktop.sdk.model.EmployeeResponse
+import com.zeny.desktop.sdk.model.GenerateScheduleRequest
+import com.zeny.desktop.sdk.model.RecordScheduleEntriesRequest
 import com.zeny.desktop.sdk.model.SchedulePatternRequest
 import com.zeny.desktop.sdk.model.SchedulePatternResponse
 import com.zeny.desktop.sdk.model.ShiftResponse
 import com.zeny.desktop.sdk.model.UpdateShiftRequest
 import de.quati.kotlin.util.Option
+import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -75,6 +78,39 @@ data class SchedulePatternUpdateInput(
     val endsOn: LocalDate?,
     val weekdays: Set<DayOfWeek>,
 )
+
+/** O período a gerar, de [from] a [to] inclusive; com [departmentId] ou [employeeId], só os deles (`null` = todos). */
+data class GenerateInput(
+    val from: LocalDate,
+    val to: LocalDate,
+    val departmentId: String?,
+    val employeeId: String?,
+)
+
+/** O que a geração fez, da resposta do servidor: entradas criadas, refeitas, retiradas e lançadas à mão mantidas. */
+data class GenerationResult(
+    val from: LocalDate,
+    val to: LocalDate,
+    val created: Int,
+    val updated: Int,
+    val removed: Int,
+    val keptManual: Int,
+)
+
+/**
+ * A entrada avulsa de [employeeId] em cada data de [from] a [to] (`null` = só [from]). O turno só vale em
+ * [ScheduleKind.SHIFT] e [ScheduleKind.SWAP]; nos outros tipos vai `null`. A nota é dado pessoal: fora do `toString`.
+ */
+data class RecordEntriesInput(
+    val employeeId: String,
+    val kind: ScheduleKind,
+    val shiftId: String?,
+    val from: LocalDate,
+    val to: LocalDate?,
+    val note: String?,
+) {
+    override fun toString(): String = "RecordEntriesInput(employeeId=$employeeId, kind=$kind, shiftId=$shiftId)"
+}
 
 /**
  * A configuração de pessoal: setores, turnos, colaboradores e padrões de escala. A lista traz todas as páginas;
@@ -247,6 +283,49 @@ class StaffConfigFacade internal constructor(
         val patternId = uuidOf(id)
         return executor.execute { staff.deactivateSchedulePattern(patternId, it.headers) }.value
     }
+
+    /** Gera a escala do período a partir dos padrões; devolve as contagens da resposta. */
+    suspend fun generateSchedule(input: GenerateInput): GenerationResult {
+        val request =
+            GenerateScheduleRequest(
+                departmentId = Option.Some(input.departmentId?.let(::uuidOf)),
+                employeeId = Option.Some(input.employeeId?.let(::uuidOf)),
+                from = input.from.toString(),
+                to = input.to.toString(),
+            )
+        val response = executor.execute { staff.generateSchedule(request, it.headers) }.value
+        return GenerationResult(
+            from = dateOf(response.from),
+            to = dateOf(response.to),
+            created = response.created,
+            updated = response.updated,
+            removed = response.removed,
+            keptManual = response.keptManual,
+        )
+    }
+
+    /** Lança a entrada avulsa em cada data do período; o turno só vai em turno e troca. */
+    suspend fun recordEntries(input: RecordEntriesInput): List<ScheduleEntry> {
+        val withShift = input.kind == ScheduleKind.SHIFT || input.kind == ScheduleKind.SWAP
+        val request =
+            RecordScheduleEntriesRequest(
+                employeeId = uuidOf(input.employeeId),
+                from = input.from.toString(),
+                kind = RecordScheduleEntriesRequest.Kind.fromSerial(input.kind.name),
+                note = Option.Some(input.note),
+                shiftId = Option.Some(if (withShift) input.shiftId?.let(::uuidOf) else null),
+                to = Option.Some(input.to?.toString()),
+            )
+        val response = executor.execute { staff.recordScheduleEntries(request, it.headers) }.value
+        return response.items.map(::scheduleEntryOf)
+    }
+
+    private fun dateOf(text: String): LocalDate =
+        try {
+            LocalDate.parse(text)
+        } catch (e: DateTimeException) {
+            throw ApiError.IncompatibleResponse(ResponseFormatException(e))
+        }
 
     private fun createWeekday(day: DayOfWeek) = CreateSchedulePatternRequest.WeekdaysItem.fromSerial(day.name)
 

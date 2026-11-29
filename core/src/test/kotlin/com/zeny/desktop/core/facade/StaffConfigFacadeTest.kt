@@ -349,4 +349,146 @@ class StaffConfigFacadeTest {
             }
             assertEquals("/api/v1/schedule-patterns/$PATTERN/deactivate", requests.last().url.encodedPath)
         }
+
+    private val generation =
+        """{"created":5,"from":"2026-12-01","keptManual":1,"removed":3,"to":"2026-12-07","updated":2}"""
+
+    private fun entriesResponse(
+        kind: String,
+        withShift: Boolean,
+    ): String {
+        val entryShift =
+            if (withShift) {
+                """{"crossesMidnight":false,"end":"14:00","id":"$SHIFT","name":"Manhã","start":"06:00"}"""
+            } else {
+                "null"
+            }
+        return """{"items":[{"date":"2026-12-02","departmentId":"$DEPARTMENT","employeeId":"$EMPLOYEE",
+            "employeeName":"Ana Souza","id":"$PATTERN","kind":"$kind","note":"Consulta","shift":$entryShift,
+            "source":"MANUAL","updatedAt":"$STAMP"}]}"""
+    }
+
+    @Test
+    fun generateSendsPeriodAndOptionalFiltersAsJsonNull() =
+        runTest {
+            core { json(generation, HttpStatusCode.OK) }.use { core ->
+                core.staffConfig.generateSchedule(
+                    GenerateInput(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), null, null),
+                )
+                assertEquals(HttpMethod.Post, requests.last().method)
+                assertEquals("/api/v1/schedule/generate", requests.last().url.encodedPath)
+                assertNull(requests.last().headers["Idempotency-Key"])
+                assertEquals(setOf("from", "to", "departmentId", "employeeId"), lastBody().keys)
+                assertEquals("2026-12-01", lastBody().getValue("from").jsonPrimitive.content)
+                assertEquals("2026-12-07", lastBody().getValue("to").jsonPrimitive.content)
+                assertEquals(JsonNull, lastBody().getValue("departmentId"))
+                assertEquals(JsonNull, lastBody().getValue("employeeId"))
+                core.staffConfig.generateSchedule(
+                    GenerateInput(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), DEPARTMENT, EMPLOYEE),
+                )
+                assertEquals(DEPARTMENT, lastBody().getValue("departmentId").jsonPrimitive.content)
+                assertEquals(EMPLOYEE, lastBody().getValue("employeeId").jsonPrimitive.content)
+            }
+        }
+
+    @Test
+    fun generateReturnsTheServerCounts() =
+        runTest {
+            core { json(generation, HttpStatusCode.OK) }.use { core ->
+                val result =
+                    core.staffConfig.generateSchedule(
+                        GenerateInput(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), null, null),
+                    )
+                assertEquals(
+                    GenerationResult(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), 5, 2, 3, 1),
+                    result,
+                )
+            }
+        }
+
+    @Test
+    fun generateWithUnreadableDateIsIncompatible() =
+        runTest {
+            core { json(generation.replace("2026-12-07", "amanhã"), HttpStatusCode.OK) }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> {
+                    core.staffConfig.generateSchedule(
+                        GenerateInput(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), null, null),
+                    )
+                }
+            }
+        }
+
+    @Test
+    fun recordEntriesSendsShiftOnlyForShiftAndSwap() =
+        runTest {
+            core { json(entriesResponse("SHIFT", true), HttpStatusCode.OK) }.use { core ->
+                core.staffConfig.recordEntries(
+                    RecordEntriesInput(EMPLOYEE, ScheduleKind.SWAP, SHIFT, LocalDate.of(2026, 12, 2), null, null),
+                )
+                assertEquals("/api/v1/schedule/entries", requests.last().url.encodedPath)
+                assertNull(requests.last().headers["Idempotency-Key"])
+                assertEquals(setOf("employeeId", "kind", "shiftId", "from", "to", "note"), lastBody().keys)
+                assertEquals("SWAP", lastBody().getValue("kind").jsonPrimitive.content)
+                assertEquals(SHIFT, lastBody().getValue("shiftId").jsonPrimitive.content)
+                assertEquals(JsonNull, lastBody().getValue("to"))
+                assertEquals(JsonNull, lastBody().getValue("note"))
+                ScheduleKind.entries.filter { it !in setOf(ScheduleKind.SHIFT, ScheduleKind.SWAP) }.forEach {
+                    core.staffConfig.recordEntries(
+                        RecordEntriesInput(
+                            EMPLOYEE,
+                            it,
+                            SHIFT,
+                            LocalDate.of(2026, 12, 2),
+                            LocalDate.of(2026, 12, 4),
+                            "Consulta",
+                        ),
+                    )
+                    assertEquals(it.name, lastBody().getValue("kind").jsonPrimitive.content)
+                    assertEquals(JsonNull, lastBody().getValue("shiftId"))
+                    assertEquals("2026-12-04", lastBody().getValue("to").jsonPrimitive.content)
+                    assertEquals("Consulta", lastBody().getValue("note").jsonPrimitive.content)
+                }
+            }
+        }
+
+    @Test
+    fun recordEntriesReturnsTheEntriesOfTheM6Read() =
+        runTest {
+            core { json(entriesResponse("DAY_OFF", false), HttpStatusCode.OK) }.use { core ->
+                val entries =
+                    core.staffConfig.recordEntries(
+                        RecordEntriesInput(EMPLOYEE, ScheduleKind.DAY_OFF, null, LocalDate.of(2026, 12, 2), null, null),
+                    )
+                val entry = entries.single()
+                assertEquals(ScheduleKind.DAY_OFF, entry.kind)
+                assertNull(entry.shift)
+                assertEquals("2026-12-02", entry.date.toApi())
+                assertEquals(EMPLOYEE, entry.employeeId)
+            }
+        }
+
+    @Test
+    fun recordEntriesInputKeepsTheNoteOutOfToString() {
+        val day = LocalDate.of(2026, 12, 2)
+        val input = RecordEntriesInput(EMPLOYEE, ScheduleKind.ABSENCE, null, day, null, "atestado")
+        assertEquals(false, input.toString().contains("atestado"))
+    }
+
+    @Test
+    fun malformedIdsAreRefusedBeforeTheNetwork() =
+        runTest {
+            core { json(generation, HttpStatusCode.OK) }.use { core ->
+                assertFailsWith<IllegalArgumentException> {
+                    core.staffConfig.generateSchedule(
+                        GenerateInput(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), "x", null),
+                    )
+                }
+                assertFailsWith<IllegalArgumentException> {
+                    core.staffConfig.recordEntries(
+                        RecordEntriesInput("x", ScheduleKind.DAY_OFF, null, LocalDate.of(2026, 12, 2), null, null),
+                    )
+                }
+            }
+            assertEquals(0, requests.size)
+        }
 }
