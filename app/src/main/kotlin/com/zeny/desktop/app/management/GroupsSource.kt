@@ -54,8 +54,8 @@ interface GroupsSource {
     suspend fun setOverbookingLimit(input: OverbookingLimitInput): OverbookingLimitResponse
 
     suspend fun recount(
-        from: LocalDate?,
-        to: LocalDate?,
+        from: LocalDate,
+        to: LocalDate,
     ): InventoryRecountResponse
 
     /** Uma página dos bloqueios, do mais novo ao mais antigo; [status] `ACTIVE` ou `RELEASED`, `null` traz todos. */

@@ -1878,8 +1878,8 @@ class CoreConnection(
                 inventory.setOverbookingLimit(input)
 
             override suspend fun recount(
-                from: LocalDate?,
-                to: LocalDate?,
+                from: LocalDate,
+                to: LocalDate,
             ): InventoryRecountResponse = inventory.recount(from, to)
 
             override suspend fun blocks(

@@ -41,7 +41,7 @@ object GroupsText {
     const val WEEKDAYS_REQUIRED = "Marque ao menos um dia da semana ou escolha Todos os dias."
 
     const val RECOUNT_TITLE = "Recontar inventário"
-    const val RECOUNT_HINT = "Sem datas, o servidor decide o período."
+    const val RECOUNT_HINT = "O período começa na data operacional e vai a 30 dias depois; ajuste se precisar."
     const val RECOUNT = "Recontar"
 
     const val FILTER_ACTIVE = "Ativos"
@@ -54,10 +54,16 @@ object GroupsText {
     const val HOLDER_COMPANY = "Empresa"
     const val HOLDER_NONE = "Sem titular"
     const val ROOM_TYPE_UNKNOWN = "Tipo de UH inativo"
+    const val ROOM_TYPE_NOT_LOADED = "Tipo de UH não carregado"
+    const val ROOM_TYPES_UNREADABLE =
+        "Não foi possível ler os tipos de UH (o perfil precisa ler o cadastro de UHs)."
     const val BLOCKS_EMPTY = "Nenhum bloqueio neste filtro."
     const val BLOCKS_READ_ONLY = "Você pode consultar os bloqueios, mas não criá-los nem alterá-los."
     const val LOAD_MORE = "Carregar mais"
     const val OPEN = "Abrir"
+    const val COMPANY_SEARCH_LABEL = "Buscar empresa pelo nome"
+    const val COMPANY_SEARCH = "Buscar"
+    const val COMPANY_NONE = "Nenhuma empresa ativa encontrada."
     const val NEW_BLOCK = "Novo bloqueio"
     const val EDIT_BLOCK = "Editar"
     const val BACK_TO_LIST = "Voltar à lista"

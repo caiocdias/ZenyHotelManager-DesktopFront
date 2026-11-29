@@ -217,7 +217,21 @@ class InventoryStateTest {
             state.recountToText = ""
             state.recount()
             runCurrent()
-            assertEquals(null to null, source.recounts.last())
+            assertEquals(GroupsText.INVALID_DATE, state.recountErrors["from"])
+            assertEquals(GroupsText.INVALID_DATE, state.recountErrors["to"])
+            assertEquals(1, source.recounts.size, "as duas datas são obrigatórias")
+        }
+
+    @Test
+    fun recountPeriodStartsAtTheOperationalDateAndThirtyDaysLater() =
+        runTest {
+            val source = source().apply { operational = LocalDate.of(2026, 12, 5) }
+            val state = state(source)
+            assertEquals("05/12/2026", state.recountFromText)
+            assertEquals("04/01/2027", state.recountToText)
+            state.recount()
+            runCurrent()
+            assertEquals(LocalDate.of(2026, 12, 5) to LocalDate.of(2027, 1, 4), source.recounts.single())
         }
 
     @Test

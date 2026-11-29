@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.app.reservations.BookingText
 import com.zeny.desktop.core.error.ApiError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -289,7 +290,7 @@ class BlockPickUpStateTest {
         }
 
     @Test
-    fun changedInputAfterAnUnknownResultStartsANewIntention() =
+    fun inputIsLockedAfterAnUnknownResultAndTheRetryKeepsTheKey() =
         runTest {
             val source = source()
             val state = single(source)
@@ -297,14 +298,37 @@ class BlockPickUpStateTest {
             source.failWith = ApiError.Network(java.io.IOException("caiu"))
             state.submit()
             runCurrent()
+            assertTrue(state.unconfirmed)
+            assertFalse(state.editable)
             state.rows[0].adultsText = "3"
+            state.addRow()
+            state.chooseOrigin(BookingText.ORIGINS.last())
+            assertEquals("2", state.rows[0].adultsText)
             state.submit()
             runCurrent()
-            assertNotEquals(source.pickedUp[0].third, source.pickedUp[1].third)
+            assertEquals(source.pickedUp[0].third, source.pickedUp[1].third)
+            assertEquals(source.pickedUp[0].second, source.pickedUp[1].second)
+            assertFalse(state.unconfirmed)
         }
 
     @Test
-    fun replayedResponseIsSuccess() =
+    fun storedServerFailureLeavesOnlyClose() =
+        runTest {
+            val source = source()
+            val state = single(source)
+            state.fill()
+            source.failWith = ApiError.Problem(500, "INTERNAL_ERROR", null, emptyList())
+            state.submit()
+            runCurrent()
+            assertTrue(state.closeOnly)
+            state.submit()
+            runCurrent()
+            assertEquals(1, source.pickedUp.size)
+            assertNull(state.bookingCode)
+        }
+
+    @Test
+    fun keyInUseThenRetrySucceedsWithTheSameKey() =
         runTest {
             val source = source()
             val state = single(source)

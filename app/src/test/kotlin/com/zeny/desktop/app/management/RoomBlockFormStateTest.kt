@@ -53,13 +53,14 @@ class RoomBlockFormStateTest {
             form.chooseCompany(BLOCK_COMPANY, "Acme")
             assertNull(form.holderGuestId)
             assertEquals(BLOCK_COMPANY, form.holderCompanyId)
+            form.chooseGuest(BLOCK_GUEST, "Ana")
+            assertNull(form.holderCompanyId)
+            form.chooseCompany(BLOCK_COMPANY, "Acme")
             form.submit()
             runCurrent()
             val sent = source.created.single().first
             assertNull(sent.holderGuestId)
             assertEquals(BLOCK_COMPANY, sent.holderCompanyId)
-            form.chooseGuest(BLOCK_GUEST, "Ana")
-            assertNull(form.holderCompanyId)
         }
 
     @Test
@@ -214,7 +215,7 @@ class RoomBlockFormStateTest {
         }
 
     @Test
-    fun changedInputsAfterAnUnknownResultStartANewIntention() =
+    fun inputsAreLockedAfterAnUnknownResultAndTheRetryKeepsTheKey() =
         runTest {
             val source = FakeGroupsSource()
             val form = form(source)
@@ -222,10 +223,53 @@ class RoomBlockFormStateTest {
             source.failWith = ApiError.Network(java.io.IOException("caiu"))
             form.submit()
             runCurrent()
+            assertTrue(form.unconfirmed)
+            assertFalse(form.editable)
             form.lines.first().quantityText = "6"
+            form.name = "Outro"
+            form.addLine()
+            form.chooseCompany(BLOCK_COMPANY, "Acme")
+            assertEquals(1, form.lines.size)
+            assertEquals("5", form.lines.first().quantityText)
+            assertEquals(BLOCK_GUEST, form.holderGuestId)
             form.submit()
             runCurrent()
-            assertNotEquals(source.created[0].second, source.created[1].second)
+            assertEquals(source.created[0].second, source.created[1].second)
+            assertEquals(source.created[0].first, source.created[1].first)
+            assertFalse(form.unconfirmed)
+        }
+
+    @Test
+    fun storedServerFailureLeavesOnlyClose() =
+        runTest {
+            val source = FakeGroupsSource()
+            val form = form(source)
+            form.fillValid()
+            source.failWith = ApiError.Problem(500, "INTERNAL_ERROR", null, emptyList())
+            form.submit()
+            runCurrent()
+            assertTrue(form.closeOnly)
+            form.submit()
+            runCurrent()
+            assertEquals(1, source.created.size)
+            assertNull(form.done)
+        }
+
+    @Test
+    fun definitiveRefusalUnlocksTheInputs() =
+        runTest {
+            val source = FakeGroupsSource()
+            val form = form(source)
+            form.fillValid()
+            source.failWith = ApiError.Network(java.io.IOException("caiu"))
+            form.submit()
+            runCurrent()
+            source.failWith = ApiError.Problem(409, "ROOM_TYPE_UNAVAILABLE", null, emptyList())
+            form.submit()
+            runCurrent()
+            assertTrue(form.editable)
+            form.lines.first().quantityText = "6"
+            assertEquals("6", form.lines.first().quantityText)
         }
 
     @Test
@@ -339,7 +383,7 @@ class RoomBlockFormStateTest {
                 form.submit()
                 runCurrent()
                 assertEquals(ApiError.Problem(status, code, null, emptyList()).userMessage, form.notice)
-                assertTrue(form.notice?.none { it.isUpperCase() && it == '_' } == true)
+                assertFalse(form.notice.orEmpty().contains(code))
                 assertNull(form.done)
             }
         }

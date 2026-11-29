@@ -31,6 +31,7 @@ import com.zeny.desktop.app.reception.GuestPickerState
 private const val TAG = "block-form"
 private const val GUESTS_READ = "guests.profiles.read"
 private const val GUESTS_MANAGE = "guests.profiles.manage"
+private const val COMPANIES_READ = "guests.companies.read"
 private val BODY_MAX = 520.dp
 
 private enum class HolderKind { GUEST, COMPANY }
@@ -62,7 +63,11 @@ fun RoomBlockFormDialog(
             }
         },
         confirmButton = {
-            Button(onClick = state::submit, enabled = !state.busy, modifier = Modifier.testTag("$TAG-save")) {
+            Button(
+                onClick = state::submit,
+                enabled = !state.busy && !state.closeOnly,
+                modifier = Modifier.testTag("$TAG-save"),
+            ) {
                 Text(GroupsText.SAVE)
             }
         },
@@ -76,7 +81,7 @@ fun RoomBlockFormDialog(
 
 @Composable
 private fun Fields(state: RoomBlockFormState) {
-    val enabled = !state.busy
+    val enabled = state.editable
     RegistryField(TAG, "name", GroupsText.BLOCK_NAME, state.name, state.errors["name"], enabled) { state.name = it }
     if (state.isEdit) Text(GroupsText.FORM_EDIT_HINT)
     if (!state.isEdit) {
@@ -107,7 +112,8 @@ private fun Holder(
     val scope = rememberCoroutineScope()
     var kind by remember { mutableStateOf<HolderKind?>(null) }
     val guestSource = remember(pickers) { pickers.source.holderGuestSource() }
-    val companySource = remember(pickers) { pickers.source.holderCompanySource() }
+    val companySource =
+        remember(pickers) { pickers.source.holderCompanySource()?.takeIf { COMPANIES_READ in pickers.permissions } }
     val guestPicker =
         remember(state, guestSource) {
             guestSource?.let {
@@ -116,7 +122,7 @@ private fun Holder(
                     scope,
                     canSearch = GUESTS_READ in pickers.permissions,
                     canCreate = GUESTS_MANAGE in pickers.permissions,
-                    isLocked = { state.busy },
+                    isLocked = { !state.editable },
                 ) { pick -> state.chooseGuest(pick.id, pick.summary.name) }
             }
         }
@@ -140,7 +146,7 @@ private fun Holder(
         }
     }
     state.errors["holder"]?.let { ErrorText(it, "$TAG-error-holder") }
-    if (!state.busy) {
+    if (state.editable) {
         when {
             kind == HolderKind.GUEST && guestPicker != null -> GuestPickerPanel(guestPicker)
             kind == HolderKind.COMPANY && companyPicker != null -> CompanyChoices(state, companyPicker)
@@ -157,11 +163,13 @@ private fun CompanyChoices(
         OutlinedTextField(
             value = picker.query,
             onValueChange = { picker.query = it },
-            label = { Text("Buscar empresa pelo nome") },
+            label = { Text(GroupsText.COMPANY_SEARCH_LABEL) },
             singleLine = true,
             modifier = Modifier.testTag("$TAG-company-query"),
         )
-        OutlinedButton(onClick = picker::search, modifier = Modifier.testTag("$TAG-company-search")) { Text("Buscar") }
+        OutlinedButton(onClick = picker::search, modifier = Modifier.testTag("$TAG-company-search")) {
+            Text(GroupsText.COMPANY_SEARCH)
+        }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         picker.rows.forEachIndexed { index, company ->
@@ -173,7 +181,7 @@ private fun CompanyChoices(
             )
         }
     }
-    if (picker.loaded && picker.rows.isEmpty()) Text("Nenhuma empresa ativa encontrada.")
+    if (picker.loaded && picker.rows.isEmpty()) Text(GroupsText.COMPANY_NONE)
     picker.error?.let { ErrorText(it, "$TAG-company-error") }
     if (picker.hasMore) {
         OutlinedButton(onClick = picker::loadMore, enabled = !picker.loading) { Text(GroupsText.LOAD_MORE) }
@@ -182,7 +190,7 @@ private fun CompanyChoices(
 
 @Composable
 private fun Lines(state: RoomBlockFormState) {
-    val enabled = !state.busy
+    val enabled = state.editable
     Text(GroupsText.UNITS, style = MaterialTheme.typography.labelLarge)
     state.errors["lines"]?.let { ErrorText(it, "$TAG-error-lines") }
     state.lines.forEachIndexed { index, line ->

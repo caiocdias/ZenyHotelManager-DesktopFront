@@ -26,7 +26,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 private const val TYPE_A = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9b01"
@@ -116,8 +115,6 @@ class RoomInventoryFacadeTest {
                 assertEquals(2, result.roomTypes)
                 assertEquals("2026-12-01", lastBody().getValue("from").jsonPrimitive.content)
                 assertEquals("2026-12-31", lastBody().getValue("to").jsonPrimitive.content)
-                core.roomInventory.recount(null, null)
-                assertFalse("from" in lastBody() || "to" in lastBody(), "sem período, o servidor usa o dele")
             }
             assertEquals("/api/v1/room-type-inventory/recount", requests.first().url.encodedPath)
         }

@@ -29,6 +29,7 @@ private val LIMIT_FIELDS = setOf(FIELD_ROOM_TYPES, FIELD_FROM, FIELD_TO, FIELD_L
 private val LIMIT_RANGE = 0..50
 private const val MAX_PERIOD_DAYS = 366L
 private const val DEFAULT_QUERY_DAYS = 13L
+private const val RECOUNT_DEFAULT_DAYS = 30L
 
 /** Uma data do inventário do tipo consultado; [oversold] é o disponível negativo (mais vendido que o permitido). */
 data class InventoryRow(
@@ -51,7 +52,7 @@ data class InventoryRow(
  * depois do sucesso, a grade do tipo consultado é relida. As entradas inválidas são recusadas no campo, antes da
  * rede; uma escrita por vez. Sem a permissão de escrita, só consulta.
  */
-@Suppress("TooManyFunctions", "LongParameterList") // a consulta, o limite, a recontagem e os campos de cada um
+@Suppress("TooManyFunctions") // a consulta, o limite, a recontagem e os campos de cada um
 class InventoryState(
     private val source: GroupsSource,
     scope: CoroutineScope,
@@ -109,7 +110,10 @@ class InventoryState(
         private set
 
     init {
-        ownScope.launch { loadRoomTypes() }
+        ownScope.launch {
+            loadRoomTypes()
+            fillRecountPeriod()
+        }
     }
 
     fun chooseRoomType(id: String) {
@@ -178,13 +182,11 @@ class InventoryState(
         if (!canManage || closed || busy) return
         message = null
         val found = mutableMapOf<String, String>()
-        val from = optionalDate(recountFromText, FIELD_FROM, found)
-        val to = optionalDate(recountToText, FIELD_TO, found)
-        if (from != null && to != null && to.isBefore(from)) found[FIELD_TO] = GroupsText.PERIOD_ORDER
+        val period = periodOf(recountFromText, recountToText, found)
         recountErrors = found
-        if (found.isNotEmpty()) return
+        if (found.isNotEmpty() || period == null) return
         write(onRefused = { refused -> recountErrors = refused.fieldErrors }) {
-            val done = source.recount(from, to)
+            val done = source.recount(period.first, period.second)
             GroupsText.recountResult(done.changedRows, done.from, done.to, done.roomTypes)
         }
     }
@@ -200,6 +202,15 @@ class InventoryState(
     }
 
     override fun toString(): String = "InventoryState(roomType=$roomTypeId, busy=$busy)"
+
+    /** O período da recontagem começa na data operacional e vai a 30 dias depois; a pessoa pode mudá-lo. */
+    private suspend fun fillRecountPeriod() {
+        val operational = readOr<LocalDate?>(null) { source.operationalDate() } ?: return
+        if (recountFromText.isBlank() && recountToText.isBlank()) {
+            recountFromText = format(operational)
+            recountToText = format(operational.plusDays(RECOUNT_DEFAULT_DAYS))
+        }
+    }
 
     private suspend fun loadRoomTypes() {
         try {
@@ -296,12 +307,6 @@ class InventoryState(
         }
         return (from to to).takeIf { FIELD_TO !in found }
     }
-
-    private fun optionalDate(
-        text: String,
-        field: String,
-        found: MutableMap<String, String>,
-    ): LocalDate? = text.takeIf { it.isNotBlank() }?.let { dateOf(it, field, found) }
 
     private fun dateOf(
         text: String,

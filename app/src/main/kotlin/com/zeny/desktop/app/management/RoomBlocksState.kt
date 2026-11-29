@@ -77,7 +77,7 @@ data class BlockDetail(
  * rótulo genérico; o `403` vira aviso. Depois de gravar, a lista e o detalhe são relidos e [onBlocksChanged] avisa
  * quem mostra o inventário. O detalhe lido e o seu `ETag` ficam para a alteração e para o pick-up.
  */
-@Suppress("TooManyFunctions", "LongParameterList") // lista, detalhe e formulário da mesma aba
+@Suppress("TooManyFunctions") // lista, detalhe e formulário da mesma aba
 class RoomBlocksState(
     private val source: GroupsSource,
     scope: CoroutineScope,
@@ -93,6 +93,8 @@ class RoomBlocksState(
     private var detailId = 0
     private var nextCursor: String? = null
     private var roomTypes: List<RoomTypeResponse> = emptyList()
+    private var typesUnreadable = false
+    private var listFailed = false
     private var opened: RegistryVersion<RoomBlockResponse>? = null
     private val canPickUpPermission: Boolean = RESERVATIONS_BLOCKS_PICKUP in permissions
 
@@ -122,7 +124,7 @@ class RoomBlocksState(
 
     init {
         ownScope.launch {
-            roomTypes = readOr(emptyList()) { source.roomTypes() }
+            ensureRoomTypes()
             loadFirstPage()
         }
     }
@@ -154,7 +156,12 @@ class RoomBlocksState(
             try {
                 val read = source.block(id)
                 currentCoroutineContext().ensureActive()
-                if (mine == detailId) show(read)
+                val typesRead = ensureRoomTypes()
+                currentCoroutineContext().ensureActive()
+                if (mine == detailId) {
+                    show(read)
+                    if (!typesRead) notice = GroupsText.ROOM_TYPES_UNREADABLE
+                }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -223,6 +230,41 @@ class RoomBlocksState(
     private fun openPickUp(isList: Boolean) {
         val current = opened?.value
         if (closed || current == null || detail?.canPickUp != true) return
+        if (roomTypes.isNotEmpty()) {
+            showPickUp(current, isList)
+            return
+        }
+        ownScope.launch {
+            if (ensureRoomTypes()) {
+                currentCoroutineContext().ensureActive()
+                showPickUp(current, isList)
+            } else {
+                notice = GroupsText.ROOM_TYPES_UNREADABLE
+            }
+        }
+    }
+
+    /** Lê os tipos de UH ativos quando ainda não há (a leitura falhou antes); `false` se continua falhando. */
+    private suspend fun ensureRoomTypes(): Boolean {
+        if (roomTypes.isNotEmpty()) return true
+        return try {
+            roomTypes = source.roomTypes()
+            typesUnreadable = false
+            true
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            typesUnreadable = true
+            e.asApiError()
+            false
+        }
+    }
+
+    private fun showPickUp(
+        current: RoomBlockResponse,
+        isList: Boolean,
+    ) {
         val nights =
             current.allocations
                 .groupBy({ it.roomTypeId.toString() }, { LocalDate.parse(it.date) })
@@ -248,8 +290,17 @@ class RoomBlocksState(
     private fun openForm(editing: RegistryVersion<RoomBlockResponse>?) {
         ownScope.launch {
             try {
-                val plans = source.ratePlans().filter { it.active }
+                // Alterar não exige ler os planos; criar exige (`rates.plans.read`).
+                val plans =
+                    if (editing ==
+                        null
+                    ) {
+                        source.ratePlans().filter { it.active }
+                    } else {
+                        readOr(emptyList()) { source.ratePlans() }
+                    }
                 val operational = source.operationalDate()
+                ensureRoomTypes()
                 currentCoroutineContext().ensureActive()
                 form?.close()
                 form = RoomBlockFormState(source, ownScope, plans, roomTypes, operational, editing, ::saved)
@@ -282,7 +333,8 @@ class RoomBlocksState(
     ) {
         val mine = listId
         loading = true
-        notice = null
+        if (listFailed) notice = null
+        listFailed = false
         try {
             val page = source.blocks(filter.status, cursor, pageSize)
             currentCoroutineContext().ensureActive()
@@ -296,6 +348,7 @@ class RoomBlocksState(
             currentCoroutineContext().ensureActive()
             if (mine == listId) {
                 notice = e.asApiError().userMessage
+                listFailed = true
                 if (replace) rows = emptyList()
                 hasMore = false
             }
@@ -316,7 +369,8 @@ class RoomBlocksState(
                         roomTypes
                             .firstOrNull { type ->
                                 type.id == it.roomTypeId
-                            }?.name ?: GroupsText.ROOM_TYPE_UNKNOWN,
+                            }?.name
+                            ?: if (typesUnreadable) GroupsText.ROOM_TYPE_NOT_LOADED else GroupsText.ROOM_TYPE_UNKNOWN,
                         LocalDate.parse(it.date),
                         it.quantity,
                         it.pickedUp,

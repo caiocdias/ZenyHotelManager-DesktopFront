@@ -121,7 +121,7 @@ internal class FakeGroupsSource : GroupsSource {
     var days: List<InventoryDayResponse> = emptyList()
     val inventoryReads = mutableListOf<Triple<String, LocalDate, LocalDate>>()
     val limits = mutableListOf<OverbookingLimitInput>()
-    val recounts = mutableListOf<Pair<LocalDate?, LocalDate?>>()
+    val recounts = mutableListOf<Pair<LocalDate, LocalDate>>()
     var failWith: Exception? = null
     var blocks: List<RoomBlockResponse> = emptyList()
     var plans: List<RatePlanResponse> = emptyList()
@@ -134,7 +134,15 @@ internal class FakeGroupsSource : GroupsSource {
     val roomingLists = mutableListOf<Triple<String, RoomingListInput, String>>()
     var gate: CompletableDeferred<Unit>? = null
 
-    override suspend fun roomTypes(): List<RoomTypeResponse> = types
+    var typesFailWith: Exception? = null
+
+    override suspend fun roomTypes(): List<RoomTypeResponse> {
+        typesFailWith?.let {
+            typesFailWith = null
+            throw it
+        }
+        return types
+    }
 
     override suspend fun inventory(
         roomTypeId: String,
@@ -165,8 +173,8 @@ internal class FakeGroupsSource : GroupsSource {
     }
 
     override suspend fun recount(
-        from: LocalDate?,
-        to: LocalDate?,
+        from: LocalDate,
+        to: LocalDate,
     ): InventoryRecountResponse {
         recounts += from to to
         gate?.await()

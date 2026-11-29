@@ -29,13 +29,47 @@ private const val MAX_CHILD_AGE = 17
 private const val MAX_ADULTS = 99
 
 /** Uma reserva do pick-up ou da rooming list: o tipo de UH, as datas, a ocupação, os pedidos e o hóspede opcional. */
-class PickUpRow {
-    var typeId by mutableStateOf("")
-    var arrivalText by mutableStateOf("")
-    var departureText by mutableStateOf("")
-    var adultsText by mutableStateOf("1")
-    var childAgesText by mutableStateOf("")
-    var specialRequests by mutableStateOf("")
+class PickUpRow(
+    private val locked: () -> Boolean = { false },
+) {
+    private var typeValue by mutableStateOf("")
+    private var arrivalValue by mutableStateOf("")
+    private var departureValue by mutableStateOf("")
+    private var adultsValue by mutableStateOf("1")
+    private var agesValue by mutableStateOf("")
+    private var requestsValue by mutableStateOf("")
+
+    /** As entradas viram no-op enquanto o diálogo está travado (resultado desconhecido ou só fechar). */
+    var typeId: String
+        get() = typeValue
+        set(value) {
+            if (!locked()) typeValue = value
+        }
+    var arrivalText: String
+        get() = arrivalValue
+        set(value) {
+            if (!locked()) arrivalValue = value
+        }
+    var departureText: String
+        get() = departureValue
+        set(value) {
+            if (!locked()) departureValue = value
+        }
+    var adultsText: String
+        get() = adultsValue
+        set(value) {
+            if (!locked()) adultsValue = value
+        }
+    var childAgesText: String
+        get() = agesValue
+        set(value) {
+            if (!locked()) agesValue = value
+        }
+    var specialRequests: String
+        get() = requestsValue
+        set(value) {
+            if (!locked()) requestsValue = value
+        }
     var guestId by mutableStateOf<String?>(null)
         internal set
     var guestLabel by mutableStateOf<String?>(null)
@@ -75,7 +109,7 @@ class BlockPickUpState(
         private set
     var holderLabel by mutableStateOf<String?>(null)
         private set
-    var rows by mutableStateOf(listOf(PickUpRow()))
+    var rows by mutableStateOf(listOf(PickUpRow { locked }))
         private set
     var errors by mutableStateOf<Map<String, String>>(emptyMap())
         private set
@@ -88,21 +122,36 @@ class BlockPickUpState(
     var bookingCode by mutableStateOf<String?>(null)
         private set
 
-    private val locked: Boolean get() = busy || bookingCode != null
+    /** O último resultado é desconhecido: as entradas ficam travadas até uma resposta definitiva. */
+    var unconfirmed by mutableStateOf(false)
+        private set
+
+    /** A falha ficou guardada no servidor sob a chave: repetir não adianta, só fechar e conferir. */
+    var closeOnly by mutableStateOf(false)
+        private set
+
+    private val locked: Boolean get() = closed || busy || unconfirmed || closeOnly || bookingCode != null
+
+    private val canSubmit: Boolean get() = !busy && bookingCode == null
+
+    /** As entradas e as escolhas estão liberadas. */
+    val editable: Boolean get() = !locked
 
     fun chooseOrigin(value: String) {
-        if (value in BookingText.ORIGINS) origin = value
+        if (!locked && value in BookingText.ORIGINS) origin = value
     }
 
     fun chooseHolder(
         id: String,
         label: String,
     ) {
+        if (locked) return
         holderGuestId = id
         holderLabel = label
     }
 
     fun clearHolder() {
+        if (locked) return
         holderGuestId = null
         holderLabel = null
     }
@@ -112,6 +161,7 @@ class BlockPickUpState(
         id: String,
         label: String,
     ) {
+        if (locked) return
         rows.getOrNull(index)?.apply {
             guestId = id
             guestLabel = label
@@ -119,6 +169,7 @@ class BlockPickUpState(
     }
 
     fun clearGuest(index: Int) {
+        if (locked) return
         rows.getOrNull(index)?.apply {
             guestId = null
             guestLabel = null
@@ -132,7 +183,7 @@ class BlockPickUpState(
             notice = GroupsText.ROWS_MAX
             return
         }
-        rows = rows + PickUpRow()
+        rows = rows + PickUpRow { locked }
     }
 
     fun removeRow(index: Int) {
@@ -143,7 +194,7 @@ class BlockPickUpState(
 
     /** Valida e grava; entrada inválida é recusada no campo, sem rede, e uma escrita por vez. */
     fun submit() {
-        if (closed || locked) return
+        if (closed || closeOnly || !canSubmit) return
         notice = null
         val found = mutableMapOf<String, String>()
         val stays = rows.mapIndexed { index, row -> stayOf(index, row, found) }
@@ -191,6 +242,7 @@ class BlockPickUpState(
 
     private fun finish(made: BookingResponse) {
         pending = null
+        unconfirmed = false
         bookingCode = made.code
         onPickedUp()
     }
@@ -199,14 +251,18 @@ class BlockPickUpState(
         when (classifyWriteFailure(error)) {
             WriteFailure.UNKNOWN -> {
                 notice = if (isList) GroupsText.ROOMING_UNCONFIRMED else GroupsText.PICK_UP_UNCONFIRMED
+                unconfirmed = true
             }
 
             WriteFailure.UNKNOWN_STORED -> {
                 notice = GroupsText.PICK_UP_UNCONFIRMED_STORED
+                unconfirmed = true
+                closeOnly = true
             }
 
             WriteFailure.DEFINITIVE -> {
                 pending = null
+                unconfirmed = false
                 notice = error.userMessage
             }
         }

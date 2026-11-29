@@ -206,4 +206,102 @@ class RoomBlocksStateTest {
                 assertEquals(expected, state.pickUp != null, "$permissions $id")
             }
         }
+
+    @Test
+    fun roomTypesAreReadAgainWhenTheDetailOpensAfterAFailure() =
+        runTest {
+            val source =
+                source().apply {
+                    typesFailWith =
+                        ApiError.Problem(
+                            403,
+                            "PERMISSION_DENIED",
+                            null,
+                            emptyList(),
+                        )
+                }
+            val state = state(source)
+            source.typesFailWith = ApiError.Problem(403, "PERMISSION_DENIED", null, emptyList())
+            state.openDetail(BLOCK_1)
+            runCurrent()
+            assertEquals(GroupsText.ROOM_TYPES_UNREADABLE, state.notice)
+            assertEquals(
+                GroupsText.ROOM_TYPE_NOT_LOADED,
+                state.detail
+                    ?.cells
+                    ?.first()
+                    ?.roomTypeName,
+            )
+            state.openDetail(BLOCK_1)
+            runCurrent()
+            assertEquals(
+                "Standard",
+                state.detail
+                    ?.cells
+                    ?.first()
+                    ?.roomTypeName,
+            )
+        }
+
+    @Test
+    fun pickUpShowsTheNoticeWhenRoomTypesCannotBeRead() =
+        runTest {
+            val source =
+                source().apply {
+                    typesFailWith =
+                        ApiError.Problem(
+                            403,
+                            "PERMISSION_DENIED",
+                            null,
+                            emptyList(),
+                        )
+                }
+            val state = state(source, manage + RESERVATIONS_BLOCKS_PICKUP)
+            source.typesFailWith = ApiError.Problem(403, "PERMISSION_DENIED", null, emptyList())
+            state.openDetail(BLOCK_1)
+            runCurrent()
+            source.typesFailWith = ApiError.Problem(403, "PERMISSION_DENIED", null, emptyList())
+            state.startPickUp()
+            runCurrent()
+            assertNull(state.pickUp)
+            assertEquals(GroupsText.ROOM_TYPES_UNREADABLE, state.notice)
+            state.startPickUp()
+            runCurrent()
+            assertNotNull(state.pickUp)
+        }
+
+    @Test
+    fun editDoesNotNeedTheRatePlans() =
+        runTest {
+            val source = source()
+            val state = state(source, manage)
+            state.openDetail(BLOCK_1)
+            runCurrent()
+            state.startEdit()
+            runCurrent()
+            val form = checkNotNull(state.form)
+            assertTrue(form.offeredTypes.isNotEmpty())
+        }
+
+    @Test
+    fun aListRefreshDoesNotEraseTheDetailNotice() =
+        runTest {
+            val source =
+                source().apply {
+                    typesFailWith =
+                        ApiError.Problem(
+                            403,
+                            "PERMISSION_DENIED",
+                            null,
+                            emptyList(),
+                        )
+                }
+            val state = state(source)
+            source.typesFailWith = ApiError.Problem(403, "PERMISSION_DENIED", null, emptyList())
+            state.openDetail(BLOCK_1)
+            runCurrent()
+            state.refresh()
+            runCurrent()
+            assertEquals(GroupsText.ROOM_TYPES_UNREADABLE, state.notice)
+        }
 }

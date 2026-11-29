@@ -65,7 +65,11 @@ fun BlockPickUpDialog(
         },
         confirmButton = {
             if (code == null) {
-                Button(onClick = state::submit, enabled = !state.busy, modifier = Modifier.testTag("$TAG-save")) {
+                Button(
+                    onClick = state::submit,
+                    enabled = !state.busy && !state.closeOnly,
+                    modifier = Modifier.testTag("$TAG-save"),
+                ) {
                     Text(if (state.isList) GroupsText.CREATE_LIST else GroupsText.CONVERT)
                 }
             } else {
@@ -98,7 +102,7 @@ private fun Form(
                     scope,
                     canSearch = GUESTS_READ in pickers.permissions,
                     canCreate = GUESTS_MANAGE in pickers.permissions,
-                    isLocked = { state.busy },
+                    isLocked = { !state.editable },
                 ) { pick ->
                     val chosen = target
                     if (chosen == HOLDER_TARGET) {
@@ -117,21 +121,23 @@ private fun Form(
                 selected = state.origin == it,
                 onClick = { state.chooseOrigin(it) },
                 label = { Text(BookingText.origin(it)) },
-                enabled = !state.busy,
+                enabled = state.editable,
                 modifier = Modifier.testTag("$TAG-origin-$it"),
             )
         }
     }
     HolderSection(state, picker != null) { target = HOLDER_TARGET }
-    state.rows.forEachIndexed { index, row -> RowFields(state, index, row, picker != null) { target = index } }
+    state.rows.forEachIndexed { index, row ->
+        RowFields(state, index, row, GuestPicking(picker != null, target != null)) { target = index }
+    }
     if (state.isList) {
         OutlinedButton(
             onClick = state::addRow,
-            enabled = !state.busy,
+            enabled = state.editable,
             modifier = Modifier.testTag("$TAG-add-row"),
         ) { Text(GroupsText.ADD_ROW) }
     }
-    if (picker != null && target != null && !state.busy) GuestPickerPanel(picker)
+    if (picker != null && target != null && state.editable) GuestPickerPanel(picker)
 }
 
 @Composable
@@ -148,25 +154,31 @@ private fun HolderSection(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
                 onClick = onPick,
-                enabled = !state.busy,
+                enabled = state.editable,
                 modifier = Modifier.testTag("$TAG-holder-choose"),
             ) { Text(GroupsText.PICK_UP_CHOOSE_HOLDER) }
             if (state.holderGuestId != null) {
-                OutlinedButton(onClick = state::clearHolder, enabled = !state.busy) { Text(GroupsText.HOLDER_CLEAR) }
+                OutlinedButton(onClick = state::clearHolder, enabled = state.editable) { Text(GroupsText.HOLDER_CLEAR) }
             }
         }
     }
 }
+
+/** Se há busca de hóspede ([available]) e se está aberta ([open]); aberta, remover reserva desloca o índice. */
+private class GuestPicking(
+    val available: Boolean,
+    val open: Boolean,
+)
 
 @Composable
 private fun RowFields(
     state: BlockPickUpState,
     index: Int,
     row: PickUpRow,
-    canPickGuest: Boolean,
+    picking: GuestPicking,
     onPickGuest: () -> Unit,
 ) {
-    val enabled = !state.busy
+    val enabled = state.editable
     val key = "row.$index"
     val tag = "$TAG-$index"
     Column(Modifier.fillMaxWidth().testTag("$TAG-row-$index"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -213,11 +225,11 @@ private fun RowFields(
             state.errors["$key.specialRequests"],
             enabled,
         ) { row.specialRequests = it }
-        if (canPickGuest) StayGuest(state, index, row, onPickGuest)
+        if (picking.available) StayGuest(state, index, row, onPickGuest)
         if (state.isList && state.rows.size > 1) {
             OutlinedButton(
                 onClick = { state.removeRow(index) },
-                enabled = enabled,
+                enabled = enabled && !picking.open,
                 modifier = Modifier.testTag("$tag-remove"),
             ) { Text(GroupsText.REMOVE_ROW) }
         }
@@ -236,11 +248,11 @@ private fun StayGuest(
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
             onClick = onPick,
-            enabled = !state.busy,
+            enabled = state.editable,
             modifier = Modifier.testTag("$tag-guest-choose"),
         ) { Text(GroupsText.STAY_GUEST_CHOOSE) }
         if (row.guestId != null) {
-            OutlinedButton(onClick = { state.clearGuest(index) }, enabled = !state.busy) {
+            OutlinedButton(onClick = { state.clearGuest(index) }, enabled = state.editable) {
                 Text(GroupsText.STAY_GUEST_CLEAR)
             }
         }

@@ -45,12 +45,40 @@ class UnitLine(
     toText: String = "",
     quantityText: String = "",
     rateText: String = "",
+    private val locked: () -> Boolean = { false },
 ) {
-    var typeId by mutableStateOf(typeId)
-    var fromText by mutableStateOf(fromText)
-    var toText by mutableStateOf(toText)
-    var quantityText by mutableStateOf(quantityText)
-    var rateText by mutableStateOf(rateText)
+    private var typeValue by mutableStateOf(typeId)
+    private var fromValue by mutableStateOf(fromText)
+    private var toValue by mutableStateOf(toText)
+    private var quantityValue by mutableStateOf(quantityText)
+    private var rateValue by mutableStateOf(rateText)
+
+    /** As entradas viram no-op enquanto o formulário está travado (resultado desconhecido ou só fechar). */
+    var typeId: String
+        get() = typeValue
+        set(value) {
+            if (!locked()) typeValue = value
+        }
+    var fromText: String
+        get() = fromValue
+        set(value) {
+            if (!locked()) fromValue = value
+        }
+    var toText: String
+        get() = toValue
+        set(value) {
+            if (!locked()) toValue = value
+        }
+    var quantityText: String
+        get() = quantityValue
+        set(value) {
+            if (!locked()) quantityValue = value
+        }
+    var rateText: String
+        get() = rateValue
+        set(value) {
+            if (!locked()) rateValue = value
+        }
 }
 
 /**
@@ -88,7 +116,27 @@ class RoomBlockFormState(
     /** Está alterando um bloqueio (e não criando). */
     val isEdit: Boolean = editing != null
 
-    var name by mutableStateOf("")
+    /** O último resultado da criação é desconhecido: as entradas ficam travadas até uma resposta definitiva. */
+    var unconfirmed by mutableStateOf(false)
+        private set
+
+    /** A falha ficou guardada no servidor sob a chave: repetir não adianta, só fechar e conferir a lista. */
+    var closeOnly by mutableStateOf(false)
+        private set
+
+    private val canSubmit: Boolean get() = !closed && !busy && done == null
+
+    /** As entradas e as escolhas estão liberadas. */
+    val editable: Boolean get() = !locked
+
+    private val locked: Boolean get() = closed || busy || unconfirmed || closeOnly || done != null
+
+    var name: String
+        get() = nameValue
+        set(value) {
+            if (!locked) nameValue = value
+        }
+    private var nameValue by mutableStateOf("")
     var holderGuestId by mutableStateOf<String?>(null)
         private set
     var holderCompanyId by mutableStateOf<String?>(null)
@@ -99,7 +147,12 @@ class RoomBlockFormState(
         private set
     var planId by mutableStateOf("")
         private set
-    var cutoffText by mutableStateOf("")
+    var cutoffText: String
+        get() = cutoffValue
+        set(value) {
+            if (!locked) cutoffValue = value
+        }
+    private var cutoffValue by mutableStateOf("")
     var lines by mutableStateOf<List<UnitLine>>(emptyList())
         private set
     var errors by mutableStateOf<Map<String, String>>(emptyMap())
@@ -116,23 +169,22 @@ class RoomBlockFormState(
     /** Os tipos de UH do plano escolhido (e só eles), na ordem do cadastro. */
     val offeredTypes: List<RoomTypeResponse>
         get() {
-            val allowed =
-                plans
-                    .firstOrNull { it.id.toString() == planId }
-                    ?.roomTypeIds
-                    .orEmpty()
-                    .map { it.toString() }
+            val plan = plans.firstOrNull { it.id.toString() == planId }
+            // Alterar sem ler os planos oferece os tipos ativos; o servidor confere o plano (`ROOM_TYPE_NOT_IN_PLAN`).
+            if (plan == null && isEdit) return roomTypes.filter { it.active }
+            val allowed = plan?.roomTypeIds.orEmpty().map { it.toString() }
             return roomTypes.filter { it.active && it.id.toString() in allowed }
         }
 
     init {
-        if (editing != null) fill(editing.value) else lines = listOf(UnitLine())
+        if (editing != null) fill(editing.value) else lines = listOf(UnitLine(locked = { locked }))
     }
 
     fun chooseGuest(
         id: String,
         label: String,
     ) {
+        if (locked) return
         holderGuestId = id
         holderCompanyId = null
         holderLabel = label
@@ -142,12 +194,14 @@ class RoomBlockFormState(
         id: String,
         label: String,
     ) {
+        if (locked) return
         holderCompanyId = id
         holderGuestId = null
         holderLabel = label
     }
 
     fun clearHolder() {
+        if (locked) return
         holderGuestId = null
         holderCompanyId = null
         holderLabel = null
@@ -155,23 +209,24 @@ class RoomBlockFormState(
 
     /** Escolhe o plano; as linhas com tipo que ele não tem perdem o tipo. */
     fun choosePlan(id: String) {
-        if (isEdit) return
+        if (isEdit || locked) return
         planId = id.takeIf { value -> plans.any { it.id.toString() == value } }.orEmpty()
         val allowed = offeredTypes.map { it.id.toString() }
         lines.filter { it.typeId !in allowed }.forEach { it.typeId = "" }
     }
 
     fun addLine() {
-        lines = lines + UnitLine()
+        if (locked) return
+        lines = lines + UnitLine(locked = { locked })
     }
 
     fun removeLine(index: Int) {
-        if (index in lines.indices) lines = lines.filterIndexed { i, _ -> i != index }
+        if (!locked && index in lines.indices) lines = lines.filterIndexed { i, _ -> i != index }
     }
 
     /** Valida e grava; entrada inválida é recusada no campo, sem rede, e uma escrita por vez. */
     fun submit() {
-        if (closed || busy || done != null) return
+        if (closeOnly || !canSubmit) return
         notice = null
         val found = mutableMapOf<String, String>()
         val allocations = allocationsOf(found)
@@ -228,6 +283,7 @@ class RoomBlockFormState(
                 }
             currentCoroutineContext().ensureActive()
             pending = null
+            unconfirmed = false
             done = saved
             onSaved(saved)
         } catch (
@@ -248,14 +304,18 @@ class RoomBlockFormState(
         when (classifyWriteFailure(error)) {
             WriteFailure.UNKNOWN -> {
                 notice = GroupsText.UNCONFIRMED
+                unconfirmed = !isEdit
             }
 
             WriteFailure.UNKNOWN_STORED -> {
                 notice = GroupsText.UNCONFIRMED_STORED
+                unconfirmed = !isEdit
+                closeOnly = !isEdit
             }
 
             WriteFailure.DEFINITIVE -> {
                 pending = null
+                unconfirmed = false
                 showRefusal(error)
             }
         }
@@ -309,9 +369,9 @@ class RoomBlockFormState(
     }
 
     private fun fill(block: RoomBlockResponse) {
-        name = block.name
+        nameValue = block.name
         planId = block.ratePlanId.toString()
-        cutoffText = formatDate(LocalDate.parse(block.cutoffDate))
+        cutoffValue = formatDate(LocalDate.parse(block.cutoffDate))
         lines = linesOf(block.allocations)
     }
 
@@ -342,6 +402,7 @@ class RoomBlockFormState(
                 formatDate(LocalDate.parse(it.last().date)),
                 it.first().quantity.toString(),
                 moneyText(it.first().rate),
+                locked = { locked },
             )
         }
     }

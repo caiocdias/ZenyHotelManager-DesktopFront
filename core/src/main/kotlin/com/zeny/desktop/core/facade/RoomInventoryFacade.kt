@@ -26,7 +26,7 @@ data class OverbookingLimitInput(
 
 /**
  * O inventário por tipo de UH: a consulta de um período, o limite de overbooking e a recontagem. Todo campo do
- * pedido vai explícito (ADR 0014); [recount] sem datas deixa o período para o servidor. Um `id` que não é UUID lança
+ * pedido vai explícito (ADR 0014); [recount] manda as duas datas. Um `id` que não é UUID lança
  * `IllegalArgumentException` antes de ir à rede; nenhum `POST` leva `Idempotency-Key` (repetir é inofensivo).
  */
 class RoomInventoryFacade internal constructor(
@@ -61,16 +61,13 @@ class RoomInventoryFacade internal constructor(
         return executor.execute { reservations.setRoomTypeOverbookingLimit(request, it.headers) }.value
     }
 
-    /** Refaz os contadores de [from] a [to]; o que vem `null` o servidor decide. */
+    /** Refaz os contadores de [from] a [to]; as duas datas vão sempre (o padrão do servidor não é o da tela). */
     suspend fun recount(
-        from: LocalDate?,
-        to: LocalDate?,
+        from: LocalDate,
+        to: LocalDate,
     ): InventoryRecountResponse {
         val request =
-            InventoryRecountRequest(
-                from = from?.let { Option.Some(it.toString()) } ?: Option.Undefined,
-                to = to?.let { Option.Some(it.toString()) } ?: Option.Undefined,
-            )
+            InventoryRecountRequest(from = Option.Some(from.toString()), to = Option.Some(to.toString()))
         return executor.execute { reservations.recountRoomTypeInventory(request, it.headers) }.value
     }
 
