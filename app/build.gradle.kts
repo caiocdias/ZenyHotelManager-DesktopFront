@@ -220,6 +220,8 @@ val desktopJar =
         from(sourceSets.main.get().output)
         from(mergedServicesDir)
         from(mergedNoticesDir)
+        // Avisos de bibliotecas que não os trazem no próprio JAR (MIT: o aviso de copyright vai em toda cópia).
+        from("third-party-notices") { into("META-INF/third-party-notices") }
         from(runtime.map { cp -> cp.files.map { if (it.isDirectory) it else zipTree(it) } }) {
             exclude("META-INF/services/**", "META-INF/MANIFEST.MF", "**/module-info.class")
             exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/*.EC")

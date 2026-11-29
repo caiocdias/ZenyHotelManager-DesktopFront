@@ -8,3 +8,4 @@ notice:pdfbox
 notice:pdfbox-io
 notice:fontbox
 notice:commons-logging
+META-INF/third-party-notices/qrcodegen-1.8.0/LICENSE
