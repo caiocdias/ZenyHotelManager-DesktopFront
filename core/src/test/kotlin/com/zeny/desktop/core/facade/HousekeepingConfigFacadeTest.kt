@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalDate
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,6 +33,9 @@ private const val ROOM_TYPE_A = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c11"
 private const val ROOM_TYPE_B = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c12"
 private const val ROOM_TYPE_INACTIVE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c13"
 private const val TEMPLATE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c21"
+private const val SCHEDULE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d01"
+private const val ROOM = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d11"
+private const val AREA = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9d12"
 private const val VERSION = "\"7\""
 private const val STAMP = "2026-11-12T10:00:00Z"
 
@@ -247,6 +251,100 @@ class HousekeepingConfigFacadeTest {
                 }
                 assertFailsWith<IllegalArgumentException> {
                     core.housekeepingConfig.createCleaningType(input(credits = listOf(CleaningCreditInput("x", 1))))
+                }
+            }
+            assertEquals(0, requests.size)
+        }
+
+    private val schedule =
+        """{"active":true,"areaId":null,"cleaningTypeId":"$TYPE","createdAt":"$STAMP","frequencyDays":7,"id":"$SCHEDULE",
+        "lastDoneOn":"2026-11-10","nextDueOn":"2026-11-17","roomId":"$ROOM","updatedAt":"$STAMP"}"""
+
+    @Test
+    fun createScheduledCleaningSendsExactlyOneLocation() =
+        runTest {
+            core { versioned(schedule) }.use { core ->
+                val room =
+                    ScheduledCleaningInput(CleaningLocation.Room(ROOM), TYPE, 7, LocalDate.parse("2026-11-10"))
+                assertEquals(VERSION, core.housekeepingConfig.createScheduledCleaning(room).etag)
+                val body = lastBody()
+                assertEquals(setOf("roomId", "areaId", "cleaningTypeId", "frequencyDays", "lastDoneOn"), body.keys)
+                assertEquals(ROOM, body.getValue("roomId").jsonPrimitive.content)
+                assertEquals(JsonNull, body.getValue("areaId"))
+                assertEquals("2026-11-10", body.getValue("lastDoneOn").jsonPrimitive.content)
+                core.housekeepingConfig.createScheduledCleaning(
+                    ScheduledCleaningInput(CleaningLocation.Area(AREA), TYPE, 30, null),
+                )
+                val area = lastBody()
+                assertEquals(JsonNull, area.getValue("roomId"))
+                assertEquals(AREA, area.getValue("areaId").jsonPrimitive.content)
+                assertEquals(JsonNull, area.getValue("lastDoneOn"))
+                assertEquals("30", area.getValue("frequencyDays").jsonPrimitive.content)
+            }
+            assertNull(requests.first().headers["Idempotency-Key"])
+            assertEquals("/api/v1/scheduled-cleanings", requests.first().url.encodedPath)
+        }
+
+    @Test
+    fun updateScheduledCleaningSendsOnlyTypeAndFrequency() =
+        runTest {
+            core { versioned(schedule) }.use { core ->
+                val input = ScheduledCleaningUpdateInput(TYPE, 14)
+                core.housekeepingConfig.updateScheduledCleaning(SCHEDULE, "\"3\"", input)
+            }
+            assertEquals(HttpMethod.Put, requests.single().method)
+            assertEquals("\"3\"", requests.single().headers[HttpHeaders.IfMatch])
+            assertEquals("/api/v1/scheduled-cleanings/$SCHEDULE", requests.single().url.encodedPath)
+            assertEquals(setOf("cleaningTypeId", "frequencyDays"), lastBody().keys)
+            assertEquals("14", lastBody().getValue("frequencyDays").jsonPrimitive.content)
+        }
+
+    @Test
+    fun scheduledCleaningsReadEveryPageAndOneWithItsEtag() =
+        runTest {
+            core {
+                if (it.url.encodedPath.endsWith(SCHEDULE)) {
+                    versioned(schedule)
+                } else {
+                    val next = if (it.url.parameters["cursor"] == null) ""","nextCursor":"c2"""" else ""
+                    json("""{"items":[$schedule]$next}""", HttpStatusCode.OK)
+                }
+            }.use { core ->
+                assertEquals(2, core.housekeepingConfig.scheduledCleanings().size)
+                assertNull(requests.first().url.parameters["active"])
+                assertEquals(VERSION, core.housekeepingConfig.scheduledCleaning(SCHEDULE).etag)
+            }
+        }
+
+    @Test
+    fun deactivateAndReactivateScheduledCleaningUseThePaths() =
+        runTest {
+            core { json(schedule) }.use { core ->
+                core.housekeepingConfig.deactivateScheduledCleaning(SCHEDULE)
+                core.housekeepingConfig.reactivateScheduledCleaning(SCHEDULE)
+            }
+            assertEquals(
+                listOf(
+                    "/api/v1/scheduled-cleanings/$SCHEDULE/deactivate",
+                    "/api/v1/scheduled-cleanings/$SCHEDULE/reactivate",
+                ),
+                requests.map { it.url.encodedPath },
+            )
+        }
+
+    @Test
+    fun badScheduledCleaningInputNeverReachesTheNetwork() =
+        runTest {
+            core { versioned(schedule) }.use { core ->
+                assertFailsWith<IllegalArgumentException> { core.housekeepingConfig.scheduledCleaning("x") }
+                assertFailsWith<IllegalArgumentException> {
+                    val input = ScheduledCleaningUpdateInput(TYPE, 7)
+                    core.housekeepingConfig.updateScheduledCleaning(SCHEDULE, " ", input)
+                }
+                assertFailsWith<IllegalArgumentException> {
+                    core.housekeepingConfig.createScheduledCleaning(
+                        ScheduledCleaningInput(CleaningLocation.Room("x"), TYPE, 7, null),
+                    )
                 }
             }
             assertEquals(0, requests.size)
