@@ -328,7 +328,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E12 | Ordens de serviço da manutenção | #pendente | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
-| E13 | Relatórios operacionais e arquivo do fechamento | #pendente | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
+| E13 | Relatórios operacionais e arquivo do fechamento | #em-andamento | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
 | E14 | Hora prevista de chegada | #pendente | — | A hora na nova reserva, na alteração e no detalhe da reserva |
 
 **Gate**
@@ -1204,7 +1204,7 @@ Concluir a OS libera o bloqueio, e a UH volta Suja no mapa.
 
 ---
 
-## E13 — Relatórios operacionais e arquivo do fechamento — #pendente
+## E13 — Relatórios operacionais e arquivo do fechamento — #em-andamento
 
 **Objetivo:** o Gerente vê, numa área Relatórios:
 
