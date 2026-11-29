@@ -135,7 +135,7 @@ class ZenyCore internal constructor(
     val rateCatalog: RateCatalogFacade = RateCatalogFacade(sdkApis.rates, sdkExecutor)
     val ratePricing: RatePricingFacade = RatePricingFacade(sdkApis.rates, sdkExecutor)
     val outOfOrder: OutOfOrderFacade = OutOfOrderFacade(sdkApis.rooms, sdkExecutor)
-    val workOrders: WorkOrdersFacade = WorkOrdersFacade(sdkApis.maintenance, sdkApis.files, sdkExecutor)
+    val workOrders: WorkOrdersFacade = WorkOrdersFacade(sdkApis.maintenance, sdkApis.files, sdkExecutor, storageHttp)
     val reservations: ReservationsFacade = ReservationsFacade(sdkApis.reservations, sdkApis.frontdesk, sdkExecutor)
     val roomInventory: RoomInventoryFacade = RoomInventoryFacade(sdkApis.reservations, sdkExecutor)
     val roomBlocks: RoomBlocksFacade = RoomBlocksFacade(sdkApis.reservations, sdkExecutor)

@@ -22,6 +22,7 @@ import com.zeny.desktop.sdk.model.WorkOrderRoomBlockBody
 import com.zeny.desktop.sdk.model.WorkOrderUpdateRequest
 import de.quati.kotlin.util.Option
 import de.quati.ogen.client.ktor.FileUpload
+import io.ktor.client.HttpClient
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -171,6 +172,7 @@ class WorkOrdersFacade internal constructor(
     private val maintenance: MaintenanceApi,
     private val files: FilesApi,
     private val executor: ApiExecutor,
+    private val storage: HttpClient,
 ) {
     /** Uma página das ordens, da mais recente; `nextCursor` em branco é o fim. */
     suspend fun page(
@@ -408,9 +410,12 @@ class WorkOrdersFacade internal constructor(
         )
     }
 
-    /** Baixa o conteúdo pela URL assinada, só em memória, com teto de 20 MB (veja `downloadSigned`). */
+    /**
+     * Baixa o conteúdo só em memória, com teto de 20 MB: pela URL assinada do servidor (o documento em PDF) ou pela
+     * URL direta ao armazenamento (a foto, finalidade não sensível); veja `downloadSignedOrDirect`.
+     */
     suspend fun download(fileId: String): AttachmentContent {
-        val response = downloadSigned(files, executor, idOf(fileId, "anexo"), MAX_CONTENT_BYTES)
+        val response = downloadSignedOrDirect(files, executor, storage, idOf(fileId, "anexo"), MAX_CONTENT_BYTES)
         return AttachmentContent(response.bytes, response.contentType)
     }
 

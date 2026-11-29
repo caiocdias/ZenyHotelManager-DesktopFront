@@ -468,6 +468,32 @@ class WorkOrdersFacadeTest {
             assertEquals("abc", requests.last().url.parameters["token"])
         }
 
+    @Test
+    fun downloadFollowsTheDirectStorageUrlOfTheNonSensitivePurpose() =
+        runTest {
+            val direct = "http://armazenamento.teste/zeny-files/$FILE?X-Amz-Expires=300&X-Amz-Signature=assinatura"
+            core { request ->
+                when {
+                    request.url.encodedPath.endsWith("/download-url") -> {
+                        json("""{"expiresAt":"2026-11-20T10:05:00Z","url":"$direct"}""")
+                    }
+
+                    request.url.host == "armazenamento.teste" -> {
+                        respond(CONTENT, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+                    }
+
+                    else -> {
+                        error("pedido inesperado")
+                    }
+                }
+            }.use { core ->
+                val content = core.workOrders.download(FILE)
+                assertTrue(content.bytes.contentEquals(CONTENT))
+                assertEquals("image/png", content.contentType)
+            }
+            assertNull(requests.last().headers[HttpHeaders.Authorization], "o token de acesso foi para o armazenamento")
+        }
+
     private fun MockRequestHandleScope.respondBytes(request: HttpRequestData): HttpResponseData {
         check(request.url.encodedPath.endsWith("/content"))
         return respond(
