@@ -327,7 +327,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E12 | Ordens de serviço da manutenção | #pendente | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
+| E12 | Ordens de serviço da manutenção | #em-andamento | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
 | E13 | Relatórios operacionais e arquivo do fechamento | #concluida | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
 | E14 | Hora prevista de chegada | #concluida | — | A hora na nova reserva, na alteração e no detalhe da reserva |
 
@@ -1127,7 +1127,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E12 — Ordens de serviço da manutenção — #pendente
+## E12 — Ordens de serviço da manutenção — #em-andamento
 
 **Objetivo:** a área Manutenção mostra as ordens de serviço (OS), com filtros por situação, UH, área, prioridade e responsável. A Recepção, a Governanta e o Gerente abrem uma OS numa UH ou numa área, com categoria, prioridade, descrição e prazo. Quem gere as OS (a Manutenção e o Gerente):
 
