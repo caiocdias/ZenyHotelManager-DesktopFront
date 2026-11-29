@@ -4,6 +4,8 @@ import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
+import com.zeny.desktop.core.facade.ExportFile
+import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.http.Page
@@ -22,6 +24,9 @@ interface EndOfDaySource {
     suspend fun pending(): EndOfDayPending
 
     suspend fun hotelZone(): ZoneId?
+
+    /** As pendências do fechamento exportadas no [format] (`reporting.pending.read`), com os bytes do servidor. */
+    suspend fun exportPending(format: ExportFormat): ExportFile
 
     /** Uma página das execuções, da data operacional mais nova para a mais antiga. */
     suspend fun runs(

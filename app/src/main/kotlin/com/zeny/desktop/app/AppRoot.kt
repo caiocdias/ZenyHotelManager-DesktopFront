@@ -91,6 +91,7 @@ import com.zeny.desktop.app.reception.ReservationDetailState
 import com.zeny.desktop.app.reception.RoomMoveState
 import com.zeny.desktop.app.reception.UndoCheckInState
 import com.zeny.desktop.app.reception.WalkInState
+import com.zeny.desktop.app.reports.ReportsArea
 import com.zeny.desktop.app.reservations.AvailabilityScreen
 import com.zeny.desktop.app.reservations.AvailabilitySource
 import com.zeny.desktop.app.reservations.AvailabilityState
@@ -299,6 +300,7 @@ private fun ShellArea(
         user = state.user,
         onHotelChanged = state::refreshHotel,
         onNewerBusinessDate = state::refreshBusinessDate,
+        businessDate = state.businessDate,
     )
 }
 
@@ -367,7 +369,8 @@ private fun SessionState.activeSessionId(): String? = (this as? SessionState.Act
  * Reservas e "Ir para o caixa" no Fechamento do dia (a casca abre "Contas e caixa"); dentro de "Contas e caixa", o
  * atalho troca para a aba "Caixa". [user] é o usuário do `me` da casca (nulo num teste ou numa casca sem leitura),
  * que a Governança, os Checklists e o Fechamento do dia recebem. [onNewerBusinessDate] é o que a Governança chama ao
- * ver tarefa de data mais nova (a casca relê a data operacional do topo).
+ * ver tarefa de data mais nova (a casca relê a data operacional do topo). [businessDate] é a do topo
+ * (`dd/MM/aaaa`), de onde os Relatórios tiram a data padrão do arquivo.
  */
 @Composable
 @Suppress("LongParameterList") // a área, o que a casca entrega e os dois avisos dela
@@ -381,6 +384,7 @@ internal fun AreaContent(
     user: SessionUser? = null,
     onHotelChanged: () -> Unit = {},
     onNewerBusinessDate: () -> Unit = {},
+    businessDate: String = "",
 ) {
     when (area) {
         Area.RECEPTION -> ReceptionArea(connection, sessionId, permissions, onOpenShift)
@@ -391,6 +395,7 @@ internal fun AreaContent(
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
         Area.END_OF_DAY -> EndOfDayArea(connection, sessionId, permissions, onOpenShift, user)
+        Area.REPORTS -> ReportsArea(connection, sessionId, permissions, businessDate)
         Area.MANAGEMENT -> ManagementArea(connection, sessionId, permissions, onHotelChanged)
     }
 }

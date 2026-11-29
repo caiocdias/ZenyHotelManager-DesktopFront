@@ -46,6 +46,14 @@ data class ScheduleEntry(
     override fun toString(): String = "ScheduleEntry(id=$id, date=${date.toApi()}, kind=$kind, shift=${shift?.id})"
 }
 
+/** Um colaborador para os relatórios; o nome fica fora do `toString` (LGPD). */
+data class Employee(
+    val id: String,
+    val name: String,
+) {
+    override fun toString(): String = "Employee(id=$id)"
+}
+
 /**
  * A escala (`staff.schedule.read`; com escopo `OWN`, o servidor devolve só as do colaborador vinculado), os setores e
  * os turnos (`staff.employees.read`). Horas e datas fora do contrato são `IncompatibleResponse`, sem o valor na
@@ -84,6 +92,13 @@ class StaffFacade internal constructor(
         allPages { cursor, limit ->
             val page = executor.execute { staff.listShifts(null, cursor, limit, it.headers) }.value
             Page(page.items, page.nextCursor.valueOrNull())
+        }
+
+    /** Todos os colaboradores, em todas as páginas, na ordem do servidor. */
+    suspend fun employees(): List<Employee> =
+        allPages { cursor, limit ->
+            val page = executor.execute { staff.listEmployees(null, null, cursor, limit, it.headers) }.value
+            Page(page.items.map { Employee(it.id.toString(), it.name) }, page.nextCursor.valueOrNull())
         }
 
     private fun entryOf(it: ScheduleEntryResponse) =

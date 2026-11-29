@@ -35,7 +35,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.zeny.desktop.app.LocalWindowFrame
 import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
+import com.zeny.desktop.app.export.fileExport
 import com.zeny.desktop.app.folio.FolioPanel
 import com.zeny.desktop.app.folio.FolioState
 import com.zeny.desktop.app.folio.FolioWiring
@@ -44,6 +46,7 @@ import com.zeny.desktop.app.reception.ReservationDetailState
 import com.zeny.desktop.app.rememberFolioWiring
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.SessionUser
+import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.design.feedback.LoadingState
 
@@ -92,9 +95,15 @@ fun EndOfDayArea(
         }
 
         sessionId != null && sessionId == activeSessionId -> {
+            val window = LocalWindowFrame.current
+            val export = remember(window) { fileExport(window, "Salvar as pendências do fechamento") }
             val pending =
-                remember(source, sessionId, permissions, user) {
-                    if (PENDING_READ in permissions) EndOfDayPendingState(source, scope, permissions, user) else null
+                remember(source, sessionId, permissions, user, export) {
+                    if (PENDING_READ in permissions) {
+                        EndOfDayPendingState(source, scope, permissions, user, export)
+                    } else {
+                        null
+                    }
                 }
             DisposableEffect(pending) { onDispose { pending?.close() } }
             // Fora da casca (sem coordenador) o disparo segue sem aprovação: o servidor decide se pede.
@@ -189,6 +198,7 @@ internal fun EndOfDayPendingScreen(
                 enabled = !state.loading,
                 modifier = Modifier.testTag("eod-pending-refresh"),
             ) { Text(EndOfDayText.REFRESH) }
+            if (state.canExport) ExportBar(state)
             PendingBody(state, links)
         }
         if (detail?.openId != null) ReservationDetailPanel(detail)
@@ -196,6 +206,27 @@ internal fun EndOfDayPendingScreen(
     val shownFolio = openFolio
     if (folio != null && shownFolio != null) {
         FolioDialog(folio, shownFolio, onWritten = state::refresh) { openFolio = null }
+    }
+}
+
+/** "Salvar CSV" e "Salvar XLSX", e logo abaixo o aviso de onde o arquivo ficou ou a falha da exportação. */
+@Composable
+private fun ExportBar(state: EndOfDayPendingState) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { state.save(ExportFormat.CSV) },
+            enabled = !state.saving,
+            modifier = Modifier.testTag("eod-pending-save-csv"),
+        ) { Text(EndOfDayText.SAVE_CSV) }
+        OutlinedButton(
+            onClick = { state.save(ExportFormat.XLSX) },
+            enabled = !state.saving,
+            modifier = Modifier.testTag("eod-pending-save-xlsx"),
+        ) { Text(EndOfDayText.SAVE_XLSX) }
+    }
+    state.savedMessage?.let { Text(it, modifier = Modifier.testTag("eod-pending-saved")) }
+    state.exportError?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("eod-pending-export-error"))
     }
 }
 
