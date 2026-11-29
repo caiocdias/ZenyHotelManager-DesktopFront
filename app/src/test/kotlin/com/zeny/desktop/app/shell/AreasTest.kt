@@ -188,6 +188,15 @@ class AreasTest {
     }
 
     @Test
+    fun housekeepingConfigManageAloneOpensManagement() {
+        assertEquals(
+            listOf(Area.MANAGEMENT),
+            ids(visibleAreas(setOf("housekeeping.config.manage"), IMPLEMENTED_AREAS, devMode = false)),
+        )
+        assertTrue("housekeeping.config.manage" in Area.MANAGEMENT.permissions)
+    }
+
+    @Test
     fun eachFnrhPermissionAloneOpensManagement() {
         listOf(
             "fnrh.settings.manage",

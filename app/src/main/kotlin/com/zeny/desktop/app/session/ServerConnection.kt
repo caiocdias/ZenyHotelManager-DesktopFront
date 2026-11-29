@@ -25,6 +25,7 @@ import com.zeny.desktop.app.management.FinanceRegistrySource
 import com.zeny.desktop.app.management.FnrhSource
 import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
+import com.zeny.desktop.app.management.HousekeepingConfigSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
 import com.zeny.desktop.app.management.RateRegistrySource
@@ -82,6 +83,7 @@ import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
 import com.zeny.desktop.core.facade.CleaningType
+import com.zeny.desktop.core.facade.CleaningTypeInput
 import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.CompanyEdit
@@ -169,6 +171,8 @@ import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
+import com.zeny.desktop.core.facade.ScheduledCleaningInput
+import com.zeny.desktop.core.facade.ScheduledCleaningUpdateInput
 import com.zeny.desktop.core.facade.SeasonInput
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
@@ -209,6 +213,7 @@ import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
@@ -257,6 +262,7 @@ import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.RoutingRuleResponse
+import com.zeny.desktop.sdk.model.ScheduledCleaningResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.SessionResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
@@ -418,6 +424,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os pontos de caixa e os códigos de lançamento; `null` quando a conexão não os oferece (sem a seção). */
     fun financeRegistrySource(): FinanceRegistrySource? = null
+
+    /** Os tipos de limpeza e as faxinas programadas; `null` quando a conexão não os oferece. */
+    fun housekeepingConfigSource(): HousekeepingConfigSource? = null
 
     /** O inventário por tipo de UH (e, depois, os bloqueios de grupo); `null` quando a conexão não o oferece. */
     fun groupsSource(): GroupsSource? = null
@@ -2089,6 +2098,67 @@ class CoreConnection(
 
     /** Os pontos de caixa e os códigos de lançamento sobre `core.financeRegistry`. */
     override fun financeRegistrySource(): FinanceRegistrySource = financeRegistry
+
+    private val housekeepingConfig =
+        object : HousekeepingConfigSource {
+            private val config = core.housekeepingConfig
+
+            override suspend fun cleaningTypes(activeOnly: Boolean): List<CleaningTypeResponse> =
+                config.cleaningTypes(activeOnly)
+
+            override suspend fun cleaningType(id: String): RegistryVersion<CleaningTypeResponse> =
+                config.cleaningType(id)
+
+            override suspend fun createCleaningType(input: CleaningTypeInput): RegistryVersion<CleaningTypeResponse> =
+                config.createCleaningType(input)
+
+            override suspend fun updateCleaningType(
+                id: String,
+                etag: String,
+                input: CleaningTypeInput,
+            ): RegistryVersion<CleaningTypeResponse> = config.updateCleaningType(id, etag, input)
+
+            override suspend fun deactivateCleaningType(id: String): CleaningTypeResponse =
+                config.deactivateCleaningType(id)
+
+            override suspend fun reactivateCleaningType(id: String): CleaningTypeResponse =
+                config.reactivateCleaningType(id)
+
+            override suspend fun housekeepingTemplates(): List<ChecklistTemplateSummaryResponse> =
+                config.housekeepingTemplates()
+
+            override suspend fun roomTypes(): List<RoomTypeResponse> = core.roomRegistry.roomTypes()
+
+            override suspend fun scheduledCleanings(): List<ScheduledCleaningResponse> = config.scheduledCleanings()
+
+            override suspend fun scheduledCleaning(id: String): RegistryVersion<ScheduledCleaningResponse> =
+                config.scheduledCleaning(id)
+
+            override suspend fun createScheduledCleaning(
+                input: ScheduledCleaningInput,
+            ): RegistryVersion<ScheduledCleaningResponse> = config.createScheduledCleaning(input)
+
+            override suspend fun updateScheduledCleaning(
+                id: String,
+                etag: String,
+                input: ScheduledCleaningUpdateInput,
+            ): RegistryVersion<ScheduledCleaningResponse> = config.updateScheduledCleaning(id, etag, input)
+
+            override suspend fun deactivateScheduledCleaning(id: String): ScheduledCleaningResponse =
+                config.deactivateScheduledCleaning(id)
+
+            override suspend fun reactivateScheduledCleaning(id: String): ScheduledCleaningResponse =
+                config.reactivateScheduledCleaning(id)
+
+            override suspend fun rooms(): List<RoomResponse> = core.roomRegistry.rooms()
+
+            override suspend fun areas(): List<AreaResponse> = core.roomRegistry.areas()
+
+            override suspend fun operationalDate(): LocalDate = core.hotel.businessDate().value
+        }
+
+    /** Os tipos de limpeza e as faxinas sobre `core.housekeepingConfig` (UHs e áreas, sobre `core.roomRegistry`). */
+    override fun housekeepingConfigSource(): HousekeepingConfigSource = housekeepingConfig
 
     private val groups =
         object : GroupsSource {
