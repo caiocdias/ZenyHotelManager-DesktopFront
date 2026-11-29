@@ -91,7 +91,7 @@ class LiveReportsCheck {
                         archive.onDateText(ReportsText.date(future))
                         archive.search()
                     }
-                    awaitOn(ui) { archive.lines != null || archive.error != null }
+                    awaitOn(ui) { !archive.loading && (archive.lines != null || archive.error != null) }
                     assertNull(runBlocking(ui) { archive.error }, "o arquivo falhou")
                     assertTrue(runBlocking(ui) { archive.lines }.orEmpty().isEmpty(), "há arquivo em ${future.toApi()}")
                     println("LiveReportsCheck: painel de ${direct.businessDate.toApi()} igual à fachada; arquivo vazio")
@@ -176,7 +176,7 @@ class LiveReportsCheck {
                     assertEquals("COMPLETED", done)
                     runBlocking(ui) { archive.onDateText(ReportsText.date(date)) }
                     runBlocking(ui) { archive.search() }
-                    awaitOn(ui) { archive.lines != null || archive.error != null }
+                    awaitOn(ui) { !archive.loading && (archive.lines != null || archive.error != null) }
                     assertNull(runBlocking(ui) { archive.error }, "o arquivo falhou")
                     val line = runBlocking(ui) { archive.lines }.orEmpty().firstOrNull { it.kind == "Relatório do dia" }
                     assertNotNull(line, "o arquivo de ${date.toApi()} não lista o DAY_REPORT")

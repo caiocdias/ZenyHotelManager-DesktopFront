@@ -12,6 +12,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.LocalWindowFrame
+import com.zeny.desktop.app.export.fileExport
 import com.zeny.desktop.app.reception.PdfKind
 import com.zeny.desktop.app.reception.RegistrationCardState
 import com.zeny.desktop.app.reception.RegistrationCards
@@ -29,7 +31,6 @@ import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.facade.PdfDocument
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.types.BusinessDate
-import com.zeny.desktop.design.export.FileExport
 import com.zeny.desktop.design.input.DateInput
 import com.zeny.desktop.design.input.InputResult
 import com.zeny.desktop.design.pdf.FileDialogSaveChooser
@@ -115,12 +116,17 @@ private fun ReportsSections(
         rememberSection(key, ReportSection.MAINTENANCE in sections, PeriodReportState<MaintenanceView>::close) {
             maintenanceReportState(source, scope, today, fileExport(window, "Salvar o relatório de manutenção"))
         }
+    LaunchedEffect(today) {
+        housekeeping?.followToday(today)
+        maintenance?.followToday(today)
+    }
     val archive =
         rememberSection(key, ReportSection.ARCHIVE in sections, ArchiveState::close) {
             ArchiveState(source, scope, dayBefore(businessDate)) { id, code ->
                 archiveViewer(source, id, code, scope, window)
             }
         }
+    LaunchedEffect(businessDate) { archive?.followDefaultDate(dayBefore(businessDate)) }
     ReportTabs(sessionId, sections) { section ->
         when (section) {
             ReportSection.DAY_PANEL -> panel?.let { DayPanelScreen(it) }
@@ -175,17 +181,6 @@ private fun ReportTabs(
     }
 }
 
-/** O "Salvar como…" das exportações: o diálogo na thread de UI e a escrita no pool de E/S. */
-private fun fileExport(
-    window: Frame?,
-    title: String,
-): FileExport {
-    @Suppress("InjectDispatcher") // a escrita vai para o pool de E/S, sem injeção nesta fábrica
-    val io = Dispatchers.IO
-    val awt = Executor { EventQueue.invokeLater(it) }.asCoroutineDispatcher()
-    return FileExport(FileDialogSaveChooser(window, title), awt, io)
-}
-
 /**
  * O visualizador do PDF arquivado [fileId]: o nome sugerido é composto aqui (`relatorio-do-dia-<data>.pdf`, com a
  * data em [code]), sem o nome que o servidor mandou.
@@ -200,13 +195,7 @@ private fun archiveViewer(
     @Suppress("InjectDispatcher") // a escrita e a impressão vão para o pool de E/S, sem injeção nesta fábrica
     val io = Dispatchers.IO
     val awt = Executor { EventQueue.invokeLater(it) }.asCoroutineDispatcher()
-    val cards =
-        RegistrationCards {
-            source.archivedPdf(it).let { pdf ->
-                com.zeny.desktop.core.facade
-                    .PdfDocument(pdf.bytes, null)
-            }
-        }
+    val cards = archiveCards(source)
     return RegistrationCardState(
         source = cards,
         scope = scope,

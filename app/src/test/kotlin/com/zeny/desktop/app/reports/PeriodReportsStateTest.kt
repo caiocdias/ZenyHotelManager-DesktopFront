@@ -7,6 +7,7 @@ import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.facade.ExportRequest
 import com.zeny.desktop.core.facade.StatusCount
 import com.zeny.desktop.core.facade.VoluntaryInspections
+import com.zeny.desktop.design.export.ExportSaveResult
 import com.zeny.desktop.design.export.FileExport
 import com.zeny.desktop.design.pdf.SaveLocationChooser
 import kotlinx.coroutines.CompletableDeferred
@@ -110,6 +111,48 @@ class PeriodReportsStateTest {
         }
 
     @Test
+    fun invalidTypedDateDropsTheReadInFlight() =
+        runTest {
+            val slow = CompletableDeferred<Unit>()
+            source.periodGates += slow
+            val state = housekeepingReportState(source, backgroundScope, date(11, 28), export)
+            runCurrent()
+            state.to = "99/99/2026"
+            state.apply()
+            slow.complete(Unit)
+            runCurrent()
+
+            assertNull(state.view)
+            assertEquals(false, state.loading)
+            assertEquals(ReportsText.INVALID_DATE, state.toError)
+        }
+
+    @Test
+    fun theDefaultPeriodFollowsALaterBusinessDate() =
+        runTest {
+            val state = housekeepingReportState(source, backgroundScope, null, export)
+            runCurrent()
+            assertEquals("", state.from)
+            assertTrue(source.periodRequests.isEmpty())
+
+            state.followToday(date(11, 28))
+            runCurrent()
+            assertEquals("01/11/2026", state.from)
+            assertEquals("28/11/2026", state.to)
+            assertEquals(listOf(date(11, 1) to date(11, 28)), source.periodRequests)
+
+            state.followToday(date(12, 1))
+            runCurrent()
+            assertEquals("01/12/2026", state.from)
+
+            state.from = "05/12/2026"
+            state.followToday(date(12, 2))
+            runCurrent()
+            assertEquals("05/12/2026", state.from)
+            assertEquals(2, source.periodRequests.size)
+        }
+
+    @Test
     fun housekeepingShowsNames() =
         runTest {
             val view = assertNotNull(housekeeping().view)
@@ -158,7 +201,6 @@ class PeriodReportsStateTest {
 
             assertTrue(house.empty)
             assertTrue(maint.empty)
-            assertEquals("Nenhum dado no período.", ReportsText.NO_DATA)
         }
 
     @Test
@@ -215,7 +257,7 @@ class PeriodReportsStateTest {
             )
             assertEquals(listOf("governanca-2026-11-01-a-2026-11-28.csv"), suggested)
             assertContentEquals(source.exportBytes, Files.readAllBytes(folder.resolve("saida")))
-            assertEquals(ReportsText.saved(folder.toString()), state.savedMessage)
+            assertEquals(ExportSaveResult.Saved(folder.toString()).message, state.savedMessage)
 
             val other = maintenance()
             other.save(ExportFormat.XLSX)

@@ -122,7 +122,7 @@ class DayPanelState(
                 val file = source.export(ExportRequest.DayPanel(shown.days), format)
                 val name = "${ReportsText.DAY_PANEL_FILE_NAME}-${shown.businessDate.toApi()}.${format.extension}"
                 when (val result = target.save(file.bytes, name)) {
-                    is ExportSaveResult.Saved -> savedMessage = ReportsText.saved(result.folder)
+                    is ExportSaveResult.Saved -> savedMessage = result.message
                     is ExportSaveResult.Failed -> exportError = result.message
                     ExportSaveResult.Cancelled -> Unit
                 }

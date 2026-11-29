@@ -143,7 +143,7 @@ class EndOfDayPendingState(
                                 "${EndOfDayText.PENDING_FILE_NAME}.${format.extension}",
                             )
                     ) {
-                        is ExportSaveResult.Saved -> savedMessage = EndOfDayText.saved(result.folder)
+                        is ExportSaveResult.Saved -> savedMessage = result.message
                         is ExportSaveResult.Failed -> exportError = result.message
                         ExportSaveResult.Cancelled -> Unit
                     }

@@ -65,10 +65,12 @@ fun ArchiveScreen(state: ArchiveState) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("${line.kind} · ${line.createdAt}", modifier = Modifier.testTag("reports-archive-line-$i"))
-                        OutlinedButton(
-                            onClick = { state.open(line.fileId) },
-                            modifier = Modifier.testTag("reports-archive-open-$i"),
-                        ) { Text(ReportsText.OPEN) }
+                        if (line.canOpen) {
+                            OutlinedButton(
+                                onClick = { state.open(line.fileId) },
+                                modifier = Modifier.testTag("reports-archive-open-$i"),
+                            ) { Text(ReportsText.OPEN) }
+                        }
                     }
                 }
             }

@@ -53,9 +53,10 @@ class PeriodReportState<V : Any> internal constructor(
     private var generation = 0
     private var closed = false
     private var shown by mutableStateOf<Shown<V>?>(null)
+    private var base: BusinessDate? = today
 
     /** O texto de "De" e de "Até" (dd/mm/aaaa). */
-    var from by mutableStateOf(today?.let { DateInput.format(BusinessDate(it.value.withDayOfMonth(1))) }.orEmpty())
+    var from by mutableStateOf(monthStart(today))
     var to by mutableStateOf(today?.let(DateInput::format).orEmpty())
     var fromError by mutableStateOf<String?>(null)
         private set
@@ -90,6 +91,24 @@ class PeriodReportState<V : Any> internal constructor(
         if (today != null) apply()
     }
 
+    /**
+     * A data operacional do topo chegou ou mudou: se "De" e "Até" ainda são o período padrão (ou nenhum), passam para
+     * o novo e o relatório é lido; o que a pessoa digitou fica como está.
+     */
+    fun followToday(today: BusinessDate?) {
+        if (closed || today == null || today == base) return
+        val untouched = from == monthStart(base) && to == base?.let(DateInput::format).orEmpty()
+        base = today
+        if (untouched) {
+            from = monthStart(today)
+            to = DateInput.format(today)
+            apply()
+        }
+    }
+
+    private fun monthStart(day: BusinessDate?): String =
+        day?.let { DateInput.format(BusinessDate(it.value.withDayOfMonth(1))) }.orEmpty()
+
     /** Lê o período dos campos; uma data ilegível fica no campo e nada vai ao servidor. */
     fun apply() {
         if (closed) return
@@ -97,7 +116,14 @@ class PeriodReportState<V : Any> internal constructor(
         val end = date(to)
         fromError = if (start == null) ReportsText.INVALID_DATE else null
         toError = if (end == null) ReportsText.INVALID_DATE else null
-        if (start != null && end != null) read(start, end)
+        if (start != null && end != null) {
+            read(start, end)
+        } else {
+            generation++
+            loading = false
+            shown = null
+            error = null
+        }
     }
 
     private fun date(text: String): BusinessDate? = (DateInput.parse(text) as? InputResult.Valid)?.value
@@ -141,7 +167,7 @@ class PeriodReportState<V : Any> internal constructor(
                 val bytes = send(kind.request(current.from, current.to), format)
                 val name = "${kind.filePrefix}-${current.from.toApi()}-a-${current.to.toApi()}.${format.extension}"
                 when (val result = target.save(bytes, name)) {
-                    is ExportSaveResult.Saved -> savedMessage = ReportsText.saved(result.folder)
+                    is ExportSaveResult.Saved -> savedMessage = result.message
                     is ExportSaveResult.Failed -> exportError = result.message
                     ExportSaveResult.Cancelled -> Unit
                 }

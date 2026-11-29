@@ -106,10 +106,6 @@ object EndOfDayText {
 
     private val triggers = ExtensibleEnumLabels(mapOf("AUTOMATIC" to "Automático", "MANUAL" to "Manual"))
 
-    /** O aviso depois de salvar na [folder] escolhida: o arquivo sai do controle do app. */
-    fun saved(folder: String): String =
-        "Arquivo salvo em $folder. Ele fica fora do controle do app: guarde-o em local seguro."
-
     /** "Conta <número> · Reserva <código> · Saída: dd/MM/aaaa · Saldo: R$ …". */
     fun folio(
         number: String,

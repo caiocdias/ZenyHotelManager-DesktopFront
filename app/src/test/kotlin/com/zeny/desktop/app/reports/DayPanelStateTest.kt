@@ -3,6 +3,7 @@ package com.zeny.desktop.app.reports
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.facade.ExportRequest
+import com.zeny.desktop.design.export.ExportSaveResult
 import com.zeny.desktop.design.export.FileExport
 import com.zeny.desktop.design.pdf.SaveLocationChooser
 import kotlinx.coroutines.CompletableDeferred
@@ -125,7 +126,7 @@ class DayPanelStateTest {
             )
             assertEquals(listOf("painel-do-dia-2026-11-28.xlsx"), suggested)
             assertContentEquals(source.exportBytes, Files.readAllBytes(folder.resolve("saida")))
-            assertEquals(ReportsText.saved(folder.toString()), state.savedMessage)
+            assertEquals(ExportSaveResult.Saved(folder.toString()).message, state.savedMessage)
         }
 
     @Test

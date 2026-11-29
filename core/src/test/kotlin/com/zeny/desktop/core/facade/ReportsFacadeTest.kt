@@ -202,7 +202,7 @@ class ReportsFacadeTest {
                         val accept = if (format == ExportFormat.CSV) "text/csv" else XLSX_TYPE
                         assertEquals(accept, sent.headers[HttpHeaders.Accept])
                         if (request is ExportRequest.DayPanel) assertEquals("5", sent.url.parameters["days"])
-                        if (request is ExportRequest.Housekeeping) {
+                        if (request is ExportRequest.Housekeeping || request is ExportRequest.Maintenance) {
                             assertEquals("2026-11-01", sent.url.parameters["from"])
                             assertEquals("2026-11-07", sent.url.parameters["to"])
                         }

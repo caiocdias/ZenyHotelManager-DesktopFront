@@ -16,11 +16,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
-/** Um documento do arquivo: o tipo em pt-BR, a criação na hora local do hotel e o id para o "Abrir". */
+private const val DAY_REPORT = "DAY_REPORT"
+
+/**
+ * Um documento do arquivo: o tipo em pt-BR, a criação na hora local do hotel e o id para o "Abrir", que só existe
+ * ([canOpen]) para o relatório do dia; o tipo desconhecido é listado sem abrir.
+ */
 data class ArchiveLine(
     val fileId: String,
     val kind: String,
     val createdAt: String,
+    val canOpen: Boolean = true,
 ) {
     override fun toString(): String = "ArchiveLine(kind=$kind)"
 }
@@ -42,6 +48,7 @@ class ArchiveState(
     private var generation = 0
     private var closed = false
     private var shownDate: BusinessDate? = null
+    private var base: BusinessDate? = initial
     private var zone: ZoneId? = null
 
     var dateText by mutableStateOf(initial?.let(DateInput::format).orEmpty())
@@ -66,6 +73,21 @@ class ArchiveState(
 
     init {
         if (initial != null) read(initial)
+    }
+
+    /**
+     * A data operacional do topo chegou ou mudou: se a data dos campos ainda é a padrão (a anterior à de hoje, ou
+     * nenhuma), passa para a nova e lê; o que a pessoa digitou fica como está.
+     */
+    fun followDefaultDate(date: BusinessDate?) {
+        if (closed || date == null || date == base) return
+        val untouched = dateText == base?.let(DateInput::format).orEmpty()
+        base = date
+        if (untouched) {
+            dateText = DateInput.format(date)
+            dateError = null
+            read(date)
+        }
     }
 
     fun onDateText(text: String) {
@@ -118,6 +140,7 @@ class ArchiveState(
         val mine = ++generation
         loading = true
         error = null
+        if (date != shownDate) lines = null
         ownScope.launch {
             try {
                 val reports = source.archive(date)
@@ -131,6 +154,7 @@ class ArchiveState(
                                 it.fileId,
                                 ReportsText.archiveKind(it.kind),
                                 ReportsText.instant(it.createdAt, at),
+                                it.kind == DAY_REPORT,
                             )
                         }
                 }

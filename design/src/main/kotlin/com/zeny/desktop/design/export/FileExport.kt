@@ -12,7 +12,11 @@ import java.nio.file.Files
 sealed interface ExportSaveResult {
     data class Saved(
         val folder: String,
-    ) : ExportSaveResult
+    ) : ExportSaveResult {
+        /** O aviso para a tela: o arquivo sai do controle do app. */
+        val message: String
+            get() = "Arquivo salvo em $folder. Ele fica fora do controle do app: guarde-o em local seguro."
+    }
 
     data object Cancelled : ExportSaveResult
 
@@ -31,7 +35,11 @@ class FileExport(
     private val uiDispatcher: CoroutineDispatcher,
     private val ioDispatcher: CoroutineDispatcher,
 ) {
-    // Dois "Salvar como…" não se misturam: o segundo espera o primeiro.
+    /**
+     * Grava [bytes] no destino que o usuário escolher, sugerindo [suggestedName]. O nome não é saneado aqui: quem
+     * chama compõe um nome seguro (prefixo fixo e datas ISO), nunca um texto vindo do servidor ou do usuário.
+     * Dois "Salvar como…" não se misturam: o segundo espera o primeiro.
+     */
     suspend fun save(
         bytes: ByteArray,
         suggestedName: String,

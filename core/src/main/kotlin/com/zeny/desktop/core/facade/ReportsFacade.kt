@@ -198,10 +198,10 @@ class ReportsFacade internal constructor(
                     CompletedOrders(
                         orders = it.orders,
                         averageHours = it.averageHours.orNull(),
-                        laborCost = decimalOf(it.laborCost),
-                        partsCost = decimalOf(it.partsCost),
-                        thirdPartyCost = decimalOf(it.thirdPartyCost),
-                        totalCost = decimalOf(it.totalCost),
+                        laborCost = decimalOf(it.laborCost, COST_TEXT),
+                        partsCost = decimalOf(it.partsCost, COST_TEXT),
+                        thirdPartyCost = decimalOf(it.thirdPartyCost, COST_TEXT),
+                        totalCost = decimalOf(it.totalCost, COST_TEXT),
                     )
                 },
         )
@@ -286,7 +286,7 @@ class ReportsFacade internal constructor(
 }
 
 private fun dayOf(it: DayPanelDayResponse) =
-    DayPanelDay(dateOf(it.date), it.arrivals, it.departures, it.hosted, decimalOrNull(it.occupancy.orNull()))
+    DayPanelDay(dateOf(it.date), it.arrivals, it.departures, it.hosted, percentOrNull(it.occupancy.orNull()))
 
 private fun roomsOf(it: DayPanelRoomsResponse) =
     DayPanelRooms(
@@ -311,21 +311,27 @@ private fun cleaningTypeOf(it: CleaningTypeReportResponse) =
         it.averageMinutes.orNull(),
         it.inspections,
         it.rejections,
-        decimalOrNull(it.rejectionRate.orNull()),
+        percentOrNull(it.rejectionRate.orNull()),
     )
 
 private fun voluntaryOf(it: VoluntaryInspectionsResponse) =
-    VoluntaryInspections(it.inspections, it.rejections, decimalOrNull(it.rejectionRate.orNull()))
+    VoluntaryInspections(it.inspections, it.rejections, percentOrNull(it.rejectionRate.orNull()))
 
 private fun <T> Option<T?>.orNull(): T? = (this as? Option.Some)?.value
 
-/** Decimal do contrato: sem expoente nem sinal de mais, até 15 dígitos inteiros e 6 casas. */
-private val DECIMAL_TEXT = Regex("""^-?\d{1,15}(\.\d{1,6})?$""")
+/** Percentual do contrato (`occupancy`, `rejectionRate`): até 3 dígitos inteiros e 4 casas. */
+private val PERCENT_TEXT = Regex("""^-?\d{1,3}(\.\d{1,4})?$""")
 
-private fun decimalOrNull(text: String?): BigDecimal? = text?.let(::decimalOf)
+/** Custo do contrato: inteiros e até 2 casas. */
+private val COST_TEXT = Regex("""^-?\d+(\.\d{1,2})?$""")
 
-private fun decimalOf(text: String): BigDecimal {
-    if (!DECIMAL_TEXT.matches(text)) throw unreadable("decimal ilegível")
+private fun percentOrNull(text: String?): BigDecimal? = text?.let { decimalOf(it, PERCENT_TEXT) }
+
+private fun decimalOf(
+    text: String,
+    pattern: Regex,
+): BigDecimal {
+    if (!pattern.matches(text)) throw unreadable("decimal ilegível")
     return text.toBigDecimal()
 }
 

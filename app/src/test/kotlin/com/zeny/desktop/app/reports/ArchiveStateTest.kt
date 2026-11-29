@@ -80,7 +80,7 @@ class ArchiveStateTest {
             val state = archive()
 
             assertTrue(assertNotNull(state.lines).isEmpty())
-            assertEquals("Nenhum documento arquivado nesta data.", ReportsText.NO_ARCHIVE)
+            assertEquals(listOf(date(11, 27)), source.archiveRequests)
             assertNull(state.error)
         }
 
@@ -150,5 +150,59 @@ class ArchiveStateTest {
 
             assertTrue(assertNotNull(state.lines).isEmpty())
             assertEquals(false, state.loading)
+        }
+
+    @Test
+    fun changingTheDateClearsTheOldListWhileLoading() =
+        runTest {
+            source.archived = { listOf(archivedDayReport()) }
+            val state = archive()
+            assertEquals(1, assertNotNull(state.lines).size)
+
+            val slow = CompletableDeferred<Unit>()
+            source.archiveGates += slow
+            state.onDateText("26/11/2026")
+            state.search()
+            runCurrent()
+
+            assertNull(state.lines)
+            assertTrue(state.loading)
+            slow.complete(Unit)
+            runCurrent()
+            assertEquals(false, state.loading)
+            assertEquals(1, assertNotNull(state.lines).size)
+        }
+
+    @Test
+    fun onlyTheDayReportCanBeOpened() =
+        runTest {
+            source.archived = { listOf(archivedDayReport(), archivedDayReport("SOMETHING_NEW")) }
+            val lines = assertNotNull(archive().lines)
+
+            assertEquals(listOf(true, false), lines.map { it.canOpen })
+            assertEquals("Outro documento", lines[1].kind)
+        }
+
+    @Test
+    fun theDefaultDateFollowsALaterBusinessDate() =
+        runTest {
+            val state = archive(initial = null)
+            assertEquals("", state.dateText)
+            assertTrue(source.archiveRequests.isEmpty())
+
+            state.followDefaultDate(date(11, 27))
+            runCurrent()
+            assertEquals("27/11/2026", state.dateText)
+            assertEquals(listOf(date(11, 27)), source.archiveRequests)
+
+            state.followDefaultDate(date(11, 28))
+            runCurrent()
+            assertEquals("28/11/2026", state.dateText)
+
+            state.onDateText("01/10/2026")
+            state.followDefaultDate(date(11, 29))
+            runCurrent()
+            assertEquals("01/10/2026", state.dateText)
+            assertEquals(listOf(date(11, 27), date(11, 28)), source.archiveRequests)
         }
 }

@@ -11,10 +11,13 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.reception.PdfKind
 import com.zeny.desktop.app.reception.RegistrationCardState
 import com.zeny.desktop.app.reception.RegistrationCards
+import com.zeny.desktop.core.facade.CompletedOrders
+import com.zeny.desktop.core.facade.VoluntaryInspections
 import com.zeny.desktop.design.export.FileExport
 import com.zeny.desktop.design.pdf.SaveLocationChooser
 import com.zeny.desktop.design.theme.ZenyTheme
 import kotlinx.coroutines.Dispatchers
+import java.math.BigDecimal.ZERO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -64,6 +67,38 @@ class ReportsScreenTest {
             onNodeWithTag("reports-housekeeping-save-csv").assertTextEquals("Salvar CSV")
             onNodeWithTag("reports-maintenance-cost-3").assertTextEquals("Total: R$ 1.234,56")
             onNodeWithTag("reports-maintenance-save-xlsx").assertTextEquals("Salvar XLSX")
+        }
+
+    @Test
+    fun periodScreensShowTheEmptyState() =
+        runComposeUiTest {
+            source.housekeeping = {
+                housekeepingReportOf(
+                    attendants = emptyList(),
+                    cleaningTypes = emptyList(),
+                    voluntary = VoluntaryInspections(0, 0, null),
+                )
+            }
+            source.maintenance = {
+                maintenanceReportOf(
+                    byStatus = emptyList(),
+                    byCategory = emptyList(),
+                    completed = CompletedOrders(0, null, ZERO, ZERO, ZERO, ZERO),
+                )
+            }
+            setContent {
+                val scope = rememberCoroutineScope()
+                val housekeeping = remember { housekeepingReportState(source, scope, date(11, 28)) }
+                val maintenance = remember { maintenanceReportState(source, scope, date(11, 28)) }
+                ZenyTheme {
+                    HousekeepingReportScreen(housekeeping)
+                    MaintenanceReportScreen(maintenance)
+                }
+            }
+            waitForIdle()
+
+            onNodeWithTag("reports-housekeeping-empty").assertTextEquals("Nenhum dado no período.")
+            onNodeWithTag("reports-maintenance-empty").assertTextEquals("Nenhum dado no período.")
         }
 
     @Test

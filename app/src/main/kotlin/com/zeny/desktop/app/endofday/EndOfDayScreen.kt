@@ -37,6 +37,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.zeny.desktop.app.LocalWindowFrame
 import com.zeny.desktop.app.approval.LocalApprovalCoordinatorOrNull
+import com.zeny.desktop.app.export.fileExport
 import com.zeny.desktop.app.folio.FolioPanel
 import com.zeny.desktop.app.folio.FolioState
 import com.zeny.desktop.app.folio.FolioWiring
@@ -47,14 +48,7 @@ import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.session.SessionState
-import com.zeny.desktop.design.export.FileExport
 import com.zeny.desktop.design.feedback.LoadingState
-import com.zeny.desktop.design.pdf.FileDialogSaveChooser
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
-import java.awt.EventQueue
-import java.awt.Frame
-import java.util.concurrent.Executor
 
 private const val PENDING_READ = "reporting.pending.read"
 private const val RUNS_READ = "endofday.runs.read"
@@ -102,7 +96,7 @@ fun EndOfDayArea(
 
         sessionId != null && sessionId == activeSessionId -> {
             val window = LocalWindowFrame.current
-            val export = remember(window) { fileExport(window) }
+            val export = remember(window) { fileExport(window, "Salvar as pendências do fechamento") }
             val pending =
                 remember(source, sessionId, permissions, user, export) {
                     if (PENDING_READ in permissions) {
@@ -148,14 +142,6 @@ fun EndOfDayArea(
             }
         }
     }
-}
-
-/** O "Salvar como…" das exportações: o diálogo na thread de UI e a escrita no pool de E/S. */
-private fun fileExport(window: Frame?): FileExport {
-    @Suppress("InjectDispatcher") // a escrita vai para o pool de E/S, sem injeção nesta fábrica
-    val io = Dispatchers.IO
-    val awt = Executor { EventQueue.invokeLater(it) }.asCoroutineDispatcher()
-    return FileExport(FileDialogSaveChooser(window, "Salvar as pendências do fechamento"), awt, io)
 }
 
 @Composable
