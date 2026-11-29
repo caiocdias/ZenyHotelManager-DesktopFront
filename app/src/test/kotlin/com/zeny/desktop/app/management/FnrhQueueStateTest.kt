@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val MANAGE = setOf(FNRH_SUBMISSIONS_READ, FNRH_SUBMISSIONS_MANAGE)
@@ -142,6 +143,26 @@ class FnrhQueueStateTest {
             assertEquals(listOf(fnrhId(1)), source.retries)
             assertEquals("Operação: Check-in · Situação: Não enviada · Tentativas: 2", state.rows.single().summary)
             assertFalse(state.rows.single().canAct)
+        }
+
+    @Test
+    fun dismissAsksConfirmationCancelNeverCallsAndConfirmCallsOnce() =
+        runTest {
+            val source = FakeFnrhSource()
+            val state = state(source)
+            state.requestDismiss(fnrhId(1))
+            assertEquals(fnrhId(1), state.pendingDismissal)
+            assertTrue(source.dismissals.isEmpty())
+            state.cancelDismissal()
+            state.confirmDismissal()
+            runCurrent()
+            assertTrue(source.dismissals.isEmpty())
+            state.requestDismiss(fnrhId(1))
+            state.confirmDismissal()
+            state.confirmDismissal()
+            runCurrent()
+            assertEquals(listOf(fnrhId(1)), source.dismissals)
+            assertNull(state.pendingDismissal)
         }
 
     @Test

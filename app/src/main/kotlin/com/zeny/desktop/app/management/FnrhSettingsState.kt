@@ -81,6 +81,14 @@ class FnrhSettingsState(
     val cpfSummary: String?
         get() = readCpf()?.let(FnrhText::cpfSummary)
 
+    /** "Atual: Outro (X)" quando o servidor devolve um ambiente que este cliente não conhece. */
+    val unknownEnvironment: String?
+        get() =
+            version?.value?.environment?.takeIf { environment == null }?.let {
+                FnrhText.CURRENT_PREFIX +
+                    FnrhText.environment(it)
+            }
+
     val canSave: Boolean
         get() = canManage && !loading && !saving && version != null && confirmation == null
 
@@ -177,6 +185,7 @@ class FnrhSettingsState(
         val errors = mutableMapOf<String, String>()
         val chosen = environment
         if (chosen == null) errors[ENVIRONMENT] = FnrhText.ENVIRONMENT_REQUIRED
+        if (':' in username) errors[USERNAME] = FnrhText.USERNAME_COLON
         val cpf = cpfToSend(errors)
         fieldErrors = errors
         if (errors.isNotEmpty() || chosen == null) return null

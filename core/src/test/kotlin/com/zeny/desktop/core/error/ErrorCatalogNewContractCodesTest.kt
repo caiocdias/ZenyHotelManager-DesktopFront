@@ -38,6 +38,11 @@ class ErrorCatalogNewContractCodesTest {
     private fun msg(code: String) = assertNotNull(ErrorCatalog.message(code), "sem mensagem para $code")
 
     @Test
+    fun fnrhUsernameInvalidHasAPortugueseMessage() {
+        assertEquals("O usuário da FNRH não pode ter dois-pontos (:).", msg("FNRH_USERNAME_INVALID"))
+    }
+
+    @Test
     fun everyNewCodeIsInTheContract() {
         val contract = ContractErrorCodes.all().toSet()
         assertEquals(24, newCodes.size)

@@ -83,7 +83,7 @@ object AuditValues {
         ) {
             for ((key, value) in obj) {
                 if (truncated) return
-                val name = key.take(MAX_KEY)
+                val name = key.cutAt(MAX_KEY)
                 visit(if (path.isEmpty()) name else "$path.$name", value, depth + 1)
             }
         }
@@ -135,6 +135,13 @@ object AuditValues {
             }
         }
 
-        private fun String.cut(): String = if (length > MAX_TEXT) take(MAX_TEXT) + "…" else this
+        private fun String.cut(): String = if (length > MAX_TEXT) cutAt(MAX_TEXT) + "…" else this
+
+        /** Os primeiros [max] caracteres, sem deixar a metade de um par surrogate (emoji) no fim. */
+        private fun String.cutAt(max: Int): String {
+            if (length <= max) return this
+            val end = if (this[max - 1].isHighSurrogate()) max - 1 else max
+            return substring(0, end)
+        }
     }
 }

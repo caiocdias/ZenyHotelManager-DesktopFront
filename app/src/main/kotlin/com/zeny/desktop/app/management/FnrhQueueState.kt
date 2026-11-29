@@ -76,6 +76,10 @@ class FnrhQueueState(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** O envio cujo descarte espera a confirmação. */
+    var pendingDismissal by mutableStateOf<String?>(null)
+        private set
+
     /** O aviso da última ação recusada (por exemplo, o `409`). */
     var notice by mutableStateOf<String?>(null)
         private set
@@ -112,6 +116,25 @@ class FnrhQueueState(
 
     /** Devolve o envio à fila de envio. */
     fun retry(id: String) = act(id) { source.retry(id) }
+
+    /** Pede a confirmação de descartar: o descarte é terminal. A tela chama este; [dismiss] age direto. */
+    fun requestDismiss(id: String) {
+        val allowed = canManage && !closed && rows.any { it.id == id && it.canAct }
+        if (!allowed) return
+        notice = null
+        pendingDismissal = id
+    }
+
+    fun cancelDismissal() {
+        pendingDismissal = null
+    }
+
+    /** Descarta o envio que a pessoa confirmou. */
+    fun confirmDismissal() {
+        val id = pendingDismissal ?: return
+        pendingDismissal = null
+        dismiss(id)
+    }
 
     /** Descarta o envio. */
     fun dismiss(id: String) = act(id) { source.dismiss(id) }

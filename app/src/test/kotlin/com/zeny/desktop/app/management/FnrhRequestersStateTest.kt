@@ -37,6 +37,18 @@ class FnrhRequestersStateTest {
         }
 
     @Test
+    fun namesUnavailableWithoutUsersReadIsNotShownAsRemoved() =
+        runTest {
+            val source = FakeFnrhSource()
+            source.namesFailure = ApiError.Problem(403, "ACCESS_DENIED", null, emptyList())
+            val state = state(source)
+            assertEquals(
+                listOf("Usuário (nome indisponível)", "Usuário (nome indisponível)"),
+                state.rows.map { it.name },
+            )
+        }
+
+    @Test
     fun setRequesterSendsDigitsAndClearsTheField() =
         runTest {
             val source = FakeFnrhSource(requesters = emptyList())
@@ -64,6 +76,9 @@ class FnrhRequestersStateTest {
             assertTrue(source.setRequesters.isEmpty())
             state.cpf = "123"
             state.set()
+            runCurrent()
+            assertNotNull(state.fieldErrors["cpf"])
+            assertEquals(FnrhText.INVALID_CPF, state.fieldErrors["cpf"])
             assertTrue(source.setRequesters.isEmpty())
             state.cpf = "52998224725"
             state.selectedUser = null

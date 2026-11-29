@@ -61,8 +61,9 @@ private enum class ManagementSection(
  * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"), e a seção "Perfis de acesso", com
  * `iam.roles.read`, e a seção "Usuários", com `iam.users.read`, e a seção "Financeiro", com `billing.codes.read` ou
  * `billing.cashpoints.manage` (abas "Caixas" e "Códigos"), e a seção "Grupos", com `reservations.blocks.read` ou
- * `reservations.availability.read` (aba "Inventário"), e a seção "FNRH", com `fnrh.submissions.read` ou
- * `fnrh.settings.manage` (aba "Fila de envio"), e a seção "Auditoria", com `audit.read`; a escolha da seção
+ * `reservations.availability.read` (aba "Inventário"), e a seção "FNRH", com `fnrh.submissions.read`,
+ * `fnrh.settings.manage` ou `fnrh.domains.read` (abas "Fila de envio", "Configuração", "Solicitantes" e
+ * "Domínios"), e a seção "Auditoria", com `audit.read`; a escolha da seção
  * mostra só as que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e
  * fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o
  * quadro fica vazio; sem nenhuma porta, só o aviso; sem nenhuma leitura, `NO_SECTION`.

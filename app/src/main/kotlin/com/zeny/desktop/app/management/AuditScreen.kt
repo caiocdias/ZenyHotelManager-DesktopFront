@@ -62,7 +62,9 @@ internal fun AuditScreen(state: AuditState) {
         }
         state.rows.forEach { Entry(state, it) }
         if (state.loading) LoadingState()
-        if (!state.loading && state.error == null && state.rows.isEmpty()) EmptyState(AuditText.EMPTY)
+        if (!state.loading && state.error == null && state.rows.isEmpty()) {
+            EmptyState(if (state.hasMore) AuditText.EMPTY_PAGE else AuditText.EMPTY)
+        }
         if (state.hasMore && !state.loading) {
             OutlinedButton(onClick = state::loadMore, modifier = Modifier.testTag("$TAG-more")) {
                 Text(AuditText.LOAD_MORE)

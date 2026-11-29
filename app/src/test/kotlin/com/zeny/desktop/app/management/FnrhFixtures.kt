@@ -157,6 +157,7 @@ internal class FakeFnrhSource(
     val setRequesters = mutableListOf<Pair<String, String>>()
     val deactivations = mutableListOf<String>()
     var requesterFailure: Exception? = null
+    var namesFailure: Exception? = null
     var domainValues: Map<String, List<FnrhDomainValueResponse>> = emptyMap()
     var refresh: FnrhDomainsRefreshResponse = fnrhRefresh("transport-modes" to 3)
     var refreshFailure: Exception? = null
@@ -226,7 +227,7 @@ internal class FakeFnrhSource(
     override suspend fun users(): List<UserResponse> = users
 
     override suspend fun userNames(): UserNames =
-        UserNames::class.java
+        namesFailure?.let { throw it } ?: UserNames::class.java
             .getDeclaredConstructor(Map::class.java)
             .apply { isAccessible = true }
             .newInstance(users.associate { it.id.toString() to it.name })

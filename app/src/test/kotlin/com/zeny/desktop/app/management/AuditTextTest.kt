@@ -38,5 +38,9 @@ class AuditTextTest {
     fun entityTypesHaveLabelsAndUnknownIsOther() {
         assertEquals("Usuário", AuditText.entityType("iam.user"))
         assertEquals("Outro (foo.bar)", AuditText.entityType("foo.bar"))
+        assertEquals("Configuração da FNRH", AuditText.entityType("fnrh.settings"))
+        assertEquals("Envio à FNRH", AuditText.entityType("fnrh.submission"))
+        assertEquals("Sessão de usuário", AuditText.entityType("iam.session"))
+        assertEquals("Dia operacional", AuditText.entityType("hotel.business-day"))
     }
 }

@@ -45,6 +45,7 @@ enum class Area(
             "reservations.inventory.manage",
             "audit.read",
             "fnrh.settings.manage",
+            "fnrh.domains.read",
             "fnrh.submissions.read",
             "fnrh.submissions.manage",
         ),

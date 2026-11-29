@@ -189,7 +189,12 @@ class AreasTest {
 
     @Test
     fun eachFnrhPermissionAloneOpensManagement() {
-        listOf("fnrh.settings.manage", "fnrh.submissions.read", "fnrh.submissions.manage").forEach {
+        listOf(
+            "fnrh.settings.manage",
+            "fnrh.submissions.read",
+            "fnrh.submissions.manage",
+            "fnrh.domains.read",
+        ).forEach {
             assertEquals(
                 listOf(Area.MANAGEMENT),
                 ids(visibleAreas(setOf(it), IMPLEMENTED_AREAS, devMode = false)),

@@ -100,6 +100,27 @@ class FnrhSettingsStateTest {
         }
 
     @Test
+    fun usernameWithColonIsRefusedWithoutNetwork() =
+        runTest {
+            val source = FakeFnrhSource()
+            val state = state(source)
+            state.username = "ho:tel"
+            state.removeDefaultCpf = true
+            saved(state)
+            assertEquals(FnrhText.USERNAME_COLON, state.fieldErrors["username"])
+            assertTrue(source.updates.isEmpty())
+        }
+
+    @Test
+    fun unknownEnvironmentIsShownAsCurrentOther() =
+        runTest {
+            val state = state(FakeFnrhSource(settings = fnrhSettings(environment = "STAGING")))
+            assertNull(state.environment)
+            assertEquals("Atual: Outro (STAGING)", state.unknownEnvironment)
+            assertNull(state(FakeFnrhSource()).unknownEnvironment)
+        }
+
+    @Test
     fun invalidTypedCpfIsRefusedWithoutNetwork() =
         runTest {
             val source = FakeFnrhSource()
@@ -287,6 +308,8 @@ class FnrhSettingsStateTest {
             val state = state(source)
             state.requestClear()
             assertEquals(FnrhConfirmation.CLEAR, state.confirmation)
+            assertTrue("CPF solicitante padrão" in FnrhText.CLEAR_WARNING)
+            assertTrue("CPFs por usuário ficam" in FnrhText.CLEAR_WARNING)
             assertTrue(source.clears.isEmpty())
             state.cancel()
             assertTrue(source.clears.isEmpty())

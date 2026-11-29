@@ -84,6 +84,7 @@ private fun SettingsForm(state: FnrhSettingsState) {
             )
         }
         EnvironmentChoice(state, editable)
+        state.unknownEnvironment?.let { Text(it, modifier = Modifier.testTag("$TAG-environment-current")) }
         state.fieldErrors["environment"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Field("username", FnrhText.USERNAME, state.username, state.fieldErrors["username"], editable, null) {
             state.username = it

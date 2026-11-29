@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.reception.ReservationDetailPanel
 import com.zeny.desktop.app.reception.ReservationDetailState
 import com.zeny.desktop.core.facade.FnrhSubmissionStatus
+import com.zeny.desktop.design.feedback.ConfirmDialog
 import com.zeny.desktop.design.feedback.EmptyState
 import com.zeny.desktop.design.feedback.LoadingState
 
@@ -61,6 +62,16 @@ internal fun FnrhQueueScreen(
             }
         }
         if (detail?.openId != null) ReservationDetailPanel(detail)
+    }
+    if (state.pendingDismissal != null) {
+        ConfirmDialog(
+            title = FnrhText.DISMISS,
+            message = FnrhText.DISMISS_WARNING,
+            confirmLabel = FnrhText.DISMISS,
+            destructive = true,
+            onConfirm = state::confirmDismissal,
+            onDismiss = state::cancelDismissal,
+        )
     }
 }
 
@@ -132,7 +143,7 @@ private fun Submission(
                     Text(FnrhText.RETRY)
                 }
                 OutlinedButton(
-                    onClick = { state.dismiss(row.id) },
+                    onClick = { state.requestDismiss(row.id) },
                     modifier = Modifier.testTag("$TAG-dismiss-${row.id}"),
                 ) { Text(FnrhText.DISMISS) }
             }

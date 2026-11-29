@@ -12,7 +12,6 @@ import java.time.ZoneId
 object FnrhText {
     const val SECTION_FNRH = "FNRH"
     const val UNAVAILABLE = "FNRH indisponível nesta conexão."
-    const val NO_TAB = "Nenhuma aba da FNRH disponível para o seu perfil."
     const val TAB_QUEUE = "Fila de envio"
     const val ALL_STATUSES = "Todas"
     const val EMPTY = "Nenhum envio à FNRH nesta situação."
@@ -34,17 +33,21 @@ object FnrhText {
     const val PASSWORD_UNSET = "Senha não configurada"
     const val ENABLE_WARNING = "Ao ligar, todos os envios acumulados na fila serão enviados à FNRH"
     const val CLEAR_WARNING =
-        "Limpar a credencial apaga o usuário e a senha do Serpro e desliga a integração. Os envios ficam na fila."
+        "Limpar a credencial apaga o usuário, a senha do Serpro e o CPF solicitante padrão e desliga a integração. " +
+            "O ambiente e os CPFs por usuário ficam, e os envios ficam na fila."
     const val SETTINGS_CHANGED = "A configuração mudou; relida."
     const val SETTINGS_SAVED = "Configuração gravada."
-    const val CREDENTIAL_CLEARED = "Credencial removida; a integração está desligada."
+    const val CREDENTIAL_CLEARED = "Credencial e CPF padrão removidos; a integração está desligada."
     const val RETYPE_OR_REMOVE_CPF =
         "O CPF padrão gravado não pode ser reenviado: digite-o de novo ou marque “Remover o CPF padrão”."
     const val INVALID_CPF = "Informe um CPF válido (11 dígitos, com ou sem pontuação)."
+    const val USERNAME_COLON = "O usuário do Serpro não pode ter dois-pontos (:)."
     const val ENVIRONMENT_REQUIRED = "Escolha o ambiente."
     const val USER_REQUIRED = "Escolha o usuário."
     const val REQUESTER_SAVED = "CPF do solicitante gravado."
     const val REQUESTER_DEACTIVATED = "CPF do solicitante desativado."
+    const val DISMISS_WARNING =
+        "O envio não será mais tentado e deixa de segurar os envios seguintes da reserva. Descartar não pode ser desfeito."
     const val DEACTIVATE_WARNING = "Desativar apaga o CPF deste usuário. Confirmar?"
     const val CLEAR = "Limpar credencial"
     const val SAVE = "Gravar"
@@ -57,6 +60,7 @@ object FnrhText {
     const val DEFAULT_CPF = "CPF solicitante padrão"
     const val CPF = "CPF"
     const val REMOVE_DEFAULT_CPF = "Remover o CPF padrão"
+    const val CURRENT_PREFIX = "Atual: "
     const val ENABLED = "Integração ligada"
     const val NO_REQUESTERS = "Nenhum CPF de solicitante cadastrado."
     const val DEFINE_REQUESTER = "Definir ou trocar o CPF de um usuário"

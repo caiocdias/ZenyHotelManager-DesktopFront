@@ -72,6 +72,7 @@ class AuditStateTest {
             assertNotNull(state.toError)
             state.onToText("xx")
             state.search()
+            runCurrent()
             assertNotNull(state.toError)
             assertEquals(before, source.reads)
         }
@@ -132,7 +133,7 @@ class AuditStateTest {
     fun documentRevealShowsMaskedValues() =
         runTest {
             val entry =
-                auditEntry(1, action = "guests.documents.reveal", after = """{"number":"***","type":"CPF"}""")
+                auditEntry(1, action = "guests.guest-document.reveal", after = """{"number":"***","type":"CPF"}""")
             val state = state(FakeAuditSource(pages = listOf(AuditPage(listOf(entry), null))))
             assertEquals("Revelação de documento", state.rows.single().action)
             state.select(state.rows.single())
@@ -151,5 +152,12 @@ class AuditStateTest {
             val state = state(source)
             assertNotNull(state.error)
             assertTrue(state.rows.isEmpty())
+            val reads = source.reads
+            source.failure = null
+            state.search()
+            runCurrent()
+            assertNull(state.error)
+            assertEquals(1, state.rows.size)
+            assertEquals(reads + 1, source.reads)
         }
 }

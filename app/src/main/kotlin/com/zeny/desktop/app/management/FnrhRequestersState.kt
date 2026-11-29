@@ -85,7 +85,14 @@ class FnrhRequestersState(
                 rows =
                     read.map {
                         val id = it.userId.toString()
-                        FnrhRequesterRow(id, names?.nameOf(id) ?: AuditText.REMOVED_USER, it.cpf)
+                        FnrhRequesterRow(
+                            id,
+                            when {
+                                names == null -> AuditText.UNKNOWN_USER
+                                else -> names.nameOf(id) ?: AuditText.REMOVED_USER
+                            },
+                            it.cpf,
+                        )
                     }
                 users = all.filter { it.active }.map { FnrhUserOption(it.id.toString(), it.name) }
             } catch (

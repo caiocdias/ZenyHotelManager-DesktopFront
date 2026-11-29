@@ -74,10 +74,14 @@ private val ENTITY_LABELS =
         "iam.user" to "Usuário",
         "iam.role" to "Perfil de acesso",
         "iam.approval" to "Aprovação",
+        "iam.session" to "Sessão de usuário",
+        "hotel.business-day" to "Dia operacional",
         "hotel.hotel" to "Hotel",
         "hotel.policy" to "Políticas do hotel",
         "hotel.tax-settings" to "Taxas do hotel",
         "hotel.operational-settings" to "Parâmetros do hotel",
+        "fnrh.settings" to "Configuração da FNRH",
+        "fnrh.submission" to "Envio à FNRH",
         "fnrh.requester" to "CPF solicitante da FNRH",
         "fnrh.domains" to "Domínios da FNRH",
         "guests.guest" to "Hóspede",
@@ -107,6 +111,7 @@ private val ENTITY_TYPE_LABELS = ExtensibleEnumLabels(ENTITY_LABELS)
 object AuditText {
     const val SECTION_AUDIT = "Auditoria"
     const val UNAVAILABLE = "Auditoria indisponível nesta conexão."
+    const val EMPTY_PAGE = "Nenhuma entrada do sistema nesta página; carregue mais."
     const val EMPTY = "Nenhuma entrada na trilha para este filtro."
     const val FROM = "De (dd/mm/aaaa)"
     const val TO = "Até (dd/mm/aaaa)"
