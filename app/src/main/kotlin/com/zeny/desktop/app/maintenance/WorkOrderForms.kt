@@ -136,20 +136,22 @@ private fun EditDue(
     form: WorkOrderEditFormState,
     enabled: Boolean,
 ) {
+    val suffix = if (form.dueEditable) "" else " ${MaintenanceText.UTC}"
+    if (!form.dueEditable) Text(MaintenanceText.NO_ZONE_FIELD, Modifier.testTag("mt-edit-due-no-zone"))
     OutlinedTextField(
         value = form.dueDate,
         onValueChange = { form.dueDate = it },
-        label = { Text(MaintenanceText.DUE_DATE) },
-        enabled = enabled,
+        label = { Text(MaintenanceText.DUE_DATE + suffix) },
+        enabled = enabled && form.dueEditable,
         modifier = Modifier.fillMaxWidth().testTag("mt-edit-due-date"),
     )
     OutlinedTextField(
         value = form.dueTime,
         onValueChange = { form.dueTime = it },
-        label = { Text(MaintenanceText.DUE_TIME) },
+        label = { Text(MaintenanceText.DUE_TIME + suffix) },
         isError = form.fieldErrors[DUE_FIELD] != null,
         supportingText = { form.fieldErrors[DUE_FIELD]?.let { Text(it, Modifier.testTag("mt-edit-due-error")) } },
-        enabled = enabled,
+        enabled = enabled && form.dueEditable,
         modifier = Modifier.fillMaxWidth().testTag("mt-edit-due-time"),
     )
 }

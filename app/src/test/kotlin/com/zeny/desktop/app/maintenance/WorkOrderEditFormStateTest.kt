@@ -232,4 +232,31 @@ class WorkOrderEditFormStateTest {
             assertFalse(checkNotNull(detail(workOrder(status = "ON_FIRE")).edit).offered)
             assertFalse(checkNotNull(detail(workOrder(category = "NEW_KIND")).edit).offered)
         }
+
+    @Test
+    fun withoutTheHotelZoneTheDueIsShownInUtcAndCannotBeEdited() =
+        runTest {
+            source.orders[WO_A] = WorkOrderVersion(full(), "v1")
+            val state =
+                WorkOrderDetailState(
+                    source,
+                    backgroundScope,
+                    MT_MANAGER,
+                    WO_A,
+                    WorkOrderLabels(),
+                    AuthorNames(source, MT_MANAGER, null),
+                    { it.run(null) },
+                ) {}.also { runCurrent() }
+            val form = checkNotNull(state.edit)
+            form.open()
+
+            assertFalse(form.dueEditable)
+            assertEquals("25/11/2026", form.dueDate)
+            assertEquals("15:30", form.dueTime)
+            assertTrue(checkNotNull(state.view).lines.contains("Prazo: 25/11/2026 15:30 UTC"))
+            form.dueDate = ""
+            form.dueTime = ""
+            save(form)
+            assertEquals(FieldChange.Unchanged, source.edits.single().dueAt)
+        }
 }

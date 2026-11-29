@@ -56,9 +56,13 @@ class WorkOrderBlockState internal constructor(
     /** A pergunta da confirmação: a UH, o tipo e o período digitados. */
     val summary: String
         get() {
-            val order = detail.version?.order
-            val room = order?.let { labels.location(it) }.orEmpty()
-            return "Bloquear $room como ${MaintenanceText.blockKind(kind.name)} de $startsOn a $endsOn?"
+            val number = detail.version?.order?.let { labels.roomNumber(it) }
+            val kindText = MaintenanceText.blockKind(kind.name)
+            return if (number == null) {
+                "${MaintenanceText.NO_ROOM_NUMBER} Bloquear como $kindText de $startsOn a $endsOn?"
+            } else {
+                "Bloquear ${MaintenanceText.ROOM} $number como $kindText de $startsOn a $endsOn?"
+            }
         }
 
     /** Abre com "Fora de ordem" e o período na data operacional do hotel (sem a leitura, os campos ficam vazios). */

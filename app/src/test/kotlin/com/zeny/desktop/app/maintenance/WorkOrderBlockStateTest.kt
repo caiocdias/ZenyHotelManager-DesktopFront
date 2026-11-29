@@ -164,4 +164,27 @@ class WorkOrderBlockStateTest {
             assertEquals("22/11/2026", block.endsOn)
             assertTrue(block.visible)
         }
+
+    @Test
+    fun summaryNeverShowsAnUnconfirmedRoomAsIfItWereKnown() =
+        runTest {
+            source.orders[WO_A] = versionOf()
+            val state =
+                WorkOrderDetailState(
+                    source,
+                    backgroundScope,
+                    MT_MAINTENANCE,
+                    WO_A,
+                    WorkOrderLabels(),
+                    AuthorNames(source, MT_MAINTENANCE, null),
+                    { it.run(null) },
+                ) {}.also { runCurrent() }
+            val block = checkNotNull(state.block)
+            block.open()
+            runCurrent()
+
+            assertTrue(block.summary.startsWith(MaintenanceText.NO_ROOM_NUMBER))
+            assertFalse(block.summary.contains("UH —"))
+            assertTrue(block.summary.contains("20/11/2026"))
+        }
 }

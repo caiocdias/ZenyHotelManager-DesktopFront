@@ -17,6 +17,7 @@ import de.quati.kotlin.util.Option
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 private const val MAX_DESCRIPTION = 2000
@@ -64,6 +65,9 @@ class WorkOrderEditFormState internal constructor(
         private set
     private var costErrors by mutableStateOf<Map<CostField, String>>(emptyMap())
 
+    /** O prazo só se edita com o fuso do hotel lido; sem ele, os campos mostram o prazo lido em UTC, desabilitados. */
+    val dueEditable: Boolean get() = labels.zone != null
+
     /** "Editar" aparece: quem gere, com a ordem lida, situação viva e categoria e prioridade conhecidas. */
     val offered: Boolean
         get() {
@@ -91,7 +95,7 @@ class WorkOrderEditFormState internal constructor(
         laborCost = costText(read.laborCost)
         partsCost = costText(read.partsCost)
         thirdPartyCost = costText(read.thirdPartyCost)
-        originalDue = dueTexts(read.dueAt.textOrNull(), labels.zone)
+        originalDue = dueTexts(read.dueAt.textOrNull(), labels.zone ?: ZoneOffset.UTC)
         dueDate = originalDue.first
         dueTime = originalDue.second
         fieldErrors = emptyMap()
@@ -209,7 +213,7 @@ class WorkOrderEditFormState internal constructor(
     private fun dueChange(errors: MutableMap<String, String>): FieldChange<Instant> {
         val shown = dueDate.trim() to dueTime.trim()
         return when {
-            shown == originalDue -> {
+            !dueEditable || shown == originalDue -> {
                 FieldChange.Unchanged
             }
 

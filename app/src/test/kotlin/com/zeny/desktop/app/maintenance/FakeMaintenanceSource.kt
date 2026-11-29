@@ -269,7 +269,10 @@ internal class FakeMaintenanceSource : MaintenanceSource {
         return withAttachments(current, current.order.attachments.filter { it.id.toString() != fileId })
     }
 
-    override suspend fun download(fileId: String): AttachmentContent = downloadContent
+    override suspend fun download(
+        fileId: String,
+        purpose: WorkOrderFilePurpose,
+    ): AttachmentContent = downloadContent
 
     private fun withAttachments(
         current: WorkOrderVersion,

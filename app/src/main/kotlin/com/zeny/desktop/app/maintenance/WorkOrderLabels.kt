@@ -62,6 +62,9 @@ class WorkOrderLabels {
                 .sortedWith(compareBy(collator) { it.label })
         }
 
+    /** O número da UH da ordem, ou `null` sem UH ou sem a leitura dos números. */
+    fun roomNumber(order: WorkOrderResponse): String? = order.roomIdText()?.let { roomNumbers?.get(it) }
+
     /** "UH 101", o nome da área, ou "—" (a UH ou a área sem nome lido: "UH —", "Área —"; sem local: "—"). */
     fun location(order: WorkOrderResponse): String {
         val room = order.roomIdText()

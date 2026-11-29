@@ -204,7 +204,9 @@ class WorkOrderDetailState(
         }
 
     /** Pode registrar observação: com `.request` ou `.manage`, com a versão lida e fora de voo. */
-    val canNote: Boolean get() = canWriteNote && !writing && version != null
+    val canNote: Boolean get() =
+        canWriteNote && !writing &&
+            version?.let { actionsFor(it.order.status).isNotEmpty() } == true
 
     val view: WorkOrderDetailView?
         get() = version?.order?.let(::viewOf)
@@ -316,13 +318,14 @@ class WorkOrderDetailState(
     /**
      * Uma escrita por vez, com a versão lida; [write] devolve a ordem escrita, ou `null` quando nada foi feito (a
      * aprovação cancelada). O resultado vira a versão, avisa a lista e roda [onDone]; a recusa segue [refused].
+     * Devolve se a escrita começou: `false` com a ordem relendo, outra escrita em voo ou o detalhe fechado.
      */
     internal fun send(
         write: suspend (WorkOrderVersion) -> WorkOrderVersion?,
         onDone: () -> Unit = {},
-    ) {
+    ): Boolean {
         val current = version
-        if (closed || writing || current == null) return
+        if (closed || writing || current == null) return false
         writing = true
         notice = null
         ownScope.launch {
@@ -346,6 +349,7 @@ class WorkOrderDetailState(
                 writing = false
             }
         }
+        return true
     }
 
     private fun shown(read: WorkOrderVersion) {
@@ -461,7 +465,7 @@ class WorkOrderDetailState(
                 add("${MaintenanceText.ORIGIN}: ${MaintenanceText.origin(order.origin)}")
                 add("${MaintenanceText.LOCATION}: ${labels.location(order)}")
                 add("${MaintenanceText.ASSIGNEE}: ${labels.assignee(order)}")
-                order.dueAt.text()?.let { add("${MaintenanceText.DUE}: ${instantText(it, zone)}") }
+                order.dueAt.text()?.let { add("${MaintenanceText.DUE}: ${dueText(it, zone)}") }
                 add("Aberta em: ${instantText(order.openedAt, zone)}")
                 add("${MaintenanceText.LABOR_COST}: ${moneyText(order.laborCost)}")
                 add("${MaintenanceText.PARTS_COST}: ${moneyText(order.partsCost)}")
@@ -493,6 +497,19 @@ private fun instantText(
         HousekeepingText.instant(Instant.parse(text), zone)
     } catch (_: DateTimeParseException) {
         MaintenanceText.NO_LABEL
+    }
+
+/** O prazo no fuso do hotel; sem o fuso lido, em UTC com o rótulo "UTC" (nunca o fuso da JVM). */
+private fun dueText(
+    text: String,
+    zone: java.time.ZoneId?,
+): String =
+    if (zone != null) {
+        instantText(text, zone)
+    } else {
+        instantText(text, java.time.ZoneOffset.UTC)
+            .takeUnless { it == MaintenanceText.NO_LABEL }
+            ?.let { "$it ${MaintenanceText.UTC}" } ?: MaintenanceText.NO_LABEL
     }
 
 /** O custo do contrato (`12.50`) como o `MoneyInput` o lê (`12,50`), para o campo; ilegível, vazio. */

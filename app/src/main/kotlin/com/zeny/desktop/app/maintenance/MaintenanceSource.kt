@@ -10,6 +10,7 @@ import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.Employee
 import com.zeny.desktop.core.facade.WorkOrderCompletion
 import com.zeny.desktop.core.facade.WorkOrderEdit
+import com.zeny.desktop.core.facade.WorkOrderFilePurpose
 import com.zeny.desktop.core.facade.WorkOrderFilter
 import com.zeny.desktop.core.facade.WorkOrderOpenInput
 import com.zeny.desktop.core.facade.WorkOrderUpload
@@ -91,7 +92,11 @@ interface MaintenanceSource : UserNamesSource {
         fileId: String,
     ): WorkOrderVersion
 
-    suspend fun download(fileId: String): AttachmentContent
+    /** Só a foto aceita a URL direta ao armazenamento; o documento vai só pelo token na origem do servidor. */
+    suspend fun download(
+        fileId: String,
+        purpose: WorkOrderFilePurpose,
+    ): AttachmentContent
 
     suspend fun employees(): List<Employee>
 

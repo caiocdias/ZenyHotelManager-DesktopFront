@@ -203,4 +203,26 @@ class WorkOrderAttachmentsStateTest {
             assertFalse(noTools.canAttach)
             assertTrue(checkNotNull(detail().attachments).canAttach)
         }
+
+    @Test
+    fun finalOrdersTakeNeitherAttachmentsNorNotes() =
+        runTest {
+            source.orders[WO_A] = versionOf(workOrder(status = "DONE"))
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val state =
+                WorkOrderDetailState(
+                    source,
+                    backgroundScope,
+                    MT_MANAGER,
+                    WO_A,
+                    WorkOrderLabels(),
+                    AuthorNames(source, MT_MANAGER, null),
+                    { it.run(null) },
+                    GuestFileTools(chooser, { null }, dispatcher, dispatcher),
+                ) {}.also { runCurrent() }
+
+            assertFalse(state.attachments.canAttach)
+            assertFalse(state.attachments.canRemove)
+            assertFalse(state.canNote)
+        }
 }

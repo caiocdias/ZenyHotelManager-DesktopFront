@@ -24,6 +24,7 @@ import com.zeny.desktop.design.approval.ApprovalDialogModel
 import com.zeny.desktop.design.pdf.OpenFileChooser
 import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse.Occupancy
+import com.zeny.desktop.sdk.model.WorkOrderResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -122,7 +123,7 @@ class LiveWorkOrdersCheck {
             }
         }
 
-    @Suppress("LongMethod") // um roteiro só: abrir, agir, bloquear, anexar, concluir e limpar, na ordem do critério
+    @Suppress("LongMethod", "CyclomaticComplexMethod") // um roteiro só, na ordem do critério de aceite
     private fun run(
         ui: CoroutineDispatcher,
         scope: CoroutineScope,
@@ -140,6 +141,8 @@ class LiveWorkOrdersCheck {
         val approvals = runBlocking(ui) { ApprovalCoordinator(admin.connection::grant, emptyFlow(), scope) }
         val approve: ApproveWorkOrder = { approvals.run(it) }
         val answering = answerApprovals(scope, approvals)
+        var failed: Throwable? = null
+        var pendingProblem: IllegalStateException? = null
         val map = runBlocking(ui) { RoomMapState(checkNotNull(housekeeper.connection.roomsSource()), scope) }
         try {
             assertTrue(MT_MANAGE in admin.me.permissions, "o administrador não gere a manutenção")
@@ -262,10 +265,20 @@ class LiveWorkOrdersCheck {
             )
             println("LiveWorkOrdersCheck: OS $number concluída, UH ${room.number} Suja e sem OOO")
             runBlocking(ui) { orders.close() }
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,
+        ) {
+            failed = failure
+            throw failure
         } finally {
-            runCatching {
-                cleanUp(admin, approve)
-            }.exceptionOrNull()?.let { println("LiveWorkOrdersCheck: limpeza falhou: ${it::class.simpleName}") }
+            val left = runCatching { cleanUp(admin, approve) }
+            val problem =
+                left.exceptionOrNull()?.let { IllegalStateException("a limpeza falhou: ${it::class.simpleName}") }
+                    ?: left.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
+                        IllegalStateException("sobraram OS vivas ou com OOO da verificação: $it")
+                    }
+            if (problem != null) failed?.addSuppressed(problem)
+            if (problem != null && failed == null) pendingProblem = problem
             answering.cancel()
             runBlocking(ui) {
                 approvals.close()
@@ -273,6 +286,7 @@ class LiveWorkOrdersCheck {
             }
             folder.toFile().deleteRecursively()
         }
+        pendingProblem?.let { throw it }
     }
 
     /** A Recepcionista abre a OS na UH [roomId]; devolve o número, já conferido. */
@@ -391,33 +405,60 @@ class LiveWorkOrdersCheck {
         detail: WorkOrderDetailState,
     ): String? = runBlocking(ui) { detail.version?.order?.status }
 
-    /** Conclui a OS de UH que ficou com bloqueio e cancela as demais com a descrição desta verificação, ainda vivas. */
+    /**
+     * Conclui a OS de UH que ficou com bloqueio (iniciando ou retomando antes: concluir só vale em andamento) e cancela
+     * as demais com a descrição desta verificação, ainda vivas; cada OS na sua tentativa, para uma falha não deixar as
+     * outras abertas. Devolve os números que seguem vivos depois disso (OS aberta ou com OOO).
+     */
     private fun cleanUp(
         admin: Session,
         approve: ApproveWorkOrder,
-    ) {
+    ): List<String> {
         val source = checkNotNull(admin.connection.maintenanceSource())
-        LIVE_STATUSES.forEach { status ->
+        liveOrders(source).forEach { order ->
+            runCatching {
+                val blocked = (order.outOfOrderId as? Option.Some)?.value != null
+                if (blocked) {
+                    complete(source, order.id.toString())
+                } else {
+                    val current = runBlocking { source.workOrder(order.id.toString()) }
+                    checkNotNull(
+                        runBlocking { approve(source.cancel(current, LIVE_REASON)) },
+                    ) { "cancelamento recusado" }
+                }
+                println("LiveWorkOrdersCheck: OS ${order.number} encerrada na limpeza")
+            }.exceptionOrNull()?.let {
+                println("LiveWorkOrdersCheck: OS ${order.number}: limpeza falhou (${it::class.simpleName})")
+            }
+        }
+        return liveOrders(source).map { it.number }
+    }
+
+    private fun complete(
+        source: MaintenanceSource,
+        id: String,
+    ) {
+        var current = runBlocking { source.workOrder(id) }
+        when (current.order.status) {
+            "OPEN" -> current = runBlocking { source.start(current) }
+            "ON_HOLD" -> current = runBlocking { source.resume(current) }
+        }
+        val zero = Money(BigDecimal.ZERO.setScale(2))
+        runBlocking { source.complete(current, WorkOrderCompletion(null, zero, zero, zero)) }
+    }
+
+    /** As OS vivas (aberta, em andamento, em espera) com a descrição desta verificação, todas as páginas. */
+    private fun liveOrders(source: MaintenanceSource): List<WorkOrderResponse> =
+        LIVE_STATUSES.flatMap { status ->
+            val found = mutableListOf<WorkOrderResponse>()
             var cursor: String? = null
             do {
                 val page = runBlocking { source.page(WorkOrderFilter(status, null, null, null, null), cursor, 50) }
-                page.items.filter { it.description == MARKER }.forEach { order ->
-                    val current = runBlocking { source.workOrder(order.id.toString()) }
-                    val blocked = (order.outOfOrderId as? Option.Some)?.value != null
-                    if (blocked) {
-                        val zero = Money(BigDecimal.ZERO.setScale(2))
-                        runBlocking { source.complete(current, WorkOrderCompletion(null, zero, zero, zero)) }
-                    } else {
-                        checkNotNull(
-                            runBlocking { approve(source.cancel(current, LIVE_REASON)) },
-                        ) { "cancelamento recusado" }
-                    }
-                    println("LiveWorkOrdersCheck: OS ${order.number} encerrada na limpeza")
-                }
+                found += page.items.filter { it.description == MARKER }
                 cursor = page.nextCursor
             } while (cursor != null)
+            found
         }
-    }
 
     /** Uma UH ativa, vaga, sem bloqueio nem alocação de hoje a amanhã. */
     private fun pickVacantFree(session: Session): RoomStatusResponse {

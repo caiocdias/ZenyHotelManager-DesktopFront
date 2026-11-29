@@ -39,6 +39,7 @@ private val NO_PRINT = PrintDialog { PrintOutcome.CANCELLED }
 data class AttachmentLine(
     val id: String,
     val label: String,
+    val purpose: String,
 )
 
 /** Um envio já lido do disco, à espera do servidor: a nova tentativa reusa a [intent] e os bytes. */
@@ -89,14 +90,18 @@ class WorkOrderAttachmentsState internal constructor(
                 ?.order
                 ?.attachments
                 .orEmpty()
-                .map { AttachmentLine(it.id.toString(), purposeLabel(it.purpose)) }
+                .map { AttachmentLine(it.id.toString(), purposeLabel(it.purpose), it.purpose) }
 
     val canAttach: Boolean
-        get() = detail.canManage && files != null && detail.version != null && !detail.writing && !choosing
+        get() = detail.canManage && files != null && live && !detail.writing && !choosing
 
     val canRetry: Boolean get() = pending != null && canAttach
 
-    val canRemove: Boolean get() = detail.canManage && detail.version != null && !detail.writing
+    val canRemove: Boolean get() = detail.canManage && live && !detail.writing
+
+    /** A ordem lida está viva (situação conhecida e não final): em ordem final o servidor recusa anexar e retirar. */
+    private val live: Boolean
+        get() = detail.version?.let { actionsFor(it.order.status).isNotEmpty() } == true
 
     val canOpen: Boolean get() = files != null && opening == null
 
@@ -164,7 +169,7 @@ class WorkOrderAttachmentsState internal constructor(
         openJob =
             scope.launch {
                 try {
-                    val content = source.download(fileId)
+                    val content = source.download(fileId, purposeOf(item.purpose))
                     val type =
                         content.contentType
                             ?.substringBefore(';')
@@ -206,7 +211,9 @@ class WorkOrderAttachmentsState internal constructor(
     /** Manda o envio pela trava do detalhe; o sucesso o descarta, a falha o guarda para a nova tentativa. */
     private fun send(upload: PendingUpload) {
         pending = upload
-        detail.send({ source.upload(it, upload.input, upload.intent) }) { pending = null }
+        val started = detail.send({ source.upload(it, upload.input, upload.intent) }) { pending = null }
+        // A ordem relendo ou outra escrita em voo: o arquivo lido fica para "Tentar de novo", com o aviso.
+        if (!started) error = MaintenanceText.ATTACH_BUSY
         choosing = false
     }
 
@@ -254,3 +261,6 @@ private fun refusalMessage(reason: Refusal): String =
         Refusal.TOO_LARGE -> MaintenanceText.ATTACH_TOO_LARGE
         Refusal.EMPTY -> MaintenanceText.ATTACH_EMPTY
     }
+
+private fun purposeOf(serial: String): WorkOrderFilePurpose =
+    WorkOrderFilePurpose.entries.firstOrNull { it.serial == serial } ?: WorkOrderFilePurpose.DOCUMENT

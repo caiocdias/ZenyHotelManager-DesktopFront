@@ -178,6 +178,7 @@ import com.zeny.desktop.core.facade.VersionedFolio
 import com.zeny.desktop.core.facade.WalkInInput
 import com.zeny.desktop.core.facade.WorkOrderCompletion
 import com.zeny.desktop.core.facade.WorkOrderEdit
+import com.zeny.desktop.core.facade.WorkOrderFilePurpose
 import com.zeny.desktop.core.facade.WorkOrderFilter
 import com.zeny.desktop.core.facade.WorkOrderOpenInput
 import com.zeny.desktop.core.facade.WorkOrderUpload
@@ -1690,7 +1691,10 @@ class CoreConnection(
                 fileId: String,
             ): WorkOrderVersion = core.workOrders.detach(current, fileId)
 
-            override suspend fun download(fileId: String): AttachmentContent = core.workOrders.download(fileId)
+            override suspend fun download(
+                fileId: String,
+                purpose: WorkOrderFilePurpose,
+            ): AttachmentContent = core.workOrders.download(fileId, purpose)
 
             override suspend fun employees(): List<Employee> = core.staff.employees()
 
