@@ -16,6 +16,7 @@ import com.zeny.desktop.core.facade.DamageReportsFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.EndOfDayFacade
 import com.zeny.desktop.core.facade.FinanceRegistryFacade
+import com.zeny.desktop.core.facade.FnrhFacade
 import com.zeny.desktop.core.facade.FolioRoutingFacade
 import com.zeny.desktop.core.facade.FoliosFacade
 import com.zeny.desktop.core.facade.GuestAttachmentsFacade
@@ -131,6 +132,7 @@ class ZenyCore internal constructor(
     val hotelSettings: HotelSettingsFacade =
         HotelSettingsFacade(sdkApis.hotel, sdkApis.files, sdkExecutor, storageHttp)
     val audit: AuditFacade = AuditFacade(sdkApis.audit, sdkExecutor)
+    val fnrh: FnrhFacade = FnrhFacade(sdkApis.fnrh, sdkExecutor)
     val approvals: ApprovalFacade = ApprovalFacade(sdkApis.iam, sdkExecutor)
     val rooms: RoomsFacade = RoomsFacade(sdkApis.rooms, sdkExecutor)
     val roomRegistry: RoomRegistryFacade = RoomRegistryFacade(sdkApis.rooms, sdkExecutor)
