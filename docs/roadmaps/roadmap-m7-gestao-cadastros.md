@@ -256,7 +256,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E09 | Pessoal e montagem da escala | #pendente | — | Departamentos, funcionários, turnos, padrões e geração da escala |
 | E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
-| E13 | Tipos de limpeza e faxinas programadas | #em-andamento | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
+| E13 | Tipos de limpeza e faxinas programadas | #concluida | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
 
 **Bloco D — Pagamentos integrados (rodada 5 do M0)**
 
@@ -1150,7 +1150,7 @@ Partes independentes, para as ondas do plano: o envio de documento entra em trê
 
 ---
 
-## E13 — Tipos de limpeza e faxinas programadas — #em-andamento
+## E13 — Tipos de limpeza e faxinas programadas — #concluida
 
 **Objetivo:** a governanta e o gerente configuram a governança pelo app:
 - os **tipos de limpeza**: código, nome, prioridade padrão, se exige inspeção, troca de enxoval, o modelo de checklist vinculado e os créditos por tipo de UH;
@@ -1179,10 +1179,10 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Critérios de aceite:**
 
-- [ ] Criar um tipo com créditos para dois tipos de UH o mostra na lista em ordem de código. Repetir um tipo de UH nos créditos mostra em pt-BR a recusa `CLEANING_TYPE_CREDIT_DUPLICATED` no campo.
-- [ ] Desativar um tipo com faxina programada ativa mostra em pt-BR a recusa `CLEANING_TYPE_HAS_ACTIVE_SCHEDULES`. Depois de desativar a faxina, o tipo é desativado.
-- [ ] Programar uma faxina numa UH mostra a próxima data calculada pelo servidor. Editar a frequência a recalcula, e a edição concorrente trata o `412`.
-- [ ] Um `PUT` de tipo de limpeza que tira o vínculo do modelo manda `null`, nunca `""` (teste da fachada; entrada estrita da M6 E20 do servidor).
+- [x] Criar um tipo com créditos para dois tipos de UH o mostra na lista em ordem de código. Repetir um tipo de UH nos créditos mostra em pt-BR a recusa `CLEANING_TYPE_CREDIT_DUPLICATED` no campo.
+- [x] Desativar um tipo com faxina programada ativa mostra em pt-BR a recusa `CLEANING_TYPE_HAS_ACTIVE_SCHEDULES`. Depois de desativar a faxina, o tipo é desativado.
+- [x] Programar uma faxina numa UH mostra a próxima data calculada pelo servidor. Editar a frequência a recalcula, e a edição concorrente trata o `412`.
+- [x] Um `PUT` de tipo de limpeza que tira o vínculo do modelo manda `null`, nunca `""` (teste da fachada; entrada estrita da M6 E20 do servidor).
 
 **Validação obrigatória:**
 
@@ -1209,12 +1209,36 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-29. Entra na `main` depois da tag `inauguracao-2026-12-03` e vai à VPS numa atualização posterior (recorte, "Depois do recorte").
+- Pré-voo: `tools/server-drift.sh` → aditivo (código 11); o pin `c942a356df5f` não mudou.
+- Plano: [`docs/superpowers/plans/2026-11-29-m7-gestao-cadastros-e13.md`](../superpowers/plans/2026-11-29-m7-gestao-cadastros-e13.md), com 2 fatias. A revisão de arquitetura foi dispensada: a etapa não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo. A revisora confirmou a dispensa contra o diff.
+- Commits: `6a6f4a1..09ad61a` na `roadmap/m7-gestao-cadastros`:
+  - Task 1, tipos de limpeza (`70a0a85..f55b46a`): `HousekeepingConfigFacade` no `core` e a seção "Governança" da "Gestão", com a aba "Tipos de limpeza";
+  - Task 2, faxinas programadas (`f55b46a..25ddb7f`): a aba "Faxinas programadas";
+  - testador de etapa (`5c58799`): 8 testes de ataque (concorrência, créditos ocultos, recusas e a regressão de `RegistryListState.fail`), todos verdes;
+  - correção da revisão final (`09ad61a`).
+- Revisão final (`revisor-seguranca`, opus, `6a6f4a1..25ddb7f`): **aprovado com ressalvas, 0 Críticos**, 1 Importante e 7 Menores. A mudança compartilhada em `RegistryListState.fail` (o campo é marcado pelo código de recusa em qualquer status, não só no 409) não quebra as outras abas, porque os mapas delas só têm códigos `*_ALREADY_IN_USE`. Uma rodada de correção, sem re-revisão porque não houve Crítico, tratou:
+  - I1: a aba "Tipos de limpeza" lia os tipos de UH sem conferir `rooms.registry.read`, e uma falha nessa leitura derrubava também a dos modelos, com textos falsos e UUID cru. Agora as duas leituras são independentes, há um aviso próprio, o identificador aparece curto e a repetição também é conferida contra os créditos ocultos;
+  - M1, M2, M3, M5, M6 e M7: a fonte falsa usa 422 como o contrato; o teste de 403 confere o texto pt-BR nas duas abas; o filtro de modelo ativo passou a ser exercitado; os comentários foram atualizados; há aviso quando os tipos não são lidos na aba de faxinas; a data malformada é lida de forma tolerante.
+- Critérios verificados:
+  - Tipo com créditos para dois tipos de UH, na lista em ordem de código, e o tipo de UH repetido com a recusa em pt-BR no campo: `HousekeepingConfigFacadeTest.createCleaningTypeSendsAllFieldsExplicitly`, `CleaningTypesStateTest` (`createdTypeAppearsInCodeOrder`, `repeatedRoomTypeIsRefusedLocally`, `duplicatedCreditRefusalMarksTheCreditsField`). Ao vivo, pela API contra o `zeny-front`: `201`, lista em ordem de código, e o crédito repetido deu `400 CLEANING_TYPE_CREDIT_DUPLICATED`.
+  - Desativar o tipo com faxina ativa e depois da faxina desativada: `CleaningTypesStateTest.deactivateWithActiveSchedulesShowsThePortugueseRefusal` e `ScheduledCleaningsStateTest.afterDeactivatingTheScheduleTheTypeDeactivates`. Ao vivo: `422 CLEANING_TYPE_HAS_ACTIVE_SCHEDULES` e, depois de desativar a faxina, `200`.
+  - Próxima data do servidor, recálculo e `412`: `ScheduledCleaningsStateTest` (`createdScheduleShowsServerNextDue`, `editFrequencyShowsTheRecalculatedNextDue`, `preconditionFailedRereadsTheForm`) e `HousekeepingConfigAtaqueTest` (testador). Ao vivo: com a última faxina em 28/11 e frequência 7, a próxima data veio 05/12; com frequência 3, veio 01/12. O `If-Match` velho deu `412`.
+  - Tirar o vínculo do modelo manda `null`, nunca `""`: `HousekeepingConfigFacadeTest.updateWithoutTemplateSendsJsonNull`. Ao vivo: `null` deu `200` e `""` deu `400 VALIDATION_FAILED`.
+  - A inspeção ao vivo foi pela API, com o login do Gerente do seed. A tela fica para o roteiro do gate (E11). Os cadastros criados na inspeção (`E13INSP…` e duas faxinas) ficaram desativados no `zeny-front`.
+  - Gate (`./gradlew build` e `bash tests/run.sh`): verde no HEAD do fechamento `09ad61a`, com BUILD SUCCESSFUL e 84 arquivos, 0 falhas. Integridade `--base 6a6f4a1`: exit 0, nenhum apontamento. Scanner: `osv-scanner` (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - `housekeeping.config.manage` abre a área "Gestão", e a seção "Governança" aparece com `housekeeping.config.read`.
+  - Sem `rooms.registry.read`, a aba "Tipos de limpeza" não oferece tipos de UH para crédito novo, mas mantém os créditos lidos no `PUT` e avisa por quê.
+  - Os créditos de tipos de UH inativos não aparecem para edição e voltam como estão no `PUT` (ADR 0016).
+  - O `docs/demo/roteiro-inauguracao.md` não mudou: ele descreve a build da tag de inauguração, e esta etapa entra depois dela.
+- Dívida (Menores abertos):
+  - M4: depois do `412`, "Recarregar" fecha o formulário e apaga o aviso (`RegistryListState.reload` → `closeForm`). O usuário reabre a edição à mão. É o padrão herdado das abas da E01 à E07, e mudar só aqui criaria comportamento diferente entre as abas.
+  - O teste de duplo clique em desativar e reativar confere a ordem de execução, mas a fonte falsa não segura o toggle em voo (nota do testador).
+  - O RED do `app` não foi capturado à parte na Task 1 nem na correção do I1.
+- Notas para a próxima etapa:
+  - A E08 (modelos de checklist) pode reaproveitar `HousekeepingConfigFacade.housekeepingTemplates()` como referência do filtro (ativo, contexto `HOUSEKEEPING`, versão publicada). O vínculo da aba "Tipos de limpeza" passa a oferecer os modelos que a E08 publicar.
+  - `strictInt(text, range)` em `HousekeepingConfigSource.kt` é o leitor de inteiro estrito (entrada estrita da M6 E20 do servidor) e pode ser reaproveitado.
 
 ---
 
