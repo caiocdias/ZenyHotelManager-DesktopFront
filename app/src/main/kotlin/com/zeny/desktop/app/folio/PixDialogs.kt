@@ -119,7 +119,7 @@ private fun PixResult(form: PixRequestState) {
     form.copyAndPaste?.let { CopyAndPaste(form, it) }
 }
 
-/** O copia e cola num campo só de leitura e "Copiar"; o QR Code fica logo abaixo (Task 3 da etapa). */
+/** O copia e cola num campo só de leitura e "Copiar"; o QR Code, desenhado em memória, fica logo abaixo. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CopyAndPaste(
@@ -144,4 +144,5 @@ private fun CopyAndPaste(
         modifier = Modifier.testTag("pix-copy"),
     ) { Text("Copiar") }
     form.copyNotice?.let { Text(it, modifier = Modifier.testTag("pix-copy-notice")) }
+    PixQrCode(text)
 }

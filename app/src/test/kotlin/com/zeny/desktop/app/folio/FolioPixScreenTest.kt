@@ -89,6 +89,7 @@ class FolioPixScreenTest {
 
             onNodeWithTag("pix-copy-and-paste").assertExists()
             onNodeWithTag("pix-copy").assertExists()
+            onNodeWithTag("pix-qr").assertExists()
             onNodeWithText("Situação: Aguardando pagamento").assertExists()
             onNodeWithTag("pix-expires").assertExists()
             assertEquals(
@@ -102,6 +103,7 @@ class FolioPixScreenTest {
             click("pix-back")
 
             onNodeWithTag("pix-dialog").assertDoesNotExist()
+            onNodeWithTag("pix-qr").assertDoesNotExist()
             onNodeWithText(PIX_COPY_AND_PASTE, substring = true).assertDoesNotExist()
         }
 
@@ -116,6 +118,7 @@ class FolioPixScreenTest {
             onNodeWithTag("pix-warning").assertExists()
             onNodeWithTag("pix-copy-and-paste").assertDoesNotExist()
             onNodeWithTag("pix-copy").assertDoesNotExist()
+            onNodeWithTag("pix-qr").assertDoesNotExist()
         }
 
     @Test
