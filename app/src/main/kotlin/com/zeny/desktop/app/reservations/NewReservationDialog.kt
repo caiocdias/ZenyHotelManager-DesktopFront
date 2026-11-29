@@ -161,6 +161,17 @@ private fun Form(
         minLines = 2,
         modifier = Modifier.fillMaxWidth().testTag("new-reservation-requests"),
     )
+    OutlinedTextField(
+        value = state.arrivalTime,
+        onValueChange = { state.arrivalTime = it },
+        label = { Text(ArrivalTimeText.LABEL) },
+        placeholder = { Text("HH:mm, opcional") },
+        isError = state.arrivalTimeError != null,
+        supportingText = state.arrivalTimeError?.let { message -> { Text(message) } },
+        singleLine = true,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().testTag("new-reservation-arrival-time"),
+    )
     MoneyField(
         value = state.nightlyRateText,
         onValueChange = { state.nightlyRateText = it },

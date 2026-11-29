@@ -70,6 +70,7 @@ private data class NewReservationIntentInputs(
     val segment: String,
     val specialRequests: String,
     val nightlyRateText: String,
+    val arrivalTime: String,
 )
 
 private const val MAX_REQUESTS_LENGTH = 1000
@@ -154,6 +155,21 @@ class NewReservationState(
         }
     private var requestsValue by mutableStateOf("")
 
+    /** O texto da hora prevista de chegada (`HH:mm`, opcional); mudar apaga o erro e vale como outra intenção. */
+    var arrivalTime: String
+        get() = arrivalValue
+        set(value) {
+            if (locked) return
+            arrivalValue = value
+            arrivalTimeError = null
+            dropIntentIfInputsChanged()
+        }
+    private var arrivalValue by mutableStateOf("")
+
+    /** A validação local da hora, ou a mensagem do servidor sobre ela. */
+    var arrivalTimeError by mutableStateOf<String?>(null)
+        private set
+
     /** Vazio = sem diária negociada. */
     var nightlyRateText: String
         get() = rateValue
@@ -203,11 +219,13 @@ class NewReservationState(
         if (!canConfirm) return
         val chosen = holder
         val rates = nightlyRates()
-        if (chosen == null || rates == null) {
+        val arrival = ArrivalTimeText.parse(arrivalValue)
+        if (chosen == null || rates == null || arrival == ArrivalTimeParse.Invalid) {
             if (rates == null) rateError = RATE_TEXT
+            if (arrival == ArrivalTimeParse.Invalid) arrivalTimeError = ArrivalTimeText.INVALID
             return
         }
-        val input = bookingInput(chosen, rates)
+        val input = bookingInput(chosen, rates, (arrival as? ArrivalTimeParse.Valid)?.hhmm)
         busy = true
         error = null
         fieldErrors = emptyList()
@@ -271,6 +289,7 @@ class NewReservationState(
     private fun bookingInput(
         guest: GuestPick,
         rates: List<NightlyRateInput>,
+        arrivalTime: String?,
     ) = BookingInput(
         holderGuestId = guest.id,
         origin = originValue,
@@ -283,6 +302,7 @@ class NewReservationState(
         segment = segmentValue,
         specialRequests = requestsValue.takeIf { it.isNotBlank() },
         nightlyRates = rates,
+        expectedArrivalTime = arrivalTime,
     )
 
     private suspend fun finish(response: BookingResponse) {
@@ -344,7 +364,10 @@ class NewReservationState(
         }
         unconfirmed = false
         dropIntent()
-        fieldErrors = (failure as? ApiError.Problem)?.fieldErrors?.map { it.message }.orEmpty()
+        val problems = (failure as? ApiError.Problem)?.fieldErrors.orEmpty()
+        val (arrival, others) = problems.partition { ArrivalTimeText.isArrivalTimeField(it.field) }
+        arrivalTimeError = arrival.firstOrNull()?.message
+        fieldErrors = others.map { it.message }
         error = failure.userMessage
     }
 
@@ -355,6 +378,7 @@ class NewReservationState(
             segment = segmentValue,
             specialRequests = requestsValue,
             nightlyRateText = rateValue.trim(),
+            arrivalTime = arrivalValue.trim(),
         )
 
     private fun currentIntent(): Intent {

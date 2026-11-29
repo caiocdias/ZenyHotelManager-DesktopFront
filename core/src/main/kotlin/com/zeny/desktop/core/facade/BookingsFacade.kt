@@ -24,8 +24,9 @@ data class NightlyRateInput(
 
 /**
  * Uma reserva nova, de uma UH. `origin` e `segment` são os textos dos enums do contrato; valor desconhecido lança
- * `IllegalArgumentException` antes da rede. `specialRequests` nulo ou em branco não vai. O `toString` não mostra
- * `specialRequests`: é texto livre.
+ * `IllegalArgumentException` antes da rede. `specialRequests` nulo ou em branco não vai. `expectedArrivalTime`
+ * (`HH:mm`) vai sem conversão; `null` vai como `null` explícito. O `toString` não mostra `specialRequests`: é texto
+ * livre.
  */
 data class BookingInput(
     val holderGuestId: String,
@@ -39,6 +40,7 @@ data class BookingInput(
     val segment: String,
     val specialRequests: String?,
     val nightlyRates: List<NightlyRateInput>,
+    val expectedArrivalTime: String? = null,
 ) {
     override fun toString(): String =
         "BookingInput(arrival=$arrival, departure=$departure, adults=$adults, childAges=$childAges, " +
@@ -206,6 +208,7 @@ class BookingsFacade internal constructor(
                         arrival = input.arrival.toApi(),
                         childAges = Option.Some(input.childAges),
                         departure = input.departure.toApi(),
+                        expectedArrivalTime = Option.Some(input.expectedArrivalTime),
                         guests = Option.Some(emptyList()),
                         nightlyRates = Option.Some(input.nightlyRates.map(::nightlyRateOf)),
                         ratePlanId = idOf(input.ratePlanId, "tarifa"),

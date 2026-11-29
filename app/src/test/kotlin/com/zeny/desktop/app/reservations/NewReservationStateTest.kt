@@ -681,6 +681,85 @@ class NewReservationStateTest {
             assertNull(state.error)
         }
 
+    private fun sentInput(source: FakeNewReservationSource) = source.calls.single().input
+
+    @Test
+    fun validArrivalTimeGoesInTheInput() =
+        runTest {
+            val source = source()
+            val state = ready(source)
+            state.arrivalTime = " 9:05 "
+
+            confirmNow(state)
+
+            assertEquals("09:05", sentInput(source).expectedArrivalTime)
+            assertNull(state.arrivalTimeError)
+        }
+
+    @Test
+    fun blankArrivalTimeGoesAsNull() =
+        runTest {
+            val source = source()
+            val state = ready(source)
+
+            confirmNow(state)
+
+            assertNull(sentInput(source).expectedArrivalTime)
+        }
+
+    @Test
+    fun invalidArrivalTimeDoesNotHitServer() =
+        runTest {
+            val source = source()
+            val state = ready(source)
+            state.arrivalTime = "25:00"
+
+            confirmNow(state)
+
+            assertEquals(ArrivalTimeText.INVALID, state.arrivalTimeError)
+            assertEquals(0, source.calls.size)
+            state.arrivalTime = "10:00"
+            assertNull(state.arrivalTimeError)
+        }
+
+    @Test
+    fun changedArrivalTimeTakesNewIntent() =
+        runTest {
+            val source = source().apply { requiresApproval = nrApproval() }
+            approver.cancel = true
+            val state = ready(source)
+
+            confirmNow(state)
+            state.arrivalTime = "15:00"
+            confirmNow(state)
+
+            val keys = tokenlessKeys(source)
+            assertEquals(2, keys.size)
+            assertNotEquals(keys[0], keys[1])
+        }
+
+    @Test
+    fun serverArrivalTimeErrorGoesToTheField() =
+        runTest {
+            val refusal =
+                nrProblem(
+                    400,
+                    "VALIDATION_FAILED",
+                    listOf(
+                        FieldError("reservations[0].expectedArrivalTime", "INVALID", "Hora inválida."),
+                        FieldError("reservations[0].adults", "OUT_OF_RANGE", "Adultos fora do limite."),
+                    ),
+                )
+            val source = source().apply { outcomes += refusal }
+            val state = ready(source)
+            state.arrivalTime = "14:30"
+
+            confirmNow(state)
+
+            assertEquals("Hora inválida.", state.arrivalTimeError)
+            assertEquals(listOf("Adultos fora do limite."), state.fieldErrors)
+        }
+
     @Test
     fun lockedWhileBusyAndAfterDone() =
         runTest {
