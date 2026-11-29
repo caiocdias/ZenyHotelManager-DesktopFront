@@ -262,7 +262,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E14 | Provedores de pagamento | #pendente | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
+| E14 | Provedores de pagamento | #concluida | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
 | E15 | Pix na conta | #pendente | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
 
 **Inauguração (recorte de 03/12/2026)**
@@ -1325,7 +1325,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E14 — Provedores de pagamento — #pendente
+## E14 — Provedores de pagamento — #concluida
 
 **Objetivo:** o gerente cuida dos provedores de pagamento integrado pelo app:
 
@@ -1383,12 +1383,43 @@ Os dois são desativados e reativados sem apagar nada.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-29, com **revisão humana pendente** (`Revisão humana: sim`): a inspeção manual contra o `zeny-front` e a conferência da tela de credencial ficam com o usuário. Entra na `main` depois da tag `inauguracao-2026-12-03` e vai à VPS numa atualização posterior (recorte, "Depois do recorte").
+- Pré-voo: `tools/server-drift.sh` → aditivo (código 11); o pin `c942a356df5f` não mudou.
+- Plano: [`docs/superpowers/plans/2026-11-29-m7-gestao-cadastros-e14.md`](../superpowers/plans/2026-11-29-m7-gestao-cadastros-e14.md), com 3 fatias. A revisão de arquitetura foi dispensada: a etapa não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo. A revisora confirmou a dispensa contra o diff.
+- Commits: `256ba46..` o fechamento, na `roadmap/m7-gestao-cadastros`.
+  - Plano: `2e7bc91`.
+  - Task 1, `PaymentProvidersFacade` no `core` (configuração, limpeza, segredo do webhook, status e pedidos) e "Gestão → Pagamentos → Configuração": `2e7bc91..0726c2f`.
+  - Task 2, segredo do webhook exibido uma vez e aba "Status", com a escolha do provedor compartilhada (`PaymentProviderChoice.kt`): `0726c2f..04ff8fc`.
+  - Task 3, aba "Pedidos ao provedor" (filtro, cursor, `retry` e `dismiss`) e `LivePaymentProvidersCheck`: `04ff8fc..9161adc`.
+  - Testador de etapa: `8641e7d`. Rodada de correção: `b34b32a`.
+- Revisão final (`revisor-seguranca`, opus, `256ba46..9161adc`): **aprovado com ressalvas, 0 Críticos**, 2 Importantes e 8 Menores. O testador de etapa (sonnet) escreveu 9 testes de ataque, 1 vermelho de propósito: com o filtro trocado e a leitura falhando, "Carregar mais" mandava o cursor do filtro anterior. Uma rodada de correção tratou:
+  - I1: a releitura depois de uma falha incerta na geração do segredo do webhook relê o provedor original e só se aplica se a pessoa não trocou de provedor no meio (antes, punha o `ETag` e as marcas do provedor anterior no formulário do novo).
+  - I2: teste de que `clientId` vazio vai como `null` explícito (ADR 0016).
+  - O defeito do testador (M4): a releitura zera o cursor, e trocar de filtro limpa as linhas.
+  - Os Menores M1 (o diálogo do segredo diz o provedor), M2 (abas e troca de provedor desligadas com a geração em voo), M3 ("Gerar segredo do webhook" desligado com edição pendente, com o motivo), M5 (`201` sem `ETag` mantém o segredo e relê a versão), M6 (testes de UI reforçados) e M8 (docstring do check ao vivo).
+  - Sem Crítico, não houve re-revisão: o orquestrador conferiu I1 e I2 no diff da correção.
+- Critérios verificados:
+  - Gravar mostra o status do servidor em pt-BR; código sem adaptador mostra `PAYMENT_PROVIDER_NOT_FOUND` como estado esperado: `PaymentProviderSettingsStateTest` (`saveShowsWhatTheServerReturned`, `notFoundIsAnExpectedState`) e `PaymentProviderStatusStateTest.notFoundIsAnExpectedState`. Ao vivo, `LivePaymentProvidersCheck` contra o `zeny-front` (`ZENY_LIVE_PAYMENTS=1`, JUnit 1 teste, 0 falhas): `FAKE_PSP` e `MANUAL` dão `404 PAYMENT_PROVIDER_NOT_FOUND` em `settings` e `status` (H4), e a lista de pedidos vem vazia.
+  - Segredo do cliente nunca em claro, ausente mantém o atual, troca de ambiente sem segredo no campo: `PaymentProvidersFacadeTest.updateWithoutSecretOmitsTheKey` (confere no JSON que a chave `clientSecret` não existe), `PaymentProviderSettingsStateTest` (`secretIsNeverPrefilled`, `editWithoutSecretSendsNoSecret`, `environmentChangeWithoutSecretShowsRefusalInTheSecretField`, `typedSecretIsClearedAfterSaveSuccessFailureAndCancel`, `secretsNeverReachLogsOrPreferences`, com servidor HTTP real, `java.util.prefs` real e captura do log).
+  - Segredo do webhook uma vez, com "Copiar", apagado ao fechar, fora de log, preferências e disco; gerar de novo avisa: `webhookSecretShownOnceAndCloseClearsIt`, `webhookSecretNeverReachesLogsOrPreferences`, `stateToStringHidesTheWebhookSecret`, `regenerateWarnsThePreviousStopsWorking`, `networkFailureOnWebhookSecretDoesNotRetryAndRereads` e os ataques do testador (`closingWhileTheWebhookSecretIsInFlightNeverShowsIt`, `malformedWebhookSecretResponseDoesNotLeakTheSecretInTheError`).
+  - "Limpar credencial" com confirmação, `If-Match`, `412` e o provedor desligado depois: `clearAsksConfirmationAndCancelSendsNothing`, `clearSendsIfMatch`, `clearPreconditionFailedRereadsAndWarns`, `afterClearStatusShowsDisabled`.
+  - `retry`/`dismiss` fora de `FAILED` com `PAYMENT_REQUEST_INVALID_TRANSITION` em pt-BR e "Outro (VALOR)": `PaymentProviderRequestsStateTest` (`invalidTransitionShowsPortugueseAndRereads`, `unknownStatusOperationAndFailureShowOther`) e `PaymentProvidersTextTest`.
+  - Gate (`./gradlew build` e `bash tests/run.sh`): verde em `9161adc` (84 arquivos, 0 falhas) e no HEAD do fechamento; o resultado vai na mensagem do merge na `main`. Integridade `--base 256ba46`: exit 0, nenhum apontamento, antes e depois da correção. Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - **De onde vêm os códigos de provedor:** o contrato não lista provedores, e no pin o único adaptador é o `FAKE_PSP` (o `MANUAL` não tem e dá `404`). A seção oferece os códigos conhecidos do front (`KNOWN_PAYMENT_PROVIDER_CODES` em `PaymentProvidersText.kt`, hoje só `FAKE_PSP`) e um campo "Outro código", validado pelo padrão do contrato. O código escolhido não vai para preferências. Quando o servidor ganhar um adaptador real, o código entra nessa lista; se o servidor passar a listar os provedores, a lista sai.
+  - `404 PAYMENT_PROVIDER_NOT_FOUND` aparece como estado esperado, sem tom de erro: no `zeny-front` e na VPS, sem adaptador, é o que a tela mostra (H4).
+  - `PAYMENT_REQUEST_INVALID_TRANSITION` e `PAYMENT_REQUEST_NOT_FOUND` ganharam texto local na aba de pedidos; o `ErrorCatalog` fala de "cobrança" e ficou como está, porque a E15 o usa. O texto de `PAYMENT_PROVIDER_SECRET_REQUIRED_FOR_ENVIRONMENT_CHANGE` no catálogo passou a "Informe o segredo do cliente para trocar o ambiente."
+  - O segredo do webhook vai para a área de transferência só no clique em "Copiar", com aviso, e não é limpo de lá automaticamente (como o token do agente, E12).
+  - O segredo gerado aparece mesmo se a pessoa trocou de provedor durante a geração, com o provedor no título, porque o anterior já deixou de valer.
+  - `payments.settings.manage` e `payments.integration.manage` abrem a área "Gestão".
+- Dívida:
+  - M7: `APPROVAL_REQUIRED` mostra a mensagem do catálogo em vez do diálogo do M1, como as seções FNRH e Impressão. O módulo `payments` do pin não pede aprovação.
+  - TDD: a Task 1 escreveu o código do `app` antes dos testes; as Tasks 2 e 3 tiveram vermelho de compilação, não de asserção. A revisora julgou os testes como de comportamento real.
+  - O teste de Esc do diálogo do segredo passa, mas não prova que a tecla chega ao diálogo no harness. A troca de provedor com a geração em voo fica bloqueada só na UI.
+- Notas para a próxima etapa:
+  - A E15 (Pix na conta) usa o provedor desta etapa; no `zeny-front`, sem provedor (H4), o pedido dá `PAYMENT_PIX_NOT_CONFIGURED`.
+  - `LivePaymentProvidersCheck` usa o opt-in `ZENY_LIVE_PAYMENTS=1` e as variáveis do administrador do seed, lidas de `<checkout principal>/.server/live-secrets.env` num subshell.
+  - Sem ataque do testador: as telas Compose e a troca de provedor com o diálogo do segredo aberto.
 
 ---
 
@@ -1815,3 +1846,4 @@ Desde o pin `c942a356df5f` (M0 E05), as 13 operações de `maintenance` se ligam
   
   Custo, se a ruling estiver errada: a E10 atrasa até a volta do M7 na fila, depois do M6. Pré-voo: aditivo (código 11, alvo `5546f865d391`), sem trocar o pin. Nenhuma tag mudou. **A próxima é a E10, quando a tag existir.** Quem fechar a última etapa da segunda leva do M6 cria a tag.
 - 2026-11-29 — **lote da E09 do M7** (orquestrador, não interativo): a E09 (pessoal e montagem da escala) fechou `#concluida`, retomada numa sessão nova depois de a anterior cair no meio do gate pós-correção. A revisão final aprovou com ressalvas (0 Críticos, 3 Importantes, 7 Menores), e a rodada única corrigiu os Importantes e os Menores; gate verde em `d14304a`. Pré-voo da retomada com código 2 (Docker indisponível no WSL), valendo o aditivo (código 11) do início da etapa, com o mesmo alvo `1772346d1985`. A próxima elegível é a E12.
+- 2026-11-29 — **lote da E14 do M7** (orquestrador, não interativo): a E14 (provedores de pagamento) fechou `#concluida`, com a revisão humana pendente (`Revisão humana: sim`): o lote para para o usuário conferir a tela de credencial e o segredo do webhook. A revisão final aprovou com ressalvas (0 Críticos, 2 Importantes, 8 Menores), e a rodada única corrigiu os Importantes, 7 Menores e o defeito do testador. Pré-voo: aditivo (código 11), sem trocar o pin. A próxima elegível é a E15.

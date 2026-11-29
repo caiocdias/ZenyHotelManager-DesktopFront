@@ -471,7 +471,8 @@ object ErrorCatalog {
             "PAYMENT_PIX_NOT_CONFIGURED" to "O Pix não está configurado para este hotel.",
             "PAYMENT_PROVIDER_ENVIRONMENT_NOT_ALLOWED" to "O ambiente escolhido não é permitido para este provedor.",
             "PAYMENT_PROVIDER_NOT_FOUND" to "O provedor de pagamento não foi encontrado.",
-            "PAYMENT_PROVIDER_SECRET_REQUIRED_FOR_ENVIRONMENT_CHANGE" to "Informe a chave para trocar o ambiente.",
+            "PAYMENT_PROVIDER_SECRET_REQUIRED_FOR_ENVIRONMENT_CHANGE" to
+                "Informe o segredo do cliente para trocar o ambiente.",
             "PAYMENT_PROVIDER_SETTINGS_INCOMPLETE" to "As configurações do provedor estão incompletas.",
             "PAYMENT_REQUEST_INVALID_TRANSITION" to "Esta ação não vale para a situação atual da cobrança.",
             "PAYMENT_REQUEST_NOT_FOUND" to "A cobrança não foi encontrada.",
