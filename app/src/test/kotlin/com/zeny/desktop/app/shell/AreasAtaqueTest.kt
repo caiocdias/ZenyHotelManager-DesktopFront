@@ -38,6 +38,10 @@ class AreasAtaqueTest {
             // StaffPermissions.kt do servidor: o Gerente tem staff.employees.read e staff.schedule.read (ALL).
             "staff.employees.read",
             "staff.schedule.read",
+            // O Gerente tem maintenance.workorders.read, .request e .manage (ALL) no servidor.
+            "maintenance.workorders.read",
+            "maintenance.workorders.request",
+            "maintenance.workorders.manage",
             // EndOfDayPermissions.kt e ReportingPermissions.kt do servidor: o Gerente tem as três.
             "endofday.runs.read",
             "endofday.runs.execute",
@@ -217,6 +221,7 @@ class AreasAtaqueTest {
                 "checklists",
                 "escala",
                 "fechamento",
+                "manutencao",
                 "relatorios",
                 "gestao",
             ),
@@ -313,10 +318,21 @@ class AreasAtaqueTest {
     }
 
     @Test
+    fun maintenanceAppearsOnlyWithWorkOrdersRead() {
+        assertEquals(setOf("maintenance.workorders.read"), Area.MAINTENANCE.permissions)
+        assertEquals("manutencao", Area.MAINTENANCE.id)
+        assertEquals(listOf(Area.MAINTENANCE), seen(setOf("maintenance.workorders.read")))
+        assertEquals(emptyList(), seen(setOf("maintenance.workorders.request", "maintenance.workorders.manage")))
+        assertFalse(Area.MAINTENANCE in seen(manager - "maintenance.workorders.read"))
+        assertTrue(Area.MAINTENANCE in IMPLEMENTED_AREAS)
+    }
+
+    @Test
     fun endOfDaySitsBetweenScheduleAndReportsAndReportsBeforeManagement() {
         val entries = Area.entries
         assertEquals(entries.indexOf(Area.SCHEDULE) + 1, entries.indexOf(Area.END_OF_DAY))
-        assertEquals(entries.indexOf(Area.END_OF_DAY) + 1, entries.indexOf(Area.REPORTS))
+        assertEquals(entries.indexOf(Area.END_OF_DAY) + 1, entries.indexOf(Area.MAINTENANCE))
+        assertEquals(entries.indexOf(Area.MAINTENANCE) + 1, entries.indexOf(Area.REPORTS))
         assertEquals(entries.indexOf(Area.REPORTS) + 1, entries.indexOf(Area.MANAGEMENT))
         assertEquals(setOf("endofday.runs.read", "reporting.pending.read"), Area.END_OF_DAY.permissions)
         assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
