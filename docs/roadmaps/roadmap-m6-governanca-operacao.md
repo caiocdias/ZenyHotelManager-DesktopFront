@@ -329,7 +329,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 |---|---|---|---|---|
 | E12 | Ordens de serviço da manutenção | #pendente | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
 | E13 | Relatórios operacionais e arquivo do fechamento | #concluida | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
-| E14 | Hora prevista de chegada | #pendente | — | A hora na nova reserva, na alteração e no detalhe da reserva |
+| E14 | Hora prevista de chegada | #concluida | — | A hora na nova reserva, na alteração e no detalhe da reserva |
 
 **Gate**
 
@@ -1291,7 +1291,7 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 ---
 
-## E14 — Hora prevista de chegada — #pendente
+## E14 — Hora prevista de chegada — #concluida
 
 **Objetivo:** a recepção informa a hora prevista de chegada ao criar ou alterar uma reserva, pode retirá-la e a vê no detalhe da reserva e no histórico. A hora é a local do hotel.
 
@@ -1312,9 +1312,9 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 **Critérios de aceite:**
 
-- [ ] Criar uma reserva com a hora 14:30 a mostra no detalhe. Alterar outra coisa mantém a hora, e "retirar" a apaga (teste da fachada e inspeção).
-- [ ] Uma hora fora do formato é recusada no campo antes do envio, e o `400 VALIDATION_FAILED` do servidor aparece no campo, se chegar.
-- [ ] O histórico mostra a mudança da hora com o rótulo "Hora prevista de chegada", sem o nome cru do campo.
+- [x] Criar uma reserva com a hora 14:30 a mostra no detalhe. Alterar outra coisa mantém a hora, e "retirar" a apaga (teste da fachada e inspeção). *(`BookingsFacadeTest.createBookingSendsExpectedArrivalTimeOrOmitsIt` ("14:30" vai; sem hora o campo fica ausente, ADR 0016 item 4); `ReservationChangeArrivalTimeEditTest` (a hora lida `"14:30:00"` vai igual ao mudar outra coisa, `14:30` digitado de volta dá "Nada mudou.", `16:00` vai, "Retirar" manda `null`, leitura fora do formato intocada vai como lida); `ReservationDetailArrivalTimeTest`; ao vivo contra o `zeny-front`, `LiveExpectedArrivalCheck` com `ZENY_LIVE_BOOKING=1`: `tests="2" skipped="0" failures="0"`, "reserva R-2026-000022: hora 14:30 criada, lida, mantida e retirada".)*
+- [x] Uma hora fora do formato é recusada no campo antes do envio, e o `400 VALIDATION_FAILED` do servidor aparece no campo, se chegar. *(`ArrivalTimeTextTest` (`24:00`, `12:60`, `1430`, `14h30`, `ab:cd` recusadas; ` 9:05 ` vira `09:05`); `NewReservationStateTest` e `ReservationChangeArrivalTimeEditTest` (inválida não chama a fachada; o `400` com `reservations[0].expectedArrivalTime` ou `expectedArrivalTime` vai ao campo); `NewReservationDialogTest.arrivalTimeServerErrorShowsUnderTheField` e `ReservationChangeDialogTest.arrivalTimeServerErrorShowsUnderTheField` (a mensagem aparece sob o campo).)*
+- [x] O histórico mostra a mudança da hora com o rótulo "Hora prevista de chegada", sem o nome cru do campo. *(`ReservationDetailArrivalTimeTest`: "Hora prevista de chegada: 14:30 → 16:00", "— → 14:30" e "14:30 → —", sem `expectedArrivalTime` no texto; ao vivo, o histórico mostrou "Hora prevista de chegada: 14:30 → —".)*
 
 **Validação obrigatória:**
 
@@ -1334,12 +1334,32 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Plano: `docs/superpowers/plans/2026-11-29-m6-governanca-operacao-e14.md`, em 2 fatias, com `Riscos: nenhum` (sem testador de etapa). Revisão de arquitetura: o orquestrador a dispensou, e a revisão final invalidou a dispensa (um critério da Task 1 contrariava o ADR 0016, item 4). O plano foi corrigido e revisado pelo `revisor-arquitetura` (opus, uma rodada): **aprovado com notas**.
+- Commits (`42e9f31..`, sexto lote do M6):
+  - `e89d0e0` e `45c3a31`: início e plano (orquestrador);
+  - **Task 1**, `1bde6c7`: a hora na nova reserva, com o `ArrivalTimeText` (desenvolvedor, sonnet);
+  - **Task 2**, `3c51a2d`: a hora na alteração, no detalhe e no histórico, e a `LiveExpectedArrivalCheck` ampliada (desenvolvedor, sonnet);
+  - `e295928`: o `detektTest` do `core`, depois do primeiro gate vermelho;
+  - `27e9f26`: correção do plano (orquestrador); `48bdb8f`: rodada de correção da revisão final; `bcf85dd`: aviso da hospedada citado nos roteiros M3 a M5 (orquestrador).
+- Revisão final (`revisor-seguranca`, opus): **com correções**: 1 Crítico, 2 Importantes e 7 Menores. Uma rodada de correção e a re-revisão escopada (opus) deram **todos os achados tratados, sem quebra nova**:
+  - **C1:** na criação, a hora ausente ia como `null` explícito, contra o ADR 0016, item 4, e o ADR 0014, item 2. Agora o campo fica ausente (`Option.Undefined`), e as escritas sem hora ficam iguais às de antes;
+  - **I1:** a evidência ao vivo passou a ser o XML da execução (`skipped="0"`);
+  - **I2:** testes de UI do campo nos dois diálogos;
+  - **M1 a M4:** o aviso da hospedada cita a hora; a leitura fora do formato não trava a alteração; `confirm()` limpa o erro anterior; a hora não muda com a intenção travada;
+  - **M5, em parte:** o `ArrivalTimeText` foi para o pacote `reception`, sem o ciclo de pacotes.
+- Verificação mecânica: os 2 `SEM_SOUL` (commits de documento do orquestrador, com o trailer num parágrafo separado) e as asserções trocadas na `LiveExpectedArrivalCheck`, no `BookingsFacadeTest` e no aviso da hospedada foram justificados pela revisora. Scanner (`osv-scanner scan source -r --no-ignore .`): 6 lockfiles, "No issues found". Pré-voo: aditivo (código 11), pin mantido em `c942a356df5f`.
+- Critérios verificados: os três, com a evidência em cada um acima.
+- Decisões para o usuário (já tomadas, revisáveis):
+  - **A hora fica editável com o hóspede em casa.** O servidor aceita, e o aviso do diálogo passou a dizer "Hóspede em casa: só a saída, o segmento, os pedidos e a hora prevista de chegada podem mudar.". Os roteiros M3 a M5 citam o texto novo. Recomendado: manter, porque a governança usa a hora no plano do dia. A alternativa é travar o campo com o hóspede em casa.
+  - **Sem hora, a criação omite o campo** (ADR 0016, item 4). Não há o que decidir; só fica registrado que a ruling inicial (`null` explícito) foi revogada.
+- Dívida:
+  - `ArrivalTimeText.parse` repete a convenção de `design/input/DateInput.kt` (`InputResult<T>`), e `app/management/FieldInput.kt` (`typedTime`) tem outra regra de `HH:mm`, que recusa `9:05`. Proposta para uma etapa futura: um `TimeInput` e um `TimeField` em `design/input`, usados pelos dois.
+  - Os campos de hora dos dois diálogos repetem a mesma configuração de `OutlinedTextField` (M6 da revisão).
+  - Processo, fora da etapa: o trio de verificação do `CLAUDE.md` (`:<módulo>:detekt`) não cobre o `detektTest`, e o gate pegou isso. Recomendado acrescentar `:<módulo>:detektTest` ao trio.
+- Notas para a próxima etapa:
+  - A próxima da segunda leva é a **E12** (ordens de serviço da manutenção).
+  - A validação no Windows da E14 entrou na lista "Validações acumuladas no Windows" do README (item 10).
+  - Cada execução da `LiveExpectedArrivalCheck` cria reservas de ensaio no `zeny-front`.
 
 ---
 
@@ -1432,3 +1452,4 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 - 2026-11-28 — **extensão do recorte de inauguração** (decisão do usuário; skill `development-roadmap` no modo atualização): segunda leva antes de 03/12, na ordem E13 (relatórios operacionais e arquivo do fechamento), E14 (hora prevista de chegada) e E12 (ordens de serviço da manutenção). O passo "Escolha" deixa de dizer que nenhuma etapa é elegível e segue a ordem da segunda leva. Dependências conferidas, nenhuma ajustada: as três só exigem o pin em `c942a356df5f` (M0 E05) e nenhuma depende de pedido ao servidor aberto. A E10 (bloqueada pela N7) e o gate E07 continuam fora. Linha de corte e build as do recorte do M7. Tags inalteradas.
 - 2026-11-28 — a build de 03/12 sai da tag `inauguracao-2026-12-03`, criada por quem fechar a última etapa pendente do recorte do M7 e da segunda leva do M6 (decisão do usuário). Tags inalteradas.
 - 2026-11-28 — quinto lote do M6 (`claude --agent orquestrador`, não interativo): a **E13** (relatórios operacionais e arquivo do fechamento), primeira da segunda leva, fechou `#concluida`, com a revisão final aprovada com ressalvas depois de uma rodada de correção. A H5 foi confirmada. A próxima da segunda leva é a E14. Pré-voo aditivo (pin mantido).
+- 2026-11-29 — sexto lote do M6 (`claude --agent orquestrador`, não interativo): a **E14** (hora prevista de chegada), segunda da segunda leva, fechou `#concluida`. A revisão final pediu correções (1 Crítico: a criação mandava `null` explícito sem hora, contra o ADR 0016, item 4). Depois de uma rodada de correção, a re-revisão deu todos os achados tratados. A revisão de arquitetura do plano saiu "aprovada com notas", depois que a revisão final invalidou a dispensa. A próxima da segunda leva é a E12. Pré-voo aditivo (pin mantido).

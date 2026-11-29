@@ -163,6 +163,7 @@ class NewReservationDialogEtapaAtaqueTest {
 
             listOf(
                 "new-reservation-requests",
+                "new-reservation-arrival-time",
                 "new-reservation-swap-holder",
                 "new-reservation-origin-PHONE",
                 "new-reservation-segment-EVENT",

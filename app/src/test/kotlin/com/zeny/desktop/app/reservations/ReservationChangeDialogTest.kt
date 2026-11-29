@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,7 @@ private fun cdVersion(
     status: String = "CONFIRMED",
     segment: String = "LEISURE",
     total: String = "720.00",
+    expectedArrivalTime: Option<String?> = Option.Undefined,
 ) = ReservationVersion(
     ReservationDetailResponse(
         bookingCode = "B-1",
@@ -71,6 +74,7 @@ private fun cdVersion(
                 createdAt = "2026-11-10T12:00:00Z",
                 dayUse = false,
                 departure = "2026-11-23",
+                expectedArrivalTime = expectedArrivalTime,
                 folioId = Uuid.random(),
                 guaranteeTerms =
                     GuaranteeTermsResponse(name = "Sem garantia", policyId = Uuid.random(), type = "NONE", version = 1),
@@ -127,8 +131,9 @@ class ReservationChangeDialogTest {
     private fun source(
         status: String = "CONFIRMED",
         segment: String = "LEISURE",
+        time: Option<String?> = Option.Undefined,
     ) = FakeReservationChangeSource().apply {
-        versions[cdRes.toString()] = cdVersion(status, segment)
+        versions[cdRes.toString()] = cdVersion(status, segment, expectedArrivalTime = time)
         changeResponse = cdVersion(total = "987.65").reservation
         quote =
             QuoteResponse(
@@ -203,7 +208,9 @@ class ReservationChangeDialogTest {
             onNodeWithTag("change-requests").assertIsEnabled()
             onNodeWithTag("change-segment-BUSINESS").assertIsEnabled()
             onNodeWithText("Ver opções").assertDoesNotExist()
-            onNodeWithText("Hóspede em casa: só a saída, o segmento e os pedidos podem mudar.").assertExists()
+            onNodeWithText(
+                "Hóspede em casa: só a saída, o segmento, os pedidos e a hora prevista de chegada podem mudar.",
+            ).assertExists()
         }
 
     @Test
@@ -381,5 +388,73 @@ class ReservationChangeDialogTest {
             server.heldChanges.single().complete(Unit)
             waitForIdle()
             onNodeWithTag("change-done").assertExists()
+        }
+
+    @Test
+    fun arrivalTimeFieldShowsTheReadTimeAndRetireClearsIt() =
+        runComposeUiTest {
+            val server = source(time = Option.Some("14:30:00"))
+            dialog(server)
+
+            onNodeWithTag("reservation-change-arrival-time").assertTextContains("14:30")
+            onNodeWithTag("reservation-change-arrival-time-retire").assertIsEnabled()
+            onNodeWithTag("reservation-change-arrival-time-retire").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals("", state.arrivalTime)
+            onNodeWithTag("reservation-change-arrival-time-retire").assertIsNotEnabled()
+            click("change-submit")
+
+            assertEquals(listOf<String?>(null), server.changeCalls.map { it.input.expectedArrivalTime })
+        }
+
+    @Test
+    fun retireIsDisabledWithoutATime() =
+        runComposeUiTest {
+            dialog(source())
+
+            onNodeWithTag("reservation-change-arrival-time-retire").assertIsNotEnabled()
+            onNodeWithTag("reservation-change-arrival-time").performTextInput("9:05")
+            waitForIdle()
+            onNodeWithTag("reservation-change-arrival-time-retire").assertIsEnabled()
+        }
+
+    @Test
+    fun arrivalTimeServerErrorShowsUnderTheField() =
+        runComposeUiTest {
+            val server = source(time = Option.Some("14:30:00"))
+            server.changeOutcomes +=
+                ApiError.Problem(
+                    400,
+                    "VALIDATION_FAILED",
+                    null,
+                    listOf(FieldError("expectedArrivalTime", "X", "Hora recusada.")),
+                )
+            dialog(server)
+
+            onNodeWithTag("reservation-change-arrival-time").performTextClearance()
+            onNodeWithTag("reservation-change-arrival-time").performTextInput("16:00")
+            click("change-submit")
+
+            val field = onNodeWithTag("reservation-change-arrival-time").getBoundsInRoot()
+            val shown = onNodeWithText("Hora recusada.").getBoundsInRoot()
+            assertTrue(shown.left >= field.left && shown.right <= field.right, "mensagem fora da coluna do campo")
+            assertTrue(shown.top >= field.top && shown.bottom <= field.bottom + 1.dp, "mensagem longe do campo")
+            onAllNodesWithText("Hora recusada.").assertCountEquals(1)
+        }
+
+    @Test
+    fun arrivalTimeFieldIsDisabledWhileBusy() =
+        runComposeUiTest {
+            val server = source(time = Option.Some("14:30:00"))
+            server.holdChange = true
+            dialog(server)
+
+            editRequests()
+            click("change-submit")
+
+            onNodeWithTag("reservation-change-arrival-time").assertIsNotEnabled()
+            onNodeWithTag("reservation-change-arrival-time-retire").assertIsNotEnabled()
+            server.heldChanges.single().complete(Unit)
+            waitForIdle()
         }
 }

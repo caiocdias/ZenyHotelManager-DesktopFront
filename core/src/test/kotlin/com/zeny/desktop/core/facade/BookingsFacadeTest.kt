@@ -28,6 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -182,6 +183,18 @@ class BookingsFacadeTest {
                 assertEquals(listOf("tok-1"), requests[1].headers.getAll("X-Approval-Token"))
                 assertEquals(1, requests[1].headers.getAll("Idempotency-Key")?.size)
                 assertNotEquals(requests[0].headers["Idempotency-Key"], requests[1].headers["Idempotency-Key"])
+            }
+        }
+
+    @Test
+    fun createBookingSendsExpectedArrivalTimeOrOmitsIt() =
+        runTest {
+            core { json(booking(), HttpStatusCode.Created) }.use { core ->
+                core.bookings.createBooking(bookingInput().copy(expectedArrivalTime = "14:30"), Intent()).run(null)
+                core.bookings.createBooking(bookingInput().copy(expectedArrivalTime = null), Intent()).run(null)
+                val sent = requests.map { bodyOf(it)["reservations"]!!.jsonArray.single().jsonObject }
+                assertEquals("14:30", sent[0]["expectedArrivalTime"]!!.jsonPrimitive.content)
+                assertFalse(sent[1].containsKey("expectedArrivalTime"))
             }
         }
 

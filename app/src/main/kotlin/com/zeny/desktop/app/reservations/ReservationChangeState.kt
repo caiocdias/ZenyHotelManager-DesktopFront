@@ -3,6 +3,8 @@ package com.zeny.desktop.app.reservations
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.reception.ArrivalTimeParse
+import com.zeny.desktop.app.reception.ArrivalTimeText
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
@@ -96,8 +98,9 @@ private class Loaded(
  *
  * - O pedido leva a estadia inteira como deve ficar; sem diferença para a reserva lida, não vai à rede ("Nada
  *   mudou."). `nightlyRates` vai sempre vazio: só o servidor sabe quais noites recalcula.
- * - A hora prevista de chegada não se edita aqui: o pedido leva a da leitura corrente (ausente ou nula vira `null`),
- *   porque a alteração substitui e a ausência apagaria a hora (ADR 0016).
+ * - A hora prevista de chegada aparece em `HH:mm` e se edita ou se retira ([retireArrivalTime]). Sem mexer nela, o
+ *   pedido leva o texto lido sem conversão (`14:30:00`; ausente ou nula vira `null`), porque a alteração substitui e a
+ *   ausência apagaria a hora (ADR 0016); campo vazio manda `null`.
  * - Hospedada: só a saída, o segmento e os pedidos especiais mudam. Chegada, ocupação e opções ficam travadas e o
  *   pedido leva os valores lidos; uma saída alterada tem de ser depois da data operacional.
  * - Um `412` refaz a leitura inteira e mantém o diálogo aberto com [notice]. Todos os campos voltam aos do servidor
@@ -167,7 +170,12 @@ class ReservationChangeState(
     var done by mutableStateOf<String?>(null)
         private set
 
+    /** A validação local da hora, ou a mensagem do servidor sobre ela. */
+    var arrivalTimeError by mutableStateOf<String?>(null)
+        private set
+
     private var arrival by mutableStateOf("")
+    private var arrivalTimeValue by mutableStateOf("")
     private var departure by mutableStateOf("")
     private var adults by mutableStateOf("")
     private var childAges by mutableStateOf("")
@@ -214,6 +222,20 @@ class ReservationChangeState(
             if (locked || value !in BookingText.SEGMENTS) return
             segmentChoice = value
         }
+
+    /** A hora prevista de chegada digitada (`HH:mm`); vazia = sem hora. Mudar apaga o erro dela. */
+    var arrivalTime: String
+        get() = arrivalTimeValue
+        set(value) {
+            if (locked) return
+            arrivalTimeValue = value
+            arrivalTimeError = null
+        }
+
+    /** Tira a hora prevista de chegada: a alteração manda `null`. */
+    fun retireArrivalTime() {
+        arrivalTime = ""
+    }
 
     var specialRequests: String
         get() = requests
@@ -284,6 +306,7 @@ class ReservationChangeState(
         if (closed || !canConfirm || current == null) return
         validation = null
         error = null
+        arrivalTimeError = null
         fieldErrors = emptyMap()
         when (val prepared = prepare(current)) {
             is Prepared.Refused -> validation = prepared.message
@@ -326,7 +349,7 @@ class ReservationChangeState(
         ) : Prepared
 
         class Refused(
-            val message: String,
+            val message: String?,
         ) : Prepared
     }
 
@@ -342,10 +365,36 @@ class ReservationChangeState(
         return if (chosen == null || refusal != null) {
             Prepared.Refused(refusal ?: PICK_SEGMENT)
         } else {
-            val input = inputOf(stay, chosen, current)
-            if (input == current.unchanged) Prepared.Refused(NOTHING_CHANGED) else Prepared.Ready(input)
+            withArrivalTime(inputOf(stay, chosen, current), current)
         }
     }
+
+    /** Põe a hora digitada no pedido; hora inválida fica no campo e não vai à rede. */
+    private fun withArrivalTime(
+        input: ReservationChangeInput,
+        current: Loaded,
+    ): Prepared {
+        val read = current.unchanged.expectedArrivalTime
+        val time = ArrivalTimeText.parse(arrivalTimeValue)
+        // Campo ainda igual ao que a leitura mostrou (mesmo fora de HH:mm): vai a leitura, sem validar.
+        val untouched = read != null && arrivalTimeValue == ArrivalTimeText.display(read)
+        if (time == ArrivalTimeParse.Invalid && !untouched) {
+            arrivalTimeError = ArrivalTimeText.INVALID
+            return Prepared.Refused(null)
+        }
+        val sent = input.copy(expectedArrivalTime = if (untouched) read else arrivalTimeToSend(time, read))
+        return if (sent == current.unchanged) Prepared.Refused(NOTHING_CHANGED) else Prepared.Ready(sent)
+    }
+
+    /** A hora a enviar: a lida, sem conversão, se o texto ainda a mostra; senão a digitada, ou `null` se vazia. */
+    private fun arrivalTimeToSend(
+        time: ArrivalTimeParse,
+        read: String?,
+    ): String? =
+        when (time) {
+            is ArrivalTimeParse.Valid -> if (time.hhmm == ArrivalTimeText.display(read)) read else time.hhmm
+            else -> null
+        }
 
     /** Hospedada: uma saída alterada tem de ser depois da data operacional; a igual à lida passa sempre. */
     private fun departureRefusal(
@@ -389,7 +438,10 @@ class ReservationChangeState(
 
     private fun showFailure(failure: ApiError) {
         error = failure.userMessage
-        fieldErrors = (failure as? ApiError.Problem)?.fieldErrors.orEmpty().associate { it.field to it.message }
+        val problems = (failure as? ApiError.Problem)?.fieldErrors.orEmpty()
+        val (time, others) = problems.partition { ArrivalTimeText.isArrivalTimeField(it.field) }
+        arrivalTimeError = time.firstOrNull()?.message
+        fieldErrors = others.associate { it.field to it.message }
     }
 
     /** A carga inteira; a mais nova vence. Com [notice], ele aparece depois da carga, salvo se ela falhar. */
@@ -430,6 +482,8 @@ class ReservationChangeState(
         childAges = read.unchanged.childAges.joinToString(", ")
         segmentChoice = read.unchanged.segment.takeIf { it in BookingText.SEGMENTS }
         requests = read.unchanged.specialRequests.orEmpty()
+        arrivalTimeValue = ArrivalTimeText.display(read.unchanged.expectedArrivalTime).orEmpty()
+        arrivalTimeError = null
         options = emptyList()
         option = null
         this.notice = notice

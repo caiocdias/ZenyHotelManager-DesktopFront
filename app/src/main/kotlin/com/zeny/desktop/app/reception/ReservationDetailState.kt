@@ -59,6 +59,7 @@ data class ReservationDetailView(
     val holder: String,
     val document: String?,
     val period: String,
+    val arrivalTime: String,
     val roomType: String,
     val room: String,
     val guests: String,
@@ -74,7 +75,8 @@ data class ReservationDetailView(
 ) {
     // Titular, documento e alertas são dados pessoais: nunca em log nem em `toString`.
     override fun toString(): String =
-        "ReservationDetailView(code=$code, status=$status, period=$period, roomType=$roomType, room=$room, " +
+        "ReservationDetailView(code=$code, status=$status, period=$period, arrivalTime=$arrivalTime, " +
+            "roomType=$roomType, room=$room, " +
             "guests=$guests, plan=$plan, total=$total, assignments=${assignments.size}, " +
             "assignmentsError=${assignmentsError != null}, history=${history.size}, " +
             "historyError=${historyError != null}, stayGuests=${stayGuests.size}, " +
@@ -257,6 +259,9 @@ class ReservationDetailState(
             holder = holder?.name ?: UNKNOWN,
             document = holder?.document,
             period = ReceptionText.period(reservation.arrival, reservation.departure, reservation.dayUse),
+            arrivalTime =
+                ArrivalTimeText.display((reservation.expectedArrivalTime as? Option.Some)?.value)
+                    ?: ArrivalTimeText.NOT_INFORMED,
             roomType = first.roomTypes[reservation.roomTypeId.toString()] ?: UNKNOWN,
             room = if (current == null) "Sem UH" else "UH ${roomNumber ?: UNKNOWN}",
             guests = ReceptionText.guests(reservation.adults, reservation.childAges.size),
@@ -334,9 +339,19 @@ private fun historyDetail(entry: ReservationHistoryResponse): String {
         ).label} → ${ReceptionText.status(entry.after.status).label}"
     return listOfNotNull(
         "Alterou: $fields".takeIf { fields.isNotEmpty() },
+        arrivalTimeLine(entry),
         situation.takeIf { entry.before.status != entry.after.status },
         "Com aprovação de superior".takeIf { (entry.approvalId as? Option.Some)?.value != null },
     ).joinToString(SEPARATOR)
+}
+
+/** A mudança da hora prevista de chegada, com os valores de antes e depois em `HH:mm`. */
+private fun arrivalTimeLine(entry: ReservationHistoryResponse): String? {
+    if (entry.changedFields.none(ArrivalTimeText::isArrivalTimeField)) return null
+    return ReceptionText.arrivalTimeChange(
+        (entry.before.expectedArrivalTime as? Option.Some)?.value,
+        (entry.after.expectedArrivalTime as? Option.Some)?.value,
+    )
 }
 
 private fun instantOf(iso: String): Instant =

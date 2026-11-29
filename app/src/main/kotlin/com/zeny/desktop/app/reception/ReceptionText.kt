@@ -135,6 +135,14 @@ object ReceptionText {
         return (if (hasUnknown) known + OTHER_FIELDS else known).joinToString(", ")
     }
 
+    /** `Hora prevista de chegada: 14:30 → 16:00`; sem hora, o traço (`—`). */
+    fun arrivalTimeChange(
+        before: String?,
+        after: String?,
+    ): String =
+        "${ArrivalTimeText.LABEL}: ${ArrivalTimeText.display(before) ?: UNKNOWN} → " +
+            (ArrivalTimeText.display(after) ?: UNKNOWN)
+
     fun assignmentReason(value: String): String = assignmentReasons.label(value)
 
     fun releaseReason(value: String): String = releaseReasons.label(value)

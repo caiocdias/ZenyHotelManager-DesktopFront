@@ -809,7 +809,7 @@ Em **Saída**, troque a data pela data operacional mais 34 dias (no exemplo, `19
 
 **23.2. Estender um hospedado.** O hóspede da UH 104, que os passos 11 a 18 não tocaram, pede mais um dia. Na aba **Busca**, apague o **Número**, digite em **De** e em **Até** a data operacional, clique na situação **Hospedada** e em **Buscar**. Clique na linha de "Hóspede Demonstração Seis" (UH 104) e, no detalhe, em **Alterar**.
 
-**Resultado esperado:** abre o diálogo "Alterar reserva R-…", com "Hóspede em casa: só a saída, o segmento e os pedidos podem mudar.", a "Chegada" travada e a "Saída" na data operacional mais 2 dias.
+**Resultado esperado:** abre o diálogo "Alterar reserva R-…", com "Hóspede em casa: só a saída, o segmento, os pedidos e a hora prevista de chegada podem mudar.", a "Chegada" travada e a "Saída" na data operacional mais 2 dias.
 
 Em **Saída**, troque a data pela data operacional mais 3 dias (no exemplo, `18/11/2026`) e clique em **Salvar alteração**.
 
