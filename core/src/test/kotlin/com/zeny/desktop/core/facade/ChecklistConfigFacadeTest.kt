@@ -6,7 +6,9 @@ import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.json
 import com.zeny.desktop.sdk.model.ApplicabilityRuleDto
 import com.zeny.desktop.sdk.model.ChecklistItemDto
+import com.zeny.desktop.sdk.model.ChecklistRoutineResponse
 import com.zeny.desktop.sdk.model.ChecklistSectionDto
+import com.zeny.desktop.sdk.model.ChecklistSubjectDto
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChoiceOptionDto
 import com.zeny.desktop.sdk.model.ItemActionDto
@@ -28,6 +30,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.DayOfWeek
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,6 +44,9 @@ private const val STOCK = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c31"
 private const val VERSION = "\"7\""
 private const val VERSION_ID = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c41"
 private const val STAMP = "2026-11-12T10:00:00Z"
+private const val ROUTINE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c51"
+private const val DEPARTMENT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c61"
+private const val AREA = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c71"
 
 /** A fachada dos modelos de checklist contra o `MockEngine`. */
 class ChecklistConfigFacadeTest {
@@ -325,5 +331,77 @@ class ChecklistConfigFacadeTest {
                     .single()
                     .label,
             )
+        }
+
+    private val routine =
+        """{"active":true,"createdAt":"$STAMP","departmentId":"$DEPARTMENT","dueAt":"06:00",
+        "frequency":"WEEKLY","id":"$ROUTINE","location":null,"name":"Rotina","templateId":"$TEMPLATE",
+        "updatedAt":"$STAMP","version":1,"weekdays":["MONDAY","FRIDAY"]}"""
+
+    private fun routineInput(
+        frequency: ChecklistRoutineResponse.Frequency = ChecklistRoutineResponse.Frequency.WEEKLY,
+        weekdays: List<DayOfWeek> = listOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY),
+        location: ChecklistSubjectDto? = null,
+    ) = ChecklistRoutineInput("Rotina", TEMPLATE, DEPARTMENT, frequency, weekdays, "06:00", location)
+
+    @Test
+    fun createRoutineSendsAllFieldsExplicitly() =
+        runTest {
+            core { versioned(routine) }.use { core ->
+                assertEquals(VERSION, core.checklistConfig.createRoutine(routineInput()).etag)
+                core.checklistConfig.createRoutine(
+                    routineInput(location = ChecklistSubjectDto(Uuid.parse(AREA), "rooms.area")),
+                )
+                core.checklistConfig.createRoutine(
+                    routineInput(ChecklistRoutineResponse.Frequency.DAILY, emptyList()),
+                )
+            }
+            assertEquals(HttpMethod.Post, requests.first().method)
+            assertNull(requests.first().headers["Idempotency-Key"])
+            val first = Json.parseToJsonElement(bodies[0]).jsonObject
+            assertEquals(
+                setOf("name", "templateId", "departmentId", "frequency", "weekdays", "dueAt", "location"),
+                first.keys,
+            )
+            assertEquals("06:00", first.getValue("dueAt").jsonPrimitive.content)
+            assertEquals("WEEKLY", first.getValue("frequency").jsonPrimitive.content)
+            assertEquals(listOf("MONDAY", "FRIDAY"), first.getValue("weekdays").jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(JsonNull, first.getValue("location"))
+            val withArea = Json.parseToJsonElement(bodies[1]).jsonObject.getValue("location").jsonObject
+            assertEquals("rooms.area", withArea.getValue("type").jsonPrimitive.content)
+            assertEquals(AREA, withArea.getValue("id").jsonPrimitive.content)
+            assertEquals(JsonArray(emptyList()), Json.parseToJsonElement(bodies[2]).jsonObject.getValue("weekdays"))
+        }
+
+    @Test
+    fun updateRoutineSendsIfMatch() =
+        runTest {
+            core { versioned(routine) }.use { core ->
+                assertEquals(VERSION, core.checklistConfig.routine(ROUTINE).etag)
+                core.checklistConfig.updateRoutine(ROUTINE, "\"3\"", routineInput())
+            }
+            assertEquals(HttpMethod.Put, requests.last().method)
+            assertEquals("\"3\"", requests.last().headers[HttpHeaders.IfMatch])
+            assertEquals("/api/v1/checklist-routines/$ROUTINE", requests.last().url.encodedPath)
+            assertEquals(7, lastBody().size)
+        }
+
+    @Test
+    fun routinesReadAllPagesAndToggle() =
+        runTest {
+            core { request ->
+                when {
+                    request.method == HttpMethod.Post -> json(routine, HttpStatusCode.OK)
+                    request.url.parameters["cursor"] == null ->
+                        json("""{"items":[$routine],"nextCursor":"c2"}""", HttpStatusCode.OK)
+                    else -> json("""{"items":[$routine]}""", HttpStatusCode.OK)
+                }
+            }.use { core ->
+                assertEquals(2, core.checklistConfig.routines().size)
+                assertEquals(ROUTINE, core.checklistConfig.deactivateRoutine(ROUTINE).id.toString())
+                core.checklistConfig.reactivateRoutine(ROUTINE)
+            }
+            assertEquals("/api/v1/checklist-routines/$ROUTINE/deactivate", requests[2].url.encodedPath)
+            assertEquals("/api/v1/checklist-routines/$ROUTINE/reactivate", requests[3].url.encodedPath)
         }
 }

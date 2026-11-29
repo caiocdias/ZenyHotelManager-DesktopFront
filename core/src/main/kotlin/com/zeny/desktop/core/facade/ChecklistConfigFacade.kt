@@ -9,7 +9,10 @@ import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.sdk.client.ChecklistsApi
 import com.zeny.desktop.sdk.model.ApplicabilityRuleDto
 import com.zeny.desktop.sdk.model.ChecklistItemDto
+import com.zeny.desktop.sdk.model.ChecklistRoutineRequest
+import com.zeny.desktop.sdk.model.ChecklistRoutineResponse
 import com.zeny.desktop.sdk.model.ChecklistSectionDto
+import com.zeny.desktop.sdk.model.ChecklistSubjectDto
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
 import com.zeny.desktop.sdk.model.ChecklistVersionResponse
@@ -17,6 +20,7 @@ import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CreateChecklistTemplateRequest
 import com.zeny.desktop.sdk.model.UpdateChecklistTemplateRequest
 import de.quati.kotlin.util.Option
+import java.time.DayOfWeek
 import kotlin.uuid.Uuid
 
 private const val CONFIG_PAGE_SIZE = 200
@@ -30,6 +34,20 @@ data class ChecklistTemplateInput(
     val context: ChecklistTemplateResponse.Context,
     val sections: List<ChecklistSectionDto>,
     val applicability: List<ApplicabilityRuleDto>,
+)
+
+/**
+ * A rotina que a tela envia. [weekdays] vazio na diária; [dueAt] já validado `HH:mm`; [location] `null` sem local
+ * (vai `null` explícito).
+ */
+data class ChecklistRoutineInput(
+    val name: String,
+    val templateId: String,
+    val departmentId: String,
+    val frequency: ChecklistRoutineResponse.Frequency,
+    val weekdays: List<DayOfWeek>,
+    val dueAt: String,
+    val location: ChecklistSubjectDto?,
 )
 
 /**
@@ -123,6 +141,62 @@ class ChecklistConfigFacade internal constructor(
         val templateId = uuidOf(id)
         return executor.execute { checklists.getChecklistTemplateVersion(templateId, number, it.headers) }.value
     }
+
+    /** Todas as rotinas, ativas e inativas, todas as páginas. */
+    suspend fun routines(): List<ChecklistRoutineResponse> =
+        readAll { cursor, limit ->
+            val page =
+                executor.execute { checklists.listChecklistRoutines(null, cursor, limit, it.headers) }.value
+            Page(page.items, nextOf(page.nextCursor))
+        }
+
+    suspend fun routine(id: String): RegistryVersion<ChecklistRoutineResponse> {
+        val routineId = uuidOf(id)
+        return versionOf(executor.execute { checklists.getChecklistRoutine(routineId, it.headers) })
+    }
+
+    suspend fun createRoutine(input: ChecklistRoutineInput): RegistryVersion<ChecklistRoutineResponse> {
+        val request = requestOf(input)
+        return versionOf(executor.execute { checklists.createChecklistRoutine(request, it.headers) })
+    }
+
+    suspend fun updateRoutine(
+        id: String,
+        etag: String,
+        input: ChecklistRoutineInput,
+    ): RegistryVersion<ChecklistRoutineResponse> {
+        val routineId = uuidOf(id)
+        require(etag.isNotBlank()) { "etag inválido" }
+        val request = requestOf(input)
+        return versionOf(
+            executor.execute { checklists.updateChecklistRoutine(routineId, etag, request, it.headers) },
+        )
+    }
+
+    suspend fun deactivateRoutine(id: String): ChecklistRoutineResponse {
+        val routineId = uuidOf(id)
+        return executor.execute { checklists.deactivateChecklistRoutine(routineId, it.headers) }.value
+    }
+
+    suspend fun reactivateRoutine(id: String): ChecklistRoutineResponse {
+        val routineId = uuidOf(id)
+        return executor.execute { checklists.reactivateChecklistRoutine(routineId, it.headers) }.value
+    }
+
+    /** `weekdays` e `location` vão sempre explícitos: lista vazia na diária, `null` sem local (ADR 0014). */
+    private fun requestOf(input: ChecklistRoutineInput) =
+        ChecklistRoutineRequest(
+            departmentId = uuidOf(input.departmentId),
+            dueAt = input.dueAt,
+            frequency = ChecklistRoutineRequest.Frequency.fromSerial(input.frequency.value),
+            location = Option.Some(input.location),
+            name = input.name,
+            templateId = uuidOf(input.templateId),
+            weekdays =
+                Option.Some(
+                    input.weekdays.map { ChecklistRoutineRequest.WeekdaysItem.fromSerial(it.name) },
+                ),
+        )
 
     /** `unit` e `visibleWhen` nunca ficam ausentes: o que não tem valor vai `null` explícito. */
     private fun explicit(sections: List<ChecklistSectionDto>): List<ChecklistSectionDto> =
