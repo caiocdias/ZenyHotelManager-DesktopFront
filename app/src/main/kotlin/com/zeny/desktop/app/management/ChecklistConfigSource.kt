@@ -1,13 +1,17 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.facade.ChecklistRoutineInput
 import com.zeny.desktop.core.facade.ChecklistTemplateInput
+import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.sdk.model.AreaResponse
+import com.zeny.desktop.sdk.model.ChecklistRoutineResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
 import com.zeny.desktop.sdk.model.ChecklistVersionResponse
 import com.zeny.desktop.sdk.model.ChecklistVersionSummaryResponse
 import com.zeny.desktop.sdk.model.CleaningTypeResponse
+import com.zeny.desktop.sdk.model.RoomResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 
 /** A permissão de criar, alterar, desativar e reativar os modelos de checklist. */
@@ -26,7 +30,7 @@ internal const val CHECKLIST_ROUTINES_MANAGE = "checklists.routines.manage"
  * e as leituras de apoio, que só dão nomes à aplicabilidade mostrada para leitura (tipos de UH e áreas, com
  * `rooms.registry.read`; tipos de limpeza, com `housekeeping.config.read`). Os erros vêm como `ApiError`.
  */
-@Suppress("TooManyFunctions") // as operações dos modelos e das versões e as leituras de apoio
+@Suppress("TooManyFunctions") // modelos, versões, rotinas e as leituras de apoio
 interface ChecklistConfigSource {
     suspend fun templates(): List<ChecklistTemplateSummaryResponse>
 
@@ -58,6 +62,29 @@ interface ChecklistConfigSource {
         id: String,
         number: Int,
     ): ChecklistVersionResponse
+
+    /** As rotinas, ativas e inativas. */
+    suspend fun routines(): List<ChecklistRoutineResponse>
+
+    suspend fun routine(id: String): RegistryVersion<ChecklistRoutineResponse>
+
+    suspend fun createRoutine(input: ChecklistRoutineInput): RegistryVersion<ChecklistRoutineResponse>
+
+    suspend fun updateRoutine(
+        id: String,
+        etag: String,
+        input: ChecklistRoutineInput,
+    ): RegistryVersion<ChecklistRoutineResponse>
+
+    suspend fun deactivateRoutine(id: String): ChecklistRoutineResponse
+
+    suspend fun reactivateRoutine(id: String): ChecklistRoutineResponse
+
+    /** Os setores (`staff.employees.read`), os mesmos da escala. */
+    suspend fun departments(): List<Department>
+
+    /** As UHs, ativas e inativas (`rooms.registry.read`). */
+    suspend fun rooms(): List<RoomResponse>
 
     /** Os tipos de UH, ativos e inativos. */
     suspend fun roomTypes(): List<RoomTypeResponse>

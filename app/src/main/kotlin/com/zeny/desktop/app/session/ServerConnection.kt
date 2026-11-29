@@ -83,6 +83,7 @@ import com.zeny.desktop.core.facade.ChecklistAnswer
 import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
+import com.zeny.desktop.core.facade.ChecklistRoutineInput
 import com.zeny.desktop.core.facade.ChecklistTemplateInput
 import com.zeny.desktop.core.facade.CleaningType
 import com.zeny.desktop.core.facade.CleaningTypeInput
@@ -214,6 +215,7 @@ import com.zeny.desktop.sdk.model.CashierShiftReportResponse
 import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
+import com.zeny.desktop.sdk.model.ChecklistRoutineResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
 import com.zeny.desktop.sdk.model.ChecklistVersionResponse
@@ -2204,6 +2206,28 @@ class CoreConnection(
                 number: Int,
             ): ChecklistVersionResponse = config.version(id, number)
 
+            override suspend fun routines(): List<ChecklistRoutineResponse> = config.routines()
+
+            override suspend fun routine(id: String): RegistryVersion<ChecklistRoutineResponse> = config.routine(id)
+
+            override suspend fun createRoutine(
+                input: ChecklistRoutineInput,
+            ): RegistryVersion<ChecklistRoutineResponse> = config.createRoutine(input)
+
+            override suspend fun updateRoutine(
+                id: String,
+                etag: String,
+                input: ChecklistRoutineInput,
+            ): RegistryVersion<ChecklistRoutineResponse> = config.updateRoutine(id, etag, input)
+
+            override suspend fun deactivateRoutine(id: String): ChecklistRoutineResponse = config.deactivateRoutine(id)
+
+            override suspend fun reactivateRoutine(id: String): ChecklistRoutineResponse = config.reactivateRoutine(id)
+
+            override suspend fun departments(): List<Department> = core.staff.departments()
+
+            override suspend fun rooms(): List<RoomResponse> = core.roomRegistry.rooms()
+
             override suspend fun roomTypes(): List<RoomTypeResponse> = core.roomRegistry.roomTypes()
 
             override suspend fun areas(): List<AreaResponse> = core.roomRegistry.areas()
@@ -2211,7 +2235,7 @@ class CoreConnection(
             override suspend fun cleaningTypes(): List<CleaningTypeResponse> = core.housekeepingConfig.cleaningTypes()
         }
 
-    /** Os modelos de checklist sobre `core.checklistConfig` (os nomes da aplicabilidade, sobre as portas de apoio). */
+    /** Os modelos e as rotinas de checklist sobre `core.checklistConfig` (os apoios, sobre as outras portas). */
     override fun checklistConfigSource(): ChecklistConfigSource = checklistConfig
 
     private val groups =

@@ -49,12 +49,61 @@ class ManagementAreaChecklistConfigTest {
         }
 
     @Test
-    fun withRoutinesReadAloneTheSectionAppearsWithoutTheTemplatesTab() =
+    fun withRoutinesReadAloneTheSectionShowsOnlyTheRoutinesTabReadOnly() =
         runComposeUiTest {
             setContent { ZenyTheme { ManagementArea(connection(), "s-1", setOf(CHECKLIST_ROUTINES_READ), {}) } }
             waitForIdle()
             onNodeWithTag("management-section-CHECKLIST_CONFIG").assertExists()
             onNodeWithTag("checklist-config-tab-TEMPLATES").assertDoesNotExist()
+            onNodeWithTag("checklist-config-tab-ROUTINES").assertExists()
+            onNodeWithTag("checklist-routines-read-only").assertExists()
+            onNodeWithTag("checklist-routines-create").assertDoesNotExist()
+            onNodeWithTag("checklist-routines-row-$ROUTINE_A").assertExists()
+        }
+
+    @Test
+    fun theRoutinesTabAppearsAlongsideTheTemplatesTabAndSwitches() =
+        runComposeUiTest {
+            val permissions = setOf(CHECKLIST_TEMPLATES_READ, CHECKLIST_ROUTINES_READ)
+            setContent { ZenyTheme { ManagementArea(connection(), "s-1", permissions, {}) } }
+            waitForIdle()
+            onNodeWithTag("checklist-config-tab-TEMPLATES").assertExists()
+            onNodeWithTag("checklist-config-tab-ROUTINES").performClick()
+            waitForIdle()
+            onNodeWithTag("checklist-routines-row-$ROUTINE_A").assertExists()
+        }
+
+    @Test
+    fun creatingAWeeklyRoutineFromTheTabSendsItOnce() =
+        runComposeUiTest {
+            val config = FakeChecklistConfigSource()
+            val permissions =
+                setOf(
+                    CHECKLIST_ROUTINES_READ,
+                    CHECKLIST_ROUTINES_MANAGE,
+                    CHECKLIST_TEMPLATES_READ,
+                    "staff.employees.read",
+                    ROOMS_REGISTRY_READ,
+                )
+            setContent { ZenyTheme { ManagementArea(connection(config), "s-1", permissions, {}) } }
+            waitForIdle()
+            onNodeWithTag("checklist-config-tab-ROUTINES").performClick()
+            waitForIdle()
+            onNodeWithTag("checklist-routines-create").performClick()
+            onNodeWithTag("checklist-routines-name").performTextInput("Vistoria semanal")
+            onNodeWithTag("checklist-routines-template-$TEMPLATE_B").performScrollTo().performClick()
+            onNodeWithTag("checklist-routines-department-$DEPARTMENT_2").performScrollTo().performClick()
+            onNodeWithTag("checklist-routines-frequency-WEEKLY").performScrollTo().performClick()
+            onNodeWithTag("checklist-routines-weekday-FRIDAY").performScrollTo().performClick()
+            onNodeWithTag("checklist-routines-dueAt").performScrollTo().performTextInput("06:00")
+            onNodeWithTag("checklist-routines-area-$AREA_1").performScrollTo().performClick()
+            onNodeWithTag("checklist-routines-save").performScrollTo().performClick()
+            waitForIdle()
+            val sent = config.routineCreates.single()
+            assertEquals(listOf(java.time.DayOfWeek.FRIDAY), sent.weekdays)
+            assertEquals(DEPARTMENT_2, sent.departmentId)
+            assertEquals("rooms.area", sent.location?.type)
+            onNodeWithTag("checklist-routines-row-$ROUTINE_NEW").assertExists()
         }
 
     @Test

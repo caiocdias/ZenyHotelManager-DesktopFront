@@ -1,12 +1,17 @@
 package com.zeny.desktop.app.management
 
 import com.zeny.desktop.core.error.ErrorCatalog
+import java.time.DayOfWeek
+
+private const val SHORT_ID = 8
 
 /** Os textos de pessoa da seção "Checklists" da "Gestão". */
+@Suppress("TooManyFunctions") // um rótulo ou uma recusa por função
 object ChecklistConfigText {
     const val SECTION = "Checklists"
     const val TAB_TEMPLATES = "Modelos"
-    const val NO_TAB = "Sem permissão para ver os modelos de checklist."
+    const val TAB_ROUTINES = "Rotinas"
+    const val NO_TAB = "Sem permissão para ver os modelos e as rotinas de checklist."
 
     const val TEMPLATE_NEW = "Novo modelo"
     const val TEMPLATE_READ_ONLY = "Você pode ver os modelos de checklist, mas não alterá-los."
@@ -80,6 +85,62 @@ object ChecklistConfigText {
     const val VERSION_REQUIRED = "obrigatório"
     const val VERSION_NO_SECTIONS = "Esta versão não tem seções."
 
+    const val ROUTINE_NEW = "Nova rotina"
+    const val ROUTINE_READ_ONLY = "Você pode ver as rotinas de checklist, mas não alterá-las."
+    const val ROUTINE_CREATED = "Rotina cadastrada."
+    const val ROUTINE_SAVED = "Rotina salva."
+    const val ROUTINE_DEACTIVATED = "Rotina desativada."
+    const val ROUTINE_REACTIVATED = "Rotina reativada."
+
+    const val ROUTINE_NAME = "Nome da rotina (até 120)"
+    const val ROUTINE_NAME_REQUIRED = "Dê um nome à rotina."
+    const val ROUTINE_NAME_TOO_LONG = "O nome vai até 120 caracteres."
+    const val TEMPLATE = "Modelo"
+    const val TEMPLATE_REQUIRED = "Escolha o modelo."
+    const val DEPARTMENT = "Setor"
+    const val DEPARTMENT_REQUIRED = "Escolha o setor."
+    const val FREQUENCY = "Frequência"
+    const val FREQUENCY_DAILY = "Diária"
+    const val FREQUENCY_WEEKLY = "Semanal"
+    const val WEEKDAYS = "Dias da semana"
+    const val WEEKDAYS_REQUIRED = "Escolha ao menos um dia da semana."
+    const val DUE_AT = "Horário (HH:mm)"
+    const val LOCATION = "Local (opcional)"
+    const val LOCATION_ROOMS = "UHs"
+    const val LOCATION_AREAS = "Áreas"
+    const val LOCATION_NONE = "Sem local"
+    const val LOCATION_CURRENT = "Local atual"
+    const val OTHER_LOCATION = "Outro local"
+    const val ROOM_PREFIX = "UH"
+    const val AREA_PREFIX = "Área"
+    const val TEMPLATES_NO_READ =
+        "Sem a permissão de ver os modelos, a tela não lista os modelos; o modelo aparece pelo identificador curto."
+    const val DEPARTMENTS_NO_READ =
+        "Sem a permissão de ver os colaboradores e setores, a tela não lista os setores; o setor aparece pelo identificador curto."
+    const val LOCATIONS_NO_READ =
+        "Sem a permissão de ver as UHs e as áreas, a tela não lista os locais; o local aparece pelo identificador curto."
+
+    /** O começo do identificador, quando o nome não pôde ser lido. */
+    fun shortId(id: String): String = id.take(SHORT_ID)
+
+    /** "seg", "ter", … "dom". */
+    fun weekday(day: DayOfWeek): String =
+        when (day) {
+            DayOfWeek.MONDAY -> "seg"
+            DayOfWeek.TUESDAY -> "ter"
+            DayOfWeek.WEDNESDAY -> "qua"
+            DayOfWeek.THURSDAY -> "qui"
+            DayOfWeek.FRIDAY -> "sex"
+            DayOfWeek.SATURDAY -> "sáb"
+            DayOfWeek.SUNDAY -> "dom"
+        }
+
+    /** "Diária" ou "Semanal: seg, qua, sex". */
+    fun frequency(
+        daily: Boolean,
+        days: List<DayOfWeek>,
+    ): String = if (daily) FREQUENCY_DAILY else "$FREQUENCY_WEEKLY: ${days.joinToString(", ", transform = ::weekday)}"
+
     /** "Versão 3 publicada." */
     fun published(number: Int?): String = if (number == null) "Versão publicada." else "Versão $number publicada."
 
@@ -144,6 +205,8 @@ object ChecklistConfigText {
             "CHECKLIST_VERSION_NOT_FOUND",
             "CHECKLIST_ROUTINE_INVALID",
             "CHECKLIST_ROUTINE_NOT_FOUND",
+            "UNKNOWN_CHECKLIST_TEMPLATE",
+            "UNKNOWN_DEPARTMENT",
         )
 
     /** O contexto do modelo em pt-BR; valor desconhecido aparece como "Outro (<valor>)". */

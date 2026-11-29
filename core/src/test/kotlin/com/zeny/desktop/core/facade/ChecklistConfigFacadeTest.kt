@@ -365,9 +365,17 @@ class ChecklistConfigFacadeTest {
             )
             assertEquals("06:00", first.getValue("dueAt").jsonPrimitive.content)
             assertEquals("WEEKLY", first.getValue("frequency").jsonPrimitive.content)
-            assertEquals(listOf("MONDAY", "FRIDAY"), first.getValue("weekdays").jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(
+                listOf("MONDAY", "FRIDAY"),
+                first.getValue("weekdays").jsonArray.map { it.jsonPrimitive.content },
+            )
             assertEquals(JsonNull, first.getValue("location"))
-            val withArea = Json.parseToJsonElement(bodies[1]).jsonObject.getValue("location").jsonObject
+            val withArea =
+                Json
+                    .parseToJsonElement(bodies[1])
+                    .jsonObject
+                    .getValue("location")
+                    .jsonObject
             assertEquals("rooms.area", withArea.getValue("type").jsonPrimitive.content)
             assertEquals(AREA, withArea.getValue("id").jsonPrimitive.content)
             assertEquals(JsonArray(emptyList()), Json.parseToJsonElement(bodies[2]).jsonObject.getValue("weekdays"))
@@ -391,14 +399,27 @@ class ChecklistConfigFacadeTest {
         runTest {
             core { request ->
                 when {
-                    request.method == HttpMethod.Post -> json(routine, HttpStatusCode.OK)
-                    request.url.parameters["cursor"] == null ->
+                    request.method == HttpMethod.Post -> {
+                        json(routine, HttpStatusCode.OK)
+                    }
+
+                    request.url.parameters["cursor"] == null -> {
                         json("""{"items":[$routine],"nextCursor":"c2"}""", HttpStatusCode.OK)
-                    else -> json("""{"items":[$routine]}""", HttpStatusCode.OK)
+                    }
+
+                    else -> {
+                        json("""{"items":[$routine]}""", HttpStatusCode.OK)
+                    }
                 }
             }.use { core ->
                 assertEquals(2, core.checklistConfig.routines().size)
-                assertEquals(ROUTINE, core.checklistConfig.deactivateRoutine(ROUTINE).id.toString())
+                assertEquals(
+                    ROUTINE,
+                    core.checklistConfig
+                        .deactivateRoutine(ROUTINE)
+                        .id
+                        .toString(),
+                )
                 core.checklistConfig.reactivateRoutine(ROUTINE)
             }
             assertEquals("/api/v1/checklist-routines/$ROUTINE/deactivate", requests[2].url.encodedPath)
