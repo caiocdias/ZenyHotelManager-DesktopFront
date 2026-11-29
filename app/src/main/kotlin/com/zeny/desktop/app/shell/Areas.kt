@@ -55,6 +55,8 @@ enum class Area(
             "fnrh.submissions.manage",
             "printing.agents.manage",
             "printing.jobs.read",
+            "payments.settings.manage",
+            "payments.integration.manage",
         ),
     ),
 }
@@ -66,7 +68,7 @@ enum class Area(
  * dia, com as pendências antes de fechar (M6 E08), a Manutenção, com as ordens de serviço (M6 E12), os Relatórios,
  * com o painel do dia e o arquivo do fechamento (M6 E13), e a Gestão, com as seções "Hotel" (M7 E06), "UHs" (M7 E01) e
  * "Financeiro" (M7 E07) e "Grupos" (M7 E04) e "Auditoria" e "FNRH" (M7 E10) e "Governança" (M7 E13) e
- * "Checklists" (M7 E08) e "Pessoal" (M7 E09) e "Impressão" (M7 E12).
+ * "Checklists" (M7 E08) e "Pessoal" (M7 E09) e "Impressão" (M7 E12) e "Pagamentos" (M7 E14).
  */
 val IMPLEMENTED_AREAS: Set<Area> =
     setOf(

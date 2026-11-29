@@ -1,0 +1,133 @@
+package com.zeny.desktop.app.management
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.v2.runComposeUiTest
+import com.zeny.desktop.app.session.ServerConnection
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.session.SessionState
+import com.zeny.desktop.design.theme.ZenyTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.lang.reflect.Proxy
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** A seção "Pagamentos" na "Gestão": por permissão, com a aba "Configuração" só com `payments.settings.manage`. */
+@OptIn(ExperimentalTestApi::class)
+class ManagementAreaPaymentsTest {
+    private fun connection(payments: PaymentProvidersSource?): ServerConnection {
+        val flow = MutableStateFlow<SessionState>(SessionState.Active("u-1", "s-1", false))
+        return Proxy.newProxyInstance(
+            ServerConnection::class.java.classLoader,
+            arrayOf(ServerConnection::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "getState" -> flow
+
+                "paymentProvidersSource" -> payments
+
+                "hotelSettingsSource", "roomRegistrySource", "rateRegistrySource", "rateCatalogSource",
+                "ratePricingSource", "accessSource", "financeRegistrySource", "groupsSource", "auditSource",
+                "fnrhSource", "printingSource",
+                -> null
+
+                "close" -> Unit
+
+                else -> error("chamada inesperada: ${method.name}")
+            }
+        } as ServerConnection
+    }
+
+    @Test
+    fun settingsManageShowsTheSectionAndTheConfigurationTab() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("management-section-PAYMENTS").assertExists()
+            onNodeWithTag("payments-tab-SETTINGS").assertExists()
+            onNodeWithTag("payment-settings-clientId").assertExists()
+            assertEquals(listOf(PSP), source.reads)
+        }
+
+    @Test
+    fun integrationManageAloneShowsTheSectionButNotTheConfigurationTab() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent {
+                ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_INTEGRATION_MANAGE), {}) }
+            }
+            waitForIdle()
+            onNodeWithTag("management-section-PAYMENTS").assertExists()
+            onNodeWithTag("payments-tab-SETTINGS").assertDoesNotExist()
+            onNodeWithTag("payment-settings-clientId").assertDoesNotExist()
+            assertTrue(source.reads.isEmpty())
+        }
+
+    @Test
+    fun withoutPaymentsPermissionsTheSectionStaysOut() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf("audit.read"), {}) } }
+            waitForIdle()
+            onNodeWithTag("management-section-PAYMENTS").assertDoesNotExist()
+            assertTrue(source.reads.isEmpty())
+        }
+
+    @Test
+    fun forbiddenShowsPortugueseOnTheTab() =
+        runComposeUiTest {
+            val denied = ApiError.Problem(403, "FORBIDDEN", null, emptyList())
+            val source = FakePaymentProvidersSource().apply { readFailure = denied }
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payment-settings-error").assertExists()
+        }
+
+    @Test
+    fun notFoundShowsTheExpectedStateWithoutTheForm() =
+        runComposeUiTest {
+            val source =
+                FakePaymentProvidersSource().apply {
+                    readFailure = ApiError.Problem(404, "PAYMENT_PROVIDER_NOT_FOUND", null, emptyList())
+                }
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payment-settings-not-found").assertExists()
+            onNodeWithTag("payment-settings-not-found-detail").assertExists()
+            onNodeWithTag("payment-settings-error").assertDoesNotExist()
+            onNodeWithTag("payment-settings-clientId").assertDoesNotExist()
+        }
+
+    @Test
+    fun managerSavesWithTheSecretAndTheFieldIsCleared() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payment-settings-clientSecret").performTextInput("Marcador#Tela-1")
+            onNodeWithTag("payment-settings-save").performClick()
+            waitForIdle()
+            assertEquals(
+                "Marcador#Tela-1",
+                source.updates
+                    .single()
+                    .second.clientSecret,
+            )
+            onNodeWithTag("payment-settings-message").assertExists()
+        }
+
+    @Test
+    fun clearAsksConfirmationInTheTab() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payment-settings-clear").performClick()
+            waitForIdle()
+            assertTrue(source.clears.isEmpty())
+        }
+}

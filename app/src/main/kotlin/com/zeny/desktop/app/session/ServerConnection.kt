@@ -27,6 +27,7 @@ import com.zeny.desktop.app.management.FnrhSource
 import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.HousekeepingConfigSource
+import com.zeny.desktop.app.management.PaymentProvidersSource
 import com.zeny.desktop.app.management.PrintingSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
@@ -149,6 +150,8 @@ import com.zeny.desktop.core.facade.OverbookingLimitInput
 import com.zeny.desktop.core.facade.PackageInput
 import com.zeny.desktop.core.facade.PasswordReset
 import com.zeny.desktop.core.facade.PaymentInput
+import com.zeny.desktop.core.facade.PaymentProviderUpdate
+import com.zeny.desktop.core.facade.PaymentRequestStatus
 import com.zeny.desktop.core.facade.PdfDocument
 import com.zeny.desktop.core.facade.PhotoUpload
 import com.zeny.desktop.core.facade.PinReset
@@ -473,6 +476,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os agentes de impressão; `null` quando a conexão não os oferece (sem a seção "Impressão"). */
     fun printingSource(): PrintingSource? = null
+
+    /** Os provedores de pagamento; `null` quando a conexão não os oferece (sem a seção "Pagamentos"). */
+    fun paymentProvidersSource(): PaymentProvidersSource? = null
 
     /** O envio da ficha, da confirmação e do extrato à impressora do hotel; `null` quando a conexão não o oferece. */
     fun documentPrintSource(): DocumentPrintSource? = null
@@ -1649,6 +1655,43 @@ class CoreConnection(
 
     /** Os agentes, as impressoras e a fila de impressão sobre `core.printing` (o fuso vem de `core.hotel`). */
     override fun printingSource(): PrintingSource = printing
+
+    private val paymentProviders =
+        object : PaymentProvidersSource {
+            override suspend fun settings(code: String) = core.paymentProviders.settings(code)
+
+            override suspend fun updateSettings(
+                code: String,
+                update: PaymentProviderUpdate,
+                ifMatch: String,
+            ) = core.paymentProviders.updateSettings(code, update, ifMatch)
+
+            override suspend fun clearCredentials(
+                code: String,
+                ifMatch: String,
+            ) = core.paymentProviders.clearCredentials(code, ifMatch)
+
+            override suspend fun generateWebhookSecret(
+                code: String,
+                ifMatch: String,
+            ) = core.paymentProviders.generateWebhookSecret(code, ifMatch)
+
+            override suspend fun status(code: String) = core.paymentProviders.status(code)
+
+            override suspend fun requests(
+                status: PaymentRequestStatus?,
+                cursor: String?,
+            ) = core.paymentProviders.requests(status, cursor)
+
+            override suspend fun retryRequest(id: String) = core.paymentProviders.retryRequest(id)
+
+            override suspend fun dismissRequest(id: String) = core.paymentProviders.dismissRequest(id)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** Os provedores de pagamento sobre `core.paymentProviders` (o fuso vem de `core.hotel`). */
+    override fun paymentProvidersSource(): PaymentProvidersSource = paymentProviders
 
     private val documentPrint =
         object : DocumentPrintSource {

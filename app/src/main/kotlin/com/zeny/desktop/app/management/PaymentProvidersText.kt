@@ -1,0 +1,133 @@
+package com.zeny.desktop.app.management
+
+import com.zeny.desktop.app.account.AccessText
+import com.zeny.desktop.core.types.ExtensibleEnumLabels
+import java.time.ZoneId
+
+/** Os provedores que o front conhece; o contrato não os lista. No pin, só o `FAKE_PSP` tem adaptador no servidor. */
+internal val KNOWN_PAYMENT_PROVIDER_CODES: List<String> = listOf("FAKE_PSP")
+
+/** O padrão do código de um provedor no contrato. */
+internal val PAYMENT_PROVIDER_CODE = Regex("^[A-Z][A-Z0-9_]{0,29}$")
+
+/**
+ * Os textos da seção "Pagamentos". Valor desconhecido do servidor aparece como "Outro (VALOR)"; nunca o código cru.
+ */
+@Suppress("TooManyFunctions") // um texto por linha que a seção mostra
+object PaymentProvidersText {
+    const val SECTION = "Pagamentos"
+    const val UNAVAILABLE = "Pagamentos indisponíveis nesta conexão."
+    const val TAB_SETTINGS = "Configuração"
+    const val PROVIDER = "Provedor"
+    const val OTHER_CODE = "Outro código"
+    const val OPEN_OTHER = "Abrir"
+    const val INVALID_CODE = "Informe um código com letras maiúsculas, números e _ (até 30), começando por letra."
+    const val NOT_FOUND_TITLE = "O provedor de pagamento não foi encontrado."
+    const val REFRESH = "Atualizar"
+    const val ENABLED = "Ligado"
+    const val ENVIRONMENT = "Ambiente"
+    const val CLIENT_ID = "Identificador do cliente"
+    const val CLIENT_SECRET = "Segredo do cliente"
+    const val SECRET_SET = "Segredo: configurado"
+    const val SECRET_UNSET = "Segredo: não configurado"
+    const val CURRENT_PREFIX = "Atual: "
+    const val ENVIRONMENT_REQUIRED = "Escolha o ambiente."
+    const val SECRET_BLANK = "Informe o segredo ou deixe o campo vazio para manter o atual."
+    const val SECRET_TOO_LONG = "O segredo pode ter até 500 caracteres."
+    const val SAVE = "Gravar"
+    const val CLEAR = "Limpar credencial"
+    const val CANCEL = "Cancelar"
+    const val CLEAR_WARNING =
+        "Apaga o identificador e o segredo do cliente e o segredo do webhook, e desliga o provedor. " +
+            "O ambiente é mantido."
+    const val SETTINGS_CHANGED = "A configuração do provedor mudou; relida."
+    const val SETTINGS_SAVED = "Configuração gravada."
+    const val CREDENTIAL_CLEARED = "Credencial removida; o provedor está desligado."
+    const val NOT_CONFIGURED = "Não configurado"
+    const val CONFIGURED_OFF = "Configurado, desligado"
+    const val ON = "Ligado"
+    const val NONE = "nenhum"
+    private const val SEPARATOR = " · "
+
+    private val environments =
+        ExtensibleEnumLabels(mapOf("HOMOLOGATION" to "Homologação", "PRODUCTION" to "Produção"))
+
+    private val statuses =
+        ExtensibleEnumLabels(
+            mapOf(
+                "PENDING" to "Pendente",
+                "SENT" to "Enviado",
+                "FAILED" to "Falhou",
+                "DISMISSED" to "Encerrado",
+            ),
+        )
+
+    private val operations =
+        ExtensibleEnumLabels(
+            mapOf(
+                "CREATE_PIX_CHARGE" to "Cobrança Pix",
+                "REFUND" to "Devolução",
+                "START_TERMINAL_OPERATION" to "Operação no terminal",
+            ),
+        )
+
+    private val failures =
+        ExtensibleEnumLabels(
+            mapOf(
+                "NOT_CONFIGURED" to "Não configurado",
+                "VALIDATION" to "Recusado pelo provedor (dados inválidos)",
+                "UNAUTHORIZED" to "Credencial recusada",
+                "FORBIDDEN" to "Acesso negado pelo provedor",
+                "NOT_FOUND" to "Não encontrado no provedor",
+                "SERVER_ERROR" to "Erro no provedor",
+                "UNAVAILABLE" to "Provedor fora do ar",
+                "UNKNOWN_OUTCOME" to "Resultado incerto",
+                "INTERNAL_ERROR" to "Erro interno",
+            ),
+        )
+
+    /** O ambiente em pt-BR ("Homologação", "Produção" ou "Outro (X)"). */
+    fun environment(value: String): String = environments.label(value)
+
+    /** A situação do pedido ao provedor. */
+    fun status(value: String): String = statuses.label(value)
+
+    /** A operação do pedido ao provedor. */
+    fun operation(value: String): String = operations.label(value)
+
+    /** O resultado da falha (da última do provedor ou a do pedido). */
+    fun failure(value: String): String = failures.label(value)
+
+    /** "Este servidor não tem integração com o provedor CÓDIGO." */
+    fun notFoundDetail(code: String): String = "Este servidor não tem integração com o provedor $code."
+
+    /** "Não configurado", "Configurado, desligado" ou "Ligado". */
+    fun integration(
+        configured: Boolean,
+        enabled: Boolean,
+    ): String =
+        when {
+            !configured -> NOT_CONFIGURED
+            enabled -> ON
+            else -> CONFIGURED_OFF
+        }
+
+    /** "Último sucesso: dd/MM/aaaa HH:mm" ou "…: nenhum". */
+    fun lastSuccess(
+        at: String?,
+        zone: ZoneId?,
+    ): String = "Último sucesso: ${at?.let { AccessText.dateTime(it, zone) } ?: NONE}"
+
+    /** "Última falha: dd/MM/aaaa HH:mm · <resultado>" ou "…: nenhuma". */
+    fun lastFailure(
+        at: String?,
+        outcome: String?,
+        zone: ZoneId?,
+    ): String =
+        "Última falha: " +
+            (
+                at?.let {
+                    listOfNotNull(AccessText.dateTime(it, zone), outcome?.let(::failure)).joinToString(SEPARATOR)
+                } ?: "nenhuma"
+            )
+}
