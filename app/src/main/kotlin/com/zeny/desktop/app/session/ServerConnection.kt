@@ -17,6 +17,7 @@ import com.zeny.desktop.app.housekeeping.Housekeeper
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
+import com.zeny.desktop.app.maintenance.MaintenanceSource
 import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.ChildAgeBand
 import com.zeny.desktop.app.management.FinanceRegistrySource
@@ -61,6 +62,7 @@ import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
+import com.zeny.desktop.core.facade.BlockKind
 import com.zeny.desktop.core.facade.BlockPickUpInput
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
@@ -89,6 +91,7 @@ import com.zeny.desktop.core.facade.DayPanel
 import com.zeny.desktop.core.facade.Department
 import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.DocumentQuery
+import com.zeny.desktop.core.facade.Employee
 import com.zeny.desktop.core.facade.EndOfDayPending
 import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.ExportFile
@@ -173,6 +176,12 @@ import com.zeny.desktop.core.facade.TransactionCodeUpdateInput
 import com.zeny.desktop.core.facade.UserNames
 import com.zeny.desktop.core.facade.VersionedFolio
 import com.zeny.desktop.core.facade.WalkInInput
+import com.zeny.desktop.core.facade.WorkOrderCompletion
+import com.zeny.desktop.core.facade.WorkOrderEdit
+import com.zeny.desktop.core.facade.WorkOrderFilter
+import com.zeny.desktop.core.facade.WorkOrderOpenInput
+import com.zeny.desktop.core.facade.WorkOrderUpload
+import com.zeny.desktop.core.facade.WorkOrderVersion
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.http.Page
@@ -248,6 +257,7 @@ import com.zeny.desktop.sdk.model.TransferResponse
 import com.zeny.desktop.sdk.model.UndoCheckInResponse
 import com.zeny.desktop.sdk.model.UserResponse
 import com.zeny.desktop.sdk.model.WalkInResponse
+import com.zeny.desktop.sdk.model.WorkOrderResponse
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Instant
@@ -291,6 +301,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A execução de checklists; `null` quando a conexão não a oferece. */
     fun checklistsSource(): ChecklistsSource? = null
+
+    /** As ordens de serviço da manutenção; `null` quando a conexão não as oferece. */
+    fun maintenanceSource(): MaintenanceSource? = null
 
     /** As leituras da recepção do dia; `null` quando a conexão não as oferece. */
     fun receptionSource(): ReceptionSource? = null
@@ -1612,6 +1625,91 @@ class CoreConnection(
      * `core.rooms`, as áreas sobre `core.housekeeping` e o dia do hotel (o fuso) sobre `core.hotel`.
      */
     override fun occurrencesSource(): OccurrencesSource = occurrences
+
+    private val maintenance =
+        object : MaintenanceSource {
+            override suspend fun page(
+                filter: WorkOrderFilter,
+                cursor: String?,
+                limit: Int,
+            ): Page<WorkOrderResponse> = core.workOrders.page(filter, cursor, limit)
+
+            override suspend fun workOrder(id: String): WorkOrderVersion = core.workOrders.workOrder(id)
+
+            override suspend fun open(input: WorkOrderOpenInput): WorkOrderVersion = core.workOrders.open(input)
+
+            override suspend fun update(
+                current: WorkOrderVersion,
+                edit: WorkOrderEdit,
+            ): WorkOrderVersion = core.workOrders.update(current, edit)
+
+            override suspend fun start(current: WorkOrderVersion): WorkOrderVersion = core.workOrders.start(current)
+
+            override suspend fun hold(
+                current: WorkOrderVersion,
+                reason: String,
+            ): WorkOrderVersion = core.workOrders.hold(current, reason)
+
+            override suspend fun resume(current: WorkOrderVersion): WorkOrderVersion = core.workOrders.resume(current)
+
+            override suspend fun complete(
+                current: WorkOrderVersion,
+                completion: WorkOrderCompletion,
+            ): WorkOrderVersion = core.workOrders.complete(current, completion)
+
+            override fun cancel(
+                current: WorkOrderVersion,
+                reason: String,
+            ): ApprovableAction<WorkOrderVersion> = core.workOrders.cancel(current, reason)
+
+            override fun blockRoom(
+                current: WorkOrderVersion,
+                kind: BlockKind,
+                startsOn: BusinessDate,
+                endsOn: BusinessDate,
+            ): ApprovableAction<WorkOrderVersion> = core.workOrders.blockRoom(current, kind, startsOn, endsOn)
+
+            override suspend fun addNote(
+                current: WorkOrderVersion,
+                text: String,
+            ): WorkOrderVersion = core.workOrders.addNote(current, text)
+
+            override suspend fun upload(
+                current: WorkOrderVersion,
+                input: WorkOrderUpload,
+                intent: AttachmentIntent,
+            ): WorkOrderVersion = core.workOrders.upload(current, input, intent)
+
+            override suspend fun link(
+                current: WorkOrderVersion,
+                fileId: String,
+            ): WorkOrderVersion = core.workOrders.link(current, fileId)
+
+            override suspend fun detach(
+                current: WorkOrderVersion,
+                fileId: String,
+            ): WorkOrderVersion = core.workOrders.detach(current, fileId)
+
+            override suspend fun download(fileId: String): AttachmentContent = core.workOrders.download(fileId)
+
+            override suspend fun employees(): List<Employee> = core.staff.employees()
+
+            override suspend fun areas(): List<CommonArea> = core.housekeeping.areas()
+
+            override suspend fun roomNumbers(): Map<String, String> =
+                core.rooms.statuses().associate { it.roomId.toString() to it.number }
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override suspend fun userNames(): UserNames = core.account.userNames()
+        }
+
+    /**
+     * As ordens de serviço sobre `core.workOrders`; os colaboradores sobre `core.staff`, as áreas sobre
+     * `core.housekeeping`, os números das UHs sobre `core.rooms`, o dia do hotel (o fuso) sobre `core.hotel` e os nomes
+     * dos autores sobre `core.account`.
+     */
+    override fun maintenanceSource(): MaintenanceSource = maintenance
 
     private val hotelSettings =
         object : HotelSettingsSource {

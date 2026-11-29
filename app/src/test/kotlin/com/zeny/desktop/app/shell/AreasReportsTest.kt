@@ -20,7 +20,7 @@ class AreasReportsTest {
         // A Camareira do seed e quem só exporta as pendências do fechamento não a veem.
         val roomAttendant = setOf("housekeeping.tasks.execute", "checklists.executions.read", "reporting.pending.read")
         assertTrue(Area.REPORTS !in ids(roomAttendant))
-        assertEquals(Area.END_OF_DAY.ordinal + 1, Area.REPORTS.ordinal)
+        assertEquals(Area.MAINTENANCE.ordinal + 1, Area.REPORTS.ordinal)
         assertEquals(Area.MANAGEMENT.ordinal - 1, Area.REPORTS.ordinal)
         assertEquals("Relatórios", Area.REPORTS.label)
         assertTrue(Area.REPORTS in IMPLEMENTED_AREAS)

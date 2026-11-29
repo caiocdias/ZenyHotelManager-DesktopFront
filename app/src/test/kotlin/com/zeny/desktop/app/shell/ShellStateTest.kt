@@ -357,6 +357,7 @@ class ShellStateTest {
                     Area.CHECKLISTS to true,
                     Area.SCHEDULE to true,
                     Area.END_OF_DAY to true,
+                    Area.MAINTENANCE to true,
                     Area.REPORTS to true,
                     Area.MANAGEMENT to true,
                 ),
