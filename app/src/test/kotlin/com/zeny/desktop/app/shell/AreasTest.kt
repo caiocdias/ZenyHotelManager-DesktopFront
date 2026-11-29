@@ -249,7 +249,7 @@ class AreasTest {
             ids(visibleAreas(setOf("endofday.runs.execute"), Area.entries.toSet(), devMode = false)),
         )
         assertEquals(Area.SCHEDULE.ordinal + 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
-        assertEquals(Area.REPORTS.ordinal - 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
+        assertEquals(Area.MAINTENANCE.ordinal - 1, Area.END_OF_DAY.ordinal, "fora da ordem do menu")
         assertEquals("fechamento", Area.END_OF_DAY.id)
         assertEquals("Fechamento do dia", Area.END_OF_DAY.label)
     }
@@ -320,10 +320,27 @@ class AreasTest {
                 Area.CHECKLISTS,
                 Area.SCHEDULE,
                 Area.END_OF_DAY,
+                Area.MAINTENANCE,
                 Area.REPORTS,
                 Area.MANAGEMENT,
             ),
             IMPLEMENTED_AREAS,
         )
+    }
+
+    @Test
+    fun maintenanceSitsBetweenEndOfDayAndReportsAndIsImplemented() {
+        val entries = Area.entries
+        assertEquals(entries.indexOf(Area.END_OF_DAY) + 1, entries.indexOf(Area.MAINTENANCE))
+        assertEquals(entries.indexOf(Area.MAINTENANCE) + 1, entries.indexOf(Area.REPORTS))
+        assertEquals("manutencao", Area.MAINTENANCE.id)
+        assertEquals("Manutenção", Area.MAINTENANCE.label)
+        assertEquals(setOf("maintenance.workorders.read"), Area.MAINTENANCE.permissions)
+        assertTrue(Area.MAINTENANCE in IMPLEMENTED_AREAS)
+        assertEquals(
+            listOf(Area.MAINTENANCE),
+            ids(visibleAreas(setOf("maintenance.workorders.read"), IMPLEMENTED_AREAS, devMode = false)),
+        )
+        assertEquals(emptyList(), ids(visibleAreas(setOf("maintenance.workorders.request"), IMPLEMENTED_AREAS, false)))
     }
 }

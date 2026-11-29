@@ -1,6 +1,6 @@
 # Roadmap — M6 Governança e operação
 
-> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-28
+> Arquivo: `docs/roadmaps/roadmap-m6-governanca-operacao.md` · branch de execução: `roadmap/m6-governanca-operacao` · criado em 2026-11-10 · última revisão 2026-11-29
 
 > **Pré-requisito:** a etapa E05 ("Gate do marco M5") de `docs/roadmaps/roadmap-m5-hospedes-empresas.md` está `#concluida`, ou conta como concluída pela regra 7 do README (desde 2026-11-26, aguardando o Windows). Se a `main` do servidor avançou desde a fixação, rode antes a rodada do M0 (`docs/roadmaps/README.md`, regra 3). A rodada 5 (análise de 2026-11-26) trouxe o resto do M6 do servidor: este marco começa depois da M0 E05, que fixa `c942a356df5f`.
 
@@ -209,7 +209,7 @@ Desde a rodada 5 do M0 (servidor em `c942a356df5f`), o marco cobre também a ope
 | H3 | Na rodada do M0 que vier antes deste marco, o servidor já terá a M6 E11 dele (as etapas do fechamento e o avanço da data) | A E08 continua `#bloqueada`, e essa análise do M0 decide entre esperar ou tirar a E08 das dependências do gate, registrando no histórico | E08 — **confirmada (2026-11-15)** pela análise da rodada 3 do M0: a `main` do servidor em `5e06f16d51ff` tem a M6 E11 dele `#concluida`, e a M0 E03 fixa esse commit. A E08 passou a `#pendente` |
 | H4 | O seed consegue pôr camareiras escaladas na data operacional (funcionários, turnos e escala pelas operações de `staff`), para a distribuição ter a quem atribuir. A distribuição recusa colaborador não escalado na data (`422 ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED`) | A sugestão deixa as tarefas sem camareira, e o roteiro mostra a publicação sem atribuição | E09, E07 — **confirmada (2026-11-27)** pela E09: contra o seed (escala da E06), a sugestão, a troca de camareira e a publicação deixaram as tarefas `ASSIGNED` com a camareira e a posição (`LiveHousekeepingTasksCheck`) |
 | H5 | O ogen gera as respostas `text/csv` e XLSX com acesso aos bytes do corpo, que o `core` entrega à tela sem conversão. A M0 E05 registra o tipo gerado | Sem os bytes, a exportação precisa de outra decisão de arquitetura (ADR 0007), e a E13 se bloqueia nesse trecho | E13 — **confirmada (2026-11-28)** pela E13: o tipo gerado é `HttpResponseTyped<Any>`, mas as variantes `prepare*` do `ReportingApi` dão os bytes pelo `ApiExecutor.executeBytes`, como nos PDFs, sem código à mão no `sdk` |
-| H6 | O seed consegue criar um usuário com o modelo Manutenção e uma OS, pelas operações de `users` e `work-orders` | O roteiro faz as ações da OS como Gerente, que tem as mesmas permissões | E12, E07 |
+| H6 | O seed consegue criar um usuário com o modelo Manutenção e uma OS, pelas operações de `users` e `work-orders` | O roteiro faz as ações da OS como Gerente, que tem as mesmas permissões | E12, E07 — **não confirmada (2026-11-29)** pela E12: o seed não ganhou o usuário (exigiria um segredo novo), e o roteiro faz a gestão como Gerente. A E12 achou que o modelo Manutenção não lê as UHs (PF-10 e a entrevista no handoff da E12) |
 
 ## Definição global de pronto
 
@@ -327,7 +327,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E12 | Ordens de serviço da manutenção | #pendente | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
+| E12 | Ordens de serviço da manutenção | #concluida | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
 | E13 | Relatórios operacionais e arquivo do fechamento | #concluida | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
 | E14 | Hora prevista de chegada | #concluida | — | A hora na nova reserva, na alteração e no detalhe da reserva |
 
@@ -1127,7 +1127,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E12 — Ordens de serviço da manutenção — #pendente
+## E12 — Ordens de serviço da manutenção — #concluida
 
 **Objetivo:** a área Manutenção mostra as ordens de serviço (OS), com filtros por situação, UH, área, prioridade e responsável. A Recepção, a Governanta e o Gerente abrem uma OS numa UH ou numa área, com categoria, prioridade, descrição e prazo. Quem gere as OS (a Manutenção e o Gerente):
 
@@ -1195,33 +1195,45 @@ Concluir a OS libera o bloqueio, e a UH volta Suja no mapa.
 
 **Evidências e handoff:**
 
-- **Plano:** `docs/superpowers/plans/2026-11-28-m6-governanca-operacao-e13.md`, 3 fatias em série. Revisão de arquitetura **dispensada**: sem ADR novo ou contrariado (a H5 se resolve pelo caminho dos PDFs, `prepare*` + `executeBytes`, sem código à mão no `sdk`), sem contrato quebrado, sem fronteira nova, sem peça de runtime; a `revisor-seguranca` confirmou a dispensa contra o diff.
-- **Commits** (`a792264..bb8eceb`):
-  - Task 1 (`ReportsFacade`, `StaffFacade.employees`, `FileExport` no `design`, exportação das pendências da E08), `8e839de..fa76338`: `36436e4`, `b5c7b42`, `fa76338`;
-  - Task 2 (área "Relatórios", painel do dia, arquivo do fechamento, `LiveReportsCheck`), `c731ab2..b1e0e92`: `e18be62`, `afe29db`; o testador adaptou o próprio `AreasAtaqueTest` à área nova em `b1e0e92`;
-  - Task 3 (governança e manutenção do período), `b1e0e92..ebe1f9d`: `1407700`, mais `ffcbfa8` e `ebe1f9d` (lint de tipos e de testes que o gate pegou);
-  - testador de etapa (opus): `fc3f501`, `1de41da`, `b126b91` (40 testes novos, 3 vermelhos reais: decimais fora do padrão do contrato);
-  - rodada de correção: `bb8eceb`.
-- **Revisão final** (`revisor-seguranca`, opus) sobre `a792264..ebe1f9d`: bloqueada por 1 Crítico (a verificação ao vivo do critério 3 falhou por defeito do próprio teste, sem evidência de abrir o PDF real), 1 Importante (o visualizador da produção não era o coberto pelos testes) e 9 Menores. Rodada única em `bb8eceb` com tudo, inclusive os 3 vermelhos do testador (corrigidos no código). Re-revisão escopada de `ebe1f9d..bb8eceb`: **aprovada com ressalvas**, 0 Críticos e 0 Importantes; os testes do testador julgados legítimos e fortes.
-- **Critérios verificados:** os cinco, com a evidência ao lado de cada um.
-  - **Gate do projeto** em `bb8eceb`: `./gradlew build` BUILD SUCCESSFUL e `bash tests/run.sh` com "84 arquivos, 0 falhas, 1 com casos pulados". As duas saídas vermelhas do fim da construção (`:app:detektMain` em `1407700` e `:app:detektTest` em `ffcbfa8`) eram de lint, corrigidas antes da revisão.
-  - **Integridade dos testes** (`check_test_integrity.py --base a792264`): 2 `ASSERCAO_REMOVIDA` (a ordem antiga do menu em `AreasAtaqueTest` e `AreasTest`), justificados pela revisora: trocados pela ordem com "Relatórios".
-  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `1407700`; nenhuma dependência mudou na etapa): 6 `gradle.lockfile`, "No issues found".
-  - **Verificação ao vivo:** `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_REPORTS=1 timeout 1200 ./gradlew :app:test --tests '*LiveReportsCheck' --rerun --max-workers=2)`, e o mesmo com `ZENY_LIVE_REPORTS_CLOSE=1` para o teste que **fecha a data do ambiente**. Os dois verdes em `bb8eceb`. Depois deles, o `zeny-front` foi recriado e semeado (seed 7,6 s) e voltou para 2026-11-28 sem execuções.
+- Estado: `#concluida` em 2026-11-29 (lote do M6, orquestrador, não interativo). Fecha a segunda leva do recorte de inauguração e o conjunto da tag `inauguracao-2026-12-03`.
+- **Plano:** `docs/superpowers/plans/2026-11-29-m6-governanca-operacao-e12.md`, 3 fatias em série. **Revisão de arquitetura feita por dúvida** (a etapa aplica os ADRs 0014 e 0016 num `PUT` novo; a dispensa da E14 caiu no ADR 0016): `revisor-arquitetura` (opus) bloqueou com 1 Crítico (os custos contradiziam o `MoneyInput` da E11) e 9 Importantes; tudo corrigido no plano sem re-revisão.
+- **Commits** (`86df530..b6d8a0d`):
+  - Task 1 (`WorkOrdersFacade` no `core`), `d4b873c..c632269`: `c632269`;
+  - Task 2 (área "Manutenção": lista, filtros, abertura, detalhe, ações, observações), `c632269..bbd1a1d`: `89d703b`; o testador adaptou o próprio `AreasAtaqueTest` à área nova em `bbd1a1d` (`C-M6`);
+  - Task 3 (edição, anexos, bloqueio da UH, `LiveWorkOrdersCheck`), `bbd1a1d..b7ae8ce`: `4749ac0` e `b7ae8ce`;
+  - lint que o gate pegou: `7357d1d`;
+  - testador de etapa (opus): `ecd1963` (14 testes, 1 vermelho real: arquivo escolhido durante releitura sumia sem aviso);
+  - rodada de correção: `db89198` e `e154c58`; correção mínima depois da re-revisão: `edb711b`.
+- **Revisão final** (`revisor-seguranca`, opus) sobre `86df530..7357d1d`: bloqueada por 1 Crítico (gate vermelho por 1 lint em teste), 1 Importante (I1, abaixo) e 7 Menores. Rodada única em `db89198..e154c58` (o Crítico, o vermelho do testador corrigido no código, I1 parcial, M1–M5). A re-revisão escopada (`7357d1d..104cad2`) achou 1 Crítico novo, criado pela própria rodada: a sugestão da revisora de baixar o PDF só por `downloadSigned` quebrava todo PDF de OS (o servidor devolve URL direta para `maintenance.work-order-document`). Ruling: correção mínima que volta ao comportamento já aprovado (`edb711b`), com o ao vivo abrindo o PDF. Segunda re-revisão (`104cad2..b6d8a0d`): **aprovada**, 0 Críticos e 0 Importantes; os testes do testador julgados legítimos e fortes.
+- **Critérios verificados:**
+  - 1 (Recepcionista abre OS `OPEN`, `OS-AAAA-NNNNNN`, sem gestão), 2 (iniciar, pausar, retomar, concluir com custos → `DONE`; `412` relê; `WORK_ORDER_TRANSITION_NOT_ALLOWED` em pt-BR), 4 (`WORK_ORDER_LOCATION_LOCKED`, `WORK_ORDER_NOT_ROOM`) e 5 (foto e PDF anexados e abertos; `FILE_ALREADY_ATTACHED`): `LiveWorkOrdersCheck` contra o `zeny-front`, 1/0 em `edb711b` (OS-2026-000018 e OS-2026-000019; PDF de 594 bytes), mais `WorkOrdersStateTest`, `WorkOrderDetailStateTest`, `WorkOrderAttachmentsStateTest` e `MaintenanceScreenTest`.
+  - 3 (OOO): o mapa da sessão da Governanta mostrou a UH em OOO em 46 ms, e concluir liberou a UH, que voltou Suja (ao vivo, como administrador). **O diálogo de aprovação como Manutenção está provado só por teste** (`WorkOrderBlockStateTest`, `WorkOrdersFacadeTest.blockRoomRepeatsWithApprovalToken`): o seed não tem usuário Manutenção (H6), e o Gerente não precisa de aprovação no OOO.
+  - 6 (ADR 0016): `WorkOrdersFacadeTest.updateResendsReadAssigneeThirdPartyAndDueWhenUnchanged`, `updateSendsNullWhenCleared` e `updateResendsReadNullsAsNullNotAbsent`.
+  - 7 (aviso de dado de hóspede): `MaintenanceScreenTest.freeTextFieldsWarnAboutGuestData`.
+  - **Gate do projeto** em `b6d8a0d`: `./gradlew build --continue` BUILD SUCCESSFUL e `bash tests/run.sh` "84 arquivos, 0 falhas, 1 com casos pulados". Antes, vermelho de lint em `b7ae8ce` (`:app:detektMain`) e em `7357d1d` (`:core:detektTest`, escondido pelo fail-fast da primeira rodada).
+  - **Integridade** (`check_test_integrity.py --base 86df530`): 3 `ASSERCAO_REMOVIDA` (a vizinhança antiga de `END_OF_DAY` e `REPORTS` no menu), justificados; `--base 104cad2`: 2 `ASSERCAO_REMOVIDA` do teste do PDF que nunca rodava, invertido, justificados.
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`): 6 `gradle.lockfile`, "No issues found"; nenhuma dependência mudou.
+- **Dívida** (Importantes e Menores abertos):
+  - **I1 — o papel Manutenção não vê a UH:** sem `rooms.status.read`, `rooms.registry.read` e `staff.employees.read` no modelo do servidor, a lista e o detalhe mostram "UH —", e a abertura fica sem local (`app/.../maintenance/WorkOrdersState.kt`, `WorkOrderLabels.kt`, `WorkOrderOpenDialog.kt`). A confirmação do bloqueio já não mostra "UH —" como confirmada. Pedido PF-10 aberto; decisão de arquitetura em "Decisões para o usuário".
+  - M7 — a verificação ao vivo não faz um `PUT` aceito (o critério 6 está provado pelo teste da fachada).
+  - m-N2 — `MaintenanceAtaqueTest.typedFreeTextNeverAppearsInAnyToStringOfTheArea` pula em silêncio se `list.form` for nulo (falta `assertNotNull`; teste do testador).
+  - O ao vivo supõe que o segundo anexo é o PDF (`LiveWorkOrdersCheck.kt:364`); `SESSION` e `ROOM` com o mesmo valor em `WorkOrdersFacadeTest`; `NO_ROOM_NUMBER` também quando a UH não está no mapa lido.
 - **Decisões para o usuário** (tomadas pela opção recomendada, revisáveis):
-  - **O nome sugerido do "Salvar como…" é composto pelo app** (`painel-do-dia-<data>`, `governanca-<de>-a-<até>`, `manutencao-<de>-a-<até>`, `pendencias-do-fechamento`, `relatorio-do-dia-<data>.pdf`), sem o `Content-Disposition` do servidor. Isso tira um parsing de entrada externa. Custo: o nome não segue o do servidor.
-  - **A verificação ao vivo entra como administrador, não como Gerente**, porque os segredos ao vivo não têm credencial de Gerente. A visão do Gerente real fica para o roteiro no Windows.
-  - **O fechamento manual no `zeny-front`** foi feito pela própria verificação ao vivo, que fecha o dia, seguida de recriação e seed, como na E08.
+  - **H6 sem usuário Manutenção no seed:** o seed exigiria um segredo novo que o ambiente não tem, e a falta quebraria o seed; o roteiro faz a gestão como Gerente. Custo: a visão do papel Manutenção real só aparece na inauguração.
+  - **Origem padrão da OS pelas permissões** (`manage` → Manutenção; `housekeeping.assignments.manage` → Governança; senão Recepção), editável na abertura; `CHECKLIST` nunca é oferecida.
+  - **Prazo sem o fuso do hotel:** campo desabilitado com "Fuso do hotel indisponível." e o prazo lido em UTC com o rótulo "UTC", nunca o fuso da JVM.
+  - **A lista de OS só atualiza por "Atualizar"**, sem tempo real próprio (o contrato não tem tópico de OS); o bloqueio aparece no mapa pelo tópico `rooms`.
+  - **A verificação ao vivo escreve no `zeny-front`:** cria OS (que ficam concluídas ou canceladas, com os anexos) e abre e libera um OOO numa UH vaga, que volta Suja.
+  - **Entrevista (arquitetura, espera o usuário) — como o técnico de manutenção vê o número da UH?**
+    1. **(Recomendado)** Por enquanto, o hotel acrescenta `rooms.status.read` e `rooms.registry.read` (e, se quiser os nomes, `staff.employees.read`) ao perfil da manutenção em Gestão → Usuários e roles, e o front espera o PF-10 do servidor. Sem código novo antes de 03/12 e sem contrariar o design (o desktop não usa o `sync`).
+    2. O front lê os números pela fonte `rooms` do `sync` offline (`rooms.offline.read`, que o modelo Manutenção tem). Resolve sem o servidor, mas contraria o design ("o fluxo offline é do mobile") e pede um ADR.
+    3. Deixar como está até o PF-10, só com o aviso no roteiro.
 - **Notas para a próxima etapa:**
-  - A H5 está resolvida: as respostas CSV e XLSX saem pelas variantes `prepare*` do `ReportingApi` e pelo `ApiExecutor.executeBytes`, e o tipo de conteúdo é conferido pelo `mediaTypeMatches`.
-  - O `FileExport` (`design/.../export/`) é o "Salvar como…" de bytes. A mensagem de salvo está em `ExportSaveResult.Saved.message`, e a fábrica no `app`, em `app/.../export/FileExports.kt`. Quem chama compõe um nome seguro.
-  - A validação no Windows desta etapa entra na lista "Validações acumuladas no Windows" do README (entrada 9) e vai ao gate E07.
-  - **Menores adiados** (re-revisão):
-    - `ArchiveLine.canOpen` tem padrão `true`;
-    - `ArchiveState.open` não confere `canOpen` (a regra só existe na tela);
-    - não há teste de UI do "Abrir" oculto no tipo desconhecido nem da ligação por `LaunchedEffect` das datas padrão;
-    - as pastas temporárias dos ataques novos não são apagadas.
-  - Nos commits das souls, o `Soul:` saiu duas vezes num parágrafo separado do `Co-Authored-By`, e o git não o lê como trailer. Foi corrigido na hora; vale lembrar no despacho.
+  - A `WorkOrdersFacade` (`core/.../facade/WorkOrdersFacade.kt`) cobre toda a tag `maintenance`; as escritas devolvem `WorkOrderVersion` com o `ETag` novo, e notas e anexos mantêm o `ETag`. O download de anexo de OS usa o `downloadSignedOrDirect` nas duas finalidades (o servidor devolve URL direta para as não sensíveis).
+  - O pacote `app/.../maintenance/` traz a fonte, os estados e as telas; o `WorkOrderDetailState.send` devolve se a escrita começou.
+  - A verificação ao vivo: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_WORK_ORDERS=1 timeout 1200 ./gradlew :app:test --tests '*LiveWorkOrdersCheck' --rerun --max-workers=2)`.
+  - A validação no Windows desta etapa entra na lista "Validações acumuladas no Windows" do README (entrada 11) e vai ao gate E07.
+
 ---
 
 ## E13 — Relatórios operacionais e arquivo do fechamento — #concluida
@@ -1282,12 +1294,33 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Plano:** `docs/superpowers/plans/2026-11-28-m6-governanca-operacao-e13.md`, 3 fatias em série. Revisão de arquitetura **dispensada**: sem ADR novo ou contrariado (a H5 se resolve pelo caminho dos PDFs, `prepare*` + `executeBytes`, sem código à mão no `sdk`), sem contrato quebrado, sem fronteira nova, sem peça de runtime; a `revisor-seguranca` confirmou a dispensa contra o diff.
+- **Commits** (`a792264..bb8eceb`):
+  - Task 1 (`ReportsFacade`, `StaffFacade.employees`, `FileExport` no `design`, exportação das pendências da E08), `8e839de..fa76338`: `36436e4`, `b5c7b42`, `fa76338`;
+  - Task 2 (área "Relatórios", painel do dia, arquivo do fechamento, `LiveReportsCheck`), `c731ab2..b1e0e92`: `e18be62`, `afe29db`; o testador adaptou o próprio `AreasAtaqueTest` à área nova em `b1e0e92`;
+  - Task 3 (governança e manutenção do período), `b1e0e92..ebe1f9d`: `1407700`, mais `ffcbfa8` e `ebe1f9d` (lint de tipos e de testes que o gate pegou);
+  - testador de etapa (opus): `fc3f501`, `1de41da`, `b126b91` (40 testes novos, 3 vermelhos reais: decimais fora do padrão do contrato);
+  - rodada de correção: `bb8eceb`.
+- **Revisão final** (`revisor-seguranca`, opus) sobre `a792264..ebe1f9d`: bloqueada por 1 Crítico (a verificação ao vivo do critério 3 falhou por defeito do próprio teste, sem evidência de abrir o PDF real), 1 Importante (o visualizador da produção não era o coberto pelos testes) e 9 Menores. Rodada única em `bb8eceb` com tudo, inclusive os 3 vermelhos do testador (corrigidos no código). Re-revisão escopada de `ebe1f9d..bb8eceb`: **aprovada com ressalvas**, 0 Críticos e 0 Importantes; os testes do testador julgados legítimos e fortes.
+- **Critérios verificados:** os cinco, com a evidência ao lado de cada um.
+  - **Gate do projeto** em `bb8eceb`: `./gradlew build` BUILD SUCCESSFUL e `bash tests/run.sh` com "84 arquivos, 0 falhas, 1 com casos pulados". As duas saídas vermelhas do fim da construção (`:app:detektMain` em `1407700` e `:app:detektTest` em `ffcbfa8`) eram de lint, corrigidas antes da revisão.
+  - **Integridade dos testes** (`check_test_integrity.py --base a792264`): 2 `ASSERCAO_REMOVIDA` (a ordem antiga do menu em `AreasAtaqueTest` e `AreasTest`), justificados pela revisora: trocados pela ordem com "Relatórios".
+  - **Scanner** (`osv-scanner scan -r --no-ignore .`, em `1407700`; nenhuma dependência mudou na etapa): 6 `gradle.lockfile`, "No issues found".
+  - **Verificação ao vivo:** `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_REPORTS=1 timeout 1200 ./gradlew :app:test --tests '*LiveReportsCheck' --rerun --max-workers=2)`, e o mesmo com `ZENY_LIVE_REPORTS_CLOSE=1` para o teste que **fecha a data do ambiente**. Os dois verdes em `bb8eceb`. Depois deles, o `zeny-front` foi recriado e semeado (seed 7,6 s) e voltou para 2026-11-28 sem execuções.
+- **Decisões para o usuário** (tomadas pela opção recomendada, revisáveis):
+  - **O nome sugerido do "Salvar como…" é composto pelo app** (`painel-do-dia-<data>`, `governanca-<de>-a-<até>`, `manutencao-<de>-a-<até>`, `pendencias-do-fechamento`, `relatorio-do-dia-<data>.pdf`), sem o `Content-Disposition` do servidor. Isso tira um parsing de entrada externa. Custo: o nome não segue o do servidor.
+  - **A verificação ao vivo entra como administrador, não como Gerente**, porque os segredos ao vivo não têm credencial de Gerente. A visão do Gerente real fica para o roteiro no Windows.
+  - **O fechamento manual no `zeny-front`** foi feito pela própria verificação ao vivo, que fecha o dia, seguida de recriação e seed, como na E08.
+- **Notas para a próxima etapa:**
+  - A H5 está resolvida: as respostas CSV e XLSX saem pelas variantes `prepare*` do `ReportingApi` e pelo `ApiExecutor.executeBytes`, e o tipo de conteúdo é conferido pelo `mediaTypeMatches`.
+  - O `FileExport` (`design/.../export/`) é o "Salvar como…" de bytes. A mensagem de salvo está em `ExportSaveResult.Saved.message`, e a fábrica no `app`, em `app/.../export/FileExports.kt`. Quem chama compõe um nome seguro.
+  - A validação no Windows desta etapa entra na lista "Validações acumuladas no Windows" do README (entrada 9) e vai ao gate E07.
+  - **Menores adiados** (re-revisão):
+    - `ArchiveLine.canOpen` tem padrão `true`;
+    - `ArchiveState.open` não confere `canOpen` (a regra só existe na tela);
+    - não há teste de UI do "Abrir" oculto no tipo desconhecido nem da ligação por `LaunchedEffect` das datas padrão;
+    - as pastas temporárias dos ataques novos não são apagadas.
+  - Nos commits das souls, o `Soul:` saiu duas vezes num parágrafo separado do `Co-Authored-By`, e o git não o lê como trailer. Foi corrigido na hora; vale lembrar no despacho.
 
 ---
 
@@ -1453,3 +1486,4 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 - 2026-11-28 — a build de 03/12 sai da tag `inauguracao-2026-12-03`, criada por quem fechar a última etapa pendente do recorte do M7 e da segunda leva do M6 (decisão do usuário). Tags inalteradas.
 - 2026-11-28 — quinto lote do M6 (`claude --agent orquestrador`, não interativo): a **E13** (relatórios operacionais e arquivo do fechamento), primeira da segunda leva, fechou `#concluida`, com a revisão final aprovada com ressalvas depois de uma rodada de correção. A H5 foi confirmada. A próxima da segunda leva é a E14. Pré-voo aditivo (pin mantido).
 - 2026-11-29 — sexto lote do M6 (`claude --agent orquestrador`, não interativo): a **E14** (hora prevista de chegada), segunda da segunda leva, fechou `#concluida`. A revisão final pediu correções (1 Crítico: a criação mandava `null` explícito sem hora, contra o ADR 0016, item 4). Depois de uma rodada de correção, a re-revisão deu todos os achados tratados. A revisão de arquitetura do plano saiu "aprovada com notas", depois que a revisão final invalidou a dispensa. A próxima da segunda leva é a E12. Pré-voo aditivo (pin mantido).
+- 2026-11-29 — quinto lote do M6 (`claude --agent orquestrador`, não interativo): a E12 (ordens de serviço da manutenção) fechou `#concluida`, com revisão de arquitetura do plano, testador de etapa, revisão final e duas re-revisões (a última aprovada, 0 Críticos e 0 Importantes) e verificação ao vivo contra o `zeny-front`. Fecha a segunda leva do recorte de inauguração e o conjunto da tag `inauguracao-2026-12-03`, criada no merge na `main`. Pedido novo ao servidor: PF-10 (número da UH e nome da área para o modelo Manutenção), com a entrevista no handoff da E12. O handoff da E13, que estava por engano na seção da E12, voltou à seção da E13. Pré-voo aditivo (código 11), pin `c942a356df5f` × `main` do servidor `28c8209aae8b`; pin mantido.

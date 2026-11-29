@@ -71,6 +71,9 @@ import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
 import com.zeny.desktop.app.login.PasswordChangeState
+import com.zeny.desktop.app.maintenance.MaintenanceScreen
+import com.zeny.desktop.app.maintenance.MaintenanceText
+import com.zeny.desktop.app.maintenance.WorkOrdersState
 import com.zeny.desktop.app.management.ManagementArea
 import com.zeny.desktop.app.notifications.NotificationPreferencesDialog
 import com.zeny.desktop.app.notifications.NotificationPreferencesState
@@ -395,6 +398,7 @@ internal fun AreaContent(
         Area.CHECKLISTS -> ChecklistsArea(connection, sessionId, permissions, user)
         Area.SCHEDULE -> ScheduleArea(connection, sessionId, permissions)
         Area.END_OF_DAY -> EndOfDayArea(connection, sessionId, permissions, onOpenShift, user)
+        Area.MAINTENANCE -> MaintenanceArea(connection, sessionId, permissions, user)
         Area.REPORTS -> ReportsArea(connection, sessionId, permissions, businessDate)
         Area.MANAGEMENT -> ManagementArea(connection, sessionId, permissions, onHotelChanged)
     }
@@ -1356,6 +1360,45 @@ private fun ChecklistsArea(
             DisposableEffect(execution) { onDispose { execution.close() } }
             DisposableEffect(reports) { onDispose { reports.close() } }
             ChecklistsScreen(list, execution, reports)
+        }
+    }
+}
+
+/**
+ * As ordens de serviço da manutenção vivem enquanto "Manutenção" está aberta na mesma sessão: a lista (com a abertura e
+ * o detalhe) nasce com a chave da porta, do [sessionId] da casca, das [permissions] dela e do [user] (os autores das
+ * observações), lê ao nascer e fecha ao sair da área, da casca ou da sessão. O cancelamento e o bloqueio pedem a
+ * aprovação pelo coordenador da casca. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica
+ * vazio; sem a porta, só o aviso.
+ */
+@Composable
+private fun MaintenanceArea(
+    connection: ServerConnection,
+    sessionId: String?,
+    permissions: Set<String>,
+    user: SessionUser?,
+) {
+    val source = remember(connection) { connection.maintenanceSource() }
+    val session by connection.state.collectAsState()
+    val activeSessionId = (session as? SessionState.Active)?.sessionId
+    val scope = rememberCoroutineScope()
+    val approval = LocalApprovalCoordinatorOrNull.current
+    val window = LocalWindowFrame.current
+    val fileTools = LocalGuestFileToolsFactory.current
+    val files = remember(window, fileTools) { fileTools(window) }
+    when {
+        source == null -> {
+            Unavailable(MaintenanceText.UNAVAILABLE)
+        }
+
+        sessionId != null && sessionId == activeSessionId -> {
+            val orders =
+                remember(source, sessionId, permissions, user, files) {
+                    val authors = AuthorNames(source, permissions, user)
+                    WorkOrdersState(source, scope, permissions, authors, files) { approveAction(approval, it) }
+                }
+            DisposableEffect(orders) { onDispose { orders.close() } }
+            MaintenanceScreen(orders)
         }
     }
 }
