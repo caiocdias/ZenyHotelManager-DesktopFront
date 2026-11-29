@@ -1,0 +1,118 @@
+package com.zeny.desktop.core.facade
+
+import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.http.ApiExecutor
+import com.zeny.desktop.core.http.ApiResponse
+import com.zeny.desktop.core.http.CursorPager
+import com.zeny.desktop.core.http.Page
+import com.zeny.desktop.core.http.ResponseFormatException
+import com.zeny.desktop.sdk.client.ChecklistsApi
+import com.zeny.desktop.sdk.model.ApplicabilityRuleDto
+import com.zeny.desktop.sdk.model.ChecklistItemDto
+import com.zeny.desktop.sdk.model.ChecklistSectionDto
+import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
+import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.CreateChecklistTemplateRequest
+import com.zeny.desktop.sdk.model.UpdateChecklistTemplateRequest
+import de.quati.kotlin.util.Option
+import kotlin.uuid.Uuid
+
+private const val CONFIG_PAGE_SIZE = 200
+
+/**
+ * O modelo de checklist que a tela envia: os DTOs do SDK, que a fachada só embrulha no request certo. O [context]
+ * só vale na criação (o `PUT` não o aceita). A [applicability] vai inteira (a lida, na alteração).
+ */
+data class ChecklistTemplateInput(
+    val name: String,
+    val context: ChecklistTemplateResponse.Context,
+    val sections: List<ChecklistSectionDto>,
+    val applicability: List<ApplicabilityRuleDto>,
+)
+
+/**
+ * A configuração dos modelos de checklist. A lista traz todas as páginas (ativos e inativos); leitura, criação e
+ * alteração devolvem o valor com o `ETag` (sem ele, `IncompatibleResponse`) e a alteração manda o `If-Match`. Todo
+ * campo do request vai explícito (ADR 0014 e 0016): em cada item `unit` e `visibleWhen` vão `null` quando vazios.
+ * Um `id` que não é UUID lança `IllegalArgumentException` antes de ir à rede; nenhum `POST` leva `Idempotency-Key`.
+ */
+@Suppress("TooManyFunctions") // modelos, versões e rotinas na mesma porta (Tasks 2 e 3)
+class ChecklistConfigFacade internal constructor(
+    private val checklists: ChecklistsApi,
+    private val executor: ApiExecutor,
+) {
+    /** Todos os modelos, ativos e inativos, de qualquer contexto, todas as páginas. */
+    suspend fun templates(): List<ChecklistTemplateSummaryResponse> =
+        readAll { cursor, limit ->
+            val page =
+                executor.execute { checklists.listChecklistTemplates(null, null, cursor, limit, it.headers) }.value
+            Page(page.items, nextOf(page.nextCursor))
+        }
+
+    suspend fun template(id: String): RegistryVersion<ChecklistTemplateResponse> {
+        val templateId = uuidOf(id)
+        return versionOf(executor.execute { checklists.getChecklistTemplate(templateId, it.headers) })
+    }
+
+    suspend fun createTemplate(input: ChecklistTemplateInput): RegistryVersion<ChecklistTemplateResponse> {
+        val request =
+            CreateChecklistTemplateRequest(
+                applicability = Option.Some(input.applicability),
+                context = CreateChecklistTemplateRequest.Context.fromSerial(input.context.value),
+                name = input.name,
+                sections = explicit(input.sections),
+            )
+        return versionOf(executor.execute { checklists.createChecklistTemplate(request, it.headers) })
+    }
+
+    suspend fun updateTemplate(
+        id: String,
+        etag: String,
+        input: ChecklistTemplateInput,
+    ): RegistryVersion<ChecklistTemplateResponse> {
+        val templateId = uuidOf(id)
+        require(etag.isNotBlank()) { "etag inválido" }
+        val request = UpdateChecklistTemplateRequest(input.applicability, input.name, explicit(input.sections))
+        return versionOf(
+            executor.execute { checklists.updateChecklistTemplate(templateId, etag, request, it.headers) },
+        )
+    }
+
+    suspend fun deactivateTemplate(id: String): ChecklistTemplateResponse {
+        val templateId = uuidOf(id)
+        return executor.execute { checklists.deactivateChecklistTemplate(templateId, it.headers) }.value
+    }
+
+    suspend fun reactivateTemplate(id: String): ChecklistTemplateResponse {
+        val templateId = uuidOf(id)
+        return executor.execute { checklists.reactivateChecklistTemplate(templateId, it.headers) }.value
+    }
+
+    /** `unit` e `visibleWhen` nunca ficam ausentes: o que não tem valor vai `null` explícito. */
+    private fun explicit(sections: List<ChecklistSectionDto>): List<ChecklistSectionDto> =
+        sections.map { section -> section.copy(items = section.items.map(::explicit)) }
+
+    private fun explicit(item: ChecklistItemDto): ChecklistItemDto =
+        item.copy(
+            unit = Option.Some((item.unit as? Option.Some)?.value?.takeIf { it.isNotBlank() }),
+            visibleWhen = Option.Some((item.visibleWhen as? Option.Some)?.value),
+        )
+
+    private suspend fun <I> readAll(fetch: suspend (cursor: String?, limit: Int) -> Page<I>): List<I> {
+        val pager = CursorPager(CONFIG_PAGE_SIZE, fetch)
+        val all = mutableListOf<I>()
+        while (pager.hasMore) all += pager.next()
+        return all
+    }
+
+    private fun nextOf(cursor: Option<String?>): String? = (cursor as? Option.Some)?.value?.takeIf { it.isNotBlank() }
+
+    private fun uuidOf(id: String): Uuid = Uuid.parseOrNull(id) ?: throw IllegalArgumentException("id inválido")
+
+    private fun <T : Any> versionOf(response: ApiResponse<T>): RegistryVersion<T> {
+        val etag =
+            response.etag?.takeIf { it.isNotBlank() }
+                ?: throw ApiError.IncompatibleResponse(ResponseFormatException(IllegalStateException("sem ETag")))
+        return RegistryVersion(response.value, etag)
+    }
+}

@@ -1,0 +1,263 @@
+package com.zeny.desktop.core.facade
+
+import com.zeny.desktop.core.ZenyCore
+import com.zeny.desktop.core.config.LocalSettings
+import com.zeny.desktop.core.config.ServerUrl
+import com.zeny.desktop.core.json
+import com.zeny.desktop.sdk.model.ApplicabilityRuleDto
+import com.zeny.desktop.sdk.model.ChecklistItemDto
+import com.zeny.desktop.sdk.model.ChecklistSectionDto
+import com.zeny.desktop.sdk.model.ChecklistTemplateResponse
+import com.zeny.desktop.sdk.model.ChoiceOptionDto
+import com.zeny.desktop.sdk.model.ItemActionDto
+import com.zeny.desktop.sdk.model.ItemConditionDto
+import de.quati.kotlin.util.Option
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.uuid.Uuid
+
+private const val TEMPLATE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c21"
+private const val ROOM_TYPE = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c11"
+private const val STOCK = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c31"
+private const val VERSION = "\"7\""
+private const val STAMP = "2026-11-12T10:00:00Z"
+
+/** A fachada dos modelos de checklist contra o `MockEngine`. */
+class ChecklistConfigFacadeTest {
+    private val requests = CopyOnWriteArrayList<HttpRequestData>()
+    private val bodies = CopyOnWriteArrayList<String>()
+
+    private class MemorySettings : LocalSettings {
+        override var serverUrl: String? = null
+        override var lastLogin: String? = null
+        override val deviceId: String = "dispositivo-teste"
+    }
+
+    private fun core(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): ZenyCore =
+        ZenyCore(
+            checkNotNull(ServerUrl.parse("http://servidor.teste")),
+            MemorySettings(),
+            MockEngine { request ->
+                requests += request
+                bodies += request.body.toByteArray().decodeToString()
+                handler(request)
+            },
+        )
+
+    private val template =
+        """{"active":true,"applicability":[],"context":"HOUSEKEEPING","createdAt":"$STAMP",
+        "hasUnpublishedChanges":true,"id":"$TEMPLATE","name":"Saída","publishedVersion":null,
+        "sections":[],"updatedAt":"$STAMP"}"""
+
+    private fun MockRequestHandleScope.versioned(body: String): HttpResponseData =
+        json(body, HttpStatusCode.OK, HttpHeaders.ETag to VERSION)
+
+    private fun lastBody(): JsonObject = Json.parseToJsonElement(bodies.last()).jsonObject
+
+    private fun item(
+        key: String,
+        type: ChecklistItemDto.Type,
+        required: Boolean = false,
+        options: List<ChoiceOptionDto> = emptyList(),
+        actions: List<ItemActionDto> = emptyList(),
+        visibleWhen: ItemConditionDto? = null,
+    ) = ChecklistItemDto(
+        actions = actions,
+        key = key,
+        label = "Rótulo $key",
+        options = options,
+        required = required,
+        type = type,
+        unit = Option.Some(null),
+        visibleWhen = Option.Some(visibleWhen),
+    )
+
+    private fun input(
+        sections: List<ChecklistSectionDto>,
+        applicability: List<ApplicabilityRuleDto> = emptyList(),
+    ) = ChecklistTemplateInput("Saída", ChecklistTemplateResponse.Context.HOUSEKEEPING, sections, applicability)
+
+    @Test
+    fun createTemplateSendsAllFieldsExplicitly() =
+        runTest {
+            val sections =
+                listOf(
+                    ChecklistSectionDto(
+                        listOf(
+                            item("foto", ChecklistItemDto.Type.PHOTO, required = true),
+                            item(
+                                "cor",
+                                ChecklistItemDto.Type.SINGLE_CHOICE,
+                                options = listOf(ChoiceOptionDto("A", "a")),
+                            ),
+                        ),
+                        "Quarto",
+                    ),
+                )
+            core { versioned(template) }.use { core ->
+                val created = core.checklistConfig.createTemplate(input(sections))
+                assertEquals(VERSION, created.etag)
+            }
+            assertEquals(HttpMethod.Post, requests.single().method)
+            assertNull(requests.single().headers["Idempotency-Key"])
+            val body = lastBody()
+            assertEquals(setOf("context", "name", "applicability", "sections"), body.keys)
+            assertEquals("HOUSEKEEPING", body.getValue("context").jsonPrimitive.content)
+            assertEquals(JsonArray(emptyList()), body.getValue("applicability"))
+            val first =
+                body
+                    .getValue("sections")
+                    .jsonArray[0]
+                    .jsonObject
+                    .getValue("items")
+                    .jsonArray[0]
+                    .jsonObject
+            assertEquals(
+                setOf("key", "label", "type", "required", "options", "actions", "unit", "visibleWhen"),
+                first.keys,
+            )
+            assertEquals("true", first.getValue("required").jsonPrimitive.content)
+            assertEquals(JsonArray(emptyList()), first.getValue("actions"))
+            assertEquals(JsonNull, first.getValue("unit"))
+            assertEquals(JsonNull, first.getValue("visibleWhen"))
+        }
+
+    @Test
+    fun updateSendsIfMatch() =
+        runTest {
+            core { versioned(template) }.use { core ->
+                assertEquals(VERSION, core.checklistConfig.template(TEMPLATE).etag)
+                core.checklistConfig.updateTemplate(TEMPLATE, "\"3\"", input(emptyList()))
+            }
+            assertEquals(HttpMethod.Put, requests.last().method)
+            assertEquals("\"3\"", requests.last().headers[HttpHeaders.IfMatch])
+            assertEquals("/api/v1/checklist-templates/$TEMPLATE", requests.last().url.encodedPath)
+            assertEquals(setOf("name", "sections", "applicability"), lastBody().keys)
+        }
+
+    @Test
+    fun updateResendsReadApplicabilityActionsAndConditions() =
+        runTest {
+            val rule =
+                ApplicabilityRuleDto(emptyList(), emptyList(), emptyList(), listOf(Uuid.parse(ROOM_TYPE)))
+            val action =
+                ItemActionDto(
+                    stockItemId = Option.Some(Uuid.parse(STOCK)),
+                    type = ItemActionDto.Type.CONSUME_STOCK,
+                )
+            val sections =
+                listOf(
+                    ChecklistSectionDto(
+                        listOf(
+                            item("a", ChecklistItemDto.Type.CHECK, actions = listOf(action)),
+                            item("b", ChecklistItemDto.Type.TEXT, visibleWhen = ItemConditionDto("true", "a")),
+                        ),
+                        "S",
+                    ),
+                )
+            core { versioned(template) }.use {
+                it.checklistConfig.updateTemplate(TEMPLATE, "\"3\"", input(sections, listOf(rule)))
+            }
+            val body = lastBody()
+            assertEquals(
+                ROOM_TYPE,
+                body
+                    .getValue("applicability")
+                    .jsonArray[0]
+                    .jsonObject
+                    .getValue("roomTypeIds")
+                    .jsonArray[0]
+                    .jsonPrimitive.content,
+            )
+            val items =
+                body
+                    .getValue(
+                        "sections",
+                    ).jsonArray[0]
+                    .jsonObject
+                    .getValue("items")
+                    .jsonArray
+                    .map { it.jsonObject }
+            assertEquals(
+                "CONSUME_STOCK",
+                items[0]
+                    .getValue("actions")
+                    .jsonArray[0]
+                    .jsonObject
+                    .getValue("type")
+                    .jsonPrimitive.content,
+            )
+            assertEquals(
+                "a",
+                items[1]
+                    .getValue("visibleWhen")
+                    .jsonObject
+                    .getValue("itemKey")
+                    .jsonPrimitive.content,
+            )
+        }
+
+    @Test
+    fun invalidIdOrEtagFailsBeforeTheNetwork() =
+        runTest {
+            core { versioned(template) }.use { core ->
+                assertFailsWith<IllegalArgumentException> { core.checklistConfig.template("x") }
+                assertFailsWith<IllegalArgumentException> {
+                    core.checklistConfig.updateTemplate(TEMPLATE, " ", input(emptyList()))
+                }
+            }
+            assertEquals(0, requests.size)
+        }
+
+    @Test
+    fun listReadsAllPagesWithoutFilters() =
+        runTest {
+            val summary =
+                """{"active":false,"context":"OTHER","createdAt":"$STAMP","hasUnpublishedChanges":false,"id":"$TEMPLATE",
+                "name":"N","publishedVersion":null,"updatedAt":"$STAMP","version":1}"""
+            core { request ->
+                if (request.url.parameters["cursor"] == null) {
+                    json("""{"items":[$summary],"nextCursor":"c2"}""", HttpStatusCode.OK)
+                } else {
+                    json("""{"items":[$summary]}""", HttpStatusCode.OK)
+                }
+            }.use { assertEquals(2, it.checklistConfig.templates().size) }
+            assertEquals(null, requests.first().url.parameters["context"])
+            assertEquals(null, requests.first().url.parameters["active"])
+        }
+
+    @Test
+    fun deactivateAndReactivateUseTheirPaths() =
+        runTest {
+            core { json(template, HttpStatusCode.OK) }.use {
+                it.checklistConfig.deactivateTemplate(TEMPLATE)
+                it.checklistConfig.reactivateTemplate(TEMPLATE)
+            }
+            assertEquals(
+                listOf(
+                    "/api/v1/checklist-templates/$TEMPLATE/deactivate",
+                    "/api/v1/checklist-templates/$TEMPLATE/reactivate",
+                ),
+                requests.map { it.url.encodedPath },
+            )
+        }
+}
