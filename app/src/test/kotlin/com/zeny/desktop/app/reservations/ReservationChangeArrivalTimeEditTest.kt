@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.reservations
 
+import com.zeny.desktop.app.reception.ArrivalTimeText
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.error.FieldError
 import com.zeny.desktop.core.facade.ApprovableAction
@@ -203,6 +204,19 @@ class ReservationChangeArrivalTimeEditTest {
 
             assertEquals("Hora recusada", state.arrivalTimeError)
             assertFalse(state.fieldErrors.containsKey("expectedArrivalTime"))
+        }
+
+    @Test
+    fun untouchedReadTimeOutsideHhmmIsStillSentAsRead() =
+        runTest {
+            val source = source(etVersion(Option.Some("14h30")))
+            val state = started(source)
+            assertEquals("14h30", state.arrivalTime)
+            state.departureText = "24/11/2026"
+            confirmNow(state)
+
+            assertNull(state.arrivalTimeError)
+            assertEquals(listOf<String?>("14h30"), sent(source))
         }
 
     @Test

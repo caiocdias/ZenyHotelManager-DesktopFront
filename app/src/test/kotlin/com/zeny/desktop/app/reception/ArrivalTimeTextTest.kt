@@ -1,4 +1,4 @@
-package com.zeny.desktop.app.reservations
+package com.zeny.desktop.app.reception
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

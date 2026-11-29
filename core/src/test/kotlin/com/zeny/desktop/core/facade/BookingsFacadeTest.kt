@@ -28,6 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -186,15 +187,14 @@ class BookingsFacadeTest {
         }
 
     @Test
-    fun createBookingSendsExpectedArrivalTimeOrExplicitNull() =
+    fun createBookingSendsExpectedArrivalTimeOrOmitsIt() =
         runTest {
             core { json(booking(), HttpStatusCode.Created) }.use { core ->
                 core.bookings.createBooking(bookingInput().copy(expectedArrivalTime = "14:30"), Intent()).run(null)
                 core.bookings.createBooking(bookingInput().copy(expectedArrivalTime = null), Intent()).run(null)
                 val sent = requests.map { bodyOf(it)["reservations"]!!.jsonArray.single().jsonObject }
                 assertEquals("14:30", sent[0]["expectedArrivalTime"]!!.jsonPrimitive.content)
-                assertTrue(sent[1].containsKey("expectedArrivalTime"))
-                assertEquals(JsonNull, sent[1]["expectedArrivalTime"])
+                assertFalse(sent[1].containsKey("expectedArrivalTime"))
             }
         }
 

@@ -27,12 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.zeny.desktop.app.reception.ArrivalTimeText
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.design.input.DateField
 import com.zeny.desktop.sdk.model.QuoteOfferResponse
 
 private val DIALOG_WIDTH = 600.dp
 private val DIALOG_MAX_BODY = 520.dp
+private const val IN_HOUSE_NOTICE =
+    "Hóspede em casa: só a saída, o segmento, os pedidos e a hora prevista de chegada podem mudar."
 private val childAgeField = Regex("""childAges\[\d+]""")
 
 // Os campos que a tela mostra junto do próprio campo; o resto dos `fieldErrors` sai em linhas, só com a mensagem.
@@ -99,7 +102,7 @@ private fun ChangeForm(state: ReservationChangeState) {
         Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("change-notice"))
     }
     if (state.code != null) {
-        if (state.inHouse) Text("Hóspede em casa: só a saída, o segmento e os pedidos podem mudar.")
+        if (state.inHouse) Text(IN_HOUSE_NOTICE)
         StayFields(state)
         if (state.canQuote && !state.inHouse) Options(state)
         SegmentChips(state)

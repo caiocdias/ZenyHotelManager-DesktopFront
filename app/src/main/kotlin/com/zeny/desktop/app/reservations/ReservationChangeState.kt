@@ -3,6 +3,8 @@ package com.zeny.desktop.app.reservations
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.reception.ArrivalTimeParse
+import com.zeny.desktop.app.reception.ArrivalTimeText
 import com.zeny.desktop.app.reception.ReceptionText
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
@@ -372,12 +374,15 @@ class ReservationChangeState(
         input: ReservationChangeInput,
         current: Loaded,
     ): Prepared {
+        val read = current.unchanged.expectedArrivalTime
         val time = ArrivalTimeText.parse(arrivalTimeValue)
-        if (time == ArrivalTimeParse.Invalid) {
+        // Campo ainda igual ao que a leitura mostrou (mesmo fora de HH:mm): vai a leitura, sem validar.
+        val untouched = read != null && arrivalTimeValue == ArrivalTimeText.display(read)
+        if (time == ArrivalTimeParse.Invalid && !untouched) {
             arrivalTimeError = ArrivalTimeText.INVALID
             return Prepared.Refused(null)
         }
-        val sent = input.copy(expectedArrivalTime = arrivalTimeToSend(time, current.unchanged.expectedArrivalTime))
+        val sent = input.copy(expectedArrivalTime = if (untouched) read else arrivalTimeToSend(time, read))
         return if (sent == current.unchanged) Prepared.Refused(NOTHING_CHANGED) else Prepared.Ready(sent)
     }
 

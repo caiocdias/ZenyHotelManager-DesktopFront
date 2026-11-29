@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.reception.FakeReceptionSource
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
@@ -408,6 +410,7 @@ class NewReservationDialogTest {
             onNodeWithText("Criar reserva").assertDoesNotExist()
             listOf(
                 "new-reservation-requests",
+                "new-reservation-arrival-time",
                 "new-reservation-rate",
                 "new-reservation-swap-holder",
                 "new-reservation-origin-PHONE",
@@ -420,5 +423,31 @@ class NewReservationDialogTest {
             waitForIdle()
             assertEquals(1, closes)
             assertEquals(1, source.runs.size)
+        }
+
+    @Test
+    fun arrivalTimeServerErrorShowsUnderTheField() =
+        runComposeUiTest {
+            val source =
+                source().apply {
+                    outcomes +=
+                        ApiError.Problem(
+                            400,
+                            "VALIDATION_FAILED",
+                            null,
+                            listOf(FieldError("reservations[0].expectedArrivalTime", "X", "Hora recusada.")),
+                        )
+                }
+            val state = dialog(source)
+            choose(state)
+            onNodeWithTag("new-reservation-arrival-time").performScrollTo().performTextInput("14:30")
+            waitForIdle()
+            submit()
+
+            val field = onNodeWithTag("new-reservation-arrival-time").getBoundsInRoot()
+            val shown = onNodeWithText("Hora recusada.").getBoundsInRoot()
+            assertTrue(shown.left >= field.left && shown.right <= field.right, "mensagem fora da coluna do campo")
+            assertTrue(shown.top >= field.top && shown.bottom <= field.bottom + 1.dp, "mensagem longe do campo")
+            assertEquals(1, countOf("Hora recusada."))
         }
 }

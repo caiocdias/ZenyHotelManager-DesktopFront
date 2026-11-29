@@ -34,7 +34,12 @@
 
 ## Revisão de arquitetura
 
-**Dispensada** (orquestrador, 2026-11-29). Conferido: a etapa não cria nem contraria ADR ou ARCHITECTURE (aplica o ADR 0016 já decidido e o ADR 0007 sem mudança: as features só falam com o `core`); não quebra contrato público publicado (o `expectedArrivalTime` já existe no contrato fixado em `c942a356df5f`; `BookingInput` ganha um campo opcional com padrão, acréscimo); não faz migração nem escrita destrutiva; não muda fronteira de módulo; não traz peça nova de runtime. A `revisor-seguranca` confere a dispensa contra o diff na revisão final.
+**Aprovado com notas** (`revisor-arquitetura`, opus, uma rodada, 2026-11-29).
+
+- **Histórico:** o orquestrador dispensou a revisão (sem ADR novo ou contrariado, sem quebra de contrato, migração, fronteira ou runtime novo). A revisão final do código (`revisor-seguranca`) invalidou a dispensa: o critério da Task 1 mandava `Option.Some(null)` na criação sem hora, contra o ADR 0016, item 4, e o ADR 0014, item 2. O plano foi corrigido (`Option.Undefined`) e só então revisado.
+- **Correções feitas no código, na rodada de correção da etapa:** leitura fora de `HH:mm(:ss)` com o campo intocado manda o valor lido, sem `INVALID` (ADR 0016, item 2); `ArrivalTimeText` passa de `reservations` para `reception`, sem a dependência `reception → reservations`; a checagem ao vivo roda com `ZENY_LIVE_BOOKING=1` e guarda o XML como evidência.
+- **Notas (dívida):** `ArrivalTimeText.parse` repete a convenção de `design/input/DateInput.kt` (`InputResult<T>`); um `TimeInput`/`TimeField` em `design/input` e a unificação com `app/management/FieldInput.kt` (`typedTime`, que recusa `9:05`) ficam para uma etapa futura.
+- **Conferido (nota da etapa):** o painel do dia (M2 E01) não traz a hora; o campo só existe em `ReservationRequest`, `ReservationChangeRequest`, `ReservationResponse` e `ReservationStateResponse`, então a hora aparece no detalhe e no histórico.
 
 ---
 

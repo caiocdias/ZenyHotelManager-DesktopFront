@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.reservations
 
+import com.zeny.desktop.app.reception.ArrivalTimeText
 import com.zeny.desktop.app.reception.FakeReceptionSource
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
@@ -758,6 +759,40 @@ class NewReservationStateTest {
 
             assertEquals("Hora inválida.", state.arrivalTimeError)
             assertEquals(listOf("Adultos fora do limite."), state.fieldErrors)
+        }
+
+    @Test
+    fun confirmClearsAPreviousServerArrivalTimeError() =
+        runTest {
+            val refusal =
+                nrProblem(
+                    400,
+                    "VALIDATION_FAILED",
+                    listOf(FieldError("reservations[0].expectedArrivalTime", "X", "Recusada.")),
+                )
+            val state = ready(source().apply { outcomes += refusal })
+            state.arrivalTime = "14:30"
+            confirmNow(state)
+            assertEquals("Recusada.", state.arrivalTimeError)
+
+            confirmNow(state)
+
+            assertNull(state.arrivalTimeError)
+        }
+
+    @Test
+    fun arrivalTimeIsANoOpWhileUnconfirmedAndCloseOnly() =
+        runTest {
+            listOf<Throwable>(ApiError.Network(IOException("offline")), nrProblem(500, "INTERNAL_ERROR")).forEach {
+                val state = ready(source().apply { outcomes += it })
+                state.arrivalTime = "14:30"
+                confirmNow(state)
+                assertTrue(state.unconfirmed)
+
+                state.arrivalTime = "10:00"
+
+                assertEquals("14:30", state.arrivalTime)
+            }
         }
 
     @Test

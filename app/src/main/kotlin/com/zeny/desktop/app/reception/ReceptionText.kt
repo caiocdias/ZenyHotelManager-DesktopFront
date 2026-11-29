@@ -1,6 +1,5 @@
 package com.zeny.desktop.app.reception
 
-import com.zeny.desktop.app.reservations.ArrivalTimeText
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.ExtensibleEnumLabels
 import com.zeny.desktop.core.types.HotelClock

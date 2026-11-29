@@ -3,6 +3,8 @@ package com.zeny.desktop.app.reservations
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.reception.ArrivalTimeParse
+import com.zeny.desktop.app.reception.ArrivalTimeText
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.GuestPickerState
 import com.zeny.desktop.app.reception.RESTRICTION_PREFIX
@@ -217,6 +219,7 @@ class NewReservationState(
 
     fun confirm() {
         if (!canConfirm) return
+        arrivalTimeError = null
         val chosen = holder
         val rates = nightlyRates()
         val arrival = ArrivalTimeText.parse(arrivalValue)

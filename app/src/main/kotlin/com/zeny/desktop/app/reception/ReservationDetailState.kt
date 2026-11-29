@@ -3,7 +3,6 @@ package com.zeny.desktop.app.reception
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.zeny.desktop.app.reservations.ArrivalTimeText
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.types.parseApiInstant
 import com.zeny.desktop.design.feedback.ChipModel

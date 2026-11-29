@@ -1,4 +1,4 @@
-package com.zeny.desktop.app.reservations
+package com.zeny.desktop.app.reception
 
 /** O resultado de ler o texto digitado da hora prevista de chegada. */
 sealed interface ArrivalTimeParse {
