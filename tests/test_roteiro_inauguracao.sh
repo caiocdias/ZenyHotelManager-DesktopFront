@@ -66,6 +66,8 @@ assert_contains "$s" "| Usuários e roles | Gestão → Perfis de acesso e Gest�
   "roteiro, cadastros: a linha Usuários e roles aponta a tela real de Gestão"
 assert_contains "$s" "| Caixas e códigos | Gestão → Financeiro (Caixas e Códigos) |" \
   "roteiro, cadastros: a linha Caixas e códigos aponta a tela real de Gestão → Financeiro"
+assert_contains "$s" "| Bloqueios de grupo e overbooking (se houver grupo) | Gestão → Grupos (Bloqueios e Inventário) |" \
+  "roteiro, cadastros: a linha Bloqueios de grupo e overbooking aponta a tela real de Gestão → Grupos"
 assert_contains "$s" "**Plano B se E05, E07 ou E17 não fecharem.**" "roteiro, cadastros: linha própria do plano B"
 assert_contains "$s" "login próprio de gerente, nunca com o do administrador" \
   "roteiro, cadastros: no plano B, o gerente usa o login próprio, não o do administrador"

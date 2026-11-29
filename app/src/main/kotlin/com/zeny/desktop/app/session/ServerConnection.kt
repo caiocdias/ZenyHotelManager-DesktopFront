@@ -20,6 +20,7 @@ import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.ChildAgeBand
 import com.zeny.desktop.app.management.FinanceRegistrySource
+import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
@@ -58,6 +59,7 @@ import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
+import com.zeny.desktop.core.facade.BlockPickUpInput
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CancellationPolicyInput
@@ -113,6 +115,7 @@ import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
 import com.zeny.desktop.core.facade.OutOfOrderInput
 import com.zeny.desktop.core.facade.OutOfOrderVersion
+import com.zeny.desktop.core.facade.OverbookingLimitInput
 import com.zeny.desktop.core.facade.PackageInput
 import com.zeny.desktop.core.facade.PasswordReset
 import com.zeny.desktop.core.facade.PaymentInput
@@ -136,12 +139,15 @@ import com.zeny.desktop.core.facade.ReservationVersion
 import com.zeny.desktop.core.facade.RestrictionChangeInput
 import com.zeny.desktop.core.facade.RevealedDocument
 import com.zeny.desktop.core.facade.RoleInput
+import com.zeny.desktop.core.facade.RoomBlockChangeInput
+import com.zeny.desktop.core.facade.RoomBlockInput
 import com.zeny.desktop.core.facade.RoomFeatureInput
 import com.zeny.desktop.core.facade.RoomInput
 import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.RoomServiceFlag
 import com.zeny.desktop.core.facade.RoomStatusVersion
 import com.zeny.desktop.core.facade.RoomTypeInput
+import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
@@ -169,6 +175,7 @@ import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.AreaResponse
 import com.zeny.desktop.sdk.model.AvailabilityResponse
+import com.zeny.desktop.sdk.model.BookingResponse
 import com.zeny.desktop.sdk.model.CancellationPolicyResponse
 import com.zeny.desktop.sdk.model.CardPreAuthorizationResponse
 import com.zeny.desktop.sdk.model.CashMovementResponse
@@ -190,8 +197,11 @@ import com.zeny.desktop.sdk.model.GuestAttachmentResponse
 import com.zeny.desktop.sdk.model.GuestResponse
 import com.zeny.desktop.sdk.model.HotelResponse
 import com.zeny.desktop.sdk.model.HousekeepingObservationResponse
+import com.zeny.desktop.sdk.model.InventoryRecountResponse
+import com.zeny.desktop.sdk.model.InventoryResponse
 import com.zeny.desktop.sdk.model.OperationalSettingsDto
 import com.zeny.desktop.sdk.model.OutOfOrderResponse
+import com.zeny.desktop.sdk.model.OverbookingLimitResponse
 import com.zeny.desktop.sdk.model.PackageResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PendingGuaranteeResponse
@@ -211,6 +221,7 @@ import com.zeny.desktop.sdk.model.RestrictionChangeResponse
 import com.zeny.desktop.sdk.model.RestrictionsResponse
 import com.zeny.desktop.sdk.model.RoleResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
+import com.zeny.desktop.sdk.model.RoomBlockResponse
 import com.zeny.desktop.sdk.model.RoomDiscrepancyResponse
 import com.zeny.desktop.sdk.model.RoomFeatureResponse
 import com.zeny.desktop.sdk.model.RoomMoveResponse
@@ -374,6 +385,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os pontos de caixa e os códigos de lançamento; `null` quando a conexão não os oferece (sem a seção). */
     fun financeRegistrySource(): FinanceRegistrySource? = null
+
+    /** O inventário por tipo de UH (e, depois, os bloqueios de grupo); `null` quando a conexão não o oferece. */
+    fun groupsSource(): GroupsSource? = null
 
     /** O catálogo de permissões e os perfis de acesso; `null` quando a conexão não os oferece (sem a seção). */
     fun accessSource(): AccessSource? = null
@@ -1846,6 +1860,71 @@ class CoreConnection(
 
     /** Os pontos de caixa e os códigos de lançamento sobre `core.financeRegistry`. */
     override fun financeRegistrySource(): FinanceRegistrySource = financeRegistry
+
+    private val groups =
+        object : GroupsSource {
+            private val inventory = core.roomInventory
+
+            override suspend fun roomTypes(): List<RoomTypeResponse> =
+                core.roomRegistry.roomTypes().filter { it.active }
+
+            override suspend fun inventory(
+                roomTypeId: String,
+                from: LocalDate,
+                to: LocalDate,
+            ): InventoryResponse = inventory.inventory(roomTypeId, from, to)
+
+            override suspend fun setOverbookingLimit(input: OverbookingLimitInput): OverbookingLimitResponse =
+                inventory.setOverbookingLimit(input)
+
+            override suspend fun recount(
+                from: LocalDate,
+                to: LocalDate,
+            ): InventoryRecountResponse = inventory.recount(from, to)
+
+            override suspend fun blocks(
+                status: String?,
+                cursor: String?,
+                limit: Int,
+            ): Page<RoomBlockResponse> = core.roomBlocks.blocks(status, cursor, limit)
+
+            override suspend fun block(id: String): RegistryVersion<RoomBlockResponse> = core.roomBlocks.block(id)
+
+            override suspend fun createBlock(
+                input: RoomBlockInput,
+                intent: Intent,
+            ): RoomBlockResponse = core.roomBlocks.create(input, intent)
+
+            override suspend fun changeBlock(
+                id: String,
+                input: RoomBlockChangeInput,
+                etag: String,
+            ): RegistryVersion<RoomBlockResponse> = core.roomBlocks.change(id, input, etag)
+
+            override suspend fun pickUp(
+                id: String,
+                input: BlockPickUpInput,
+                intent: Intent,
+            ): BookingResponse = core.roomBlocks.pickUp(id, input, intent)
+
+            override suspend fun roomingList(
+                id: String,
+                input: RoomingListInput,
+                intent: Intent,
+            ): BookingResponse = core.roomBlocks.roomingList(id, input, intent)
+
+            override suspend fun ratePlans(): List<RatePlanResponse> =
+                core.rateRegistry.ratePlans().filter { it.active }
+
+            override suspend fun operationalDate(): LocalDate = core.hotel.businessDate().value
+
+            override fun holderGuestSource(): ReceptionSource = reception
+
+            override fun holderCompanySource(): GuestSource = guests
+        }
+
+    /** O inventário sobre `core.roomInventory`; os tipos de UH, sobre `core.roomRegistry`. */
+    override fun groupsSource(): GroupsSource = groups
 
     private val ratePricing =
         object : RatePricingSource {

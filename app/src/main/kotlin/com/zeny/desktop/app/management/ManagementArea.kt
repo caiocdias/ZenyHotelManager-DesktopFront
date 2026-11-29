@@ -49,6 +49,7 @@ private enum class ManagementSection(
     ROLES(RolesText.SECTION_ROLES),
     USERS(UsersText.SECTION_USERS),
     FINANCE(FinanceText.SECTION_FINANCE),
+    GROUPS(GroupsText.SECTION_GROUPS),
 }
 
 /**
@@ -56,7 +57,8 @@ private enum class ManagementSection(
  * "Taxas"), a seção "UHs", com `rooms.registry.read`, em quatro abas ("UHs", "Tipos", "Áreas" e "Características"), e
  * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"), e a seção "Perfis de acesso", com
  * `iam.roles.read`, e a seção "Usuários", com `iam.users.read`, e a seção "Financeiro", com `billing.codes.read` ou
- * `billing.cashpoints.manage` (abas "Caixas" e "Códigos"); a escolha da seção mostra só as que o perfil lê. As
+ * `billing.cashpoints.manage` (abas "Caixas" e "Códigos"), e a seção "Grupos", com `reservations.blocks.read` ou
+ * `reservations.availability.read` (aba "Inventário"); a escolha da seção mostra só as que o perfil lê. As
  * abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e fecham ao sair da área, da casca ou
  * da sessão. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o quadro fica vazio; sem nenhuma porta,
  * só o aviso; sem nenhuma leitura, `NO_SECTION`.
@@ -80,6 +82,7 @@ fun ManagementArea(
             ManagementSection.ROLES.takeIf { sources.access != null && IAM_ROLES_READ in permissions },
             ManagementSection.USERS.takeIf { sources.access != null && IAM_USERS_READ in permissions },
             ManagementSection.FINANCE.takeIf { sources.finance != null },
+            ManagementSection.GROUPS.takeIf { sources.groups != null },
         )
     when {
         sources.none -> {
@@ -118,7 +121,18 @@ private fun rememberSources(
     val readsFinance = readsFinance(permissions)
     val financeSource =
         remember(connection, readsFinance) { if (readsFinance) connection.financeRegistrySource() else null }
-    return Sources(hotelSource, roomsSource, ratesSource, catalogSource, pricingSource, accessSource, financeSource)
+    val readsGroups = readsGroups(permissions)
+    val groupsSource = remember(connection, readsGroups) { if (readsGroups) connection.groupsSource() else null }
+    return Sources(
+        hotelSource,
+        roomsSource,
+        ratesSource,
+        catalogSource,
+        pricingSource,
+        accessSource,
+        financeSource,
+        groupsSource,
+    )
 }
 
 /** As portas de cada seção; `null` onde a conexão não a oferece. */
@@ -131,9 +145,12 @@ private class Sources(
     val pricing: RatePricingSource?,
     val access: AccessSource?,
     val finance: FinanceRegistrySource?,
+    val groups: GroupsSource?,
 ) {
     /** Nenhuma seção tem porta. */
-    val none: Boolean get() = hotel == null && rooms == null && rates == null && access == null && finance == null
+    val none: Boolean get() =
+        hotel == null && rooms == null && rates == null && access == null && finance == null &&
+            groups == null
 }
 
 @Composable
@@ -167,7 +184,7 @@ private fun Sections(
 }
 
 @Composable
-@Suppress("LongParameterList") // a seção escolhida, as portas e o que cada seção recebe
+@Suppress("LongParameterList", "CyclomaticComplexMethod") // a seção escolhida, as portas e um ramo por seção
 private fun SectionBody(
     section: ManagementSection,
     sources: Sources,
@@ -198,6 +215,10 @@ private fun SectionBody(
 
         section == ManagementSection.FINANCE && sources.finance != null -> {
             FinanceSection(sources.finance, sessionId, permissions)
+        }
+
+        section == ManagementSection.GROUPS && sources.groups != null -> {
+            GroupsSection(sources.groups, sessionId, permissions)
         }
     }
 }
