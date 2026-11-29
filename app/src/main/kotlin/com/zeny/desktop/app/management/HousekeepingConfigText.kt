@@ -2,10 +2,13 @@ package com.zeny.desktop.app.management
 
 import com.zeny.desktop.core.error.ErrorCatalog
 
+private const val SHORT_ID = 8
+
 /** Os textos de pessoa da seção "Governança" da "Gestão". */
 object HousekeepingConfigText {
     const val SECTION = "Governança"
     const val TAB_TYPES = "Tipos de limpeza"
+    const val TAB_SCHEDULES = "Faxinas programadas"
 
     const val TYPE_NEW = "Novo tipo de limpeza"
     const val TYPE_READ_ONLY = "Você pode ver os tipos de limpeza, mas não alterá-los."
@@ -46,6 +49,34 @@ object HousekeepingConfigText {
     const val CREDITS_SHORT = "créditos"
     const val MISSING_CREDITS = "Sem crédito para"
 
+    const val SCHEDULE_NEW = "Programar faxina"
+    const val SCHEDULE_READ_ONLY = "Você pode ver as faxinas programadas, mas não alterá-las."
+    const val SCHEDULE_CREATED = "Faxina programada."
+    const val SCHEDULE_SAVED = "Faxina salva."
+    const val SCHEDULE_DEACTIVATED = "Faxina desativada."
+    const val SCHEDULE_REACTIVATED = "Faxina reativada."
+
+    const val LOCATION = "Local"
+    const val LOCATION_ROOMS = "UHs"
+    const val LOCATION_AREAS = "Áreas comuns"
+    const val LOCATION_REQUIRED = "Escolha a UH ou a área comum da faxina, só uma."
+    const val LOCATIONS_NO_READ =
+        "Sem permissão para ver as UHs e as áreas: não dá para listar os locais, e o local aparece só pelo código."
+    const val LOCATION_FIXED = "O local não muda; para trocar, desative esta faxina e programe outra."
+    const val CLEANING_TYPE = "Tipo de limpeza"
+    const val CLEANING_TYPE_REQUIRED = "Escolha o tipo de limpeza."
+    const val FREQUENCY = "Repetir a cada quantos dias (1 a 365)"
+    const val FREQUENCY_INVALID = "A frequência é um número inteiro de 1 a 365 dias."
+    const val LAST_DONE = "Última faxina (dd/mm/aaaa; vazio: nunca foi feita)"
+    const val LAST_DONE_FIXED = "Última faxina (não muda)"
+    const val LAST_DONE_NEVER = "nunca feita"
+    const val NEXT_DUE = "próxima"
+    const val LAST_DONE_SHORT = "última"
+    const val EVERY = "a cada"
+    const val DAYS = "dias"
+    const val ROOM_PREFIX = "UH"
+    const val AREA_PREFIX = "Área"
+
     private val CLEANING_KEYS =
         mapOf(
             "CHECKOUT" to "Saída",
@@ -80,6 +111,9 @@ object HousekeepingConfigText {
             key.isNullOrBlank() -> ""
             else -> CLEANING_KEYS[key] ?: "Outro ($key)"
         }
+
+    /** O nome do local sem a leitura das UHs e das áreas: o prefixo e o começo do identificador. */
+    fun shortId(id: String): String = id.take(SHORT_ID)
 
     /** A recusa [code] em pt-BR, ou `null` quando não é uma recusa destas abas. */
     fun refusal(code: String): String? = code.takeIf { it in REFUSALS }?.let(ErrorCatalog::message)

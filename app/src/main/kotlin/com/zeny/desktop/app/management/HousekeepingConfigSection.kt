@@ -20,15 +20,16 @@ private enum class HousekeepingConfigTab(
     val label: String,
 ) {
     TYPES(HousekeepingConfigText.TAB_TYPES),
+    SCHEDULES(HousekeepingConfigText.TAB_SCHEDULES),
 }
 
 /** A seção "Governança" aparece com `housekeeping.config.read`. */
 internal fun readsHousekeepingConfig(permissions: Set<String>): Boolean = HOUSEKEEPING_CONFIG_READ in permissions
 
 /**
- * A seção "Governança" da "Gestão" (com `housekeeping.config.read`): a aba "Tipos de limpeza". As abas nascem com a
- * chave da porta, do [sessionId] e das [permissions] e fecham ao sair da seção. Sem `housekeeping.config.manage`, ficam
- * só leitura.
+ * A seção "Governança" da "Gestão" (com `housekeeping.config.read`): as abas "Tipos de limpeza" e "Faxinas
+ * programadas". As abas nascem com a chave da porta, do [sessionId] e das [permissions] e fecham ao sair da seção. Sem
+ * `housekeeping.config.manage`, ficam só leitura.
  */
 @Composable
 fun HousekeepingConfigSection(
@@ -39,7 +40,10 @@ fun HousekeepingConfigSection(
     val scope = rememberCoroutineScope()
     val tabs = HousekeepingConfigTab.entries
     val types = remember(source, sessionId, permissions) { CleaningTypesState(source, scope, permissions) }
+    val schedules =
+        remember(source, sessionId, permissions) { lazy { ScheduledCleaningsState(source, scope, permissions) } }
     DisposableEffect(types) { onDispose { types.close() } }
+    DisposableEffect(schedules) { onDispose { if (schedules.isInitialized()) schedules.value.close() } }
     var chosen by remember(sessionId, permissions) { mutableStateOf(tabs.first()) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(chosen)) {
@@ -54,6 +58,7 @@ fun HousekeepingConfigSection(
         }
         when (chosen) {
             HousekeepingConfigTab.TYPES -> CleaningTypesScreen(types)
+            HousekeepingConfigTab.SCHEDULES -> ScheduledCleaningsScreen(schedules.value)
         }
     }
 }

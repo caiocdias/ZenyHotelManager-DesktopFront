@@ -28,7 +28,7 @@ class ManagementAreaHousekeepingConfigTest {
         ) { _, method, _ ->
             when (method.name) {
                 "getState" -> flow
-                "hotelSettingsSource" -> null
+                "hotelSettingsSource", "roomRegistrySource" -> null
                 "housekeepingConfigSource" -> config
                 "close" -> Unit
                 else -> error("chamada inesperada: ${method.name}")
@@ -84,5 +84,24 @@ class ManagementAreaHousekeepingConfigTest {
             assertEquals(TEMPLATE_OTHER, sent.checklistTemplateId)
             assertEquals(listOf(ROOM_TYPE_SUITE to 4), sent.credits.map { it.roomTypeId to it.credits })
             onNodeWithTag("cleaning-types-row-$CLEANING_TYPE_NEW").assertExists()
+        }
+
+    @Test
+    fun schedulingACleaningFromTheTabShowsTheServerNextDue() =
+        runComposeUiTest {
+            val config = FakeHousekeepingConfigSource()
+            val permissions = setOf(HOUSEKEEPING_CONFIG_READ, HOUSEKEEPING_CONFIG_MANAGE, ROOMS_REGISTRY_READ)
+            setContent { ZenyTheme { ManagementArea(connection(config), "s-1", permissions, {}) } }
+            waitForIdle()
+            onNodeWithTag("management-section-HOUSEKEEPING_CONFIG").performClick()
+            onNodeWithTag("housekeeping-config-tab-SCHEDULES").performClick()
+            onNodeWithTag("scheduled-cleanings-create").performClick()
+            onNodeWithTag("scheduled-cleanings-room-$ROOM_1").performScrollTo().performClick()
+            onNodeWithTag("scheduled-cleanings-type-$CLEANING_TYPE_CHECKOUT").performScrollTo().performClick()
+            onNodeWithTag("scheduled-cleanings-save").performScrollTo().performClick()
+            waitForIdle()
+            val sent = config.scheduleCreates.single()
+            assertEquals(7, sent.frequencyDays)
+            onNodeWithTag("scheduled-cleanings-row-$SCHEDULE_2").assertExists()
         }
 }

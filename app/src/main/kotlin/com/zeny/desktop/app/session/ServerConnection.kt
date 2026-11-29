@@ -171,6 +171,8 @@ import com.zeny.desktop.core.facade.RoomingListInput
 import com.zeny.desktop.core.facade.RoutingRuleInput
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.ScheduleEntry
+import com.zeny.desktop.core.facade.ScheduledCleaningInput
+import com.zeny.desktop.core.facade.ScheduledCleaningUpdateInput
 import com.zeny.desktop.core.facade.SeasonInput
 import com.zeny.desktop.core.facade.SensitiveDataInput
 import com.zeny.desktop.core.facade.SplitPart
@@ -260,6 +262,7 @@ import com.zeny.desktop.sdk.model.RoomStatusResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
 import com.zeny.desktop.sdk.model.RoomTypeResponse
 import com.zeny.desktop.sdk.model.RoutingRuleResponse
+import com.zeny.desktop.sdk.model.ScheduledCleaningResponse
 import com.zeny.desktop.sdk.model.SeasonResponse
 import com.zeny.desktop.sdk.model.SessionResponse
 import com.zeny.desktop.sdk.model.TaxSettingsDto
@@ -2125,9 +2128,36 @@ class CoreConnection(
                 config.housekeepingTemplates()
 
             override suspend fun roomTypes(): List<RoomTypeResponse> = core.roomRegistry.roomTypes()
+
+            override suspend fun scheduledCleanings(): List<ScheduledCleaningResponse> = config.scheduledCleanings()
+
+            override suspend fun scheduledCleaning(id: String): RegistryVersion<ScheduledCleaningResponse> =
+                config.scheduledCleaning(id)
+
+            override suspend fun createScheduledCleaning(
+                input: ScheduledCleaningInput,
+            ): RegistryVersion<ScheduledCleaningResponse> = config.createScheduledCleaning(input)
+
+            override suspend fun updateScheduledCleaning(
+                id: String,
+                etag: String,
+                input: ScheduledCleaningUpdateInput,
+            ): RegistryVersion<ScheduledCleaningResponse> = config.updateScheduledCleaning(id, etag, input)
+
+            override suspend fun deactivateScheduledCleaning(id: String): ScheduledCleaningResponse =
+                config.deactivateScheduledCleaning(id)
+
+            override suspend fun reactivateScheduledCleaning(id: String): ScheduledCleaningResponse =
+                config.reactivateScheduledCleaning(id)
+
+            override suspend fun rooms(): List<RoomResponse> = core.roomRegistry.rooms()
+
+            override suspend fun areas(): List<AreaResponse> = core.roomRegistry.areas()
+
+            override suspend fun operationalDate(): LocalDate = core.hotel.businessDate().value
         }
 
-    /** Os tipos de limpeza sobre `core.housekeepingConfig` (os tipos de UH, sobre `core.roomRegistry`). */
+    /** Os tipos de limpeza e as faxinas sobre `core.housekeepingConfig` (UHs e áreas, sobre `core.roomRegistry`). */
     override fun housekeepingConfigSource(): HousekeepingConfigSource = housekeepingConfig
 
     private val groups =
