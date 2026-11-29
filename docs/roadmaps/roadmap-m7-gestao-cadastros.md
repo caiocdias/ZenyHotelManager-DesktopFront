@@ -255,7 +255,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E08 | Modelos e rotinas de checklist | #concluida | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
 | E09 | Pessoal e montagem da escala | #concluida | — | Departamentos, funcionários, turnos, padrões e geração da escala |
 | E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
-| E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
+| E12 | Impressoras, agentes e fila de impressão | #em-andamento | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
 | E13 | Tipos de limpeza e faxinas programadas | #concluida | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
 
 **Bloco D — Pagamentos integrados (rodada 5 do M0)**
@@ -1144,7 +1144,7 @@ Partes independentes, para as ondas do plano: a trilha de auditoria (`GET /api/v
 
 ---
 
-## E12 — Impressoras, agentes e fila de impressão — #pendente
+## E12 — Impressoras, agentes e fila de impressão — #em-andamento
 
 **Objetivo:** o administrador cadastra os agentes de impressão e as impressoras do hotel e acompanha a fila de jobs:
 
