@@ -238,7 +238,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E01 | UHs, tipos, áreas e características | #concluida | — | Cadastro completo das UHs e do que as classifica |
 | E02 | Temporadas, planos e derivação | #concluida | E01 | Temporadas, planos tarifários e plano derivado |
 | E03 | Preços, restrições, pacotes e políticas | #concluida | E02 | Grade de preços e restrições em massa, pacotes, políticas de cancelamento e garantia |
-| E04 | Grupos, bloqueios e inventário | #em-andamento | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
+| E04 | Grupos, bloqueios e inventário | #concluida | E01 | Bloqueios com pick-up e rooming list, limite de overbooking e recontagem |
 
 **Bloco B — Acesso e hotel**
 
@@ -548,7 +548,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E04 — Grupos, bloqueios e inventário — #em-andamento
+## E04 — Grupos, bloqueios e inventário — #concluida
 
 **Objetivo:** o gerente cria bloqueios de UHs para grupos e acompanha o pick-up. Ele importa ou edita a rooming list, ajusta o limite de overbooking por tipo e pede a recontagem do inventário.
 
@@ -565,8 +565,8 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Critérios de aceite:**
 
-- [ ] Um bloqueio criado pelo app reduz a disponibilidade, e o pick-up de uma reserva aparece no bloqueio.
-- [ ] Mudar o limite de overbooking exige a permissão e reflete no inventário.
+- [x] Um bloqueio criado pelo app reduz a disponibilidade, e o pick-up de uma reserva aparece no bloqueio.
+- [x] Mudar o limite de overbooking exige a permissão e reflete no inventário.
 
 **Validação obrigatória:**
 
@@ -583,12 +583,44 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-28 (lote do M7, orquestrador, não interativo). Fecha o recorte de inauguração do M7.
+- Plano: [`docs/superpowers/plans/2026-11-28-m7-gestao-cadastros-e04.md`](../superpowers/plans/2026-11-28-m7-gestao-cadastros-e04.md), 3 fatias. Revisão de arquitetura **dispensada** (sem ADR criado ou contrariado, contrato público, migração, fronteira de módulo nem peça nova de runtime); a revisora conferiu a dispensa contra o diff e a manteve. `Riscos:` concorrência (e dado pessoal, acrescentado pela revisão final, I3).
+- Commits: `7906aaa..eed65ae` na `roadmap/m7-gestao-cadastros`, mais o commit de fechamento.
+  - Fatia 1 (seção "Grupos" da Gestão, aba "Inventário": consulta por tipo e período, limite de overbooking, recontagem; `RoomInventoryFacade`): `31a9779`.
+  - Fatia 2 (aba "Bloqueios": lista por cursor, detalhe por tipo e noite, criar com `Idempotency-Key` e alterar com `If-Match`; `RoomBlocksFacade`; linha no roteiro de inauguração): `e1dcf43` e `68fb96a`.
+  - Fatia 3 (pick-up e rooming list no detalhe do bloqueio): `dd0b5a5` e `1ee3e41`.
+  - Testador de etapa: `f8184b3`, `9bcbe20` e `eed65ae`. Correção da revisão final: `1753b02` e `b525fa9`. Plano e tag: `7906aaa`.
+- Revisão final (`revisor-seguranca`, opus, `8da76a0..1ee3e41`): **bloqueada**, com 1 Crítico, 3 Importantes e 8 Menores.
+  - C1: depois de um resultado desconhecido, editar o formulário gerava `Idempotency-Key` nova e podia duplicar o bloqueio, o pick-up ou a rooming list. Corrigido em `1753b02` com o padrão `unconfirmed`/`closeOnly` do `NewReservationState` (entradas travadas, nova tentativa com a mesma chave; 5xx guardado só fecha); os testes que fixavam o comportamento antigo foram invertidos.
+  - I1: a recontagem omitia `from`/`to`, que têm padrão no servidor (ADR 0014). Agora a tela exige as duas datas, pré-preenchidas com a data operacional e +30 dias.
+  - I2: os tipos de UH eram lidos uma vez e a falha era engolida. Agora são relidos ao abrir o detalhe e o pick-up, com aviso claro e o rótulo "Tipo de UH não carregado"; a alteração não exige os planos.
+  - I3: dado pessoal fora do `Riscos:`. O testador provou que o `toString()` de `BlockReservationInput`, `BlockPickUpInput` e `RoomingListInput` mostrava `specialRequests` e `childAges`; corrigido em `b525fa9`.
+  - M2, M3, M5, M6 (trava de "Remover reserva" com a busca aberta), M7 e M8 corrigidos em `1753b02`.
+  - Re-revisão escopada (opus, `1ee3e41..eed65ae`, com os ataques do testador): **todos os achados tratados**, sem Crítico nem Importante novo; Menores novos na Dívida.
+  - Integridade (`check_test_integrity.py --base 8da76a0`, HEAD `eed65ae`): exit 1, um apontamento, `DEV_TESTE_DO_TESTADOR` em `b525fa9` (`RoomBlocksPrivacyAtaqueTest.kt`): o desenvolvedor tirou só as duas `@Ignore("DEFEITO…")` e o import junto com a correção de produção; a revisora o julgou justificado.
+  - Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Testador de etapa (sonnet): 16 ataques de concorrência (`RoomBlocksFacadeAtaqueTest`, `GroupsConcurrencyAtaqueTest`: `ETag` nunca reusado depois de reler, duplo clique, chave por intenção, `Idempotent-Replayed`, `IDEMPOTENCY_KEY_IN_USE`) e os de dado pessoal (`GroupsPrivacyAtaqueTest`, `RoomBlocksPrivacyAtaqueTest`). Um defeito de produção (I3), corrigido. Não atacado: o Compose das telas.
+- Gate: em `1ee3e41` verde; em `b525fa9` vermelho só em `:core:detektTest` (propriedade sem uso num teste do testador, corrigida em `eed65ae`); em `eed65ae` `./gradlew build` BUILD SUCCESSFUL e `bash tests/run.sh` com 84 arquivos e 0 falhas (1 com casos pulados, o `test_gen_env_ataque.sh`, por falta de busybox, como antes).
+- Critérios verificados:
+  - [x] Bloqueio reduz a disponibilidade e o pick-up aparece no bloqueio: `RoomBlockFormStateTest.createdBlockRereadsTheListAndTheInventory` (depois do `201`, a lista e a grade do Inventário são relidas do servidor, que conta o `blocked`) e `BlockPickUpStateTest.successShowsTheBookingCodeAndRereadsTheBlock` (o detalhe relido mostra `pickedUp` e `totalPickedUp`). Sem inspeção ao vivo.
+  - [x] Limite de overbooking exige a permissão e reflete no inventário: `InventoryStateTest.withoutManageOnlyReads` e `limitChangeRereadsTheShownInventory`, e `ManagementAreaGroupsTest`/`AreasTest` (seção e área por permissão). Sem inspeção ao vivo.
+  - [x] Build, teste e lint oficiais verdes (o gate acima).
+- Decisões para o usuário (já tomadas pela opção recomendada, revisáveis):
+  - A inspeção manual contra o `zeny-front` não foi feita: a sessão não tinha os segredos do seed. Recomendado: conferir no roteiro de inauguração (linha "Bloqueios de grupo e overbooking") criar um bloqueio, ver o `blocked` no Inventário, fazer um pick-up e mudar o limite.
+  - A rooming list é editada no app (até 30 linhas), sem importar arquivo: importar traria parsing de entrada externa. Recomendado: manter; importação de planilha entra numa etapa própria se o hotel pedir.
+  - Cada reserva do pick-up e da rooming list leva no máximo um hóspede (o principal) escolhido entre os perfis; sem escolha, o titular é o principal. Acompanhantes pelo detalhe da reserva (M3).
+  - A seção "Grupos" fica na Gestão (não na área Reservas), e a área Gestão passa a abrir também com `reservations.blocks.manage`, `reservations.blocks.pickup` e `reservations.inventory.manage`.
+  - A recontagem exige as duas datas (padrão: a data operacional e +30 dias), por causa do ADR 0014; recontar o horizonte inteiro pede digitar o fim.
+  - A origem do pick-up oferece as 5 origens da nova reserva (sem `WEBSITE` e `OTA`, canais de integração).
+- Dívida:
+  - M1: o titular aparece só como "Hóspede" ou "Empresa" na lista e no detalhe (o contrato devolve só o id).
+  - M4: as colunas das grades do Inventário e do detalhe não têm largura fixa e não alinham.
+  - M6: os diálogos de bloqueio e de pick-up não têm teste Compose.
+  - Da re-revisão: o pick-up aberto enquanto os tipos são lidos usa o detalhe capturado (trocar de detalhe nesse meio abre sobre o anterior); `e.asApiError()` descartado em `RoomBlocksState.ensureRoomTypes`; KDoc do `InventoryState` desatualizado e a recontagem herda o teto de 366 dias da consulta (o servidor aceita até 730); `roomingListUnknownRetryReusesTheKeyAndAddedRowStartsANewOne` tem nome que promete mais do que testa; os asserts de `PickUpRow`/`UnitLine` em `GroupsPrivacyAtaqueTest` passam trivialmente.
+- Notas para a próxima etapa:
+  - Com a E04, o recorte de inauguração do M7 está concluído. A tag `inauguracao-2026-12-03` **não** foi criada: a segunda leva do M6 (E13, E14 e E12) segue `#pendente`, e quem fechar a última etapa pendente desse conjunto cria a tag no merge dela.
+  - Pela ordem "Depois do recorte, antes de 03/12", a próxima etapa do M7 é a E10 (FNRH e trilha de auditoria), que depende só da E05, concluída.
+  - `GroupsSource` e `RoomBlocksFacade` têm `@Suppress("TooManyFunctions")`; quem acrescentar operação de bloqueio (a liberação, quando chegar ao pin) deve reavaliar a divisão.
 
 ---
 
