@@ -156,6 +156,8 @@ import com.zeny.desktop.core.facade.PostingInput
 import com.zeny.desktop.core.facade.PreAuthorizationInput
 import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.PriceValuesInput
+import com.zeny.desktop.core.facade.PrintJobStatus
+import com.zeny.desktop.core.facade.PrinterKind
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RateSelectionInput
 import com.zeny.desktop.core.facade.RecordEntriesInput
@@ -1610,10 +1612,37 @@ class CoreConnection(
 
             override suspend fun deactivateAgent(id: String) = core.printing.deactivateAgent(id)
 
+            override suspend fun printers() = core.printing.printers()
+
+            override suspend fun printer(id: String) = core.printing.printer(id)
+
+            override suspend fun createPrinter(
+                name: String,
+                kind: PrinterKind,
+                address: String,
+                agentId: String,
+            ) = core.printing.createPrinter(name, kind, address, agentId)
+
+            override suspend fun updatePrinter(
+                id: String,
+                name: String,
+                address: String,
+                agentId: String,
+                ifMatch: String,
+            ) = core.printing.updatePrinter(id, name, address, agentId, ifMatch)
+
+            override suspend fun deactivatePrinter(id: String) = core.printing.deactivatePrinter(id)
+
+            override suspend fun jobs(
+                status: PrintJobStatus?,
+                printerId: String?,
+                cursor: String?,
+            ) = core.printing.jobs(status, printerId, cursor)
+
             override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
         }
 
-    /** Os agentes de impressão sobre `core.printing` (o fuso vem de `core.hotel`). */
+    /** Os agentes, as impressoras e a fila de impressão sobre `core.printing` (o fuso vem de `core.hotel`). */
     override fun printingSource(): PrintingSource = printing
 
     private val housekeepingTasks =

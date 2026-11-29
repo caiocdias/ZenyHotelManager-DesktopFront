@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.management
 
 import com.zeny.desktop.app.account.AccessText
+import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.types.ExtensibleEnumLabels
 import java.time.ZoneId
 
@@ -11,6 +12,8 @@ import java.time.ZoneId
 object PrintingText {
     const val SECTION = "Impressão"
     const val TAB_AGENTS = "Agentes"
+    const val TAB_PRINTERS = "Impressoras"
+    const val TAB_JOBS = "Fila"
     const val NEVER_CONNECTED = "Nunca conectado"
     const val EMPTY_AGENTS = "Nenhum agente de impressão cadastrado."
     const val INACTIVE = "Desativado"
@@ -33,6 +36,31 @@ object PrintingText {
     const val COPY = "Copiar"
     const val COPY_WARNING = "Copiar envia o token para a área de transferência, onde outros programas podem lê-lo."
     const val CLOSE = "Fechar"
+    const val EMPTY_PRINTERS = "Nenhuma impressora cadastrada."
+    const val EMPTY_JOBS = "Nenhum trabalho de impressão na fila."
+    const val PRINTER_ACTIVE = "Ativa"
+    const val PRINTER_INACTIVE = "Desativada"
+    const val UNKNOWN_AGENT = "Agente não identificado"
+    const val NEW_PRINTER = "Nova impressora"
+    const val EDIT = "Alterar"
+    const val SAVE = "Salvar"
+    const val PRINTER_NAME = "Nome da impressora"
+    const val PRINTER_KIND = "Tipo"
+    const val PRINTER_ADDRESS = "Endereço (por exemplo, tcp://10.0.0.5:9100)"
+    const val PRINTER_AGENT = "Agente"
+    const val ADDRESS_INVALID = "O endereço precisa ter de 1 a 255 caracteres, sem espaços nem caracteres de controle."
+    const val AGENT_REQUIRED = "Escolha um agente ativo."
+    const val PRINTER_CHANGED = "A impressora mudou; relida."
+    const val PRINTER_SAVED = "Impressora salva."
+    const val PRINTER_CREATED = "Impressora cadastrada."
+    const val PRINTER_DEACTIVATED = "Impressora desativada."
+    const val DEACTIVATE_PRINTER_TITLE = "Desativar a impressora"
+    const val DEACTIVATE_PRINTER_WARNING = "A impressora deixa de receber documentos. Não há como reativá-la."
+    const val ALL_STATUSES = "Todas as situações"
+    const val ALL_PRINTERS = "Todas as impressoras"
+    const val LOAD_MORE = "Carregar mais"
+    const val REMOVED_PRINTER = "Impressora removida"
+    const val WAITING_FOR_AGENT = "Aguardando o agente de impressão"
 
     private val kinds =
         ExtensibleEnumLabels(mapOf("THERMAL_ESCPOS" to "Térmica (ESC/POS)", "A4_PDF" to "A4 (PDF)"))
@@ -61,6 +89,9 @@ object PrintingText {
 
     /** A situação de um trabalho de impressão em pt-BR. */
     fun status(value: String): String = statuses.label(value)
+
+    /** A falha de um trabalho: a mensagem do catálogo do código ou "Falhou (CÓDIGO)". */
+    fun failure(code: String): String = ErrorCatalog.message(code) ?: "Falhou ($code)"
 
     /** O documento de um trabalho de impressão em pt-BR. */
     fun document(value: String): String = documents.label(value)

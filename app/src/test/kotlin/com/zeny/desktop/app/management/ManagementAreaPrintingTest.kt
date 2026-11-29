@@ -53,14 +53,42 @@ class ManagementAreaPrintingTest {
         }
 
     @Test
-    fun jobsReadAloneShowsTheSectionWithoutTheAgentsTab() =
+    fun jobsReadAloneShowsPrintersAndQueueButNotAgentsOrActions() =
         runComposeUiTest {
             val source = FakePrintingSource()
             setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PRINTING_JOBS_READ), {}) } }
             waitForIdle()
             onNodeWithTag("management-section-PRINTING").assertExists()
             onNodeWithTag("printing-tab-AGENTS").assertDoesNotExist()
+            onNodeWithTag("printing-tab-PRINTERS").assertExists()
+            onNodeWithTag("printing-tab-JOBS").assertExists()
+            onNodeWithTag("printers-row-${printerId(1)}").assertExists()
+            onNodeWithTag("printers-new").assertDoesNotExist()
+            onNodeWithTag("printers-edit-${printerId(1)}").assertDoesNotExist()
+            onNodeWithTag("printers-deactivate-${printerId(1)}").assertDoesNotExist()
             assertEquals(0, source.reads)
+            onNodeWithTag("printing-tab-JOBS").performClick()
+            waitForIdle()
+            onNodeWithTag("print-jobs-row-${printJob(1).id}").assertExists()
+        }
+
+    @Test
+    fun managerCreatesAPrinterThroughTheTab() =
+        runComposeUiTest {
+            val source = FakePrintingSource()
+            val permissions = setOf(PRINTING_AGENTS_MANAGE, PRINTING_JOBS_READ)
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", permissions, {}) } }
+            waitForIdle()
+            onNodeWithTag("printing-tab-PRINTERS").performClick()
+            waitForIdle()
+            onNodeWithTag("printers-new").performClick()
+            onNodeWithTag("printers-name").performTextInput("Balcão")
+            onNodeWithTag("printers-address").performTextInput("tcp://10.0.0.5:9100")
+            onNodeWithTag("printers-agent-${printAgentId(1)}").performClick()
+            onNodeWithTag("printers-save").performClick()
+            waitForIdle()
+            assertEquals(1, source.createdPrinters.size)
+            onNodeWithTag("printers-save").assertDoesNotExist()
         }
 
     @Test
