@@ -53,10 +53,14 @@ internal class FakePaymentProvidersSource(
 ) : PaymentProvidersSource {
     var etag = "\"1\""
     val reads = mutableListOf<String>()
+    val statusReads = mutableListOf<String>()
     val updates = mutableListOf<Triple<String, PaymentProviderUpdate, String>>()
     val clears = mutableListOf<Pair<String, String>>()
     val webhookGenerations = mutableListOf<Pair<String, String>>()
     var readFailure: Exception? = null
+
+    /** Com um portão por código, a leitura do status só responde quando o teste o libera. */
+    val statusGates = mutableMapOf<String, CompletableDeferred<Unit>>()
     var writeFailure: Exception? = null
 
     /** Com um portão por código, a leitura da configuração só responde quando o teste o libera. */
@@ -122,7 +126,13 @@ internal class FakePaymentProvidersSource(
         return IssuedWebhookSecret(WEBHOOK_SECRET, etag)
     }
 
-    override suspend fun status(code: String): PaymentProviderStatus = status
+    override suspend fun status(code: String): PaymentProviderStatus {
+        statusReads += code
+        val answer = status
+        statusGates[code]?.await()
+        readFailure?.let { throw it }
+        return answer
+    }
 
     override suspend fun requests(
         status: PaymentRequestStatus?,

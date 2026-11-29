@@ -59,6 +59,9 @@ object PaymentProvidersText {
     const val CONFIGURED_OFF = "Configurado, desligado"
     const val ON = "Ligado"
     const val NONE = "nenhum"
+    const val TAB_STATUS = "Status"
+    const val NO_CALLS = "Nenhuma chamada registrada"
+    const val IN_FLIGHT = "Em envio"
     private const val SEPARATOR = " · "
 
     private val environments =
@@ -142,4 +145,33 @@ object PaymentProvidersText {
                     listOfNotNull(AccessText.dateTime(it, zone), outcome?.let(::failure)).joinToString(SEPARATOR)
                 } ?: "nenhuma"
             )
+
+    /** As últimas chamadas ao provedor, ou "Nenhuma chamada registrada" quando não há sucesso nem falha. */
+    fun calls(
+        lastSuccessAt: String?,
+        lastFailureAt: String?,
+        lastFailureOutcome: String?,
+        zone: ZoneId?,
+    ): List<String> =
+        if (lastSuccessAt == null && lastFailureAt == null) {
+            listOf(NO_CALLS)
+        } else {
+            listOf(lastSuccess(lastSuccessAt, zone), lastFailure(lastFailureAt, lastFailureOutcome, zone))
+        }
+
+    /** A contagem dos pedidos ao provedor por situação ("Pendente: 1", ...). */
+    fun counts(
+        pending: Long,
+        sent: Long,
+        failed: Long,
+        dismissed: Long,
+        inFlight: Long,
+    ): List<String> =
+        listOf(
+            "${status("PENDING")}: $pending",
+            "${status("SENT")}: $sent",
+            "${status("FAILED")}: $failed",
+            "${status("DISMISSED")}: $dismissed",
+            "$IN_FLIGHT: $inFlight",
+        )
 }

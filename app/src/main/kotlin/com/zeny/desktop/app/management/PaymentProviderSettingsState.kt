@@ -71,6 +71,8 @@ class PaymentProviderSettingsState(
     private val source: PaymentProvidersSource,
     scope: CoroutineScope,
     permissions: Set<String>,
+    initialCode: String = KNOWN_PAYMENT_PROVIDER_CODES.first(),
+    private val onCodeOpened: (String) -> Unit = {},
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -82,7 +84,7 @@ class PaymentProviderSettingsState(
     private val readsStatus = PAYMENTS_INTEGRATION_MANAGE in permissions
 
     /** O provedor aberto. */
-    var code by mutableStateOf(KNOWN_PAYMENT_PROVIDER_CODES.first())
+    var code by mutableStateOf(initialCode)
         private set
     var loading by mutableStateOf(false)
         private set
@@ -247,6 +249,7 @@ class PaymentProviderSettingsState(
         keepTyped: Boolean = false,
     ) {
         if (closed) return
+        onCodeOpened(provider)
         val mine = ++generation
         if (!keepTyped) reset(provider)
         loading = true

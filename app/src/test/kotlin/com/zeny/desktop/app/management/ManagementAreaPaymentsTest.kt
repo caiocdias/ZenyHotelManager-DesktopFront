@@ -15,7 +15,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** A seção "Pagamentos" na "Gestão": por permissão, com a aba "Configuração" só com `payments.settings.manage`. */
+private val BOTH = setOf(PAYMENTS_SETTINGS_MANAGE, PAYMENTS_INTEGRATION_MANAGE)
+
+/**
+ * A seção "Pagamentos" na "Gestão": a aba "Configuração" só com `payments.settings.manage` e a "Status" só com
+ * `payments.integration.manage`.
+ */
 @OptIn(ExperimentalTestApi::class)
 class ManagementAreaPaymentsTest {
     private fun connection(payments: PaymentProvidersSource?): ServerConnection {
@@ -54,7 +59,7 @@ class ManagementAreaPaymentsTest {
         }
 
     @Test
-    fun integrationManageAloneShowsTheSectionButNotTheConfigurationTab() =
+    fun integrationManageAloneShowsTheStatusTabButNotTheConfigurationTab() =
         runComposeUiTest {
             val source = FakePaymentProvidersSource()
             setContent {
@@ -64,7 +69,49 @@ class ManagementAreaPaymentsTest {
             onNodeWithTag("management-section-PAYMENTS").assertExists()
             onNodeWithTag("payments-tab-SETTINGS").assertDoesNotExist()
             onNodeWithTag("payment-settings-clientId").assertDoesNotExist()
+            onNodeWithTag("payments-tab-STATUS").assertExists()
+            onNodeWithTag("payment-status-state").assertExists()
             assertTrue(source.reads.isEmpty())
+            assertEquals(listOf(PSP), source.statusReads)
+        }
+
+    @Test
+    fun settingsManageAloneHasNoStatusTab() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payments-tab-STATUS").assertDoesNotExist()
+        }
+
+    @Test
+    fun bothPermissionsShowBothTabsAndTheStatusTabShowsTheServerStatus() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", BOTH, {}) } }
+            waitForIdle()
+            onNodeWithTag("payments-tab-SETTINGS").assertExists()
+            onNodeWithTag("payments-tab-STATUS").performClick()
+            waitForIdle()
+            onNodeWithTag("payment-status-state").assertExists()
+            onNodeWithTag("payment-status-refresh").performClick()
+            waitForIdle()
+            assertEquals(3, source.statusReads.size)
+        }
+
+    @Test
+    fun webhookSecretDialogOnlyClosesByTheCloseButton() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payment-settings-webhook").performClick()
+            waitForIdle()
+            onNodeWithTag("payment-settings-webhook-value").assertExists()
+            onNodeWithTag("payment-settings-webhook-warning").assertExists()
+            onNodeWithTag("payment-settings-webhook-close").performClick()
+            waitForIdle()
+            onNodeWithTag("payment-settings-webhook-value").assertDoesNotExist()
         }
 
     @Test

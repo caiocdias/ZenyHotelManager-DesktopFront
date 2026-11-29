@@ -44,7 +44,15 @@ internal fun PaymentProviderSettingsScreen(state: PaymentProviderSettingsState) 
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ProviderChoice(state)
+        ProviderChoice(
+            tag = TAG,
+            code = state.code,
+            otherCode = state.otherCode,
+            onOtherCode = { state.otherCode = it },
+            codeError = state.fieldErrors["code"],
+            onSelect = state::select,
+            onOpenOther = state::openOther,
+        )
         val error = state.error
         val notFound = state.notFound
         when {
@@ -133,38 +141,6 @@ private fun WebhookSecretDialog(
             }
         },
     )
-}
-
-@Composable
-private fun ProviderChoice(state: PaymentProviderSettingsState) {
-    Text(PaymentProvidersText.PROVIDER, style = MaterialTheme.typography.titleSmall)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        KNOWN_PAYMENT_PROVIDER_CODES.forEach { known ->
-            FilterChip(
-                selected = state.code == known,
-                onClick = { state.select(known) },
-                label = { Text(known) },
-                modifier = Modifier.testTag("$TAG-provider-$known"),
-            )
-        }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        OutlinedTextField(
-            value = state.otherCode,
-            onValueChange = { state.otherCode = it },
-            label = { Text(PaymentProvidersText.OTHER_CODE) },
-            singleLine = true,
-            isError = state.fieldErrors["code"] != null,
-            supportingText =
-                state.fieldErrors["code"]?.let { text ->
-                    { Text(text, modifier = Modifier.testTag("$TAG-error-code")) }
-                },
-            modifier = Modifier.testTag("$TAG-other-code"),
-        )
-        OutlinedButton(onClick = state::openOther, modifier = Modifier.testTag("$TAG-open-other")) {
-            Text(PaymentProvidersText.OPEN_OTHER)
-        }
-    }
 }
 
 @Composable

@@ -17,24 +17,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 
-/** As abas da seção "Pagamentos"; "Status" e "Pedidos ao provedor" (`payments.integration.manage`) vêm depois. */
+/** As abas da seção "Pagamentos"; "Status" (`payments.integration.manage`) e "Pedidos ao provedor" vêm depois. */
 enum class PaymentsTab(
     val label: String,
 ) {
     SETTINGS(PaymentProvidersText.TAB_SETTINGS),
+    STATUS(PaymentProvidersText.TAB_STATUS),
 }
 
 /** A seção "Pagamentos" aparece com `payments.settings.manage` ou `payments.integration.manage`. */
 internal fun readsPayments(permissions: Set<String>): Boolean =
     PAYMENTS_SETTINGS_MANAGE in permissions || PAYMENTS_INTEGRATION_MANAGE in permissions
 
-/** As abas que o perfil vê: "Configuração" só com `payments.settings.manage`. */
+/** As abas do perfil: "Configuração" com `payments.settings.manage`, "Status" com `payments.integration.manage`. */
 private fun tabsOf(permissions: Set<String>): List<PaymentsTab> =
-    listOfNotNull(PaymentsTab.SETTINGS.takeIf { PAYMENTS_SETTINGS_MANAGE in permissions })
+    listOfNotNull(
+        PaymentsTab.SETTINGS.takeIf { PAYMENTS_SETTINGS_MANAGE in permissions },
+        PaymentsTab.STATUS.takeIf { PAYMENTS_INTEGRATION_MANAGE in permissions },
+    )
 
 /**
- * A seção "Pagamentos" da "Gestão". A aba nasce ao abrir e fecha ao sair dela (o segredo digitado some). Sem nenhuma
- * aba para as [permissions], a seção fica vazia.
+ * A seção "Pagamentos" da "Gestão". A aba nasce ao abrir e fecha ao sair dela (o segredo digitado some); o provedor
+ * escolhido vale para as duas abas. Sem nenhuma aba para as [permissions], a seção fica vazia.
  */
 @Composable
 fun PaymentsSection(
@@ -46,6 +50,7 @@ fun PaymentsSection(
     var chosen by remember(sessionId, permissions) { mutableStateOf(tabs.firstOrNull()) }
     val tab = chosen?.takeIf { it in tabs } ?: tabs.firstOrNull()
     if (tab == null) return
+    var provider by remember(sessionId, permissions) { mutableStateOf(KNOWN_PAYMENT_PROVIDER_CODES.first()) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab)) {
             tabs.forEach {
@@ -58,7 +63,8 @@ fun PaymentsSection(
             }
         }
         when (tab) {
-            PaymentsTab.SETTINGS -> PaymentSettingsTab(source, permissions)
+            PaymentsTab.SETTINGS -> PaymentSettingsTab(source, permissions, provider) { provider = it }
+            PaymentsTab.STATUS -> PaymentStatusTab(source, permissions, provider) { provider = it }
         }
     }
 }
@@ -67,9 +73,26 @@ fun PaymentsSection(
 private fun PaymentSettingsTab(
     source: PaymentProvidersSource,
     permissions: Set<String>,
+    provider: String,
+    onProvider: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val state = remember(source, permissions) { PaymentProviderSettingsState(source, scope, permissions) }
+    val state =
+        remember(source, permissions) { PaymentProviderSettingsState(source, scope, permissions, provider, onProvider) }
     DisposableEffect(state) { onDispose { state.close() } }
     PaymentProviderSettingsScreen(state)
+}
+
+@Composable
+private fun PaymentStatusTab(
+    source: PaymentProvidersSource,
+    permissions: Set<String>,
+    provider: String,
+    onProvider: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val state =
+        remember(source, permissions) { PaymentProviderStatusState(source, scope, permissions, provider, onProvider) }
+    DisposableEffect(state) { onDispose { state.close() } }
+    PaymentProviderStatusScreen(state)
 }
