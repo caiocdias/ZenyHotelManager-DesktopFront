@@ -4,6 +4,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import com.zeny.desktop.app.reception.ReservationDetailState
+import com.zeny.desktop.app.reception.ReservationDetailView
 import com.zeny.desktop.app.session.CoreConnection
 import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.config.LocalSettings
@@ -94,7 +96,11 @@ class LiveExpectedArrivalCheck {
                 lateinit var scope: CoroutineScope
                 setContent { scope = rememberCoroutineScope() }
                 waitForIdle()
-                changeSpecialRequests(connection, scope, id, AVAILABILITY_READ in permissions)
+                changeReservation(connection, scope, id, AVAILABILITY_READ in permissions) { change ->
+                    assertTrue(change.specialRequests == REHEARSAL, "a leitura sem os pedidos especiais da criação")
+                    change.specialRequests = REHEARSAL_CHANGED
+                    assertTrue(change.specialRequests == REHEARSAL_CHANGED, "a troca dos pedidos foi ignorada")
+                }
             }
             val after = runBlocking { core.reservations.reservation(id) }.reservation
             assertEquals(
@@ -110,8 +116,60 @@ class LiveExpectedArrivalCheck {
             )
         }
 
+    /**
+     * M6 E14, pelos estados reais: cria a reserva com a hora `14:30` na criação, lê `14:30` no detalhe, altera os
+     * pedidos especiais mantendo a hora, retira a hora e lê "Não informada", e confere a linha do histórico.
+     */
+    @Test
+    fun arrivalTimeIsCreatedShownKeptRetiredAndInTheHistory() =
+        withViewer { core, connection ->
+            val id = createRehearsal(core, "14:30")
+            val created = runBlocking { core.reservations.reservation(id) }.reservation
+            assertEquals("14:30", ArrivalTimeText.display((created.expectedArrivalTime as? Option.Some)?.value))
+            val canQuote = AVAILABILITY_READ in runBlocking { connection.me().permissions }
+            runDesktopComposeUiTest(WIDTH, HEIGHT) {
+                lateinit var scope: CoroutineScope
+                setContent { scope = rememberCoroutineScope() }
+                waitForIdle()
+                assertEquals("14:30", readDetail(connection, scope, id).arrivalTime, "o detalhe com a hora")
+                changeReservation(connection, scope, id, canQuote) { change ->
+                    assertEquals("14:30", change.arrivalTime, "a alteração abre com a hora lida")
+                    change.specialRequests = REHEARSAL_CHANGED
+                }
+                assertEquals("14:30", readDetail(connection, scope, id).arrivalTime, "a hora mantida na alteração")
+                changeReservation(connection, scope, id, canQuote) { it.retireArrivalTime() }
+                val view = readDetail(connection, scope, id)
+                assertEquals(ArrivalTimeText.NOT_INFORMED, view.arrivalTime, "o detalhe sem a hora")
+                val lines = view.history.map { it.detail }
+                assertTrue(
+                    lines.any { it.contains("Hora prevista de chegada: 14:30 → —") },
+                    "sem a linha da retirada no histórico: $lines",
+                )
+                assertTrue(lines.none { it.contains("expectedArrivalTime") }, "o campo cru apareceu no histórico")
+            }
+            val after = runBlocking { core.reservations.reservation(id) }.reservation
+            assertNull((after.expectedArrivalTime as? Option.Some)?.value, "a hora retirada ainda volta na leitura")
+            println("LiveExpectedArrivalCheck: reserva ${after.code}: hora 14:30 criada, lida, mantida e retirada")
+        }
+
+    private fun ComposeUiTest.readDetail(
+        connection: CoreConnection,
+        scope: CoroutineScope,
+        id: String,
+    ): ReservationDetailView {
+        val source = assertNotNull(connection.receptionSource(), "a conexão não tem a recepção")
+        val detail = runOnUiThread { ReservationDetailState(source, scope).also { it.open(id) } }
+        waitUntil("o detalhe da reserva", LOAD_TIMEOUT_MILLIS) {
+            !detail.loading && (detail.view != null || detail.error != null)
+        }
+        return assertNotNull(detail.view, "o detalhe da reserva falhou: ${detail.error}")
+    }
+
     /** Passo 1: uma diária STD/BALCAO futura em nome do G1, pela fachada; devolve o id da reserva. */
-    private fun createRehearsal(core: ZenyCore): String =
+    private fun createRehearsal(
+        core: ZenyCore,
+        arrivalTime: String? = null,
+    ): String =
         runBlocking {
             val holder =
                 core.guests
@@ -147,6 +205,7 @@ class LiveExpectedArrivalCheck {
                     segment = LEISURE,
                     specialRequests = REHEARSAL,
                     nightlyRates = emptyList(),
+                    expectedArrivalTime = arrivalTime,
                 )
             val created =
                 core.bookings
@@ -155,9 +214,10 @@ class LiveExpectedArrivalCheck {
                     .value.reservations
                     .single()
             assertEquals(CONFIRMED, created.status, "a reserva de ensaio nasceu ${created.status}")
-            assertNull(
-                (created.expectedArrivalTime as? Option.Some)?.value,
-                "a reserva de ensaio ${created.code} nasceu com hora prevista",
+            assertEquals(
+                arrivalTime,
+                ArrivalTimeText.display((created.expectedArrivalTime as? Option.Some)?.value),
+                "a hora prevista da reserva de ensaio ${created.code} ao nascer",
             )
             created.id.toString()
         }
@@ -193,12 +253,13 @@ class LiveExpectedArrivalCheck {
             timed
         }
 
-    /** Passo 3: o `ReservationChangeState` real lê a reserva e confirma só a troca dos pedidos especiais. */
-    private fun ComposeUiTest.changeSpecialRequests(
+    /** Passo 3: o `ReservationChangeState` real lê a reserva, aplica [edit] na thread da UI e confirma. */
+    private fun ComposeUiTest.changeReservation(
         connection: CoreConnection,
         scope: CoroutineScope,
         id: String,
         canQuote: Boolean,
+        edit: (ReservationChangeState) -> Unit,
     ) {
         // Anulável, não `lateinit`: se o construtor ou o `start()` lançar, o `finally` não esconde o erro original.
         var opened: ReservationChangeState? = null
@@ -221,9 +282,7 @@ class LiveExpectedArrivalCheck {
                 !change.loading && (change.code != null || change.error != null)
             }
             assertNull(change.error, "a leitura da reserva para alterar falhou: ${change.error}")
-            assertTrue(change.specialRequests == REHEARSAL, "a leitura não traz os pedidos especiais da criação")
-            runOnUiThread { change.specialRequests = REHEARSAL_CHANGED }
-            assertTrue(change.specialRequests == REHEARSAL_CHANGED, "a troca dos pedidos especiais foi ignorada")
+            runOnUiThread { edit(change) }
             runOnUiThread { change.confirm() }
             waitUntil("a alteração da reserva ${change.code}", LOAD_TIMEOUT_MILLIS) {
                 !change.busy &&

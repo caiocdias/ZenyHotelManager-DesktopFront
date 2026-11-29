@@ -104,6 +104,7 @@ private fun ChangeForm(state: ReservationChangeState) {
         if (state.canQuote && !state.inHouse) Options(state)
         SegmentChips(state)
         RequestsField(state)
+        ArrivalTimeField(state)
     }
     Messages(state)
 }
@@ -255,6 +256,30 @@ private fun RequestsField(state: ReservationChangeState) {
         supportingText = error?.let { { Text(it) } },
         modifier = Modifier.fillMaxWidth().testTag("change-requests"),
     )
+}
+
+@Composable
+private fun ArrivalTimeField(state: ReservationChangeState) {
+    val error = state.arrivalTimeError
+    val editable = !state.loading && !state.busy
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+        OutlinedTextField(
+            value = state.arrivalTime,
+            onValueChange = { state.arrivalTime = it },
+            label = { Text(ArrivalTimeText.LABEL) },
+            placeholder = { Text("HH:mm, opcional") },
+            isError = error != null,
+            supportingText = error?.let { message -> { Text(message) } },
+            singleLine = true,
+            enabled = editable,
+            modifier = Modifier.weight(1f).testTag("reservation-change-arrival-time"),
+        )
+        OutlinedButton(
+            onClick = state::retireArrivalTime,
+            enabled = editable && state.arrivalTime.isNotBlank(),
+            modifier = Modifier.padding(top = 8.dp).testTag("reservation-change-arrival-time-retire"),
+        ) { Text("Retirar") }
+    }
 }
 
 @Composable
