@@ -28,6 +28,7 @@ private const val PENDING = "PENDING"
 private const val SUCCEEDED = "SUCCEEDED"
 private const val AWAITING = "AWAITING_PAYMENT"
 private const val RECORDED = "RECORDED"
+private const val UNALLOCATED = "UNALLOCATED"
 private val FINAL_STATUSES = setOf("RECORDED", "UNALLOCATED")
 private val FINAL_CHARGES = setOf("FAILED", "EXPIRED")
 
@@ -44,8 +45,8 @@ private val FINAL_CHARGES = setOf("FAILED", "EXPIRED")
  * para ao fechar, com o pedido `RECORDED` ou `UNALLOCATED` ou com a cobrança `FAILED` ou `EXPIRED` (a `SUCCEEDED`
  * com o pedido ainda aguardando continua: o servidor registra depois); a que chega depois de fechar é descartada. Só
  * o pedido `RECORDED` chama [onRecorded] (a conta é relida): o front nunca muda o saldo por conta própria. O
- * `FOLIO_CLOSED` chama [onFolioClosed]. O [readZone] é o fuso do hotel para a validade (`null`: a data UTC) e não
- * lança.
+ * `FOLIO_CLOSED` chama [onFolioClosed]. O [onListChanged] relê só a lista "Pedidos Pix" (com o pedido criado e com o
+ * que chega a `UNALLOCATED`). O [readZone] é o fuso do hotel para a validade (`null`: a data UTC) e não lança.
  */
 @Suppress("LongParameterList", "TooManyFunctions") // a porta, a conta, o fuso e os dois avisos para o painel
 class PixRequestState(
@@ -56,18 +57,27 @@ class PixRequestState(
     private val readZone: suspend () -> ZoneId?,
     private val onRecorded: () -> Unit,
     onFolioClosed: () -> Unit,
+    private val onListChanged: () -> Unit = {},
 ) : FolioWriteForm {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private val write: FolioWrite =
         FolioWrite(scope, PixText.UNCONFIRMED, PixText.SERVER_UNCONFIRMED, openShift) { code ->
             when (code) {
-                FOLIO_CLOSED -> onFolioClosed()
-                PAYMENT_INVALID -> errors = mapOf(ReceiptRequestProblem.AMOUNT to write.message.orEmpty())
+                FOLIO_CLOSED -> {
+                    onFolioClosed()
+                }
+
+                PAYMENT_INVALID -> {
+                    // O texto vai só ao lado do campo do valor, não também na mensagem do diálogo.
+                    errors = mapOf(ReceiptRequestProblem.AMOUNT to write.message.orEmpty())
+                    write.message = null
+                }
             }
         }
 
     private var closed = false
+    private var confirming by mutableStateOf(false)
     private var recordedReported = false
     private var amountText by mutableStateOf("")
     private var depositValue by mutableStateOf(false)
@@ -75,7 +85,7 @@ class PixRequestState(
     private var current by mutableStateOf<ReceiptRequest?>(null)
     private var zone by mutableStateOf<ZoneId?>(null)
 
-    override val busy: Boolean get() = write.busy
+    override val busy: Boolean get() = write.busy || confirming
 
     override val unconfirmed: Boolean get() = write.unconfirmed
 
@@ -99,12 +109,12 @@ class PixRequestState(
     val requested: Boolean get() = !closed && current != null
 
     /** As entradas estão travadas (em voo, resultado desconhecido, fechado ou o pedido já feito). */
-    val locked: Boolean get() = write.locked || requested
+    val locked: Boolean get() = write.locked || requested || confirming
 
     /** O servidor pediu um turno aberto e há o atalho "Abrir turno"; sem ele, só o texto aparece. */
     val offersOpenShift: Boolean get() = write.offersOpenShift
 
-    override val canConfirm: Boolean get() = !requested && write.canSend
+    override val canConfirm: Boolean get() = !requested && !confirming && write.canSend
 
     override val closesOnEscape: Boolean get() = requested || write.closesOnEscape
 
@@ -168,7 +178,9 @@ class PixRequestState(
     override fun confirm() {
         if (!canConfirm) return
         val input = typedInput() ?: return
-        write.send({ WriteOutcome.Done(source.request(folioId, input, it)) }, ::answered)
+        // Uma repetição com a mesma chave devolve a resposta guardada, que pode já estar velha.
+        val replayed = write.unconfirmed
+        write.send({ WriteOutcome.Done(source.request(folioId, input, it)) }) { answered(it, replayed) }
     }
 
     /** "Copiar": entrega o copia e cola a [write] (a área de transferência), só quando ele aparece. */
@@ -226,10 +238,42 @@ class PixRequestState(
         return input.takeIf { errors.isEmpty() }
     }
 
-    private fun answered(response: ReceiptRequest) {
+    private fun answered(
+        response: ReceiptRequest,
+        replayed: Boolean,
+    ) {
         if (closed) return
         errors = emptyMap()
+        if (replayed) {
+            confirmReplay(response)
+        } else {
+            show(response)
+        }
+    }
+
+    /** A resposta guardada só aparece depois de uma leitura; sem ela, vai sem o copia e cola (a releitura o traz). */
+    private fun confirmReplay(stored: ReceiptRequest) {
+        confirming = true
+        ownScope.launch {
+            val fresh =
+                try {
+                    source.get(folioId, stored.id)
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+            currentCoroutineContext().ensureActive()
+            confirming = false
+            if (closed) return@launch
+            show(fresh ?: stored.copy(pix = stored.pix?.copy(copyAndPaste = null)))
+        }
+    }
+
+    private fun show(response: ReceiptRequest) {
         update(response)
+        onListChanged()
         poll(response.id)
     }
 
@@ -261,7 +305,10 @@ class PixRequestState(
                 if (closed) return@launch
                 if (read != null) {
                     pollWarning = null
+                    val becameUnallocated = read.status == UNALLOCATED && current?.status != UNALLOCATED
                     update(read)
+                    // O pedido saiu da lista "aguardando": só a lista é relida, nunca a conta (o saldo não muda).
+                    if (becameUnallocated) onListChanged()
                 }
             }
         }

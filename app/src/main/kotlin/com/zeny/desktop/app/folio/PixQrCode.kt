@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.nayuki.qrcodegen.DataTooLongException
 import io.nayuki.qrcodegen.QrCode
 
 private const val QUIET_ZONE_MODULES = 4
@@ -30,13 +31,23 @@ class PixQrMatrix(
     override fun toString(): String = "PixQrMatrix(size=$size)"
 }
 
-/** A matriz do QR do copia e cola; `null` sem copia e cola (não veio ou o pagamento está em conferência). */
+/**
+ * A matriz do QR do copia e cola; `null` sem copia e cola (não veio ou o pagamento está em conferência) ou grande
+ * demais para o QR (fica só o copia e cola).
+ */
 fun pixQrMatrix(copyAndPaste: String?): PixQrMatrix? {
-    if (copyAndPaste.isNullOrEmpty()) return null
-    val code = QrCode.encodeText(copyAndPaste, QrCode.Ecc.MEDIUM)
-    val dark = BooleanArray(code.size * code.size) { code.getModule(it % code.size, it / code.size) }
-    return PixQrMatrix(code.size, dark)
+    val code = if (copyAndPaste.isNullOrEmpty()) null else encodeOrNull(copyAndPaste)
+    return code?.let { qr ->
+        PixQrMatrix(qr.size, BooleanArray(qr.size * qr.size) { qr.getModule(it % qr.size, it / qr.size) })
+    }
 }
+
+private fun encodeOrNull(text: String): QrCode? =
+    try {
+        QrCode.encodeText(text, QrCode.Ecc.MEDIUM)
+    } catch (_: DataTooLongException) {
+        null
+    }
 
 /** O QR desenhado no `Canvas` a partir do texto, só em memória, com a zona branca de silêncio ao redor. */
 @Composable

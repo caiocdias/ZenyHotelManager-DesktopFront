@@ -48,6 +48,11 @@ internal fun ReceiptRequestSection(state: ReceiptRequestsState) {
     }
     state.error?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("pix-requests-error"))
+        if (state.rows.isEmpty()) {
+            OutlinedButton(onClick = state::reload, modifier = Modifier.testTag("pix-requests-retry")) {
+                Text("Tentar de novo")
+            }
+        }
     }
     state.allocateMessage?.let { Text(it, modifier = Modifier.testTag("pix-allocate-message")) }
     if (state.showsReopenPath) Text("Use \"Reabrir conta\" no alto da conta.")

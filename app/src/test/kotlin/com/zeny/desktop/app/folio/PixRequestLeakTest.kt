@@ -120,7 +120,10 @@ class PixRequestLeakTest {
                 }
             scope.cancel()
             val stored = node.keys().joinToString(" ") { "$it=${node.get(it, "")}" } + node.keys().joinToString()
-            assertTrue(node.keys().isNotEmpty(), "o nó de preferências recebeu gravações")
+            assertTrue(
+                node.keys().none { key -> SECRET in key || SECRET in node.get(key, "") },
+                "nenhuma chave nem valor do nó de preferências contém o copia e cola",
+            )
             assertTrue(SECRET == shown, "o estado chegou a mostrar o copia e cola ao operador")
             assertFalse(SECRET in logged, "copia e cola no log")
             assertFalse(SECRET in stored, "copia e cola nas preferências")

@@ -557,6 +557,7 @@ class FolioState(
                 { payments?.let { hotelZone(it) } },
                 ::rereadAfterWrite,
                 ::rereadAfterWrite,
+                { receiptRequests?.reload() },
             )
     }
 
@@ -702,7 +703,6 @@ class FolioState(
         notice = FolioText.REFUND_RECORDED
     }
 
-    /** O recebimento deu certo: o diálogo sai, a conta é relida e o aviso traz o troco que o servidor devolveu. */
     private suspend fun hotelZone(payments: PaymentSource): ZoneId? =
         try {
             payments.businessDay().zone
@@ -714,6 +714,7 @@ class FolioState(
             null
         }
 
+    /** O recebimento deu certo: o diálogo sai, a conta é relida e o aviso traz o troco que o servidor devolveu. */
     private fun received(response: PaymentResponse) {
         payment?.close()
         payment = null

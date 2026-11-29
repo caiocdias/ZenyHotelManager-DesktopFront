@@ -112,6 +112,12 @@ class ReceiptRequestsState(
     /** Lê a primeira página do filtro atual; a leitura anterior em voo é descartada. */
     fun reload() {
         if (closed) return
+        // Uma alocação com a resposta guardada (`closeOnly`) só se resolve relendo: descarta as que não estão em voo.
+        writes.entries.filter { !it.value.busy }.forEach {
+            it.value.close()
+            writes.remove(it.key)
+            if (activeId == it.key) activeId = null
+        }
         val mine = ++generation
         rows = emptyList()
         cursor = null

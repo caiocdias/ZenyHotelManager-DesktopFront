@@ -65,4 +65,9 @@ class PixQrCodeTest {
     fun matrixToStringHidesTheText() {
         assertFalse(assertNotNull(pixQrMatrix(PIX_COPY_AND_PASTE)).toString().contains(PIX_COPY_AND_PASTE))
     }
+
+    @Test
+    fun tooLongTextGivesNoQr() {
+        assertNull(pixQrMatrix("0".repeat(8000)))
+    }
 }

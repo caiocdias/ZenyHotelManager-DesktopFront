@@ -45,6 +45,7 @@ data class RequestCall(
 class FakeReceiptRequestSource : ReceiptRequestSource {
     val requestCalls = mutableListOf<RequestCall>()
     val getCalls = mutableListOf<String>()
+    var pageCalls = 0
     val allocateCalls = mutableListOf<Pair<String, Intent>>()
     var inFlightReads = 0
     var maxInFlightReads = 0
@@ -70,7 +71,10 @@ class FakeReceiptRequestSource : ReceiptRequestSource {
         folioId: String,
         status: ReceiptRequestStatus?,
         cursor: String?,
-    ): ReceiptRequestPage = page(status, cursor)
+    ): ReceiptRequestPage {
+        pageCalls++
+        return page(status, cursor)
+    }
 
     override suspend fun get(
         folioId: String,

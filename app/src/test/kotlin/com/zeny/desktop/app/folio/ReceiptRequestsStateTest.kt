@@ -263,6 +263,47 @@ class ReceiptRequestsStateTest {
         }
 
     @Test
+    fun allocateNotFoundRereadsTheListWithTheCatalogText() =
+        runTest {
+            val rows = source(receiptRequestOf(id = "u", status = "UNALLOCATED"))
+            rows.allocate = { _, _ -> throw problem("RECEIPT_REQUEST_NOT_FOUND") }
+            val state = newState(rows)
+            val pages = rows.pageCalls
+
+            state.allocate(state.rows.single())
+            runCurrent()
+
+            assertEquals(pages + 1, rows.pageCalls)
+            assertEquals("O pedido de recebimento não foi encontrado.", state.allocateMessage)
+        }
+
+    @Test
+    fun reloadUnlocksAllocateAfterStoredServerError() =
+        runTest {
+            val rows = source(receiptRequestOf(id = "u", status = "UNALLOCATED"))
+            var attempts = 0
+            rows.allocate = { _, _ ->
+                attempts++
+                if (attempts == 1) throw ApiError.Problem(500, "INTERNAL_ERROR", null, emptyList())
+                receiptRequestOf(id = "u", status = "RECORDED")
+            }
+            val state = newState(rows)
+
+            state.allocate(state.rows.single())
+            runCurrent()
+            state.allocate(state.rows.single())
+            runCurrent()
+            assertEquals(1, attempts, "com a resposta guardada, repetir não adianta")
+
+            state.reload()
+            runCurrent()
+            state.allocate(state.rows.single())
+            runCurrent()
+
+            assertEquals(2, attempts)
+        }
+
+    @Test
     fun allocateNetworkFailureRetryReusesTheKey() =
         runTest {
             val rows = source(receiptRequestOf(id = "u", status = "UNALLOCATED"))

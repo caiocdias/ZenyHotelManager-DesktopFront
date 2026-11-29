@@ -82,6 +82,27 @@ class ReceiptRequestsScreenTest {
         }
 
     @Test
+    fun firstPageFailureOffersRetry() =
+        runComposeUiTest {
+            var failures = 1
+            val receipts =
+                FakeReceiptRequestSource().apply {
+                    page = { _, _ ->
+                        if (failures-- > 0) throw ApiError.Network(java.io.IOException("sem rede"))
+                        ReceiptRequestPage(listOf(receiptRequestOf(id = "a")), null)
+                    }
+                }
+            accounts(receipts, setOf(READ))
+            onNodeWithTag("pix-requests-error").assertExists()
+            onNodeWithTag("pix-request-row-0").assertDoesNotExist()
+
+            click("pix-requests-retry")
+
+            onNodeWithTag("pix-requests-error").assertDoesNotExist()
+            onNodeWithTag("pix-request-row-0").assertExists()
+        }
+
+    @Test
     fun filterAsksTheServerForTheStatus() =
         runComposeUiTest {
             val seen = mutableListOf<String?>()
