@@ -252,7 +252,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E08 | Modelos e rotinas de checklist | #pendente | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
+| E08 | Modelos e rotinas de checklist | #em-andamento | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
 | E09 | Pessoal e montagem da escala | #pendente | — | Departamentos, funcionários, turnos, padrões e geração da escala |
 | E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
@@ -891,7 +891,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E08 — Modelos e rotinas de checklist — #pendente
+## E08 — Modelos e rotinas de checklist — #em-andamento
 
 **Objetivo:** a governanta cria e edita o rascunho de um modelo de checklist, com itens, tipos de resposta e exigência de foto. Ela publica o modelo como versão nova, consulta as versões e cria rotinas que geram execuções.
 
