@@ -1,7 +1,12 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.EmployeeInput
+import com.zeny.desktop.core.facade.GenerateInput
+import com.zeny.desktop.core.facade.GenerationResult
+import com.zeny.desktop.core.facade.RecordEntriesInput
 import com.zeny.desktop.core.facade.RegistryVersion
+import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SchedulePatternInput
 import com.zeny.desktop.core.facade.SchedulePatternUpdateInput
 import com.zeny.desktop.core.facade.ShiftInput
@@ -90,4 +95,13 @@ interface StaffConfigSource {
 
     /** Padrão só se desativa; o contrato não tem reativar. */
     suspend fun deactivateSchedulePattern(id: String): SchedulePatternResponse
+
+    /** Gera a escala do período a partir dos padrões ativos (`staff.schedule.manage`). */
+    suspend fun generateSchedule(input: GenerateInput): GenerationResult
+
+    /** Lança a entrada avulsa em cada data do período (`staff.schedule.manage`). */
+    suspend fun recordEntries(input: RecordEntriesInput): List<ScheduleEntry>
+
+    /** O dia operacional do hotel, para recusar no campo um início de geração no passado. */
+    suspend fun businessDay(): BusinessDay
 }

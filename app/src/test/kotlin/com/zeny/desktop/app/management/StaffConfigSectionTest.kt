@@ -156,4 +156,45 @@ class StaffConfigSectionTest {
             assertEquals("14:00", sent.start.toString())
             onNodeWithTag("shifts-row-$SHIFT_NEW").assertExists()
         }
+
+    @Test
+    fun theBuildTabAppearsWithScheduleReadAndHidesTheButtonsWithoutManage() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", setOf(STAFF_SCHEDULE_READ)) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-BUILD").performClick()
+            waitForIdle()
+            onNodeWithTag("schedule-build-read-only").assertExists()
+            onNodeWithTag("schedule-build-generate").assertDoesNotExist()
+            onNodeWithTag("schedule-build-record").assertDoesNotExist()
+        }
+
+    @Test
+    fun withoutScheduleReadThereIsNoBuildTab() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", read) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-BUILD").assertDoesNotExist()
+        }
+
+    @Test
+    fun generatingFromTheBuildTabSendsTheWeekOnceAndShowsTheCounts() =
+        runComposeUiTest {
+            val source = FakeStaffConfigSource()
+            val permissions = setOf(STAFF_EMPLOYEES_READ, STAFF_SCHEDULE_READ, STAFF_SCHEDULE_MANAGE)
+            setContent { ZenyTheme { StaffConfigSection(source, "s-1", permissions) } }
+            waitForIdle()
+            onNodeWithTag("staff-config-tab-BUILD").performClick()
+            waitForIdle()
+            onNodeWithTag("schedule-build-generate").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(1, source.generations.size)
+            onNodeWithTag("schedule-build-generation-result").assertExists()
+            onNodeWithTag("schedule-build-record").performScrollTo().performClick()
+            waitForIdle()
+            onNodeWithTag("schedule-build-error-employeeId").assertExists()
+            assertEquals(0, source.recordings.size)
+        }
 }

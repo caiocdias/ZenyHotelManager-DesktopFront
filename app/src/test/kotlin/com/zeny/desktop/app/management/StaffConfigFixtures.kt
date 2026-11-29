@@ -1,17 +1,24 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.EmployeeInput
+import com.zeny.desktop.core.facade.GenerateInput
+import com.zeny.desktop.core.facade.GenerationResult
+import com.zeny.desktop.core.facade.RecordEntriesInput
 import com.zeny.desktop.core.facade.RegistryVersion
+import com.zeny.desktop.core.facade.ScheduleEntry
 import com.zeny.desktop.core.facade.SchedulePatternInput
 import com.zeny.desktop.core.facade.SchedulePatternUpdateInput
 import com.zeny.desktop.core.facade.ShiftInput
 import com.zeny.desktop.core.facade.ShiftUpdateInput
+import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.DepartmentResponse
 import com.zeny.desktop.sdk.model.EmployeeResponse
 import com.zeny.desktop.sdk.model.SchedulePatternResponse
 import com.zeny.desktop.sdk.model.ShiftResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CompletableDeferred
+import java.time.LocalDate
 import kotlin.uuid.Uuid
 
 internal const val DEPARTMENT_RECEPTION = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8bc101"
@@ -369,5 +376,38 @@ internal class FakeStaffConfigSource : StaffConfigSource {
         val saved = patterns.first { it.id.toString() == id }.copy(active = false)
         patterns.replaceAll { if (it.id.toString() == id) saved else it }
         return saved
+    }
+
+    val generations = mutableListOf<GenerateInput>()
+    val recordings = mutableListOf<RecordEntriesInput>()
+    var generationResult = GenerationResult(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7), 5, 2, 3, 1)
+    var businessDayReads = 0
+
+    /** O dia operacional do hotel; `null` faz a leitura falhar. */
+    var day: BusinessDay? = BusinessDay(BusinessDate(LocalDate.of(2026, 11, 29)), null)
+
+    /** O que a geração faz no servidor de mentira; o padrão só devolve [generationResult]. */
+    var onGenerate: (GenerateInput) -> GenerationResult = { generationResult }
+
+    /** O que o lançamento faz no servidor de mentira; o padrão não devolve entradas. */
+    var onRecord: (RecordEntriesInput) -> List<ScheduleEntry> = { emptyList() }
+
+    override suspend fun generateSchedule(input: GenerateInput): GenerationResult {
+        generations += input
+        gate?.await()
+        failWith?.let { throw it }
+        return onGenerate(input)
+    }
+
+    override suspend fun recordEntries(input: RecordEntriesInput): List<ScheduleEntry> {
+        recordings += input
+        gate?.await()
+        failWith?.let { throw it }
+        return onRecord(input)
+    }
+
+    override suspend fun businessDay(): BusinessDay {
+        businessDayReads++
+        return checkNotNull(day) { "sem o dia operacional" }
     }
 }

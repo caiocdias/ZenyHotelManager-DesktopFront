@@ -25,6 +25,7 @@ private enum class StaffConfigTab(
     SHIFTS(StaffConfigText.TAB_SHIFTS, STAFF_EMPLOYEES_READ),
     EMPLOYEES(StaffConfigText.TAB_EMPLOYEES, STAFF_EMPLOYEES_READ),
     PATTERNS(StaffConfigText.TAB_PATTERNS, STAFF_SCHEDULE_READ),
+    BUILD(StaffConfigText.TAB_BUILD, STAFF_SCHEDULE_READ),
 }
 
 /** A seção "Pessoal" aparece com `staff.employees.read` ou `staff.schedule.read`. */
@@ -33,9 +34,10 @@ internal fun readsStaffConfig(permissions: Set<String>): Boolean =
 
 /**
  * A seção "Pessoal" da "Gestão": as abas "Setores", "Turnos" e "Colaboradores" (com `staff.employees.read`) e
- * "Padrões" (com `staff.schedule.read`). As abas nascem com a chave da porta, do [sessionId] e das [permissions] e
- * fecham ao sair da seção. Sem a permissão de escrita da aba, ficam só leitura. O vínculo do colaborador lista os
- * usuários pela [access] (só com `iam.users.read`). Sem nenhuma aba para o perfil, só o aviso.
+ * "Padrões" e "Montar escala" (com `staff.schedule.read`; sem `staff.schedule.manage`, a última só traz o aviso).
+ * As abas nascem com a chave da porta, do [sessionId] e das [permissions] e fecham ao sair da seção. Sem a permissão
+ * de escrita da aba, ficam só leitura. O vínculo do colaborador lista os usuários pela [access] (só com
+ * `iam.users.read`). Sem nenhuma aba para o perfil, só o aviso.
  */
 @Composable
 fun StaffConfigSection(
@@ -56,10 +58,12 @@ fun StaffConfigSection(
         remember(source, access, sessionId, permissions) { lazy { EmployeesState(source, access, scope, permissions) } }
     val patterns =
         remember(source, sessionId, permissions) { lazy { SchedulePatternsState(source, scope, permissions) } }
+    val build = remember(source, sessionId, permissions) { lazy { ScheduleBuildState(source, scope, permissions) } }
     DisposableEffect(departments) { onDispose { if (departments.isInitialized()) departments.value.close() } }
     DisposableEffect(shifts) { onDispose { if (shifts.isInitialized()) shifts.value.close() } }
     DisposableEffect(employees) { onDispose { if (employees.isInitialized()) employees.value.close() } }
     DisposableEffect(patterns) { onDispose { if (patterns.isInitialized()) patterns.value.close() } }
+    DisposableEffect(build) { onDispose { if (build.isInitialized()) build.value.close() } }
     var chosen by remember(sessionId, permissions) { mutableStateOf(tabs.first()) }
     Column(Modifier.fillMaxSize()) {
         PrimaryTabRow(selectedTabIndex = tabs.indexOf(chosen)) {
@@ -77,6 +81,7 @@ fun StaffConfigSection(
             StaffConfigTab.SHIFTS -> ShiftsScreen(shifts.value)
             StaffConfigTab.EMPLOYEES -> EmployeesScreen(employees.value)
             StaffConfigTab.PATTERNS -> SchedulePatternsScreen(patterns.value)
+            StaffConfigTab.BUILD -> ScheduleBuildScreen(build.value)
         }
     }
 }

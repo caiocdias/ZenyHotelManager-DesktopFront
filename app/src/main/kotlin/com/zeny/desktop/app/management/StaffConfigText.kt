@@ -1,7 +1,11 @@
 package com.zeny.desktop.app.management
 
 import com.zeny.desktop.core.error.ErrorCatalog
+import com.zeny.desktop.core.facade.GenerationResult
+import com.zeny.desktop.core.types.BusinessDate
+import com.zeny.desktop.design.input.DateInput
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 /** Os textos de pessoa da seção "Pessoal" da "Gestão". */
 object StaffConfigText {
@@ -10,6 +14,7 @@ object StaffConfigText {
     const val TAB_SHIFTS = "Turnos"
     const val TAB_EMPLOYEES = "Colaboradores"
     const val TAB_PATTERNS = "Padrões"
+    const val TAB_BUILD = "Montar escala"
     const val NO_TAB = "Nenhuma aba de pessoal está disponível para o seu perfil."
 
     const val DEPARTMENT_NEW = "Novo setor"
@@ -82,6 +87,60 @@ object StaffConfigText {
     const val WEEKDAYS = "Dias da semana"
     const val WEEKDAYS_REQUIRED = "Escolha ao menos um dia da semana para o padrão fixo."
     const val OPEN_ENDED = "sem fim"
+
+    const val BUILD_READ_ONLY = "Você pode ver esta aba, mas não gerar a escala nem lançar entradas."
+    const val BUILD_REMINDER =
+        "A escala é gerada a partir dos padrões ativos; entradas lançadas à mão nunca são sobrescritas."
+    const val GENERATE_TITLE = "Gerar a escala do período"
+    const val GENERATE_FROM = "De (dd/mm/aaaa)"
+    const val GENERATE_TO = "Até (dd/mm/aaaa)"
+    const val GENERATE_ACTION = "Gerar"
+    const val GENERATING = "Gerando..."
+    const val PERIOD_TOO_LONG = "O período pode ter no máximo 92 dias."
+    const val ONLY_DEPARTMENT = "Só o setor"
+    const val ONLY_EMPLOYEE = "Só o colaborador"
+    const val ENTRY_TITLE = "Lançar entrada avulsa"
+    const val ENTRY_KIND = "Tipo da entrada"
+    const val ENTRY_FROM = "Data (dd/mm/aaaa)"
+    const val ENTRY_TO = "Até (opcional, dd/mm/aaaa; vazio = só a data)"
+    const val ENTRY_NOTE = "Nota (opcional)"
+    const val NOTE_TOO_LONG = "A nota pode ter no máximo 200 caracteres."
+    const val ENTRY_ACTION = "Lançar"
+    const val RECORDING = "Lançando..."
+    const val ENTRY_RECORDED = "Entrada lançada. A área Escala mostra o resultado na data."
+    const val ENTRY_SHIFT_REQUIRED_HINT = "Turno e troca pedem o turno; folga, falta e férias não."
+    const val CHOICES_UNAVAILABLE =
+        "Não foi possível ler setores, colaboradores ou turnos. Recarregue a aba para tentar de novo."
+
+    private val ENTRY_KINDS =
+        mapOf(
+            "SHIFT" to "Turno",
+            "SWAP" to "Troca",
+            "DAY_OFF" to "Folga",
+            "ABSENCE" to "Falta",
+            "VACATION" to "Férias",
+        )
+
+    /** O tipo da entrada avulsa em pt-BR; tipo desconhecido aparece como "Outro (<valor>)". */
+    fun entryKind(kind: String): String = ENTRY_KINDS[kind] ?: "Outro ($kind)"
+
+    /** A recusa local de um início de geração antes da data operacional [today] (dd/mm/aaaa). */
+    fun generatePast(today: String): String = "O início não pode ser antes da data operacional ($today)."
+
+    private fun plural(
+        count: Int,
+        one: String,
+        many: String,
+    ): String = "$count ${if (count == 1) one else many}"
+
+    /** O resultado da geração, da resposta do servidor, em pt-BR. */
+    fun generationSummary(result: GenerationResult): String =
+        "Escala de ${dateText(result.from)} a ${dateText(result.to)} gerada: " +
+            "${plural(result.created, "criada", "criadas")}, ${plural(result.updated, "refeita", "refeitas")}, " +
+            "${plural(result.removed, "retirada", "retiradas")} e " +
+            "${plural(result.keptManual, "mantida à mão", "mantidas à mão")}."
+
+    private fun dateText(date: LocalDate): String = DateInput.format(BusinessDate(date))
 
     private val DEPARTMENT_KEYS =
         mapOf(

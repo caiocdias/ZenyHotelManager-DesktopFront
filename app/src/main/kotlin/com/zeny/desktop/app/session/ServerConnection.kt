@@ -114,6 +114,8 @@ import com.zeny.desktop.core.facade.FnrhSettingsInput
 import com.zeny.desktop.core.facade.FnrhSubmissionPage
 import com.zeny.desktop.core.facade.FnrhSubmissionStatus
 import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.GenerateInput
+import com.zeny.desktop.core.facade.GenerationResult
 import com.zeny.desktop.core.facade.GuaranteePolicyInput
 import com.zeny.desktop.core.facade.GuestDataExport
 import com.zeny.desktop.core.facade.GuestDocumentInput
@@ -155,6 +157,7 @@ import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.PriceValuesInput
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RateSelectionInput
+import com.zeny.desktop.core.facade.RecordEntriesInput
 import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ReportPeriod
@@ -2251,6 +2254,14 @@ class CoreConnection(
 
             override suspend fun deactivateSchedulePattern(id: String): SchedulePatternResponse =
                 config.deactivateSchedulePattern(id)
+
+            override suspend fun generateSchedule(input: GenerateInput): GenerationResult =
+                config.generateSchedule(input)
+
+            override suspend fun recordEntries(input: RecordEntriesInput): List<ScheduleEntry> =
+                config.recordEntries(input)
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
         }
 
     /** Os setores e os turnos sobre `core.staffConfig`. */
