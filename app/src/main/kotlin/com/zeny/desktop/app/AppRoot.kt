@@ -83,6 +83,8 @@ import com.zeny.desktop.app.notifications.NotificationsState
 import com.zeny.desktop.app.reception.CheckInSeed
 import com.zeny.desktop.app.reception.CheckInState
 import com.zeny.desktop.app.reception.DayPanelState
+import com.zeny.desktop.app.reception.DocumentPrintState
+import com.zeny.desktop.app.reception.DocumentTarget
 import com.zeny.desktop.app.reception.GuestProfileOpener
 import com.zeny.desktop.app.reception.PdfKind
 import com.zeny.desktop.app.reception.ReceptionScreen
@@ -586,7 +588,7 @@ private fun ReceptionArea(
                 roomMove = roomMoveFactory(source, scope, approval, panel, detail),
                 undoCheckIn = undoCheckInFactory(source, scope, approval, panel, detail),
                 traces = traces,
-                registrationCard = registrationCardFactory(connection, scope, LocalWindowFrame.current),
+                registrationCard = registrationCardFactory(connection, permissions, scope, LocalWindowFrame.current),
                 folio = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift),
                 checkOut = remember(connection) { connection.checkOutSource() },
                 guestProfile = rememberGuestProfileOpener(connection, permissions),
@@ -663,7 +665,8 @@ private fun ReservationsContent(
     val pending = reservationsPending(remember(connection) { connection.pendingSource() }, sessionId, scope)
     val approval = LocalApprovalCoordinatorOrNull.current
     val frame = LocalWindowFrame.current
-    val confirmation = remember(connection, scope, frame) { confirmationCardFactory(connection, scope, frame) }
+    val confirmation =
+        remember(connection, scope, frame) { confirmationCardFactory(connection, permissions, scope, frame) }
     val folio = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift)
     val refreshDetailAndTable: () -> Unit = {
         detail?.reload()
@@ -936,18 +939,51 @@ private fun ReservationsTabs(
  */
 private fun registrationCardFactory(
     connection: ServerConnection,
+    permissions: Set<String>,
     scope: CoroutineScope,
     window: Frame?,
 ): ((String, String) -> RegistrationCardState)? =
-    connection.registrationCards()?.let { pdfFactory(it, PdfKind.REGISTRATION_CARD, scope, window) }
+    connection.registrationCards()?.let {
+        pdfFactory(
+            it,
+            PdfKind.REGISTRATION_CARD,
+            scope,
+            window,
+            hotelPrint(connection, permissions, scope) { id ->
+                DocumentTarget.Registration(id)
+            },
+        )
+    }
 
 /** A fábrica da confirmação da reserva em PDF (o visualizador da ficha), ou nula sem a porta nesta conexão. */
 private fun confirmationCardFactory(
     connection: ServerConnection,
+    permissions: Set<String>,
     scope: CoroutineScope,
     window: Frame?,
 ): ((String, String) -> RegistrationCardState)? =
-    connection.reservationConfirmations()?.let { pdfFactory(it.asCards(), PdfKind.CONFIRMATION, scope, window) }
+    connection.reservationConfirmations()?.let {
+        pdfFactory(
+            it.asCards(),
+            PdfKind.CONFIRMATION,
+            scope,
+            window,
+            hotelPrint(connection, permissions, scope) { id ->
+                DocumentTarget.Confirmation(id)
+            },
+        )
+    }
+
+/** O envio à impressora do hotel de cada documento aberto, ou nulo sem a porta nesta conexão. */
+private fun hotelPrint(
+    connection: ServerConnection,
+    permissions: Set<String>,
+    scope: CoroutineScope,
+    target: (String) -> DocumentTarget,
+): ((String) -> DocumentPrintState)? =
+    connection.documentPrintSource()?.let { source ->
+        { id -> DocumentPrintState(source, scope, permissions, target(id)) }
+    }
 
 /**
  * O portador da conta que as três entradas recebem (a aba "Contas", "Conta" na Recepção e nas Reservas), ou nulo sem a
@@ -968,12 +1004,29 @@ internal fun folioWiring(
     val source = connection.folioSource()
     if (source == null || FOLIOS_READ !in permissions) return null
     val payments = connection.paymentSource()
+    val statementPrint = { audience: StatementAudience ->
+        hotelPrint(connection, permissions, scope) { id -> DocumentTarget.Statement(id, audience) }
+    }
     return FolioWiring(
         source = source,
         permissions = permissions,
         approve = { approveAction(approval, it) },
-        guestPdf = statementPdfFactory(source, StatementAudience.GUEST, scope, window),
-        internalPdf = statementPdfFactory(source, StatementAudience.INTERNAL, scope, window),
+        guestPdf =
+            statementPdfFactory(
+                source,
+                StatementAudience.GUEST,
+                scope,
+                window,
+                statementPrint(StatementAudience.GUEST),
+            ),
+        internalPdf =
+            statementPdfFactory(
+                source,
+                StatementAudience.INTERNAL,
+                scope,
+                window,
+                statementPrint(StatementAudience.INTERNAL),
+            ),
         payments = payments,
         approveRefund = { approveAction(approval, it) },
         openShift = openShift?.takeIf { CASHIER_OPERATE in permissions },
@@ -990,14 +1043,16 @@ private fun statementPdfFactory(
     audience: StatementAudience,
     scope: CoroutineScope,
     window: Frame?,
+    hotelPrint: ((String) -> DocumentPrintState)?,
 ): (String, String) -> RegistrationCardState =
-    pdfFactory(source.statementCards(audience), audience.pdfKind, scope, window)
+    pdfFactory(source.statementCards(audience), audience.pdfKind, scope, window, hotelPrint)
 
 private fun pdfFactory(
     cards: RegistrationCards,
     kind: PdfKind,
     scope: CoroutineScope,
     window: Frame?,
+    hotelPrint: ((String) -> DocumentPrintState)? = null,
 ): (String, String) -> RegistrationCardState {
     @Suppress("InjectDispatcher") // a escrita e a impressão vão para o pool de E/S, sem injeção nesta fábrica
     val io = Dispatchers.IO
@@ -1013,6 +1068,7 @@ private fun pdfFactory(
                 PdfActions(bytes, name, FileDialogSaveChooser(window), SystemPrintDialog(), awt, io)
             },
             kind = kind,
+            hotelPrint = hotelPrint?.invoke(id),
         )
     }
 }

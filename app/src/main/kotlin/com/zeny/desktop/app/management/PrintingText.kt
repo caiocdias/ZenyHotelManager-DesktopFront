@@ -61,6 +61,9 @@ object PrintingText {
     const val LOAD_MORE = "Carregar mais"
     const val REMOVED_PRINTER = "Impressora removida"
     const val WAITING_FOR_AGENT = "Aguardando o agente de impressão"
+    const val SEND_TO_HOTEL_PRINTER = "Enviar à impressora do hotel"
+    const val CHOOSE_PRINTER = "Escolha a impressora"
+    const val PRINTERS_UNAVAILABLE = "Não foi possível ler as impressoras do hotel."
 
     private val kinds =
         ExtensibleEnumLabels(mapOf("THERMAL_ESCPOS" to "Térmica (ESC/POS)", "A4_PDF" to "A4 (PDF)"))
@@ -101,6 +104,10 @@ object PrintingText {
         iso: String?,
         zone: ZoneId?,
     ): String = iso?.let { AccessText.dateTime(it, zone) } ?: NEVER_CONNECTED
+
+    /** O sucesso do envio de um documento: entrou na fila, e sem agente conectado ele espera. */
+    fun documentQueued(printerName: String): String =
+        "Enviado à fila da impressora $printerName. Sem agente conectado, o trabalho fica pendente."
 
     fun tokenFor(agentName: String): String = "$TOKEN_TITLE: $agentName"
 }

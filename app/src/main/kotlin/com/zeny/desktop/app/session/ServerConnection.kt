@@ -36,6 +36,8 @@ import com.zeny.desktop.app.management.StaffConfigSource
 import com.zeny.desktop.app.management.childBandsOf
 import com.zeny.desktop.app.notifications.NotificationsSource
 import com.zeny.desktop.app.reception.CheckOutSource
+import com.zeny.desktop.app.reception.DocumentPrintSource
+import com.zeny.desktop.app.reception.DocumentTarget
 import com.zeny.desktop.app.reception.GuestPick
 import com.zeny.desktop.app.reception.HolderSummary
 import com.zeny.desktop.app.reception.ReceptionSource
@@ -471,6 +473,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os agentes de impressão; `null` quando a conexão não os oferece (sem a seção "Impressão"). */
     fun printingSource(): PrintingSource? = null
+
+    /** O envio da ficha, da confirmação e do extrato à impressora do hotel; `null` quando a conexão não o oferece. */
+    fun documentPrintSource(): DocumentPrintSource? = null
 
     /** Os preços do plano (grade, gravação e retirada em massa); `null` quando a conexão não os oferece (sem a aba). */
     fun ratePricingSource(): RatePricingSource? = null
@@ -1644,6 +1649,32 @@ class CoreConnection(
 
     /** Os agentes, as impressoras e a fila de impressão sobre `core.printing` (o fuso vem de `core.hotel`). */
     override fun printingSource(): PrintingSource = printing
+
+    private val documentPrint =
+        object : DocumentPrintSource {
+            override suspend fun printers() = core.printing.printers()
+
+            override suspend fun send(
+                target: DocumentTarget,
+                printerId: String,
+                intent: Intent,
+            ) = when (target) {
+                is DocumentTarget.Registration -> {
+                    core.printing.printRegistrationCard(target.reservationId, printerId, intent)
+                }
+
+                is DocumentTarget.Confirmation -> {
+                    core.printing.printConfirmation(target.reservationId, printerId, intent)
+                }
+
+                is DocumentTarget.Statement -> {
+                    core.printing.printStatement(target.folioId, target.audience, printerId, intent)
+                }
+            }
+        }
+
+    /** O envio dos documentos à impressora do hotel sobre `core.printing`. */
+    override fun documentPrintSource(): DocumentPrintSource = documentPrint
 
     private val housekeepingTasks =
         object : HousekeepingTasksSource {
