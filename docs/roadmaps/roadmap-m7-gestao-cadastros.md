@@ -263,7 +263,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E14 | Provedores de pagamento | #concluida | — | Configuração do provedor com a credencial, segredo do webhook exibido uma vez, status e pedidos ao provedor com `retry` e `dismiss` |
-| E15 | Pix na conta | #pendente | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
+| E15 | Pix na conta | #em-andamento | E14 | Pedido de recebimento Pix na conta com o copia e cola, situação ao vivo pela leitura, lista dos pedidos e alocação do "a alocar" |
 
 **Inauguração (recorte de 03/12/2026)**
 
@@ -1423,7 +1423,7 @@ Os dois são desativados e reativados sem apagar nada.
 
 ---
 
-## E15 — Pix na conta — #pendente
+## E15 — Pix na conta — #em-andamento
 
 **Objetivo:** na conta da hospedagem (M4), a recepção pede um recebimento por Pix: escolhe o valor (e se é sinal) e mostra ao hóspede o copia e cola, com a validade. A tela acompanha a situação do pedido até o servidor registrar o pagamento na conta. A conta lista os pedidos de recebimento, e quem tem turno aberto aloca um pedido "a alocar" (pago quando não havia turno aberto ou com a conta encerrada).
 
