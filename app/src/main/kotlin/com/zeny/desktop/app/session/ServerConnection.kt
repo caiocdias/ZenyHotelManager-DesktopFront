@@ -22,6 +22,7 @@ import com.zeny.desktop.app.management.AccessSource
 import com.zeny.desktop.app.management.AuditSource
 import com.zeny.desktop.app.management.ChildAgeBand
 import com.zeny.desktop.app.management.FinanceRegistrySource
+import com.zeny.desktop.app.management.FnrhSource
 import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.RateCatalogSource
@@ -102,6 +103,8 @@ import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.facade.ExportRequest
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.FnrhSubmissionPage
+import com.zeny.desktop.core.facade.FnrhSubmissionStatus
 import com.zeny.desktop.core.facade.FoundOccupancy
 import com.zeny.desktop.core.facade.GuaranteePolicyInput
 import com.zeny.desktop.core.facade.GuestDataExport
@@ -210,6 +213,8 @@ import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
+import com.zeny.desktop.sdk.model.FnrhStatusResponse
+import com.zeny.desktop.sdk.model.FnrhSubmissionResponse
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
 import com.zeny.desktop.sdk.model.GuaranteePolicyResponse
@@ -421,6 +426,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A trilha de auditoria; `null` quando a conexão não a oferece (sem a seção "Auditoria"). */
     fun auditSource(): AuditSource? = null
+
+    /** A fila de envio e o status da FNRH; `null` quando a conexão não os oferece (sem a seção "FNRH"). */
+    fun fnrhSource(): FnrhSource? = null
 
     /** Os preços do plano (grade, gravação e retirada em massa); `null` quando a conexão não os oferece (sem a aba). */
     fun ratePricingSource(): RatePricingSource? = null
@@ -1505,6 +1513,26 @@ class CoreConnection(
 
     /** A trilha de auditoria sobre `core.audit`, com `core.access`, `core.account` e `core.hotel` (usuários e fuso). */
     override fun auditSource(): AuditSource = audit
+
+    private val fnrh =
+        object : FnrhSource {
+            override suspend fun status(): FnrhStatusResponse = core.fnrh.status()
+
+            override suspend fun submissions(
+                status: FnrhSubmissionStatus?,
+                cursor: String?,
+                limit: Int,
+            ): FnrhSubmissionPage = core.fnrh.submissions(status, cursor, limit)
+
+            override suspend fun retry(id: String): FnrhSubmissionResponse = core.fnrh.retry(id)
+
+            override suspend fun dismiss(id: String): FnrhSubmissionResponse = core.fnrh.dismiss(id)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** A fila de envio e o status da FNRH sobre `core.fnrh` (o fuso vem de `core.hotel`). */
+    override fun fnrhSource(): FnrhSource = fnrh
 
     private val housekeepingTasks =
         object : HousekeepingTasksSource {

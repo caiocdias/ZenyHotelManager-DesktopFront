@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.LocalGuestFileToolsFactory
 import com.zeny.desktop.app.LocalWindowFrame
+import com.zeny.desktop.app.reception.ReservationDetailState
 import com.zeny.desktop.app.session.ServerConnection
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.design.feedback.EmptyState
@@ -50,6 +51,7 @@ private enum class ManagementSection(
     USERS(UsersText.SECTION_USERS),
     FINANCE(FinanceText.SECTION_FINANCE),
     GROUPS(GroupsText.SECTION_GROUPS),
+    FNRH(FnrhText.SECTION_FNRH),
     AUDIT(AuditText.SECTION_AUDIT),
 }
 
@@ -59,7 +61,8 @@ private enum class ManagementSection(
  * a seção "Tarifas", com `rates.plans.read`, em duas abas ("Temporadas" e "Planos"), e a seção "Perfis de acesso", com
  * `iam.roles.read`, e a seção "Usuários", com `iam.users.read`, e a seção "Financeiro", com `billing.codes.read` ou
  * `billing.cashpoints.manage` (abas "Caixas" e "Códigos"), e a seção "Grupos", com `reservations.blocks.read` ou
- * `reservations.availability.read` (aba "Inventário"), e a seção "Auditoria", com `audit.read`; a escolha da seção
+ * `reservations.availability.read` (aba "Inventário"), e a seção "FNRH", com `fnrh.submissions.read` ou
+ * `fnrh.settings.manage` (aba "Fila de envio"), e a seção "Auditoria", com `audit.read`; a escolha da seção
  * mostra só as que o perfil lê. As abas nascem com a chave da porta, do [sessionId] e das [permissions] da casca e
  * fecham ao sair da área, da casca ou da sessão. Enquanto a sessão ativa da conexão não é a [sessionId] da casca, o
  * quadro fica vazio; sem nenhuma porta, só o aviso; sem nenhuma leitura, `NO_SECTION`.
@@ -84,6 +87,7 @@ fun ManagementArea(
             ManagementSection.USERS.takeIf { sources.access != null && IAM_USERS_READ in permissions },
             ManagementSection.FINANCE.takeIf { sources.finance != null },
             ManagementSection.GROUPS.takeIf { sources.groups != null },
+            ManagementSection.FNRH.takeIf { sources.fnrh != null },
             ManagementSection.AUDIT.takeIf { sources.audit != null },
         )
     when {
@@ -127,6 +131,7 @@ private fun rememberSources(
     val groupsSource = remember(connection, readsGroups) { if (readsGroups) connection.groupsSource() else null }
     val readsAudit = AUDIT_READ in permissions
     val auditSource = remember(connection, readsAudit) { if (readsAudit) connection.auditSource() else null }
+    val (fnrhSource, fnrhDetail) = rememberFnrh(connection, permissions)
     return Sources(
         hotelSource,
         roomsSource,
@@ -137,7 +142,27 @@ private fun rememberSources(
         financeSource,
         groupsSource,
         auditSource,
+        fnrhSource,
+        fnrhDetail,
     )
+}
+
+/** A porta da "FNRH" e, com a fila e `reservations.reservations.read`, o detalhe da reserva que o código abre. */
+@Composable
+private fun rememberFnrh(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): Pair<FnrhSource?, ReservationDetailState?> {
+    val readsFnrh = readsFnrh(permissions)
+    val source = remember(connection, readsFnrh) { if (readsFnrh) connection.fnrhSource() else null }
+    val scope = rememberCoroutineScope()
+    val readsReservation =
+        source != null && FNRH_SUBMISSIONS_READ in permissions && DETAIL_RESERVATIONS_READ in permissions
+    val reception =
+        remember(connection, readsReservation) { if (readsReservation) connection.receptionSource() else null }
+    val detail = remember(reception) { reception?.let { ReservationDetailState(it, scope) } }
+    DisposableEffect(detail) { onDispose { detail?.close() } }
+    return source to detail
 }
 
 /** As portas de cada seção; `null` onde a conexão não a oferece. */
@@ -152,11 +177,13 @@ private class Sources(
     val finance: FinanceRegistrySource?,
     val groups: GroupsSource?,
     val audit: AuditSource?,
+    val fnrh: FnrhSource?,
+    val fnrhDetail: ReservationDetailState?,
 ) {
     /** Nenhuma seção tem porta. */
     val none: Boolean get() =
         hotel == null && rooms == null && rates == null && access == null && finance == null &&
-            groups == null && audit == null
+            groups == null && audit == null && fnrh == null
 }
 
 @Composable
@@ -225,6 +252,10 @@ private fun SectionBody(
 
         section == ManagementSection.GROUPS && sources.groups != null -> {
             GroupsSection(sources.groups, sessionId, permissions)
+        }
+
+        section == ManagementSection.FNRH && sources.fnrh != null -> {
+            FnrhSection(sources.fnrh, sources.fnrhDetail, sessionId, permissions)
         }
 
         section == ManagementSection.AUDIT && sources.audit != null -> {
