@@ -28,9 +28,12 @@ fun maintenanceReportState(
         scope = scope,
         today = today,
         export = export,
-        filePrefix = ReportsText.MAINTENANCE_FILE_NAME,
-        load = { from, to -> maintenanceView(source.maintenance(from, to)) },
-        request = { from, to -> ExportRequest.Maintenance(from, to) },
+        kind =
+            PeriodReportKind(
+                filePrefix = ReportsText.MAINTENANCE_FILE_NAME,
+                load = { from, to -> maintenanceView(source.maintenance(from, to)) },
+                request = { from, to -> ExportRequest.Maintenance(from, to) },
+            ),
         send = { request, format -> source.export(request, format).bytes },
     )
 

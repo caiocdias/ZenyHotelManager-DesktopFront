@@ -26,21 +26,26 @@ private class Shown<V>(
     val view: V,
 )
 
+/** O que muda de um relatório de período para outro: o prefixo do arquivo, a leitura e o pedido de exportação. */
+class PeriodReportKind<V : Any>(
+    val filePrefix: String,
+    val load: suspend (BusinessDate, BusinessDate) -> V,
+    val request: (BusinessDate, BusinessDate) -> ExportRequest,
+)
+
 /**
  * Um relatório de período (governança ou manutenção): "De" e "Até" (dd/mm/aaaa) começam no primeiro dia do mês de
  * [today] até [today]; sem [today] os campos começam vazios e nada é lido. [apply] lê o período dos campos: data
  * ilegível fica no campo, sem pedido; fim antes do início e período acima de 366 dias vão ao servidor, que recusa com
  * `REPORT_PERIOD_INVALID` (a mensagem do catálogo vai em [error]). A resposta de uma leitura superada é descartada.
  * Com o [export], "Salvar CSV" e "Salvar XLSX" ([save]) exportam o período à vista e sugerem
- * `<[filePrefix]>-<de>-a-<até>.<ext>`; sem ele, o relatório não exporta. [close] cancela o que voa.
+ * `<prefixo>-<de>-a-<até>.<ext>`; sem ele, o relatório não exporta. [close] cancela o que voa.
  */
 class PeriodReportState<V : Any> internal constructor(
     scope: CoroutineScope,
     today: BusinessDate?,
     private val export: FileExport?,
-    private val filePrefix: String,
-    private val load: suspend (BusinessDate, BusinessDate) -> V,
-    private val request: (BusinessDate, BusinessDate) -> ExportRequest,
+    private val kind: PeriodReportKind<V>,
     private val send: suspend (ExportRequest, ExportFormat) -> ByteArray,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -106,7 +111,7 @@ class PeriodReportState<V : Any> internal constructor(
         error = null
         ownScope.launch {
             try {
-                val result = load(start, end)
+                val result = kind.load(start, end)
                 currentCoroutineContext().ensureActive()
                 if (mine == generation) shown = Shown(start, end, result)
             } catch (
@@ -133,8 +138,8 @@ class PeriodReportState<V : Any> internal constructor(
         exportError = null
         ownScope.launch {
             try {
-                val bytes = send(request(current.from, current.to), format)
-                val name = "$filePrefix-${current.from.toApi()}-a-${current.to.toApi()}.${format.extension}"
+                val bytes = send(kind.request(current.from, current.to), format)
+                val name = "${kind.filePrefix}-${current.from.toApi()}-a-${current.to.toApi()}.${format.extension}"
                 when (val result = target.save(bytes, name)) {
                     is ExportSaveResult.Saved -> savedMessage = ReportsText.saved(result.folder)
                     is ExportSaveResult.Failed -> exportError = result.message

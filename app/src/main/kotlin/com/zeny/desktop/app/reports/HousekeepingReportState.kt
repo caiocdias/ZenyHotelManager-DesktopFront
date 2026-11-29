@@ -30,17 +30,20 @@ fun housekeepingReportState(
         scope = scope,
         today = today,
         export = export,
-        filePrefix = ReportsText.HOUSEKEEPING_FILE_NAME,
-        load = { from, to ->
-            val report = source.housekeeping(from, to)
-            housekeepingView(
-                report,
-                namesOrEmpty(source::employeeNames),
-                namesOrEmpty(source::cleaningTypeNames),
-                namesOrEmpty(source::roomTypeNames),
-            )
-        },
-        request = { from, to -> ExportRequest.Housekeeping(from, to) },
+        kind =
+            PeriodReportKind(
+                filePrefix = ReportsText.HOUSEKEEPING_FILE_NAME,
+                load = { from, to ->
+                    val report = source.housekeeping(from, to)
+                    housekeepingView(
+                        report,
+                        namesOrEmpty(source::employeeNames),
+                        namesOrEmpty(source::cleaningTypeNames),
+                        namesOrEmpty(source::roomTypeNames),
+                    )
+                },
+                request = { from, to -> ExportRequest.Housekeeping(from, to) },
+            ),
         send = { request, format -> source.export(request, format).bytes },
     )
 
