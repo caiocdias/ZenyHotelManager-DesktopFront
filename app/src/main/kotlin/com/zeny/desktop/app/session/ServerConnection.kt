@@ -25,6 +25,7 @@ import com.zeny.desktop.app.management.FinanceRegistrySource
 import com.zeny.desktop.app.management.FnrhSource
 import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
+import com.zeny.desktop.app.management.HousekeepingConfigSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
 import com.zeny.desktop.app.management.RateRegistrySource
@@ -82,6 +83,7 @@ import com.zeny.desktop.core.facade.ChecklistCompletion
 import com.zeny.desktop.core.facade.ChecklistExecutionFilter
 import com.zeny.desktop.core.facade.ChecklistExecutionVersion
 import com.zeny.desktop.core.facade.CleaningType
+import com.zeny.desktop.core.facade.CleaningTypeInput
 import com.zeny.desktop.core.facade.CommonArea
 import com.zeny.desktop.core.facade.CompanyChoice
 import com.zeny.desktop.core.facade.CompanyEdit
@@ -209,6 +211,7 @@ import com.zeny.desktop.sdk.model.CashierShiftResponse
 import com.zeny.desktop.sdk.model.CheckInResponse
 import com.zeny.desktop.sdk.model.ChecklistExecutionSummaryResponse
 import com.zeny.desktop.sdk.model.ChecklistTemplateSummaryResponse
+import com.zeny.desktop.sdk.model.CleaningTypeResponse
 import com.zeny.desktop.sdk.model.CompanyResponse
 import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
@@ -418,6 +421,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os pontos de caixa e os códigos de lançamento; `null` quando a conexão não os oferece (sem a seção). */
     fun financeRegistrySource(): FinanceRegistrySource? = null
+
+    /** Os tipos de limpeza (e, depois, as faxinas programadas); `null` quando a conexão não os oferece. */
+    fun housekeepingConfigSource(): HousekeepingConfigSource? = null
 
     /** O inventário por tipo de UH (e, depois, os bloqueios de grupo); `null` quando a conexão não o oferece. */
     fun groupsSource(): GroupsSource? = null
@@ -2089,6 +2095,40 @@ class CoreConnection(
 
     /** Os pontos de caixa e os códigos de lançamento sobre `core.financeRegistry`. */
     override fun financeRegistrySource(): FinanceRegistrySource = financeRegistry
+
+    private val housekeepingConfig =
+        object : HousekeepingConfigSource {
+            private val config = core.housekeepingConfig
+
+            override suspend fun cleaningTypes(activeOnly: Boolean): List<CleaningTypeResponse> =
+                config.cleaningTypes(activeOnly)
+
+            override suspend fun cleaningType(id: String): RegistryVersion<CleaningTypeResponse> =
+                config.cleaningType(id)
+
+            override suspend fun createCleaningType(input: CleaningTypeInput): RegistryVersion<CleaningTypeResponse> =
+                config.createCleaningType(input)
+
+            override suspend fun updateCleaningType(
+                id: String,
+                etag: String,
+                input: CleaningTypeInput,
+            ): RegistryVersion<CleaningTypeResponse> = config.updateCleaningType(id, etag, input)
+
+            override suspend fun deactivateCleaningType(id: String): CleaningTypeResponse =
+                config.deactivateCleaningType(id)
+
+            override suspend fun reactivateCleaningType(id: String): CleaningTypeResponse =
+                config.reactivateCleaningType(id)
+
+            override suspend fun housekeepingTemplates(): List<ChecklistTemplateSummaryResponse> =
+                config.housekeepingTemplates()
+
+            override suspend fun roomTypes(): List<RoomTypeResponse> = core.roomRegistry.roomTypes()
+        }
+
+    /** Os tipos de limpeza sobre `core.housekeepingConfig` (os tipos de UH, sobre `core.roomRegistry`). */
+    override fun housekeepingConfigSource(): HousekeepingConfigSource = housekeepingConfig
 
     private val groups =
         object : GroupsSource {

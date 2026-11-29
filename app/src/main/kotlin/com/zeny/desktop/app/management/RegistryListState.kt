@@ -17,8 +17,8 @@ import kotlinx.coroutines.launch
  * inativos" começa desligado), um formulário de criar e editar e a confirmação de desativar e reativar. A edição por
  * substituição lê o item (`GET`) para ter o `ETag`, manda o `If-Match` e adota a resposta como a nova versão. Criar
  * tem um envio por vez (o contrato não tem `Idempotency-Key`) e, depois do sucesso, a lista é relida. A recusa do
- * servidor marca o campo (os `409` de duplicidade em [duplicateFields]); o `412` mostra a mensagem e oferece
- * "Recarregar", que relê e descarta a edição, sem regravar sozinho. Sem a permissão de escrita da aba
+ * servidor marca o campo (as recusas de duplicidade, em geral `409`, em [duplicateFields]); o `412` mostra a mensagem e
+ * oferece "Recarregar", que relê e descarta a edição, sem regravar sozinho. Sem a permissão de escrita da aba
  * ([managePermission]), nada de escrita acontece. Quem herda chama [reload] ao fim da própria construção e [close]
  * cancela o que voa.
  */
@@ -347,7 +347,11 @@ abstract class RegistryListState<R : Any, I : Any>(
     }
 
     private fun fail(failure: ApiError) {
-        val duplicate = (failure as? ApiError.Problem)?.takeIf { it.status == DUPLICATE_STATUS }
+        val duplicate =
+            (failure as? ApiError.Problem)?.takeIf { problem ->
+                problem.code?.let { it in duplicateFields } ==
+                    true
+            }
         val field = duplicate?.code?.let(duplicateFields::get)
         if (duplicate != null && field != null) {
             fieldErrors = mapOf(field to duplicate.userMessage)
@@ -364,9 +368,5 @@ abstract class RegistryListState<R : Any, I : Any>(
                 message = outcome.message
             }
         }
-    }
-
-    private companion object {
-        const val DUPLICATE_STATUS = 409
     }
 }
