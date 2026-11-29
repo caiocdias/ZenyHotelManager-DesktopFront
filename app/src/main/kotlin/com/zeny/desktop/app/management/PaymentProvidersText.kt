@@ -40,6 +40,18 @@ object PaymentProvidersText {
     const val CLEAR_WARNING =
         "Apaga o identificador e o segredo do cliente e o segredo do webhook, e desliga o provedor. " +
             "O ambiente é mantido."
+    const val WEBHOOK_GENERATE = "Gerar segredo do webhook"
+    const val WEBHOOK_REPLACE_WARNING = "O segredo atual deixa de valer na hora, e o provedor precisa receber o novo."
+    const val WEBHOOK_SECRET_TITLE = "Segredo do webhook"
+    const val WEBHOOK_SECRET_WARNING = "Guarde este segredo agora: ele não aparece de novo."
+    const val WEBHOOK_UNCONFIRMED =
+        "Não foi possível confirmar a geração do segredo. Se o provedor já usava um segredo, ele pode ter deixado " +
+            "de valer: gere um novo."
+    const val WEBHOOK_NOT_GENERATED = "Nenhum segredo novo foi gerado; tente de novo."
+    const val COPY = "Copiar"
+    const val COPY_WARNING =
+        "Copiar envia o segredo para a área de transferência, onde outros programas podem lê-lo."
+    const val CLOSE = "Fechar"
     const val SETTINGS_CHANGED = "A configuração do provedor mudou; relida."
     const val SETTINGS_SAVED = "Configuração gravada."
     const val CREDENTIAL_CLEARED = "Credencial removida; o provedor está desligado."

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.WriteFailure
+import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.PaymentEnvironment
 import com.zeny.desktop.core.facade.PaymentProviderSettings
 import com.zeny.desktop.core.facade.PaymentProviderStatus
@@ -29,6 +31,13 @@ private const val PROVIDER_NOT_FOUND = "PAYMENT_PROVIDER_NOT_FOUND"
 private const val HTTP_NOT_FOUND = 404
 private const val SECRET_MAX = 500
 private val WRITE_FIELDS = setOf(CLIENT_ID, CLIENT_SECRET)
+
+/** O segredo do webhook que o diálogo mostra. Nunca aparece em `toString`. */
+class ShownWebhookSecret(
+    val value: String,
+) {
+    override fun toString(): String = "ShownWebhookSecret()"
+}
 
 /** O status do provedor em texto de pessoa, com as datas no fuso do hotel. */
 data class PaymentStatusView(
@@ -93,6 +102,12 @@ class PaymentProviderSettingsState(
         private set
     var confirmingClear by mutableStateOf(false)
         private set
+    var confirmingWebhook by mutableStateOf(false)
+        private set
+
+    /** O segredo do webhook, só até "Fechar". */
+    var webhookSecret by mutableStateOf<ShownWebhookSecret?>(null)
+        private set
 
     /** O texto de "Outro código", que [openOther] abre. */
     var otherCode by mutableStateOf("")
@@ -121,7 +136,7 @@ class PaymentProviderSettingsState(
             }
 
     val canSave: Boolean
-        get() = canManage && !loading && !saving && version != null && !confirmingClear
+        get() = canManage && !loading && !saving && version != null && !confirmingClear && !confirmingWebhook
 
     init {
         if (canManage) open(code)
@@ -163,6 +178,29 @@ class PaymentProviderSettingsState(
         confirmingClear = true
     }
 
+    /** "Gerar segredo do webhook": com um segredo já gravado, pede a confirmação; o primeiro vai direto. */
+    fun requestWebhookSecret() {
+        if (!canSave) return
+        message = null
+        if (version?.value?.webhookSecretSet == true) confirmingWebhook = true else generateWebhookSecret()
+    }
+
+    fun confirmWebhook() {
+        if (!confirmingWebhook) return
+        confirmingWebhook = false
+        if (canSave) generateWebhookSecret()
+    }
+
+    /** Entrega o segredo a [copier] (a área de transferência), só quando a pessoa pede; sem segredo, nada. */
+    fun copyWebhookSecret(copier: (String) -> Unit) {
+        webhookSecret?.let { copier(it.value) }
+    }
+
+    /** Fecha o diálogo e apaga o segredo do estado. */
+    fun closeWebhookSecret() {
+        webhookSecret = null
+    }
+
     fun confirm() {
         if (!confirmingClear) return
         confirmingClear = false
@@ -172,12 +210,14 @@ class PaymentProviderSettingsState(
     /** Cancela a confirmação sem enviar nada; o segredo digitado some. */
     fun cancel() {
         confirmingClear = false
+        confirmingWebhook = false
         clientSecret = ""
     }
 
     fun close() {
         closed = true
         clientSecret = ""
+        webhookSecret = null
         jobs.cancel()
     }
 
@@ -192,6 +232,7 @@ class PaymentProviderSettingsState(
         message = null
         status = null
         confirmingClear = false
+        confirmingWebhook = false
         fieldErrors = emptyMap()
         enabled = false
         environment = null
@@ -293,6 +334,55 @@ class PaymentProviderSettingsState(
     private fun clear() {
         val etag = version?.etag ?: return
         write { source.clearCredentials(code, etag) to PaymentProvidersText.CREDENTIAL_CLEARED }
+    }
+
+    /**
+     * Sem `Idempotency-Key` no contrato: uma requisição por intenção e, se a resposta se perde, não repete (repetir
+     * invalidaria o segredo anterior): relê a configuração e avisa se o `ETag` mudou. O segredo gerado aparece mesmo
+     * que a pessoa tenha trocado de código no meio (senão se perderia); só a versão de outro código é descartada.
+     */
+    private fun generateWebhookSecret() {
+        val before = version?.etag ?: return
+        val mine = generation
+        val provider = code
+        clientSecret = ""
+        saving = true
+        ownScope.launch {
+            try {
+                val issued = source.generateWebhookSecret(provider, before)
+                currentCoroutineContext().ensureActive()
+                webhookSecret = ShownWebhookSecret(issued.secret)
+                if (mine == generation) {
+                    version?.let { version = RegistryVersion(it.value.copy(webhookSecretSet = true), issued.etag) }
+                }
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                if (mine == generation) webhookFailed(e.asApiError(), before)
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    private suspend fun webhookFailed(
+        failure: ApiError,
+        before: String,
+    ) {
+        if (classifyWriteFailure(failure) == WriteFailure.DEFINITIVE) {
+            fail(failure)
+            return
+        }
+        val reread = readOr(null) { source.settings(code) }
+        currentCoroutineContext().ensureActive()
+        reread?.let { show(it, keepTyped = true) }
+        message =
+            if (reread == null || reread.etag != before) {
+                PaymentProvidersText.WEBHOOK_UNCONFIRMED
+            } else {
+                PaymentProvidersText.WEBHOOK_NOT_GENERATED
+            }
     }
 
     /** Uma escrita por vez; o segredo digitado some ao enviar, e a resposta de outro código é descartada. */

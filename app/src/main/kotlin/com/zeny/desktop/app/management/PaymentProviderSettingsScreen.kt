@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -15,16 +16,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.zeny.desktop.core.facade.PaymentEnvironment
 import com.zeny.desktop.design.feedback.ConfirmDialog
 import com.zeny.desktop.design.feedback.LoadingState
+import kotlinx.coroutines.launch
+import java.awt.datatransfer.StringSelection
 
 private const val TAG = "payment-settings"
 
@@ -70,6 +79,60 @@ internal fun PaymentProviderSettingsScreen(state: PaymentProviderSettingsState) 
             onDismiss = state::cancel,
         )
     }
+    if (state.confirmingWebhook) {
+        ConfirmDialog(
+            title = PaymentProvidersText.WEBHOOK_GENERATE,
+            message = PaymentProvidersText.WEBHOOK_REPLACE_WARNING,
+            confirmLabel = PaymentProvidersText.WEBHOOK_GENERATE,
+            destructive = true,
+            onConfirm = state::confirmWebhook,
+            onDismiss = state::cancel,
+        )
+    }
+    state.webhookSecret?.let { WebhookSecretDialog(state, it) }
+}
+
+/** O segredo do webhook, uma vez: o aviso, o texto para anotar e "Copiar" (só no clique). Fechar o apaga do estado. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun WebhookSecretDialog(
+    state: PaymentProviderSettingsState,
+    shown: ShownWebhookSecret,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        modifier = Modifier.testTag("$TAG-webhook-dialog"),
+        title = { Text(PaymentProvidersText.WEBHOOK_SECRET_TITLE) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    PaymentProvidersText.WEBHOOK_SECRET_WARNING,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("$TAG-webhook-warning"),
+                )
+                Text(shown.value, modifier = Modifier.testTag("$TAG-webhook-value"))
+                Text(PaymentProvidersText.COPY_WARNING, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    state.copyWebhookSecret { text ->
+                        scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(text))) }
+                    }
+                },
+                modifier = Modifier.testTag("$TAG-webhook-copy"),
+            ) { Text(PaymentProvidersText.COPY) }
+        },
+        dismissButton = {
+            TextButton(onClick = state::closeWebhookSecret, modifier = Modifier.testTag("$TAG-webhook-close")) {
+                Text(PaymentProvidersText.CLOSE)
+            }
+        },
+    )
 }
 
 @Composable
@@ -157,6 +220,11 @@ private fun SettingsForm(state: PaymentProviderSettingsState) {
                 enabled = state.canSave,
                 modifier = Modifier.testTag("$TAG-clear"),
             ) { Text(PaymentProvidersText.CLEAR) }
+            OutlinedButton(
+                onClick = state::requestWebhookSecret,
+                enabled = state.canSave,
+                modifier = Modifier.testTag("$TAG-webhook"),
+            ) { Text(PaymentProvidersText.WEBHOOK_GENERATE) }
         }
     }
 }

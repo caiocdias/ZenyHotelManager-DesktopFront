@@ -11,6 +11,8 @@ import com.zeny.desktop.core.facade.PaymentEnvironment
 import com.zeny.desktop.core.facade.PaymentProviderUpdate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -510,6 +512,187 @@ class PaymentProviderSettingsStateTest {
         } finally {
             server.stop(0)
             node.removeNode()
+        }
+    }
+
+    private fun TestScope.generated(state: PaymentProviderSettingsState) {
+        state.requestWebhookSecret()
+        runCurrent()
+    }
+
+    @Test
+    fun webhookSecretShownOnceAndCloseClearsIt() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            val state = state(source)
+            generated(state)
+            assertEquals(WEBHOOK_SECRET, state.webhookSecret?.value)
+            assertEquals(listOf(PSP to "\"1\""), source.webhookGenerations)
+            var copied: String? = null
+            state.copyWebhookSecret { copied = it }
+            assertEquals(WEBHOOK_SECRET, copied)
+            state.closeWebhookSecret()
+            assertNull(state.webhookSecret)
+            copied = null
+            state.copyWebhookSecret { copied = it }
+            assertNull(copied, "depois de fechar, não há o que copiar")
+        }
+
+    @Test
+    fun closingTheStateDropsTheWebhookSecret() =
+        runTest {
+            val state = state(FakePaymentProvidersSource())
+            generated(state)
+            state.close()
+            assertNull(state.webhookSecret)
+        }
+
+    @Test
+    fun stateToStringHidesTheWebhookSecret() =
+        runTest {
+            val state = state(FakePaymentProvidersSource())
+            generated(state)
+            assertFalse(WEBHOOK_SECRET in state.toString())
+            assertFalse(WEBHOOK_SECRET in state.webhookSecret.toString())
+        }
+
+    @Test
+    fun nextSaveUsesTheETagFromTheWebhookResponse() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            val state = state(source)
+            generated(state)
+            state.closeWebhookSecret()
+            saved(state)
+            assertEquals("\"2\"", source.updates.single().third)
+        }
+
+    @Test
+    fun regenerateWarnsThePreviousStopsWorking() =
+        runTest {
+            val source = FakePaymentProvidersSource(settings = paymentSettings(webhookSecretSet = true))
+            val state = state(source)
+            state.requestWebhookSecret()
+            runCurrent()
+            assertTrue(state.confirmingWebhook)
+            assertTrue(source.webhookGenerations.isEmpty())
+            state.cancel()
+            runCurrent()
+            assertFalse(state.confirmingWebhook)
+            assertTrue(source.webhookGenerations.isEmpty(), "cancelar não envia nada")
+            state.requestWebhookSecret()
+            state.confirmWebhook()
+            runCurrent()
+            assertEquals(1, source.webhookGenerations.size)
+            assertEquals(WEBHOOK_SECRET, state.webhookSecret?.value)
+        }
+
+    @Test
+    fun firstGenerationNeedsNoConfirmation() =
+        runTest {
+            val source = FakePaymentProvidersSource(settings = paymentSettings(webhookSecretSet = false))
+            val state = state(source)
+            generated(state)
+            assertFalse(state.confirmingWebhook)
+            assertEquals(1, source.webhookGenerations.size)
+        }
+
+    @Test
+    fun doubleClickGeneratesOnce() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            source.webhookGate = CompletableDeferred()
+            val state = state(source)
+            state.requestWebhookSecret()
+            state.requestWebhookSecret()
+            runCurrent()
+            source.webhookGate?.complete(Unit)
+            runCurrent()
+            assertEquals(1, source.webhookGenerations.size)
+        }
+
+    @Test
+    fun networkFailureOnWebhookSecretDoesNotRetryAndRereads() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            source.writeFailure = ApiError.Network(RuntimeException("caiu"))
+            val state = state(source)
+            generated(state)
+            assertEquals(1, source.webhookGenerations.size, "não repete sozinha")
+            assertNull(state.webhookSecret)
+            assertEquals(PaymentProvidersText.WEBHOOK_NOT_GENERATED, state.message)
+            assertEquals(2, source.reads.size, "relê a configuração")
+            source.webhookFailureAfterWrite = true
+            generated(state)
+            assertEquals(2, source.webhookGenerations.size)
+            assertEquals(PaymentProvidersText.WEBHOOK_UNCONFIRMED, state.message)
+            assertNull(state.webhookSecret)
+        }
+
+    @Test
+    fun preconditionFailedOnWebhookSecretRereadsAndWarns() =
+        runTest {
+            val source = FakePaymentProvidersSource()
+            source.writeFailure = ApiError.PreconditionFailed(null)
+            val state = state(source)
+            generated(state)
+            assertEquals(PaymentProvidersText.SETTINGS_CHANGED, state.message)
+            assertNull(state.webhookSecret)
+            assertEquals(2, source.reads.size)
+        }
+
+    @Test
+    fun webhookSecretNeverReachesLogsOrPreferences() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/payment-providers") { exchange ->
+            val webhook = exchange.requestURI.path.endsWith("webhook-secret")
+            val bytes = if (webhook) """{"secret":"$WEBHOOK_SECRET"}""" else SETTINGS_BODY
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.responseHeaders.add("ETag", "\"2\"")
+            exchange.sendResponseHeaders(if (webhook) 201 else 200, bytes.toByteArray().size.toLong())
+            exchange.responseBody.use { it.write(bytes.toByteArray()) }
+        }
+        server.start()
+        val node = Preferences.userRoot().node("com/zeny/desktop-test-${UUID.randomUUID()}")
+        try {
+            val url = checkNotNull(ServerUrl.parse("http://127.0.0.1:${server.address.port}"))
+            val settings = PreferencesSettings(node)
+            settings.lastLogin = "admin"
+            settings.serverUrl = url.value
+            check(settings.deviceId.isNotBlank())
+            var received: String? = null
+            val logged =
+                captured {
+                    CoreConnection(ZenyCore(url, settings)).use { connection ->
+                        val source = checkNotNull(connection.paymentProvidersSource())
+                        runBlocking {
+                            val state = PaymentProviderSettingsState(source, this, MANAGER)
+                            settle()
+                            state.requestWebhookSecret()
+                            state.confirmWebhook()
+                            settle()
+                            received = state.webhookSecret?.value
+                            state.closeWebhookSecret()
+                            state.close()
+                        }
+                    }
+                }
+            val stored = node.keys().joinToString(" ") { "$it=${node.get(it, "")}" } + node.keys().joinToString()
+            assertEquals(WEBHOOK_SECRET, received, "o estado recebeu o segredo")
+            assertTrue(node.keys().isNotEmpty(), "o nó de preferências recebeu gravações")
+            assertFalse(WEBHOOK_SECRET in logged, "segredo no log")
+            assertFalse(WEBHOOK_SECRET in stored, "segredo nas preferências")
+        } finally {
+            server.stop(0)
+            node.removeNode()
+        }
+    }
+
+    /** Espera as corrotinas do state (e as que elas lançam) terminarem, sem laço de espera. */
+    private suspend fun settle() {
+        val root = currentCoroutineContext().job
+        repeat(2) {
+            root.children.toList().forEach { holder -> holder.children.toList().forEach { it.join() } }
         }
     }
 }

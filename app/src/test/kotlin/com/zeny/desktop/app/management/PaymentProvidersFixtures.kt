@@ -65,6 +65,12 @@ internal class FakePaymentProvidersSource(
     /** Com um portão, `updateSettings` e `clearCredentials` só respondem quando o teste o libera. */
     var writeGate: CompletableDeferred<Unit>? = null
 
+    /** Com um portão, `generateWebhookSecret` só responde quando o teste o libera. */
+    var webhookGate: CompletableDeferred<Unit>? = null
+
+    /** A geração do segredo do webhook que falha depois de o servidor tê-la feito (a resposta se perdeu). */
+    var webhookFailureAfterWrite = false
+
     override suspend fun settings(code: String): RegistryVersion<PaymentProviderSettings> {
         reads += code
         readGates[code]?.await()
@@ -108,9 +114,11 @@ internal class FakePaymentProvidersSource(
         ifMatch: String,
     ): IssuedWebhookSecret {
         webhookGenerations += code to ifMatch
-        writeFailure?.let { throw it }
+        webhookGate?.await()
+        if (!webhookFailureAfterWrite) writeFailure?.let { throw it }
         settings = settings.copy(webhookSecretSet = true)
         written(code)
+        writeFailure?.takeIf { webhookFailureAfterWrite }?.let { throw it }
         return IssuedWebhookSecret(WEBHOOK_SECRET, etag)
     }
 
