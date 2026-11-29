@@ -135,6 +135,63 @@ class DocumentPrintStateTest {
         }
 
     @Test
+    fun gatewayTimeoutKeepsTheKey() =
+        runTest {
+            val source = FakeDocumentPrintSource().apply { sendFailure = ApiError.Unexpected(504) }
+            val state = state(source)
+            state.choose(printerId(1))
+            state.send()
+            runCurrent()
+            source.sendFailure = null
+            state.send()
+            runCurrent()
+            assertEquals(2, source.sent.size)
+            assertEquals(source.sent[0].third, source.sent[1].third)
+        }
+
+    @Test
+    fun keyInUseKeepsTheKey() =
+        runTest {
+            val source = FakeDocumentPrintSource().apply { sendFailure = problem("IDEMPOTENCY_KEY_IN_USE") }
+            val state = state(source)
+            state.choose(printerId(1))
+            state.send()
+            runCurrent()
+            source.sendFailure = null
+            state.send()
+            runCurrent()
+            assertEquals(source.sent[0].third, source.sent[1].third)
+        }
+
+    @Test
+    fun storedServerErrorAsksToCheckTheQueue() =
+        runTest {
+            val source =
+                FakeDocumentPrintSource().apply {
+                    sendFailure =
+                        ApiError.Problem(500, "INTERNAL", null, emptyList())
+                }
+            val state = state(source)
+            state.choose(printerId(1))
+            state.send()
+            runCurrent()
+            assertEquals(com.zeny.desktop.app.management.PrintingText.SEND_UNCERTAIN, state.error)
+        }
+
+    @Test
+    fun retryRereadsPrintersAfterAFailedRead() =
+        runTest {
+            val source = FakeDocumentPrintSource().apply { printersFailure = ApiError.Network(IOException("x")) }
+            val state = state(source)
+            assertFalse(state.enabled)
+            source.printersFailure = null
+            state.retry()
+            runCurrent()
+            assertTrue(state.enabled)
+            assertNull(state.disabledReason)
+        }
+
+    @Test
     fun newSendAfterSuccessUsesNewKey() =
         runTest {
             val source = FakeDocumentPrintSource()
@@ -229,6 +286,8 @@ class DocumentPrintStateTest {
     @Test
     fun toStringHidesNothingSensitiveButStaysShort() =
         runTest {
-            assertTrue(state(FakeDocumentPrintSource()).toString().startsWith("DocumentPrintState("))
+            val shown = state(FakeDocumentPrintSource()).toString()
+            assertEquals("DocumentPrintState(options=2, busy=false)", shown)
+            assertFalse(shown.contains("Impressora"))
         }
 }

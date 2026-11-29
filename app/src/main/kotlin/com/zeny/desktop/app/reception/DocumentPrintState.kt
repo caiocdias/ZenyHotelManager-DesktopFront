@@ -7,6 +7,8 @@ import com.zeny.desktop.app.management.PRINTING_JOBS_READ
 import com.zeny.desktop.app.management.PrintingText
 import com.zeny.desktop.app.management.asApiError
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.WriteFailure
+import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.Printer
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.http.Intent
@@ -96,6 +98,12 @@ class DocumentPrintState(
         ownScope.launch { reread() }
     }
 
+    /** Relê as impressoras depois de uma leitura que falhou, sem reabrir o documento. */
+    fun retry() {
+        if (!allowed || closed || busy) return
+        ownScope.launch { reread() }
+    }
+
     fun choose(printerId: String) {
         if (busy || printerId == selectedId) return
         selectedId = printerId
@@ -137,9 +145,22 @@ class DocumentPrintState(
     }
 
     private suspend fun fail(failure: ApiError) {
-        error = failure.userMessage
-        // Só a falha de rede repete a intenção; qualquer outra resposta do servidor encerra a tentativa.
-        if (failure !is ApiError.Network) intent = null
+        // Resultado incerto (rede, 502/504, chave em uso) mantém a chave para repetir sem duplicar; uma resposta
+        // guardada de 5xx também a mantém e pede para conferir a Fila; o resto encerra a tentativa.
+        when (classifyWriteFailure(failure)) {
+            WriteFailure.DEFINITIVE -> {
+                error = failure.userMessage
+                intent = null
+            }
+
+            WriteFailure.UNKNOWN -> {
+                error = failure.userMessage
+            }
+
+            WriteFailure.UNKNOWN_STORED -> {
+                error = PrintingText.SEND_UNCERTAIN
+            }
+        }
         val printerGone = failure is ApiError.Problem && failure.code in GONE_PRINTER
         if (printerGone) reread()
     }

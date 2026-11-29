@@ -8,6 +8,8 @@ import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.error.ApiError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -299,8 +301,14 @@ class PrintAgentsStateTest {
                     CoreConnection(ZenyCore(url, settings)).use { connection ->
                         val source = checkNotNull(connection.printingSource())
                         runBlocking {
-                            received = source.createAgent("Balcão").token
-                            source.agents()
+                            val state = PrintAgentsState(source, this, MANAGER)
+                            state.name = "Balcão"
+                            settle()
+                            state.create()
+                            settle()
+                            received = state.token?.value
+                            state.closeToken()
+                            state.close()
                         }
                     }
                 }
@@ -314,4 +322,35 @@ class PrintAgentsStateTest {
             node.removeNode()
         }
     }
+
+    /** Espera as corrotinas do state (e as que elas lançam) terminarem, sem laço de espera. */
+    private suspend fun settle() {
+        val root = currentCoroutineContext().job
+        repeat(2) {
+            root.children.toList().forEach { holder -> holder.children.toList().forEach { it.join() } }
+        }
+    }
+
+    @Test
+    fun gatewayErrorOnCreateShowsUnconfirmedAndRereads() =
+        runTest {
+            val source = FakePrintingSource().apply { writeFailure = ApiError.Unexpected(504) }
+            val state = state(source)
+            val before = source.reads
+            create(state)
+            runCurrent()
+            assertEquals(PrintingText.CREATE_UNCONFIRMED, state.message)
+            assertTrue(source.reads > before)
+        }
+
+    @Test
+    fun uncertainRotateWarnsThatTheOldTokenMayBeRevoked() =
+        runTest {
+            val source = FakePrintingSource().apply { writeFailure = ApiError.Unexpected(502) }
+            val state = state(source)
+            state.requestRotate(printAgentId(1))
+            state.confirmRotate()
+            runCurrent()
+            assertEquals(PrintingText.ROTATE_UNCONFIRMED, state.message)
+        }
 }

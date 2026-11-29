@@ -201,6 +201,11 @@ private fun HotelPrintBar(print: DocumentPrintState) {
                 Text(PrintingText.SEND_TO_HOTEL_PRINTER)
             }
         }
+        if (print.disabledReason != null) {
+            OutlinedButton(onClick = print::retry, modifier = Modifier.testTag("document-print-retry")) {
+                Text(PrintingText.TRY_AGAIN)
+            }
+        }
         val note = print.disabledReason ?: print.error ?: print.message
         note?.let {
             val failed = print.disabledReason != null || print.error != null

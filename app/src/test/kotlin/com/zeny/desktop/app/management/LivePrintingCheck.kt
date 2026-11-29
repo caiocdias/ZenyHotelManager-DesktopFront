@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.management
 
+import com.zeny.desktop.app.reception.DocumentPrintSource
 import com.zeny.desktop.app.reception.DocumentPrintState
 import com.zeny.desktop.app.reception.DocumentTarget
 import com.zeny.desktop.app.reception.ReceptionSource
@@ -9,6 +10,7 @@ import com.zeny.desktop.core.config.LocalSettings
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.PrintJobStatus
+import com.zeny.desktop.core.facade.Printer
 import com.zeny.desktop.core.facade.PrinterKind
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.sdk.model.ReservationListItemResponse
@@ -71,53 +73,74 @@ class LivePrintingCheck {
             val documents = assertNotNull(connection.documentPrintSource(), "a conexão não envia documentos")
             val suffix = UUID.randomUUID().toString().take(8)
             val issued = runBlocking { printing.createAgent("Agente live $suffix") }
-            assertTrue(issued.token.isNotBlank(), "o token não veio")
-            val printer =
-                runBlocking {
-                    printing.createPrinter(
-                        "Impressora live $suffix",
-                        PrinterKind.A4_PDF,
-                        "tcp://127.0.0.1:9100",
-                        issued.agent.id,
-                    )
-                }
-            val reservation = firstInHouse(reception)
-            Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { ui ->
-                val scope = CoroutineScope(SupervisorJob() + ui)
-                try {
-                    val state =
-                        runBlocking(ui) {
-                            DocumentPrintState(
-                                documents,
-                                scope,
-                                permissions,
-                                DocumentTarget.Registration(reservation.id.toString()),
-                            ).also { it.start() }
-                        }
-                    awaitOn(ui) { state.options.any { it.id == printer.id } }
-                    assertTrue(state.visible && state.enabled, "a ação não ficou disponível")
-                    runBlocking(ui) { state.choose(printer.id) }
-                    runBlocking(ui) { state.send() }
-                    awaitOn(ui) { !state.busy && (state.message != null || state.error != null) }
-                    assertEquals(null, runBlocking(ui) { state.error }, "o envio falhou")
-                    val shown = assertNotNull(runBlocking(ui) { state.message })
-                    assertEquals(PrintingText.documentQueued(printer.name), shown)
-                    val jobs = runBlocking { printing.jobs(PrintJobStatus.PENDING, printer.id, null) }.items
-                    assertEquals(1, jobs.size, "a fila da impressora não tem exatamente um trabalho")
-                    assertEquals("Pendente", PrintingText.status(jobs.single().status))
-                    assertEquals("Ficha de registro", PrintingText.document(jobs.single().documentType))
-                    println("$LIVE_TAG: ficha enfileirada, ${jobs.size} trabalho(s) PENDING na impressora nova")
-                    runBlocking { printing.deactivatePrinter(printer.id) }
-                    val active = runBlocking { documents.printers() }.filter { it.active }
-                    assertFalse(active.any { it.id == printer.id }, "a impressora desativada continua entre as ativas")
-                    println("$LIVE_TAG: impressora desativada saiu das ${active.size} ativa(s)")
-                } finally {
-                    scope.cancel()
-                }
+            var printerId: String? = null
+            try {
+                assertTrue(issued.token.isNotBlank(), "o token não veio")
+                val printer =
+                    runBlocking {
+                        printing.createPrinter(
+                            "Impressora live $suffix",
+                            PrinterKind.A4_PDF,
+                            "tcp://127.0.0.1:9100",
+                            issued.agent.id,
+                        )
+                    }
+                printerId = printer.id
+                val reservation = firstInHouse(reception)
+                sendAndConfirm(printing, documents, permissions, reservation, printer)
+            } finally {
+                // Cada execução cria um agente e uma impressora no ambiente: os dois saem de cena aqui.
+                printerId?.let { id -> runCatching { runBlocking { printing.deactivatePrinter(id) } } }
+                runCatching { runBlocking { printing.deactivateAgent(issued.agent.id) } }
             }
         } finally {
             runCatching { runBlocking { connection.logout() } }
             connection.close()
+        }
+    }
+
+    private fun sendAndConfirm(
+        printing: PrintingSource,
+        documents: DocumentPrintSource,
+        permissions: Set<String>,
+        reservation: ReservationListItemResponse,
+        printer: Printer,
+    ) {
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { ui ->
+            val scope = CoroutineScope(SupervisorJob() + ui)
+            try {
+                val state =
+                    runBlocking(ui) {
+                        DocumentPrintState(
+                            documents,
+                            scope,
+                            permissions,
+                            DocumentTarget.Registration(reservation.id.toString()),
+                        ).also { it.start() }
+                    }
+                awaitOn(ui) { state.options.any { it.id == printer.id } }
+                assertTrue(state.visible && state.enabled, "a ação não ficou disponível")
+                runBlocking(ui) { state.choose(printer.id) }
+                runBlocking(ui) { state.send() }
+                awaitOn(ui) { !state.busy && (state.message != null || state.error != null) }
+                assertEquals(null, runBlocking(ui) { state.error }, "o envio falhou")
+                val shown = assertNotNull(runBlocking(ui) { state.message })
+                assertEquals(PrintingText.documentQueued(printer.name), shown)
+                val jobs = runBlocking { printing.jobs(PrintJobStatus.PENDING, printer.id, null) }.items
+                assertEquals(1, jobs.size, "a fila da impressora não tem exatamente um trabalho")
+                assertEquals("Pendente", PrintingText.status(jobs.single().status))
+                assertEquals("Ficha de registro", PrintingText.document(jobs.single().documentType))
+                println("$LIVE_TAG: ficha enfileirada, ${jobs.size} trabalho(s) PENDING na impressora nova")
+                runBlocking { printing.deactivatePrinter(printer.id) }
+                val active = runBlocking { documents.printers() }.filter { it.active }
+                assertFalse(
+                    active.any { it.id == printer.id },
+                    "a impressora desativada continua entre as ativas",
+                )
+                println("$LIVE_TAG: impressora desativada saiu das ${active.size} ativa(s)")
+            } finally {
+                scope.cancel()
+            }
         }
     }
 

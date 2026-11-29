@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.WriteFailure
+import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.PrintAgent
 import com.zeny.desktop.core.facade.Printer
 import com.zeny.desktop.core.facade.PrinterKind
@@ -44,6 +46,8 @@ class PrintersState(
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private var closed = false
     private var etag: String? = null
+    private var formGeneration = 0
+    private var agentsReadFailed = false
     private var agents by mutableStateOf<List<PrintAgent>>(emptyList())
 
     val canManage = PRINTING_AGENTS_MANAGE in permissions
@@ -99,7 +103,7 @@ class PrintersState(
         ownScope.launch {
             try {
                 val printers = source.printers()
-                val known = if (canManage) readOr(agents) { source.agents() } else emptyList()
+                val known = if (canManage) readAgents() else emptyList()
                 currentCoroutineContext().ensureActive()
                 agents = known
                 rows = printers.map { it.toRow(known) }
@@ -112,6 +116,18 @@ class PrintersState(
             loading = false
         }
     }
+
+    /** Lê os agentes; a falha (que não seja o cancelamento) fica marcada para o formulário avisar. */
+    private suspend fun readAgents(): List<PrintAgent> =
+        try {
+            source.agents().also { agentsReadFailed = false }
+        } catch (
+            @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+        ) {
+            currentCoroutineContext().ensureActive()
+            agentsReadFailed = true
+            agents
+        }
 
     fun chooseKind(kind: PrinterKind) {
         if (!kindReadOnly) kindValue = kind.name
@@ -130,9 +146,10 @@ class PrintersState(
         clearForm()
         editing = id
         formOpen = true
+        val mine = formGeneration
         ownScope.launch {
             try {
-                fillFromServer(id)
+                fillFromServer(id, mine)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -154,6 +171,7 @@ class PrintersState(
         val typedName = name.trim()
         val target = editing
         val version = etag
+        val mine = formGeneration
         if (!fieldsAreValid(typedName) || (target != null && version == null)) return
         busy = true
         ownScope.launch {
@@ -171,7 +189,7 @@ class PrintersState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                fail(e.asApiError(), target)
+                fail(e.asApiError(), target, mine)
             } finally {
                 busy = false
             }
@@ -183,7 +201,8 @@ class PrintersState(
         nameError = PrintingText.NAME_INVALID.takeUnless { validName(typedName) }
         addressError = PrintingText.ADDRESS_INVALID.takeUnless { validAddress(address) }
         val agentChosen = agentChoices.any { agent -> agent.id == agentId }
-        agentError = PrintingText.AGENT_REQUIRED.takeUnless { agentChosen }
+        val agentText = if (agentsReadFailed) PrintingText.AGENTS_UNAVAILABLE else PrintingText.AGENT_REQUIRED
+        agentError = agentText.takeUnless { agentChosen }
         return nameError == null && addressError == null && agentError == null
     }
 
@@ -232,11 +251,12 @@ class PrintersState(
     private suspend fun fail(
         failure: ApiError,
         target: String?,
+        generation: Int,
     ) {
         if (failure is ApiError.PreconditionFailed && target != null) {
             message =
                 try {
-                    fillFromServer(target)
+                    fillFromServer(target, generation)
                     PrintingText.PRINTER_CHANGED
                 } catch (
                     @Suppress("TooGenericExceptionCaught") e: Exception,
@@ -246,13 +266,18 @@ class PrintersState(
                 }
             return
         }
-        val uncertain = failure is ApiError.Network || failure is ApiError.IncompatibleResponse
+        val uncertain = classifyWriteFailure(failure) != WriteFailure.DEFINITIVE
         message = if (uncertain && target == null) PrintingText.CREATE_UNCONFIRMED else failure.userMessage
     }
 
-    private suspend fun fillFromServer(id: String) {
+    /** Preenche o formulário com a leitura, salvo se ele já for outro (cancelado, novo cadastro, outra alteração). */
+    private suspend fun fillFromServer(
+        id: String,
+        generation: Int,
+    ) {
         val read = source.printer(id)
         currentCoroutineContext().ensureActive()
+        if (generation != formGeneration || editing != id) return
         etag = read.etag
         name = read.value.name
         address = read.value.address
@@ -264,6 +289,7 @@ class PrintersState(
     }
 
     private fun clearForm() {
+        formGeneration++
         editing = null
         etag = null
         name = ""

@@ -40,6 +40,7 @@ class PrintJobsState(
     private var closed = false
     private var cursor: String? = null
     private var zone: ZoneId? = null
+    private var printersRead = true
 
     var printers by mutableStateOf<List<Printer>>(emptyList())
         private set
@@ -69,7 +70,16 @@ class PrintJobsState(
         cursor = null
         hasMore = false
         ownScope.launch {
-            printers = readOr(printers) { source.printers() }
+            printersRead =
+                try {
+                    printers = source.printers()
+                    true
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    false
+                }
             zone = zone ?: readOr<ZoneId?>(null) { source.hotelZone() } ?: ZoneId.systemDefault()
             readPage(mine, null, append = false)
         }
@@ -126,10 +136,14 @@ class PrintJobsState(
         }
     }
 
+    /** Sem a lista de impressoras lida, o nome é desconhecido; "removida" só vale com a lista em mãos. */
+    private fun unmatchedPrinter(): String =
+        if (printersRead) PrintingText.REMOVED_PRINTER else PrintingText.UNKNOWN_PRINTER
+
     private fun rowOf(job: PrintJob): PrintJobRow =
         PrintJobRow(
             id = job.id,
-            printerName = printers.firstOrNull { it.id == job.printerId }?.name ?: PrintingText.REMOVED_PRINTER,
+            printerName = printers.firstOrNull { it.id == job.printerId }?.name ?: unmatchedPrinter(),
             document = PrintingText.document(job.documentType),
             status = PrintingText.status(job.status),
             detail =

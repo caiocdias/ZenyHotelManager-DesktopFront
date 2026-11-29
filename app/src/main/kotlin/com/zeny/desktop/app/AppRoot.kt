@@ -666,7 +666,12 @@ private fun ReservationsContent(
     val approval = LocalApprovalCoordinatorOrNull.current
     val frame = LocalWindowFrame.current
     val confirmation =
-        remember(connection, scope, frame) { confirmationCardFactory(connection, permissions, scope, frame) }
+        remember(
+            connection,
+            permissions,
+            scope,
+            frame,
+        ) { confirmationCardFactory(connection, permissions, scope, frame) }
     val folio = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift)
     val refreshDetailAndTable: () -> Unit = {
         detail?.reload()

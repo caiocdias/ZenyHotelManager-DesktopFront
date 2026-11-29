@@ -49,6 +49,10 @@ object PrintingText {
     const val PRINTER_ADDRESS = "Endereço (por exemplo, tcp://10.0.0.5:9100)"
     const val PRINTER_AGENT = "Agente"
     const val ADDRESS_INVALID = "O endereço precisa ter de 1 a 255 caracteres, sem espaços nem caracteres de controle."
+    const val AGENTS_UNAVAILABLE = "Não foi possível ler os agentes de impressão; use Atualizar e tente de novo."
+    const val UNKNOWN_PRINTER = "Impressora não identificada"
+    const val ROTATE_UNCONFIRMED =
+        "Não foi possível confirmar a troca; o token antigo pode já ter sido revogado. Troque o token de novo."
     const val AGENT_REQUIRED = "Escolha um agente ativo."
     const val PRINTER_CHANGED = "A impressora mudou; relida."
     const val PRINTER_SAVED = "Impressora salva."
@@ -63,6 +67,9 @@ object PrintingText {
     const val WAITING_FOR_AGENT = "Aguardando o agente de impressão"
     const val SEND_TO_HOTEL_PRINTER = "Enviar à impressora do hotel"
     const val CHOOSE_PRINTER = "Escolha a impressora"
+    const val TRY_AGAIN = "Tentar de novo"
+    const val SEND_UNCERTAIN =
+        "Não foi possível confirmar o envio; confira na Fila de impressão antes de enviar de novo."
     const val PRINTERS_UNAVAILABLE = "Não foi possível ler as impressoras do hotel."
 
     private val kinds =

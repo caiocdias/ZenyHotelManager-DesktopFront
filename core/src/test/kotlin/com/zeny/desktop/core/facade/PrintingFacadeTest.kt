@@ -207,6 +207,10 @@ class PrintingFacadeTest {
                         json("[$AGENT_JSON]", HttpStatusCode.OK)
                     }
 
+                    request.url.encodedPath.endsWith("/deactivate") -> {
+                        json(AGENT_JSON.replace("\"active\":true", "\"active\":false"), HttpStatusCode.OK)
+                    }
+
                     else -> {
                         json(AGENT_JSON, HttpStatusCode.OK)
                     }
@@ -215,7 +219,7 @@ class PrintingFacadeTest {
                 assertEquals(1, core.printing.agents().size)
                 assertEquals(AGENT, core.printing.agent(AGENT).id)
                 assertEquals(SECRET_TOKEN, core.printing.rotateToken(AGENT).token)
-                assertFalse(core.printing.deactivateAgent(AGENT).let { !it.active })
+                assertEquals(false, core.printing.deactivateAgent(AGENT).active)
             }
             assertEquals("/api/v1/print-agents/$AGENT/rotate-token", requests[2].url.encodedPath)
             assertEquals("/api/v1/print-agents/$AGENT/deactivate", requests[3].url.encodedPath)

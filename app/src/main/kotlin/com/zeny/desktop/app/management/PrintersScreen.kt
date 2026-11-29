@@ -39,6 +39,9 @@ internal fun PrintersScreen(state: PrintersState) {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("$TAG-error"))
         }
         state.message?.let { Text(it, modifier = Modifier.testTag("$TAG-message")) }
+        OutlinedButton(onClick = state::reload, modifier = Modifier.testTag("$TAG-refresh")) {
+            Text(PrintingText.REFRESH)
+        }
         if (state.loading) LoadingState()
         if (!state.loading && state.error == null && state.rows.isEmpty()) EmptyState(PrintingText.EMPTY_PRINTERS)
         state.rows.forEach { PrinterRowView(state, it) }

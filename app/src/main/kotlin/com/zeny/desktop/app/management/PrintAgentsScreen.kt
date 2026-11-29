@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.zeny.desktop.design.feedback.ConfirmDialog
 import com.zeny.desktop.design.feedback.EmptyState
 import com.zeny.desktop.design.feedback.LoadingState
@@ -138,7 +139,8 @@ private fun TokenDialog(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     AlertDialog(
-        onDismissRequest = state::closeToken,
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         modifier = Modifier.testTag("$TAG-token-dialog"),
         title = { Text(PrintingText.tokenFor(shown.agentName)) },
         text = {

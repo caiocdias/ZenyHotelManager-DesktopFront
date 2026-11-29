@@ -30,6 +30,9 @@ internal fun PrintJobsScreen(state: PrintJobsState) {
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        OutlinedButton(onClick = state::reload, modifier = Modifier.testTag("$TAG-refresh")) {
+            Text(PrintingText.REFRESH)
+        }
         Filters(state)
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("$TAG-error"))

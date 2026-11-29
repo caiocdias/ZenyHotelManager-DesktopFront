@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.WriteFailure
+import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.IssuedAgentToken
 import com.zeny.desktop.core.facade.PrintAgent
 import kotlinx.coroutines.CoroutineScope
@@ -145,7 +147,7 @@ class PrintAgentsState(
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
                 currentCoroutineContext().ensureActive()
-                fail(e.asApiError(), unconfirmed = null)
+                fail(e.asApiError(), unconfirmed = PrintingText.ROTATE_UNCONFIRMED)
             } finally {
                 busy = false
             }
@@ -216,7 +218,7 @@ class PrintAgentsState(
         failure: ApiError,
         unconfirmed: String?,
     ) {
-        val uncertain = failure is ApiError.Network || failure is ApiError.IncompatibleResponse
+        val uncertain = classifyWriteFailure(failure) != WriteFailure.DEFINITIVE
         message = if (uncertain && unconfirmed != null) unconfirmed else failure.userMessage
     }
 

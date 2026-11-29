@@ -219,4 +219,24 @@ class PrintersStateTest {
             runCurrent()
             assertEquals(1, source.createdPrinters.size)
         }
+
+    @Test
+    fun gatewayErrorOnCreateShowsUnconfirmed() =
+        runTest {
+            val source = FakePrintingSource().apply { printerWriteFailure = ApiError.Unexpected(504) }
+            val state = state(source)
+            fillAndSave(state)
+            assertEquals(PrintingText.CREATE_UNCONFIRMED, state.message)
+        }
+
+    @Test
+    fun failedAgentsReadSaysSoInTheField() =
+        runTest {
+            val source = FakePrintingSource().apply { readFailure = ApiError.Network(java.io.IOException("x")) }
+            val state = state(source)
+            state.startCreate()
+            state.save()
+            runCurrent()
+            assertEquals(PrintingText.AGENTS_UNAVAILABLE, state.agentError)
+        }
 }

@@ -111,4 +111,18 @@ class PrintJobsStateTest {
             source.jobsFailure = ApiError.Problem(403, "FORBIDDEN", null, emptyList())
             assertNotNull(state(source).error)
         }
+
+    @Test
+    fun reloadRereadsTheFirstPageWithTheCurrentFilters() =
+        runTest {
+            val source = FakePrintingSource()
+            val state = state(source)
+            state.chooseStatus(PrintJobStatus.PENDING)
+            runCurrent()
+            val calls = source.jobCalls.size
+            state.reload()
+            runCurrent()
+            assertEquals(calls + 1, source.jobCalls.size)
+            assertEquals(Triple(PrintJobStatus.PENDING, null, null), source.jobCalls.last())
+        }
 }
