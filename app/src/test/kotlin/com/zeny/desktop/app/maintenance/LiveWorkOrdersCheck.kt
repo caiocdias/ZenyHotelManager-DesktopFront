@@ -132,7 +132,10 @@ class LiveWorkOrdersCheck {
     ) {
         val folder = createTempDirectory("os-live")
         val chooser = Chooser()
-        val tools = GuestFileTools(chooser, { null }, Dispatchers.IO, ui)
+
+        @Suppress("InjectDispatcher") // a verificação ao vivo lê e grava arquivo de verdade, fora do relógio virtual
+        val io = Dispatchers.IO
+        val tools = GuestFileTools(chooser, { null }, io, ui)
         val adminSource = checkNotNull(admin.connection.maintenanceSource())
         val approvals = runBlocking(ui) { ApprovalCoordinator(admin.connection::grant, emptyFlow(), scope) }
         val approve: ApproveWorkOrder = { approvals.run(it) }

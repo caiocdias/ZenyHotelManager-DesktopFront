@@ -126,7 +126,7 @@ internal fun parseWorkOrderCost(text: String): InputResult<Money> =
 class WorkOrderDetailState(
     private val source: MaintenanceSource,
     scope: CoroutineScope,
-    private val permissions: Set<String>,
+    permissions: Set<String>,
     private val id: String,
     internal val labels: WorkOrderLabels,
     private val authors: AuthorNames,

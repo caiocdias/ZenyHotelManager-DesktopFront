@@ -141,6 +141,7 @@ private fun DueFields(
 }
 
 /** Um campo de texto livre: sempre mostra o aviso de dado de hóspede (marca `<tag>-warning`) e a recusa, se houver. */
+@Suppress("LongParameterList") // o valor, a ação, o rótulo, a marca, a recusa e se vale de cada campo
 @Composable
 internal fun GuardedField(
     value: String,
