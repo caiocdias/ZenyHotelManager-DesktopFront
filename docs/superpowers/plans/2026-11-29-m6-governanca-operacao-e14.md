@@ -49,12 +49,12 @@
 
 **Critérios de aceite:**
 - `BookingInput(expectedArrivalTime = "14:30")` gera o corpo com `expectedArrivalTime = Option.Some("14:30")` na reserva; `null` deixa o campo ausente (`Option.Undefined`), como manda o ADR 0016, item 4 (e o ADR 0014, item 2) na criação — teste em `core/src/test/kotlin/com/zeny/desktop/core/facade/BookingsFacadeTest.kt`.
-- `ArrivalTimeText.parse` (testes em `app/src/test/kotlin/com/zeny/desktop/app/reservations/ArrivalTimeTextTest.kt`): `""`/`"  "` → `Blank`; `"14:30"` → `Valid("14:30")`; `" 9:05 "` → `Valid("09:05")`; `"14:30:00"` → `Valid("14:30")`; `"24:00"`, `"12:60"`, `"1430"`, `"14h30"`, `"ab:cd"` → `Invalid`. `ArrivalTimeText.display("14:30:00") == "14:30"`, `display("14:30") == "14:30"`, `display(null) == null`, `display("lixo") == "lixo"`.
+- `ArrivalTimeText.parse` (testes em `app/src/test/kotlin/com/zeny/desktop/app/reception/ArrivalTimeTextTest.kt`): `""`/`"  "` → `Blank`; `"14:30"` → `Valid("14:30")`; `" 9:05 "` → `Valid("09:05")`; `"14:30:00"` → `Valid("14:30")`; `"24:00"`, `"12:60"`, `"1430"`, `"14h30"`, `"ab:cd"` → `Invalid`. `ArrivalTimeText.display("14:30:00") == "14:30"`, `display("14:30") == "14:30"`, `display(null) == null`, `display("lixo") == "lixo"`.
 - No `NewReservationState`: hora inválida deixa `arrivalTimeError == ArrivalTimeText.INVALID` e não chama a fachada; hora válida vai no `BookingInput`; a hora entra em `NewReservationIntentInputs` (mudar a hora gera chave nova) — teste em `NewReservationStateTest` (ou o teste do state holder já existente).
 - `400 VALIDATION_FAILED` com `errors[].field` terminado em `expectedArrivalTime` vai para `arrivalTimeError`, e não para `fieldErrors` — mesmo teste.
 - Verificação: `./gradlew :core:test --tests '*BookingsFacade*' :core:ktlintCheck :core:detekt :app:test --tests '*ArrivalTimeText*' --tests '*NewReservation*' :app:ktlintCheck :app:detekt` verde.
 
-**Áreas tocadas:** `core/.../facade/BookingsFacade.kt`; `app/.../reservations/` (`ArrivalTimeText.kt` novo, `NewReservationState.kt`, `NewReservationDialog.kt`); testes correspondentes.
+**Áreas tocadas:** `core/.../facade/BookingsFacade.kt`; `app/.../reception/ArrivalTimeText.kt` (novo; nasceu em `reservations` e passou a `reception` na correção); `app/.../reservations/` (`NewReservationState.kt`, `NewReservationDialog.kt`); testes correspondentes.
 
 **Tamanho:** ~35 min; 4 arquivos de produção.
 
@@ -62,7 +62,7 @@
 
 **Interfaces (produz):**
 - `core`: `BookingInput.expectedArrivalTime: String? = null` (último parâmetro, com padrão, para não quebrar os chamadores do `demo-seed` e dos testes); vai sem conversão, e `null` não vai (`Option.Undefined`).
-- `app/src/main/kotlin/com/zeny/desktop/app/reservations/ArrivalTimeText.kt`:
+- `app/src/main/kotlin/com/zeny/desktop/app/reception/ArrivalTimeText.kt`:
   - `sealed interface ArrivalTimeParse { data object Blank; data class Valid(val hhmm: String); data object Invalid }`
   - `object ArrivalTimeText { const val LABEL = "Hora prevista de chegada"; const val INVALID = "Informe a hora no formato HH:mm, de 00:00 a 23:59."; const val NOT_INFORMED = "Não informada"; fun parse(typed: String): ArrivalTimeParse; fun display(value: String?): String?; fun isArrivalTimeField(field: String): Boolean }` — `display` devolve `HH:mm` quando o valor casa `HH:mm` ou `HH:mm:ss`, `null` para nulo ou em branco, e o próprio texto quando não casa; `isArrivalTimeField` é `field == "expectedArrivalTime" || field.endsWith(".expectedArrivalTime")`.
 - `NewReservationState`: `var arrivalTime: String` (texto do campo) e `val arrivalTimeError: String?` (validação local ou do servidor). Campo no diálogo com `Modifier.testTag("new-reservation-arrival-time")`, rótulo `ArrivalTimeText.LABEL`, dica "HH:mm, opcional".
