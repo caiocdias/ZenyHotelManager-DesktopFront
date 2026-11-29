@@ -333,6 +333,7 @@ object ErrorCatalog {
             "FNRH_REJECTED" to "A FNRH recusou o envio.",
             "FNRH_REQUESTER_NOT_FOUND" to "O solicitante não foi encontrado na FNRH.",
             "FNRH_SETTINGS_INCOMPLETE" to "As configurações da FNRH estão incompletas.",
+            "FNRH_USERNAME_INVALID" to "O usuário da FNRH não pode ter dois-pontos (:).",
             "FNRH_UNAVAILABLE" to "A FNRH está indisponível no momento. Tente de novo em instantes.",
             "FNRH_SUBMISSION_NOT_FOUND" to "O envio à FNRH não foi encontrado.",
             "FNRH_SUBMISSION_NOT_RETRYABLE" to "Este envio à FNRH não pode ser reenviado no estado atual.",

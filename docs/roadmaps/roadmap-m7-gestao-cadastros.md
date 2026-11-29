@@ -254,7 +254,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E08 | Modelos e rotinas de checklist | #pendente | — | Editor de modelos com rascunho, publicação e versões, e rotinas |
 | E09 | Pessoal e montagem da escala | #pendente | — | Departamentos, funcionários, turnos, padrões e geração da escala |
-| E10 | FNRH e trilha de auditoria | #pendente | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
+| E10 | FNRH e trilha de auditoria | #concluida | E05 | Configuração da FNRH, limpeza da credencial, CPF solicitante, domínios, status, fila de envio e consulta da auditoria |
 | E12 | Impressoras, agentes e fila de impressão | #pendente | E05 | Cadastro de agentes (token exibido uma vez) e impressoras, fila de jobs e "Enviar à impressora do hotel" nas telas de documento |
 | E13 | Tipos de limpeza e faxinas programadas | #pendente | — | Tipos de limpeza com créditos por tipo de UH e modelo de checklist, faxinas programadas por UH ou área |
 
@@ -987,7 +987,7 @@ Recorte de inauguração: priorize o fluxo que o hotel usa no cadastro inicial; 
 
 ---
 
-## E10 — FNRH e trilha de auditoria — #pendente
+## E10 — FNRH e trilha de auditoria — #concluida
 
 **Objetivo:** o administrador cuida da FNRH e consulta a trilha de auditoria:
 
@@ -1045,12 +1045,48 @@ Partes independentes, para as ondas do plano: a trilha de auditoria (`GET /api/v
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- Estado: `#concluida` em 2026-11-29. Entra na `main` depois da tag `inauguracao-2026-12-03` e vai à VPS numa atualização posterior (recorte, "Depois do recorte").
+- Pré-voo: `tools/server-drift.sh` → aditivo (código 11); o pin `c942a356df5f` não mudou.
+- Plano: [`docs/superpowers/plans/2026-11-29-m7-gestao-cadastros-e10.md`](../superpowers/plans/2026-11-29-m7-gestao-cadastros-e10.md), com 3 fatias. A revisão de arquitetura foi dispensada: a etapa não cria nem contraria ADR, não quebra contrato, não muda fronteira e não traz runtime novo. A revisora confirmou a dispensa contra o diff.
+- Commits: `0b00741..16f20a5` na `roadmap/m7-gestao-cadastros`.
+  - Task 1, "Gestão → Auditoria" (`AuditFacade`, filtros por período, ator e recurso, valores antes e depois): `a8466ab..52affae`.
+  - Task 2, "Gestão → FNRH", aba "Fila de envio" com o status (`FnrhFacade`, `retry`/`dismiss`, detalhe da reserva ao lado, rótulos da FNRH num `FnrhText` compartilhado com o fechamento): `52affae..6c14ff3`.
+  - Task 3, abas "Configuração", "Solicitantes" e "Domínios": `6c14ff3..827b74d`.
+  - Pedido `PF-11` em `docs/pedidos-servidor.md`: `c981d6c` e `3895876`.
+  - Testador de etapa: `a1b0241`.
+  - Rodada de correção: `16f20a5`.
+- Revisão final (`revisor-seguranca`, opus, `0b00741..3895876`): **aprovado com ressalvas, 0 Críticos**, 4 Importantes e 9 Menores. O testador de etapa (sonnet) escreveu 27 testes de ataque, um deles vermelho de propósito: `AuditValues` cortava um texto longo no meio de um par surrogate. Uma rodada de correção tratou:
+  - I1: o aviso de "Limpar credencial" passou a dizer que o CPF solicitante padrão também é apagado.
+  - I2: sem `iam.users.read`, os solicitantes aparecem como "Usuário (nome indisponível)", e não mais como "Usuário removido".
+  - I3: "Descartar" uma submissão pede confirmação.
+  - I4: a evidência ao vivo foi refeita com o resultado JUnit.
+  - O defeito do testador.
+  - Os Menores M1 (tipos de entidade da trilha), M2/M3 (`fnrh.domains.read` abre a seção e a área; o ramo morto saiu), M5, M6 (testes fracos), M7 e M8 (`:` no usuário recusado no campo, `FNRH_USERNAME_INVALID` catalogado).
+  - Sem Crítico, não houve re-revisão: o orquestrador conferiu no diff da correção cada Importante e o defeito do testador.
+- Critérios verificados:
+  - Gravar sem credencial real mostra o status do servidor em pt-BR (H2): `FnrhSettingsStateTest.saveRereadsTheStatus` e `FnrhQueueStateTest.notConfiguredStatusIsAnExpectedState`. Ao vivo, `LiveFnrhCheck` contra o `zeny-front` leu "Não configurada" e "Homologação".
+  - Credencial nunca em claro: `FnrhSettingsStateTest` (`passwordIsNeverPrefilled`, `typedSecretsAreClearedAfterSaveFailureAndCancel`, `secretsNeverReachLogsOrPreferences`, pela conexão real e com `java.util.prefs` real) e `FnrhSettingsAtaqueTest` (testador). O CPF mascarado nunca é reenviado: `maskedCpfIsNeverSent`.
+  - Revelação de documento na trilha com os valores mascarados: `AuditStateTest.documentRevealShowsMaskedValues`, com o código real `guests.guest-document.reveal`, e `AuditValuesAtaqueTest`. Ao vivo, `LiveAuditCheck` leu 0 revelações no `zeny-front` de hoje (nenhuma foi feita nesse ambiente). A conferência visual fica para o roteiro.
+  - Submissões dos check-ins `PENDING` contra o seed, com operação e situação em pt-BR e "Outro (VALOR)": `LiveFnrhCheck` leu 47 `PENDING` na primeira página. Os rótulos são cobertos por `FnrhTextTest`.
+  - `retry`/`dismiss` fora de `FAILED`/`INVALID` mostram a recusa em pt-BR: `FnrhQueueStateTest.notRetryableRefusalShowsPortugueseAndReloads`, e os casos `FAILED` e `INVALID` com repositório falso (`retryFailedReturnsToPending`, `dismissInvalidBecomesDismissed`). O duplo clique manda uma requisição só (`doubleClickSendsOneRequest` e `FnrhQueueAtaqueTest`).
+  - "Limpar credencial" com confirmação, `If-Match` e `412`: `FnrhSettingsStateTest` (`clearAsksConfirmationAndSendsIfMatch`, `clearPreconditionFailedRereadsAndWarns`, `afterClearStatusShowsDisabled`).
+  - Gate (`./gradlew build` e `bash tests/run.sh`): verde no HEAD do fechamento; o resultado vai na mensagem do merge na `main`. Integridade `--base 0b00741`: exit 0, nenhum apontamento, com um aviso `SEM_SOUL` no commit do plano (`a8466ab`, do orquestrador). Scanner: `osv-scanner` 2.7.1 (`scan source --no-ignore -r .`) sobre os 6 `gradle.lockfile` (1429 pacotes), "No issues found". Nenhuma dependência mudou.
+- Decisões para o usuário (tomadas pela opção recomendada, revisáveis):
+  - **CPF padrão da FNRH (PF-11):** no pin, o `PUT /fnrh/settings` sem `defaultRequesterCpf` apaga o CPF padrão, e o `GET` só o devolve mascarado. Por isso, com um CPF padrão gravado, toda gravação da configuração exige redigitá-lo ou marcar "Remover o CPF padrão". O pedido `PF-11` pede ao servidor que o ausente mantenha o atual, como já acontece com a senha.
+  - O usuário do Serpro vem pré-preenchido com o valor lido. O servidor o devolve em claro e o apagaria com `null`. Senha e CPF nunca vêm pré-preenchidos.
+  - Os valores antes e depois da trilha aparecem como linhas "campo: valor", com o caminho técnico do campo, sem tradução.
+  - O erro neutro `person.sensitiveData` orienta a abrir o perfil pela reserva, que abre ao lado, sem diálogo de perfil direto na Gestão.
+  - O filtro de ator "Sistema" é aplicado no cliente, página a página, porque não há parâmetro no servidor.
+  - `fnrh.domains.read`, `fnrh.settings.manage`, `fnrh.submissions.read`, `fnrh.submissions.manage` e `audit.read` abrem a área "Gestão".
+  - As escritas da FNRH não passam pelo diálogo de aprovação: o módulo `fnrh` do servidor não pede aprovação.
+- Dívida (Menores abertos):
+  - M4: `AuditValues` trunca globalmente, por profundidade e por linhas, e um ramo cortado esconde os campos irmãos que vêm depois dele.
+  - M9: a Task 2 escreveu o código do app antes dos testes, e as abas Configuração e Solicitantes não têm teste de UI, só de estado e de seção.
+- Notas para a próxima etapa:
+  - A E12 (impressão) e a E14 (provedores) acrescentam a sua seção em `ManagementArea.kt`, como fizeram "FNRH" e "Auditoria". Os testes de seção por permissão ficam em classes próprias (`ManagementAreaAuditTest`, `ManagementAreaFnrhTest`), porque o detekt `LargeClass` barra crescer a `ManagementAreaTest`.
+  - `LiveFnrhCheck` e `LiveAuditCheck` usam o opt-in `ZENY_LIVE_FNRH=1` e as variáveis `ZENY_LIVE_FNRH_LOGIN`/`_PASSWORD` (o administrador do seed), lidas de `<checkout principal>/.server/live-secrets.env` num subshell.
+  - A trilha só reconhece os tipos de entidade de `AuditText.ENTITY_LABELS`. Os demais aparecem como "Outro (tipo)".
+  - Sem ataque do testador: as fachadas do `core`, as telas Compose, `FnrhRequestersState`, `FnrhDomainsState` e `AuditState`, inclusive o filtro "Sistema".
 
 ---
 

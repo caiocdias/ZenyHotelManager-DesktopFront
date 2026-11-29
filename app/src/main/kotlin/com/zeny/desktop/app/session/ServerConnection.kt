@@ -19,8 +19,10 @@ import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
 import com.zeny.desktop.app.maintenance.MaintenanceSource
 import com.zeny.desktop.app.management.AccessSource
+import com.zeny.desktop.app.management.AuditSource
 import com.zeny.desktop.app.management.ChildAgeBand
 import com.zeny.desktop.app.management.FinanceRegistrySource
+import com.zeny.desktop.app.management.FnrhSource
 import com.zeny.desktop.app.management.GroupsSource
 import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.RateCatalogSource
@@ -62,6 +64,8 @@ import com.zeny.desktop.core.facade.AssignmentPlan
 import com.zeny.desktop.core.facade.AttachmentContent
 import com.zeny.desktop.core.facade.AttachmentIntent
 import com.zeny.desktop.core.facade.AttachmentUpload
+import com.zeny.desktop.core.facade.AuditFilter
+import com.zeny.desktop.core.facade.AuditPage
 import com.zeny.desktop.core.facade.BlockKind
 import com.zeny.desktop.core.facade.BlockPickUpInput
 import com.zeny.desktop.core.facade.BusinessDay
@@ -99,6 +103,9 @@ import com.zeny.desktop.core.facade.ExportFormat
 import com.zeny.desktop.core.facade.ExportRequest
 import com.zeny.desktop.core.facade.FailedItem
 import com.zeny.desktop.core.facade.FnrhChoice
+import com.zeny.desktop.core.facade.FnrhSettingsInput
+import com.zeny.desktop.core.facade.FnrhSubmissionPage
+import com.zeny.desktop.core.facade.FnrhSubmissionStatus
 import com.zeny.desktop.core.facade.FoundOccupancy
 import com.zeny.desktop.core.facade.GuaranteePolicyInput
 import com.zeny.desktop.core.facade.GuestDataExport
@@ -207,6 +214,8 @@ import com.zeny.desktop.sdk.model.ConsentResponse
 import com.zeny.desktop.sdk.model.DepositShortfallResponse
 import com.zeny.desktop.sdk.model.DuplicateCandidateResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
+import com.zeny.desktop.sdk.model.FnrhStatusResponse
+import com.zeny.desktop.sdk.model.FnrhSubmissionResponse
 import com.zeny.desktop.sdk.model.FolioResponse
 import com.zeny.desktop.sdk.model.FolioStatementResponse
 import com.zeny.desktop.sdk.model.GuaranteePolicyResponse
@@ -415,6 +424,12 @@ interface ServerConnection : AutoCloseable {
 
     /** O catálogo de permissões e os perfis de acesso; `null` quando a conexão não os oferece (sem a seção). */
     fun accessSource(): AccessSource? = null
+
+    /** A trilha de auditoria; `null` quando a conexão não a oferece (sem a seção "Auditoria"). */
+    fun auditSource(): AuditSource? = null
+
+    /** A fila de envio e o status da FNRH; `null` quando a conexão não os oferece (sem a seção "FNRH"). */
+    fun fnrhSource(): FnrhSource? = null
 
     /** Os preços do plano (grade, gravação e retirada em massa); `null` quando a conexão não os oferece (sem a aba). */
     fun ratePricingSource(): RatePricingSource? = null
@@ -1481,6 +1496,70 @@ class CoreConnection(
 
     /** Os perfis de acesso, os usuários e o catálogo de permissões sobre `core.access`. */
     override fun accessSource(): AccessSource = access
+
+    private val audit =
+        object : AuditSource {
+            override suspend fun entries(
+                filter: AuditFilter,
+                cursor: String?,
+                limit: Int,
+            ): AuditPage = core.audit.entries(filter, cursor, limit)
+
+            override suspend fun users(): List<UserResponse> = core.access.users()
+
+            override suspend fun userNames(): UserNames = core.account.userNames()
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** A trilha de auditoria sobre `core.audit`, com `core.access`, `core.account` e `core.hotel` (usuários e fuso). */
+    override fun auditSource(): AuditSource = audit
+
+    private val fnrh =
+        object : FnrhSource {
+            override suspend fun status(): FnrhStatusResponse = core.fnrh.status()
+
+            override suspend fun submissions(
+                status: FnrhSubmissionStatus?,
+                cursor: String?,
+                limit: Int,
+            ): FnrhSubmissionPage = core.fnrh.submissions(status, cursor, limit)
+
+            override suspend fun retry(id: String): FnrhSubmissionResponse = core.fnrh.retry(id)
+
+            override suspend fun dismiss(id: String): FnrhSubmissionResponse = core.fnrh.dismiss(id)
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+
+            override suspend fun settings() = core.fnrh.settings()
+
+            override suspend fun updateSettings(
+                etag: String,
+                input: FnrhSettingsInput,
+            ) = core.fnrh.updateSettings(etag, input)
+
+            override suspend fun clearCredentials(etag: String) = core.fnrh.clearCredentials(etag)
+
+            override suspend fun requesters() = core.fnrh.requesters()
+
+            override suspend fun setRequester(
+                userId: String,
+                cpf: String,
+            ) = core.fnrh.setRequester(userId, cpf)
+
+            override suspend fun deactivateRequester(userId: String) = core.fnrh.deactivateRequester(userId)
+
+            override suspend fun domainValues(domain: String) = core.fnrh.domainValues(domain)
+
+            override suspend fun refreshDomains() = core.fnrh.refreshDomains()
+
+            override suspend fun users(): List<UserResponse> = core.access.users()
+
+            override suspend fun userNames(): UserNames = core.account.userNames()
+        }
+
+    /** A fila de envio e o status da FNRH sobre `core.fnrh` (o fuso vem de `core.hotel`). */
+    override fun fnrhSource(): FnrhSource = fnrh
 
     private val housekeepingTasks =
         object : HousekeepingTasksSource {

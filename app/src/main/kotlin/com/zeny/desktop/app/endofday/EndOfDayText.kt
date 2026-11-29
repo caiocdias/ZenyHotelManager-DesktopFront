@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.endofday
 
+import com.zeny.desktop.app.management.FnrhText
 import com.zeny.desktop.core.facade.EndOfDayRun
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.RunStep
@@ -40,7 +41,6 @@ object EndOfDayText {
     const val GO_TO_CASHIER = "Ir para o caixa"
     const val FOLIO_DIALOG = "Conta"
     const val CLOSE = "Fechar"
-    const val REMOVED_RESERVATION = "Reserva removida"
     const val NO_RUNS = "Nenhum fechamento registrado."
     const val NO_ISSUES = "Nenhuma pendência neste fechamento."
     const val LOAD_MORE = "Carregar mais"
@@ -54,39 +54,6 @@ object EndOfDayText {
         "Não foi possível confirmar o resultado do fechamento. Confira a lista abaixo antes de tentar de novo."
     private const val NO_TIME = "—"
     private const val SEPARATOR = " · "
-
-    private val operations =
-        ExtensibleEnumLabels(
-            mapOf(
-                "REGISTER_RESERVATION" to "Registro da reserva",
-                "UPDATE_RESERVATION" to "Alteração da reserva",
-                "CANCEL_RESERVATION" to "Cancelamento da reserva",
-                "CHECK_IN" to "Check-in",
-                "UNDO_CHECK_IN" to "Check-in desfeito",
-                "CHECK_OUT" to "Check-out",
-                "NO_SHOW" to "Não comparecimento",
-            ),
-        )
-
-    private val fnrhStatuses =
-        ExtensibleEnumLabels(mapOf("PENDING" to "Não enviada", "FAILED" to "Com falha", "INVALID" to "Inválida"))
-
-    private val failures =
-        ExtensibleEnumLabels(
-            mapOf(
-                "VALIDATION" to "Dados recusados",
-                "UNAUTHORIZED" to "Credencial recusada",
-                "FORBIDDEN" to "Acesso negado",
-                "NOT_FOUND" to "Não encontrada no serviço",
-                "SERVER_ERROR" to "Erro no serviço",
-                "UNAVAILABLE" to "Serviço indisponível",
-                "UNKNOWN_OUTCOME" to "Resultado desconhecido",
-                "INTERNAL_ERROR" to "Erro interno",
-                "REMOTE_CANCELLED" to "Cancelada no serviço",
-                "NO_REMOTE_OPERATION" to "Sem operação no serviço",
-                "REMOTE_NO_SHOW" to "Não comparecimento no serviço",
-            ),
-        )
 
     private val methods = ExtensibleEnumLabels(mapOf("PIX" to "Pix"))
 
@@ -144,12 +111,9 @@ object EndOfDayText {
         attempts: Int,
         lastFailure: String?,
     ): String =
-        listOfNotNull(
-            reservationCode?.let { "Reserva $it" } ?: REMOVED_RESERVATION,
-            "Operação: ${operations.label(operation)}",
-            "Situação: ${fnrhStatuses.label(status)}",
-            "Tentativas: $attempts",
-            lastFailure?.let { "Última falha: ${failures.label(it)}" },
+        listOf(
+            reservationCode?.let { "Reserva $it" } ?: FnrhText.REMOVED_RESERVATION,
+            FnrhText.submission(operation, status, attempts, lastFailure),
         ).joinToString(SEPARATOR)
 
     /** "Conta <número> · R$ … · Forma: … · Confirmado em: dd/MM/aaaa HH:mm". */

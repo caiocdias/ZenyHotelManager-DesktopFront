@@ -5,6 +5,7 @@ import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.facade.AccessFacade
 import com.zeny.desktop.core.facade.AccountFacade
 import com.zeny.desktop.core.facade.ApprovalFacade
+import com.zeny.desktop.core.facade.AuditFacade
 import com.zeny.desktop.core.facade.BookingsFacade
 import com.zeny.desktop.core.facade.CashierFacade
 import com.zeny.desktop.core.facade.CheckOutFacade
@@ -15,6 +16,7 @@ import com.zeny.desktop.core.facade.DamageReportsFacade
 import com.zeny.desktop.core.facade.DocumentsFacade
 import com.zeny.desktop.core.facade.EndOfDayFacade
 import com.zeny.desktop.core.facade.FinanceRegistryFacade
+import com.zeny.desktop.core.facade.FnrhFacade
 import com.zeny.desktop.core.facade.FolioRoutingFacade
 import com.zeny.desktop.core.facade.FoliosFacade
 import com.zeny.desktop.core.facade.GuestAttachmentsFacade
@@ -55,6 +57,7 @@ import com.zeny.desktop.core.session.IamTokenRefresher
 import com.zeny.desktop.core.session.SessionManager
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.core.session.TokenStore
+import com.zeny.desktop.sdk.client.AuditApi
 import com.zeny.desktop.sdk.client.BillingApi
 import com.zeny.desktop.sdk.client.ChecklistsApi
 import com.zeny.desktop.sdk.client.EndOfDayApi
@@ -128,6 +131,8 @@ class ZenyCore internal constructor(
     val hotel: HotelFacade = HotelFacade(sdkApis.hotel, sdkExecutor)
     val hotelSettings: HotelSettingsFacade =
         HotelSettingsFacade(sdkApis.hotel, sdkApis.files, sdkExecutor, storageHttp)
+    val audit: AuditFacade = AuditFacade(sdkApis.audit, sdkExecutor)
+    val fnrh: FnrhFacade = FnrhFacade(sdkApis.fnrh, sdkExecutor)
     val approvals: ApprovalFacade = ApprovalFacade(sdkApis.iam, sdkExecutor)
     val rooms: RoomsFacade = RoomsFacade(sdkApis.rooms, sdkExecutor)
     val roomRegistry: RoomRegistryFacade = RoomRegistryFacade(sdkApis.rooms, sdkExecutor)
@@ -229,4 +234,5 @@ class Apis(
     val endOfDay: EndOfDayApi by lazy { EndOfDayApi(base) }
     val reporting: ReportingApi by lazy { ReportingApi(base) }
     val housekeeping: HousekeepingApi by lazy { HousekeepingApi(base) }
+    val audit: AuditApi by lazy { AuditApi(base) }
 }
