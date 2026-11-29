@@ -67,6 +67,8 @@ tasks.test {
     inputs.property("zenyLiveExpiring", providers.environmentVariable("ZENY_LIVE_EXPIRING").orElse(""))
     inputs.property("zenyLiveAccount", providers.environmentVariable("ZENY_LIVE_ACCOUNT").orElse(""))
     inputs.property("zenyLiveGuests", providers.environmentVariable("ZENY_LIVE_GUESTS").orElse(""))
+    inputs.property("zenyLiveReports", providers.environmentVariable("ZENY_LIVE_REPORTS").orElse(""))
+    inputs.property("zenyLiveReportsClose", providers.environmentVariable("ZENY_LIVE_REPORTS_CLOSE").orElse(""))
     // Com o opt-in, a verificação fala com o servidor, que muda entre rodadas: nunca sai UP-TO-DATE.
     val liveRealtime = providers.environmentVariable("ZENY_LIVE_REALTIME")
     val liveReception = providers.environmentVariable("ZENY_LIVE_RECEPTION")
@@ -89,6 +91,8 @@ tasks.test {
     val liveExpiring = providers.environmentVariable("ZENY_LIVE_EXPIRING")
     val liveAccount = providers.environmentVariable("ZENY_LIVE_ACCOUNT")
     val liveGuests = providers.environmentVariable("ZENY_LIVE_GUESTS")
+    val liveReports = providers.environmentVariable("ZENY_LIVE_REPORTS")
+    val liveReportsClose = providers.environmentVariable("ZENY_LIVE_REPORTS_CLOSE")
     outputs.upToDateWhen {
         liveRealtime.orNull != "1" && liveReception.orNull != "1" && liveCheckIn.orNull != "1" &&
             liveWalkIn.orNull != "1" && liveStay.orNull != "1" && liveTraces.orNull != "1" &&
@@ -97,7 +101,7 @@ tasks.test {
             livePrereservation.orNull != "1" && liveCashier.orNull != "1" && liveFolio.orNull != "1" &&
             livePayment.orNull != "1" && livePreauth.orNull != "1" && liveCheckout.orNull != "1" &&
             liveCorrection.orNull != "1" && liveExpiring.orNull != "1" && liveAccount.orNull != "1" &&
-            liveGuests.orNull != "1"
+            liveGuests.orNull != "1" && liveReports.orNull != "1" && liveReportsClose.orNull != "1"
     }
     doFirst {
         isolatedPrefs.mkdirs()
