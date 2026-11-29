@@ -83,20 +83,25 @@ class ChecklistConfigFacadeTest {
     private fun item(
         key: String,
         type: ChecklistItemDto.Type,
-        required: Boolean = false,
-        options: List<ChoiceOptionDto> = emptyList(),
-        actions: List<ItemActionDto> = emptyList(),
-        visibleWhen: ItemConditionDto? = null,
     ) = ChecklistItemDto(
-        actions = actions,
+        actions = emptyList(),
         key = key,
         label = "Rótulo $key",
-        options = options,
-        required = required,
+        options = emptyList(),
+        required = false,
         type = type,
         unit = Option.Some(null),
-        visibleWhen = Option.Some(visibleWhen),
+        visibleWhen = Option.Some(null),
     )
+
+    private fun sectionsWithActionAndCondition(): List<ChecklistSectionDto> {
+        val action =
+            ItemActionDto(stockItemId = Option.Some(Uuid.parse(STOCK)), type = ItemActionDto.Type.CONSUME_STOCK)
+        val withAction = item("a", ChecklistItemDto.Type.CHECK).copy(actions = listOf(action))
+        val withCondition =
+            item("b", ChecklistItemDto.Type.TEXT).copy(visibleWhen = Option.Some(ItemConditionDto("true", "a")))
+        return listOf(ChecklistSectionDto(listOf(withAction, withCondition), "S"))
+    }
 
     private fun input(
         sections: List<ChecklistSectionDto>,
@@ -110,12 +115,9 @@ class ChecklistConfigFacadeTest {
                 listOf(
                     ChecklistSectionDto(
                         listOf(
-                            item("foto", ChecklistItemDto.Type.PHOTO, required = true),
-                            item(
-                                "cor",
-                                ChecklistItemDto.Type.SINGLE_CHOICE,
-                                options = listOf(ChoiceOptionDto("A", "a")),
-                            ),
+                            item("foto", ChecklistItemDto.Type.PHOTO).copy(required = true),
+                            item("cor", ChecklistItemDto.Type.SINGLE_CHOICE)
+                                .copy(options = listOf(ChoiceOptionDto("A", "a"))),
                         ),
                         "Quarto",
                     ),
@@ -166,21 +168,7 @@ class ChecklistConfigFacadeTest {
         runTest {
             val rule =
                 ApplicabilityRuleDto(emptyList(), emptyList(), emptyList(), listOf(Uuid.parse(ROOM_TYPE)))
-            val action =
-                ItemActionDto(
-                    stockItemId = Option.Some(Uuid.parse(STOCK)),
-                    type = ItemActionDto.Type.CONSUME_STOCK,
-                )
-            val sections =
-                listOf(
-                    ChecklistSectionDto(
-                        listOf(
-                            item("a", ChecklistItemDto.Type.CHECK, actions = listOf(action)),
-                            item("b", ChecklistItemDto.Type.TEXT, visibleWhen = ItemConditionDto("true", "a")),
-                        ),
-                        "S",
-                    ),
-                )
+            val sections = sectionsWithActionAndCondition()
             core { versioned(template) }.use {
                 it.checklistConfig.updateTemplate(TEMPLATE, "\"3\"", input(sections, listOf(rule)))
             }
