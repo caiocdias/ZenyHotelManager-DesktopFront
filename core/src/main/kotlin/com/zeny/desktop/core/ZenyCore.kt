@@ -26,6 +26,7 @@ import com.zeny.desktop.core.facade.GuestRightsFacade
 import com.zeny.desktop.core.facade.GuestsFacade
 import com.zeny.desktop.core.facade.HotelFacade
 import com.zeny.desktop.core.facade.HotelSettingsFacade
+import com.zeny.desktop.core.facade.HousekeepingConfigFacade
 import com.zeny.desktop.core.facade.HousekeepingPlanFacade
 import com.zeny.desktop.core.facade.HousekeepingTasksFacade
 import com.zeny.desktop.core.facade.LostAndFoundFacade
@@ -170,6 +171,8 @@ class ZenyCore internal constructor(
     val endOfDay: EndOfDayFacade = EndOfDayFacade(sdkApis.reporting, sdkApis.endOfDay, sdkExecutor)
     val housekeeping: HousekeepingTasksFacade =
         HousekeepingTasksFacade(sdkApis.housekeeping, sdkApis.rooms, sdkExecutor)
+    val housekeepingConfig: HousekeepingConfigFacade =
+        HousekeepingConfigFacade(sdkApis.housekeeping, sdkApis.checklists, sdkExecutor)
     val housekeepingPlan: HousekeepingPlanFacade = HousekeepingPlanFacade(sdkApis.housekeeping, sdkExecutor)
     val lostAndFound: LostAndFoundFacade = LostAndFoundFacade(sdkApis.housekeeping, sdkExecutor)
     val damages: DamageReportsFacade = DamageReportsFacade(sdkApis.housekeeping, sdkExecutor)
