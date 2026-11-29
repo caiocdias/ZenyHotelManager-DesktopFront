@@ -59,6 +59,7 @@ private const val LIVE_REASON = "Fechamento do dia autorizado na verificação a
  * Credenciais só do ambiente, nunca impressas. Comando, só num subshell:
  * `(set -a; . <arquivo 600>; set +a; ZENY_LIVE_REPORTS=1 ./gradlew :app:test --tests '*LiveReportsCheck' --rerun)`
  */
+@Suppress("InjectDispatcher") // o "Salvar como…" do teste roda no Unconfined, sem relógio virtual
 class LiveReportsCheck {
     private class MemorySettings : LocalSettings {
         override var serverUrl: String? = null
@@ -196,6 +197,7 @@ class LiveReportsCheck {
     }
 
     /** Dispara o fechamento com a chave nova e, se pedida, a aprovação do aprovador; devolve o id da execução. */
+    @Suppress("LongParameterList") // o que o fechamento usa: a UI, a aprovação, o núcleo, a data e o aprovador
     private fun closeTheDay(
         ui: CoroutineDispatcher,
         scope: CoroutineScope,

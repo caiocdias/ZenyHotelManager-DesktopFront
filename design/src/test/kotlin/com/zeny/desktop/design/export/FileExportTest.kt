@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
+@Suppress("InjectDispatcher") // o "Salvar como…" do teste roda no Unconfined e a escrita no pool de E/S real
 class FileExportTest {
     private val folder: Path = Files.createTempDirectory("file-export-test")
 

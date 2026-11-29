@@ -26,6 +26,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Os relatórios de governança e de manutenção de um período: padrão, entrada, nomes, rótulos e exportação. */
+@Suppress("InjectDispatcher") // o "Salvar como…" do teste roda no Unconfined, sem relógio virtual
 @OptIn(ExperimentalCoroutinesApi::class)
 class PeriodReportsStateTest {
     private val source = FakeReportsSource()

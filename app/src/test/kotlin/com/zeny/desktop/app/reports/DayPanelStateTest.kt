@@ -21,6 +21,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** O painel do dia: os números da API em pt-BR, a troca de dias, a falha e a exportação só por ação. */
+@Suppress("InjectDispatcher") // o "Salvar como…" do teste roda no Unconfined, sem relógio virtual
 @OptIn(ExperimentalCoroutinesApi::class)
 class DayPanelStateTest {
     private val source = FakeReportsSource()

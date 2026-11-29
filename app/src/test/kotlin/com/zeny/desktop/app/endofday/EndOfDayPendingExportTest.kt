@@ -25,6 +25,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
 /** "Salvar CSV" e "Salvar XLSX" da aba "Pendências": pedem a exportação, abrem o "Salvar como…" e avisam onde ficou. */
+@Suppress("InjectDispatcher") // o "Salvar como…" do teste roda no Unconfined, sem relógio virtual
 @OptIn(ExperimentalTestApi::class)
 class EndOfDayPendingExportTest {
     private val source = FakeEndOfDaySource()

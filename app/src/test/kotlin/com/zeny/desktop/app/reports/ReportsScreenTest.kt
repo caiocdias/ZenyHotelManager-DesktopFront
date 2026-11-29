@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** As seções da área "Relatórios" seguem as permissões do usuário. */
+@Suppress("InjectDispatcher") // o "Salvar como…" do teste roda no Unconfined, sem relógio virtual
 @OptIn(ExperimentalTestApi::class)
 class ReportsScreenTest {
     private val source = FakeReportsSource()
