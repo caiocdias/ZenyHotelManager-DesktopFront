@@ -329,7 +329,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 |---|---|---|---|---|
 | E12 | Ordens de serviço da manutenção | #pendente | — | Lista, abertura, edição, ações, observações e anexos da OS; bloqueio da UH em OOO/OOS com aprovação |
 | E13 | Relatórios operacionais e arquivo do fechamento | #concluida | — | Painel do dia, relatórios de governança e de manutenção, exportação em CSV e XLSX e o PDF do dia arquivado |
-| E14 | Hora prevista de chegada | #pendente | — | A hora na nova reserva, na alteração e no detalhe da reserva |
+| E14 | Hora prevista de chegada | #em-andamento | — | A hora na nova reserva, na alteração e no detalhe da reserva |
 
 **Gate**
 
@@ -1291,7 +1291,7 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 ---
 
-## E14 — Hora prevista de chegada — #pendente
+## E14 — Hora prevista de chegada — #em-andamento
 
 **Objetivo:** a recepção informa a hora prevista de chegada ao criar ou alterar uma reserva, pode retirá-la e a vê no detalhe da reserva e no histórico. A hora é a local do hotel.
 
