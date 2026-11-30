@@ -167,7 +167,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E03 | Sincronizar com o servidor em `5e06f16d51ff` (rodada 3) | #concluida | E02 | Pin e contrato em `5e06f16d51ff`, `oneOf` das escritas de hóspede caracterizado no SDK, rótulos do no-show nas telas existentes, roteiros avisando do fechamento automático, `smokeTest` verde contra o servidor novo |
 | E04 | Sincronizar com o servidor em `8c563cda0575` (rodada 4) | #em-andamento | E03 | Pin e contrato em `8c563cda0575`, SDK com 376 operações, campos com padrão enviados explícitos (ADR 0014), catálogo de erros com os códigos novos, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 | E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #em-andamento | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
-| E06 | Sincronizar com o servidor em `db424c51c752` (rodada 6) | #pendente | E05 | Pin e contrato em `db424c51c752`, SDK com 426 operações (o webhook do terminal caracterizado), catálogo de erros com os códigos novos, `tools/server-env/` refeito para o compose novo pelo ADR 0018, `smokeTest` e verificações ao vivo verdes contra o servidor novo; só a partir de 2026-12-04 (regra 9) |
+| E06 | Sincronizar com o servidor em `db424c51c752` (rodada 6) | #pendente | E05 | Pin e contrato em `db424c51c752`, SDK com 426 operações (o webhook do terminal caracterizado), catálogo de erros com os códigos novos, `tools/server-env/` refeito para o compose novo pelo ADR 0018, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 
 ---
 
@@ -1100,7 +1100,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Por que agora:** a regra 3 de `docs/roadmaps/README.md` manda sincronizar antes de um marco novo, e o M8 ([roadmap](roadmap-m8-pagamentos-fiscal-restaurante.md)) tem esta etapa como pré-requisito (regra 10). O servidor novo traz o cartão integrado, a devolução Pix, o token de cartão e a simulação do expurgo, e a VPS da inauguração roda um servidor posterior ao pin atual.
 
-**Quando começa:** **não antes de 2026-12-04.** Pela regra 9 do README, a rodada 6 fica para depois da inauguração de 03/12. Esta análise foi escrita antes, em 2026-11-30, pela rodada automática (regra 10), mas a execução espera. Antes de 04/12 o orquestrador não escolhe esta etapa, mesmo com a dependência atendida.
+**Quando começa:** já. Até 2026-11-30 a etapa esperava 2026-12-04; a regra 9 do README, revista pelo usuário em 2026-11-30, a liberou antes da inauguração, com a tag de inauguração móvel.
 
 **Dependências:** E05. A E05 está `#em-andamento`, "Aguardando o Windows", e conta como concluída pela regra 7 do README, como nas rodadas 4 e 5. O handoff registra que a base ainda não foi validada no Windows.
 
@@ -1205,7 +1205,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - **Seed:** confira se o papel Gerente semeado recebe `guests.purge.simulate` e registre, para a M8 E07.
 - **Ordem das verificações ao vivo:** valem as notas das E04 e E05. Rode as do `demo-seed` logo depois do seed.
 - **Lista do README:** esta etapa entra na lista "Validações acumuladas no Windows" como a próxima entrada, com o pacote dela, que roda neste servidor.
-- **Produção:** a build do hotel sai da tag `inauguracao-2026-12-03`, e correção dela vai pela branch `hotfix/inauguracao` (recorte do M7). Esta etapa não toca na tag nem nessa branch.
+- **Produção:** a build do hotel sai da tag `inauguracao-2026-12-03`, que acompanha a `main` verde até a linha de corte (regra 9 do README, "Tag de inauguração móvel"). Esta etapa só entra nela se o pin novo (`db424c51c752`) for ancestral da tag de inauguração do servidor; senão, a tag fica no merge anterior que cumpre a regra, e o handoff registra isso.
 
 **Bloqueios:** Nenhum bloqueio conhecido.
 
@@ -1223,7 +1223,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - Revisão final: —
 - Critérios verificados: —
 - Decisões para o usuário (tomadas pela análise pela opção recomendada; revisáveis):
-  1. **A execução espera 2026-12-04** (regra 9), embora a análise tenha sido escrita em 2026-11-30. Alternativa descartada: sincronizar antes da inauguração, o que mudaria a `main` às vésperas da build e da branch de correção.
+  1. **A execução espera 2026-12-04** (regra 9), embora a análise tenha sido escrita em 2026-11-30. Alternativa descartada: sincronizar antes da inauguração, o que mudaria a `main` às vésperas da build e da branch de correção. **Revista pelo usuário em 2026-11-30:** a etapa começa já, e a tag de inauguração móvel (regra 9) protege a build.
   2. **Serviços do `zeny-front` e provedor falso** pelo [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md). O provedor falso entra na M8 E01, e não aqui, para esta etapa continuar mecânica.
 - Notas para a próxima etapa: —
 
@@ -1284,3 +1284,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - As telas novas foram para o roadmap novo do M8 (`roadmap-m8-pagamentos-fiscal-restaurante.md`), com a E06 como pré-requisito.
   - O PF-09 foi atendido sem citação. Entram o PF-12 e o PF-13. Os demais seguem abertos.
   - Nenhuma tag mudou.
+- 2026-11-30 — regra 9 do README revista pelo usuário (`development-roadmap` em modo atualização): a E06 começa já, sem esperar 2026-12-04, e entra na tag de inauguração móvel se o pin novo estiver dentro da tag do servidor. Nenhuma tag de etapa mudou. **O próximo orquestrador começa pela E06.**

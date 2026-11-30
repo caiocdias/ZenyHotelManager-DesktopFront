@@ -6,9 +6,9 @@
 
 ## Produção
 
-Desde 03/12/2026 o hotel usa a build da tag `inauguracao-2026-12-03`. O que este marco entrega vai à produção numa atualização posterior, nunca pela tag nem pela branch `hotfix/inauguracao`. Regras para essa atualização:
+Desde 03/12/2026 o hotel usa a build da tag `inauguracao-2026-12-03`. Até a linha de corte (noite de qua 02/12), a tag acompanha a `main` verde (regra 9 do `docs/roadmaps/README.md`, "Tag de inauguração móvel", decisão do usuário em 2026-11-30), então uma etapa deste marco integrada antes disso pode entrar na build de 03/12. Depois da linha de corte, o que este marco entrega vai à produção numa atualização posterior, nunca pela branch `hotfix/inauguracao`. Regras para a build que leva este marco:
 
-- **Servidor antes do front.** A build que leva a M0 E06 exige o servidor da VPS em `db424c51c752` ou depois. O `VERSAO.txt` do pacote de produção diz o servidor fixado.
+- **Servidor antes do front.** A build que leva a M0 E06 exige o servidor da VPS em `db424c51c752` ou depois. Antes da linha de corte, a condição 3 da tag móvel garante isso: a tag do front só alcança o pin novo quando ele está dentro da tag do servidor. O `VERSAO.txt` do pacote de produção diz o servidor fixado.
 - **Sem fornecedor, nada muda na tela.** Na VPS, as integrações não homologadas ficam desligadas (M8 E11 do servidor). As ações integradas deste marco só aparecem quando o servidor tem terminal, provedor ou permissão que as habilite. Cada etapa que muda uma tela que o hotel já usa diz isso nos critérios.
 - **O provedor falso nunca vai à produção** ([ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md)), nem o simulador do TEF ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)).
 
@@ -681,3 +681,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - Etapas E01 a E08 para as 10 operações novas do desktop (o webhook do terminal fica fora). A E06 nasce `#bloqueada` pelo fornecedor de cartão (D1).
   - Decisões tomadas pela opção recomendada e revisáveis: [ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) (cartão sem número no desktop, porta TEF local com simulador, tokenização pelo componente), [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md) (provedor falso só no `zeny-front`), D3 (leitura do pré-requisito) e as ações integradas visíveis só quando o servidor as habilita.
   - A caução integrada, a NFS-e, a conciliação e o restaurante ainda não existem no servidor e entram pelas próximas rodadas.
+- 2026-11-30 — regra 9 do README revista pelo usuário (`development-roadmap` em modo atualização): a M0 E06 começa já, sem esperar 2026-12-04, e a seção "Produção" passa a admitir que uma etapa deste marco integrada antes da linha de corte entre na build de 03/12 pela tag móvel. Nenhuma tag de etapa mudou.
