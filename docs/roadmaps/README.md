@@ -2,7 +2,7 @@
 
 > Criado em 2026-11-10 · fonte: [design](../superpowers/specs/2026-11-10-front-desktop-design.md) §7 e [ADR 0006](../adr/0006-marcos-por-valor-de-demo.md)
 
-O front desktop está dividido em **oito marcos**. Cada um termina numa **build testável conectada ao servidor**: um JAR do app, o `demo-seed` e um roteiro de demo que o usuário executa clicando no gate (`Revisão humana: sim`). A ordem segue o **valor para a demo de 17/11/2026**, não as camadas do servidor. A configuração que a operação exige é criada pela API pelo `demo-seed`.
+O front desktop está dividido em **nove marcos**. Cada um termina numa **build testável conectada ao servidor**: um JAR do app, o `demo-seed` e um roteiro de demo que o usuário executa clicando no gate (`Revisão humana: sim`). A ordem segue o **valor para a demo de 17/11/2026**, não as camadas do servidor. A configuração que a operação exige é criada pela API pelo `demo-seed`.
 
 O servidor de referência é o commit fixado em `api/server-pin.properties` ([ADR 0002](../adr/0002-servidor-fixado-e-contrato-copiado.md)), rodando no ambiente isolado `zeny-front` ([ADR 0003](../adr/0003-ambiente-do-servidor-isolado.md)).
 
@@ -18,18 +18,20 @@ O servidor de referência é o commit fixado em `api/server-pin.properties` ([AD
 | M5 | [Hóspedes e empresas](roadmap-m5-hospedes-empresas.md) | 8 | Perfil completo (com a descrição do gênero da FNRH), documentos com trilha, dados sensíveis, consentimentos e anexos, duplicados e mesclagem, restrição, LGPD, empresas | M4 |
 | M6 | [Governança e operação](roadmap-m6-governanca-operacao.md) | 14 | Status de governança, OOO/OOS, checklists, notificações, escala do dia, fechamento do dia com as pendências (rodadas 3 e 5 do M0), tarefas de governança: distribuição, execução, inspeção, achados e danos (rodada 4 do M0), ordens de serviço da manutenção, relatórios operacionais com o arquivo do fechamento e hora prevista de chegada (rodada 5 do M0) | M5 e M0 E05 |
 | M7 | [Gestão e cadastros](roadmap-m7-gestao-cadastros.md) | 17 | UHs, tarifas, bloqueios, usuários e roles, hotel, financeiro, modelos de checklist, tipos de limpeza e faxinas programadas, pessoal, FNRH com a fila de envio, auditoria, impressoras e agentes de impressão, provedores de pagamento e Pix na conta (rodada 5 do M0); para a inauguração de 03/12, conexão HTTPS, pacote de produção, roteiro de inauguração e carga inicial | M6 (ou o recorte de inauguração dele, regra 9) |
+| M8 | [Pagamentos integrados, fiscal e restaurante](roadmap-m8-pagamentos-fiscal-restaurante.md) | 8 (cresce a cada rodada do M0) | Desde a rodada 6 do M0: provedor falso no `zeny-front`, cartão Smart POS e TEF, devolução Pix, garantia com cartão e simulação do expurgo; depois, caução integrada, NFS-e, conciliação e restaurante, à medida que o servidor os entrega | A etapa mecânica mais recente do M0 (hoje a E06), não o gate do M7 (regra 10) |
 
 ```mermaid
 flowchart LR
   M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7
   M0 -. "repete a cada avanço do servidor" .-> M0
+  M0 -- "etapa mecânica mais recente (regra 10)" --> M8
 ```
 
 O gate de cada marco é um dia de trabalho (o usuário faz um gate por dia). Se 17/11 chegar no meio de um marco, a demo usa a build do último gate concluído. O M6 e o M7 provavelmente ficam para depois da demo (design §7.1).
 
 ## Regras para todos os marcos
 
-1. **Um marco por vez.** O marco N só começa quando o gate do marco N−1 está `#concluida`.
+1. **Um marco por vez.** O marco N só começa quando o gate do marco N−1 está `#concluida`. Exceções: o M7 na inauguração (regra 9) e o M8, que depende só da etapa mecânica mais recente do M0 (regra 10).
 2. **Pré-voo em toda execução.** Antes de escolher a etapa, o orquestrador roda `tools/server-drift.sh` (criado na M0 E01) e trata o resultado:
    - **igual:** segue;
    - **avançou só com acréscimos:** registra no relatório e segue;
@@ -70,11 +72,14 @@ O gate de cada marco é um dia de trabalho (o usuário faz um gate por dia). Se 
    - **a dívida é paga antes do M4**, na M3 E06 (decisão do usuário em 2026-11-17, por entrevista; ADR 0012). O M4 só começa com a M3 E06 `#concluida`.
 9. **Inauguração em 03/12/2026.** Por decisão de prazo do usuário em 2026-11-27, um hotel real começa a usar o sistema em 2026-12-03 (quinta), com o servidor na VPS por HTTPS. Valem os recortes de inauguração do [M6](roadmap-m6-governanca-operacao.md#recorte-de-inauguração-03122026) e do [M7](roadmap-m7-gestao-cadastros.md#recorte-de-inauguração-03122026), com duas exceções:
    - **à regra 1:** o M7 começa sem o gate do M6 (E07). O M6 encerra para a inauguração com E01 a E06, E08, E09 e E11 concluídas e a branch dele integrada na `main`, mais a segunda leva E13, E14 e E12 (extensão de 2026-11-28), nessa ordem, até a linha de corte; a E10 (bloqueada pela N7) e o gate E07 ficam para depois;
-   - **à regra 3:** a rodada 6 do M0 fica para depois da inauguração, e o front segue fixado em `c942a356df5f`. A `main` do servidor só avança com acréscimos (o `.github/scripts/check-api-breaking.sh` do servidor barra breaking change em `/api/v1`), e o pré-voo da regra 2 continua valendo: se acusar breaking change em operação usada pelo front, o lote para.
+   - **à regra 3:** a rodada 6 do M0 fica para depois da inauguração, e o front segue fixado em `c942a356df5f`. A análise da rodada 6 foi escrita em 2026-11-30 pela rodada automática (regra 10), mas a etapa mecânica (M0 E06) só começa a partir de 2026-12-04. A `main` do servidor só avança com acréscimos (o `.github/scripts/check-api-breaking.sh` do servidor barra breaking change em `/api/v1`), e o pré-voo da regra 2 continua valendo: se acusar breaking change em operação usada pelo front, o lote para.
 
    A regra 7 termina no roteiro de inauguração da M7 E16 (`docs/demo/roteiro-inauguracao.md`, a criar), executado pelo usuário no Windows contra a VPS a partir das 12:00 de 03/12, depois da implantação, que substitui a lista acumulada. Até lá, a lista acumulada continua valendo, e o usuário pode adiantar a validação com o pacote atual no sábado (2026-11-28). Depois da inauguração, as etapas que ficaram fora do recorte seguem as regras normais.
 
-10. **Rodada automática do M0 (desde 2026-11-28).** Por decisão do usuário, a análise da rodada (regra 3) também pode rodar sem usuário: o item `arquiteto:docs/roadmaps/prompt-rodada-m0.md` do `rodar_lotes.sh` abre uma sessão do arquiteto com o [prompt da rodada](prompt-rodada-m0.md). Ela compara o servidor fixado com a `main` do servidor, termina sem mudança quando não há o que sincronizar e, quando há, acrescenta a etapa mecânica ao M0 e as etapas das telas novas ao `roadmap-m8-pagamentos-fiscal-restaurante.md`, que tem como pré-requisito a etapa mecânica mais recente concluída, e não o gate do M7 (exceção à regra 1). As decisões que caberiam ao usuário ficam como revisáveis nos documentos.
+10. **Rodada automática do M0 (desde 2026-11-28).** Por decisão do usuário, a análise da rodada (regra 3) também pode rodar sem usuário: o item `arquiteto:docs/roadmaps/prompt-rodada-m0.md` do `rodar_lotes.sh` abre uma sessão do arquiteto com o [prompt da rodada](prompt-rodada-m0.md). Ela compara o servidor fixado com a `main` do servidor, termina sem mudança quando não há o que sincronizar e, quando há, acrescenta a etapa mecânica ao M0 e as etapas das telas novas ao `roadmap-m8-pagamentos-fiscal-restaurante.md`, que tem como pré-requisito a etapa mecânica mais recente concluída, e não o gate do M7 (exceção à regra 1). As decisões que caberiam ao usuário ficam como revisáveis nos documentos. Complementos registrados na rodada 6 (2026-11-30), pela opção recomendada e revisáveis:
+   - **Pré-requisito do M8:** a etapa mecânica "Aguardando o Windows" conta como concluída, como pela regra 7 nos marcos anteriores.
+   - **Validação no Windows das etapas mecânicas:** continua acumulada na lista "Validações acumuladas no Windows" e não para o lote, também depois da inauguração, como pede o prompt da rodada. A regra 7 continua valendo para elas.
+   - **Rodada já escrita:** enquanto a etapa mecânica mais recente estiver `#pendente`, a análise automática seguinte termina sem etapa, mesmo que a `main` do servidor tenha avançado de novo.
 
 ## Revisões de segurança adiadas
 
@@ -204,3 +209,4 @@ Estão no design, §10:
 - 2026-11-28 — regra 9: a M7 ganhou a E18 (correções da verificação de 28/11) e a E04 no recorte, e a fila depois do recorte (E10, E13, E08, E09, E12, E14, E15); a build de 03/12 sai da tag `inauguracao-2026-12-03` (decisão do usuário), descrita nos recortes do M6 e do M7.
 - 2026-11-28 — regra 10: rodada automática do M0 pelo `rodar_lotes.sh`, com o prompt em `docs/roadmaps/prompt-rodada-m0.md` e as telas novas no `roadmap-m8-pagamentos-fiscal-restaurante.md` (decisão do usuário).
 - 2026-11-29 — a M6 E12 fecha `#concluida` e entra na lista "Validações acumuladas no Windows" (entrada 11); com ela, o recorte do M7 e a segunda leva do M6 estão concluídos, e a tag `inauguracao-2026-12-03` foi criada no merge na `main` (`claude --agent orquestrador`).
+- 2026-11-30 — análise da rodada 6 do M0 (`claude --agent arquiteto`, rodada automática da regra 10, sem usuário), contra o servidor em `db424c51c752`: 248 commits à frente, pré-voo aditivo (código 11), oasdiff com 22 mudanças, todas `info`. Entra a M0 E06 (sincronização), que só começa a partir de 2026-12-04 (regra 9). Nasce o M8 ([roadmap](roadmap-m8-pagamentos-fiscal-restaurante.md)), com 8 etapas (a E06 `#bloqueada` pelo fornecedor de cartão) e a M0 E06 como pré-requisito. Decisões pela opção recomendada, revisáveis: [ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) (cartão no desktop sem número de cartão), [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md) (o `zeny-front` sobe o mínimo do compose novo e liga o provedor falso) e os complementos da regra 10. PF-09 atendido sem citação; entram o PF-12 e o PF-13. Nenhuma tag mudou.

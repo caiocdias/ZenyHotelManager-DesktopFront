@@ -1,0 +1,683 @@
+# Roadmap — M8 Pagamentos integrados, fiscal e restaurante
+
+> Arquivo: `docs/roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md` · branch de execução: `roadmap/m8-pagamentos-fiscal-restaurante` · criado em 2026-11-30 · última revisão 2026-11-30
+
+> **Pré-requisito:** a etapa mecânica mais recente do M0 (`docs/roadmaps/roadmap-m0-sincronizacao.md`; hoje a **E06**, rodada 6) precisa estar `#concluida`, ou `#em-andamento` só "Aguardando o Windows", que conta como concluída pela regra 7 do `docs/roadmaps/README.md`. Este marco **não** espera o gate do M7: é a exceção à regra 1 da regra 10 do README (decisão do usuário em 2026-11-28). Se a `main` do servidor avançou além do pin, a rodada seguinte do M0 escreve as próximas etapas deste roadmap.
+
+## Produção
+
+Desde 03/12/2026 o hotel usa a build da tag `inauguracao-2026-12-03`. O que este marco entrega vai à produção numa atualização posterior, nunca pela tag nem pela branch `hotfix/inauguracao`. Regras para essa atualização:
+
+- **Servidor antes do front.** A build que leva a M0 E06 exige o servidor da VPS em `db424c51c752` ou depois. O `VERSAO.txt` do pacote de produção diz o servidor fixado.
+- **Sem fornecedor, nada muda na tela.** Na VPS, as integrações não homologadas ficam desligadas (M8 E11 do servidor). As ações integradas deste marco só aparecem quando o servidor tem terminal, provedor ou permissão que as habilite. Cada etapa que muda uma tela que o hotel já usa diz isso nos critérios.
+- **O provedor falso nunca vai à produção** ([ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md)), nem o simulador do TEF ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)).
+
+## Como usar
+
+1. Inicie uma sessão limpa do Claude Code na raiz do repositório com `claude --agent orquestrador`.
+2. Cole o "Prompt de execução". Ele executa 1 etapa por sessão na branch `roadmap/m8-pagamentos-fiscal-restaurante`; cada uma é planejada pelo plugin superpowers e executada pelas souls (subagentes do Second Brain).
+3. A execução para para revisão. No fim do lote, o orquestrador integra a branch na `main` com merge local e deixa pronto o `git push origin main`, que fica com você.
+
+Para não parar em cada pedido de permissão, libere antes os comandos de build/teste do projeto nas permissões do Claude Code.
+
+Este roadmap **cresce por rodada do M0**: cada análise automática (regra 10 do README) acrescenta etapas com o próximo ID livre, para as operações novas do servidor, na prioridade abaixo.
+
+## Objetivo
+
+A recepção recebe e devolve pagamentos pelos meios integrados do servidor: cartão no terminal (Smart POS e TEF), devolução Pix pelo provedor e garantia de reserva com cartão tokenizado. Depois vêm a caução integrada, a NFS-e no check-out e a conciliação, e então o restaurante (PDV, comandas, produção, café da manhã e lançamento no quarto, com a NFC-e), à medida que o servidor os entrega. Tudo é demonstrável no `zeny-front` com o provedor falso do servidor, e nada muda para o hotel enquanto ele não tiver fornecedor.
+
+**Prioridade das etapas** (decisão do usuário em 2026-11-28):
+
+1. o que a recepção usa no dia a dia: caução e pagamento integrado, NFS-e no check-out e conciliação;
+2. o restaurante: PDV, comandas, produção, café da manhã e lançamento no quarto, com a NFC-e;
+3. o resto.
+
+## Contexto confirmado
+
+- **Base:** M1 a M7 do front. Em especial: a conta, os pagamentos e as cauções (M4 E03, E09 e E10), a reabertura da conta (M4 E13), a aprovação de superior (M1), as pendências do fechamento (M6 E08), os provedores de pagamento e o Pix na conta (M7 E14 e E15, com a seção "Pedidos Pix", o diálogo "Pedir Pix" e a releitura a cada 5 s) e o editor de roles (M7 E05).
+- **Servidor fixado:** `db424c51c752`, depois da M0 E06. As operações deste marco existem desde esse pin:
+
+  | Área | Operações | Permissão |
+  |---|---|---|
+  | Cartão no terminal | `GET /api/v1/card-terminals`; `POST /api/v1/folios/{folioId}/receipt-requests` com `card` (`mode` `TEF` ou `SMART_POS`, `terminal`); `POST …/receipt-requests/{receiptRequestId}/card-result` | `billing.payments.receive` |
+  | Cartão nos pagamentos | o subobjeto `card` (`mode`, `chargeStatus`, `held`, `requestStatus`, `terminalId`, `acquirer`, `verification`) nas respostas de `receipt-requests`, de `payments` e da captura da caução | `billing.folios.read` |
+  | Devolução pelo provedor | `GET`/`POST /api/v1/folios/{folioId}/refund-requests`, `GET …/{refundRequestId}`, `POST …/{refundRequestId}/allocate`; `refundRequests` em `GET /reports/end-of-day-pending` | pedir com `billing.payments.refund` ou aprovação (limite `maxAmount`); alocar com `billing.payments.refund` |
+  | Garantia com cartão | `GET`/`POST /api/v1/reservations/{id}/card-tokens`, `POST …/{tokenId}/remove` | ler com `reservations.reservations.read`; registrar e remover com `reservations.reservations.manage` |
+  | LGPD | `GET /api/v1/guests/sensitive-data-purge/simulation` | `guests.purge.simulate` |
+  | Fora do desktop | `POST /api/v1/payments/webhooks/{code}/terminal` (`paymentsWebhookToken`), chamado pelo provedor | — |
+
+- **Regras do servidor** (capturas do brain `ZenyHotelManager - atualização m7-pagamentos-fiscal` E03, E16, E17, E18, E19, E20, E21 e E22 e `… m8-restaurante-distribuicao` E16; texto das operações em `api/openapi.yaml`):
+  - **Nenhum pagamento nasce no pedido.** O servidor o registra quando o provedor confirma, ou quando o cliente reporta a venda TEF aprovada, no turno de quem pediu ou "a alocar".
+  - **TEF em duas fases:** o cliente confirma a venda no terminal só depois de `200 RECORDED`. A operação `card-result` traz a tabela completa de `outcome` e `code`, com o que fazer em cada caso (confirmar, desfazer, repetir com a mesma chave, repetir com chave nova, escalar). A venda TEF fica `UNVERIFIED` até a conciliação.
+  - **Smart POS:** a venda é confirmada pela consulta ao provedor, nunca pelo cliente. `held` com `PENDING` é "não cobre de novo"; com `EXPIRED` ou `FAILED` é "o dinheiro pode ter saído".
+  - **Devolução Pix:** nenhum reembolso nasce no pedido. A linha de reembolso é registrada quando o provedor confirma. Com `APPROVAL_REQUIRED`, a repetição leva o `X-Approval-Token` e **outra** `Idempotency-Key`.
+  - **Token de cartão:** o token vem do componente do provedor; o servidor nunca recebe número de cartão nem CVV, e o token e o titular nunca voltam na resposta do registro. Remover apaga o token e o titular na hora.
+  - **Guarda de PAN:** texto que pareça número de cartão nos corpos de pagamento e de conta dá `400 CARD_NUMBER_NOT_ACCEPTED`, sem eco.
+  - **Expurgo:** a simulação conta sem escrever e grava a consulta na trilha. A produção nasce em `SIMULATE`.
+- **Ambiente:** `zeny-front` pelo ADR 0003 e pelo ADR 0018. O provedor falso entra na E01.
+- **Design:** [`docs/superpowers/specs/2026-11-10-front-desktop-design.md`](../superpowers/specs/2026-11-10-front-desktop-design.md), §6.2; ADRs [0008](../adr/0008-fronteira-core-sdk.md), [0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), [0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md).
+- **Comandos:** os do `CLAUDE.md` (build, testes, lint, verificação rápida, `smokeTest`, pacote de demonstração e de produção).
+
+## Escopo
+
+**Incluído:** as operações novas da rodada 6 do M0, nas etapas E01 a E08, e as que as próximas rodadas trouxerem para pagamentos, fiscal e restaurante.
+
+**Fora de escopo** (até o servidor entregar; cada item entra por uma rodada do M0):
+
+- a caução integrada no check-in, a renovação e o reembolso dela (M7 E04 do servidor) e a pré-autorização TEF exposta por ela (M7 E19 dele, ainda sem endpoint);
+- o estorno e o cancelamento de cartão com aprovação (M7 E24 dele) e a pré-autorização no Smart POS (M7 E23 dele);
+- a conciliação de pagamentos (M7 E05 dele);
+- o fiscal: NFS-e da hospedagem no check-out e NFC-e (M7 E06 a E08 dele);
+- os adaptadores reais de Pix, adquirente e middleware fiscal (M7 E09 a E11 dele, `#bloqueada` pela Q-05);
+- o restaurante: pontos de venda, cardápio, comandas, produção, fechamento de comanda, lançamento no quarto, café da manhã e relatórios (M8 E01 a E06 dele);
+- o channel manager (M8 E07 a E09 dele);
+- o webhook do terminal, chamado pelo provedor;
+- o mobile.
+
+## Restrições e invariantes
+
+- **Regras transversais do design §6.2:** nada de JSON ou `code` cru; enum extensível tolerado (valor desconhecido de `outcome` no TEF é "não confirmar"); uma `Idempotency-Key` por intenção, com as exceções que o contrato descreve (o `card-result` depois de `5xx` e a repetição com aprovação usam chave nova); `ETag` e `If-Match` com `412` tratado; permissões efetivas, com o servidor decidindo.
+- **Cartão** ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)): nenhuma tela tem campo de número de cartão ou CVV, nem em demonstração. NSU, autorização, titular e token não vão para log nem para preferências; o token do provedor nunca é mostrado.
+- **Provedor falso** ([ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md)): só no `zeny-front`. O pacote de produção não o leva, nem o simulador do TEF.
+- **Hotel em produção:** nenhuma etapa muda comportamento que o hotel já usa sem necessidade. As ações integradas só aparecem quando o servidor as habilita (terminal configurado, provedor, permissão), e as que mudam uma tela existente dizem isso nos critérios.
+- **Alterações:** `PUT` segue o [ADR 0016](../adr/0016-alteracao-reenvia-o-valor-lido.md).
+- **Aprovação:** ação recusada com `APPROVAL_REQUIRED` passa pelo diálogo do M1.
+- **Fronteira:** as features falam com o servidor só pelo `core` (ADR 0008). O terminal TEF é uma porta do `app` (ADR 0017).
+- **Servidor:** é só leitura, e o commit fixado não muda no marco.
+- **Idioma:** UI em pt-BR, código em inglês.
+
+## Hipóteses e decisões em aberto
+
+| # | Hipótese ou decisão | Impacto se errada / sem decisão | Etapa afetada |
+|---|---|---|---|
+| H1 | O protocolo do `FAKE_PSP` (`FakePspWire` e `FakePspTerminalWire` no servidor fixado) é reproduzível com WireMock por stubs e cenários, sem extensão própria, e o mock aprova ou recusa por uma ação documentada | A E01 cresce (extensão ou mock próprio) ou fica `#bloqueada` à espera do mock do servidor (PF-13) | E01 |
+| H2 | Os terminais Smart POS de demonstração entram no `zeny-front` por `SPRING_APPLICATION_JSON` ou por arquivo montado, porque por variável de ambiente o Spring minuscula o apelido e derruba o boot (comentário de `zeny.payments.smart-pos.terminals` no `application.yaml` do servidor) | A E01 escolhe outro meio de configurar os terminais | E01 |
+| H3 | A resposta de um pagamento permite saber se ele entrou por um provedor integrado: `PaymentResponse.paymentIntentId` é "a intenção de pagamento confirmada que originou o recebimento", e com `method` Pix indicaria o Pix integrado (leitura do contrato, não verificada ao vivo) | Sem isso, a ação "Devolver pelo provedor" aparece em todo pagamento Pix, e a recusa `422 REFUND_REQUEST_NOT_INTEGRATED` manda para o reembolso manual | E04 |
+| H4 | Não há evento de tempo real dos pedidos de recebimento e de devolução no pin (como na M7 E15) | As telas releem a cada 5 s com o diálogo aberto, como o "Pedir Pix" | E02, E03, E04 |
+| D1 | Fornecedor do cartão, do TEF e da tokenização (Q-05 do servidor, sem decisão) | Sem ele, o TEF real e o registro do token pelo componente não existem. A E03 entrega o simulador, e a E06 fica `#bloqueada` | E03, E06 (bloqueada até decidir) |
+| D2 | [ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md), tomados pelo arquiteto pela opção recomendada, sem o usuário (rodada automática). **Revisáveis** | Se o usuário mudar, as etapas E01 a E06 mudam antes de executar | E01 a E06 |
+| D3 | Leitura do pré-requisito: a etapa mecânica "Aguardando o Windows" conta como concluída (regra 7), como nos marcos anteriores. Tomada pela opção recomendada; **revisável** | Se o usuário exigir `#concluida`, o M8 espera a validação no Windows da M0 E06 | todas |
+
+## Definição global de pronto
+
+- [ ] Comandos oficiais de build, teste e lint verdes.
+- [ ] O `smokeTest` passa contra o `zeny-front` recriado, com o provedor falso ligado.
+- [ ] Toda operação nova do pin tem tela no app, está numa etapa `#bloqueada` com o motivo, ou está listada como fora do desktop.
+- [ ] Roteiro `docs/demo/roteiro-m8.md` (a criar) executado pelo usuário no Windows.
+- [ ] O pacote de produção não leva o provedor falso nem o simulador do TEF, e a atualização do hotel tem as condições escritas.
+
+## Protocolo de execução
+
+Vale para toda execução deste roadmap. O planejamento e a execução de cada etapa são feitos pelo plugin superpowers; este protocolo diz como encadear as etapas e manter o roadmap em dia.
+
+**Papéis**
+
+| Papel | Soul | Usa |
+|---|---|---|
+| Orquestrador | `orquestrador` (a sessão principal, iniciada com `claude --agent orquestrador`) | este protocolo; atualiza tags e handoffs; roda a verificação mecânica dos testes |
+| Planejador | `orquestrador` | `superpowers:writing-plans` |
+| Implementador | `desenvolvedor` (sonnet medium; opus high na fatia de autenticação, autorização ou valor monetário), um subagente por fatia do plano, em série | `superpowers:subagent-driven-development`, prompt implementer |
+| Testador | `testador` (sonnet medium; opus high com risco de autenticação, autorização ou valor monetário), uma vez por etapa, no fim, só quando o plano lista `Riscos:` | testes, sem tocar em código de produção |
+| Revisor de plano | `revisor-arquitetura` (opus), uma rodada, só nas etapas que criam ou contrariam ADR, quebram contrato público, fazem migração destrutiva, mudam fronteira de módulo ou trazem peça nova de runtime | revisão do plano antes da execução |
+| Revisor final | `revisor-seguranca` (opus), uma vez por etapa | revisão final da `subagent-driven-development` |
+| Captura no brain | `brain-escriba` (sonnet) | publica a captura de atualização em `00 Inbox/` |
+
+Souls: este protocolo exige `orquestrador`, `desenvolvedor`, `testador`, `revisor-seguranca` e `revisor-arquitetura`. Não há fallback: se a sessão não roda como `orquestrador` ou alguma dessas souls não está instalada, pare e diga ao usuário para configurar a máquina (skill `configurar-maquina`) ou iniciar com `claude --agent orquestrador`. O caminho inline (`superpowers:executing-plans`) não vale aqui.
+
+**Branch**
+
+- Toda execução acontece no worktree/branch `roadmap/m8-pagamentos-fiscal-restaurante`, criado ou retomado com `superpowers:using-git-worktrees`. Nunca execute na branch principal.
+- Se a branch já existir com trabalho não integrado, continue nela. Se o lote anterior já foi integrado, crie a branch de novo a partir da `main` atualizada.
+- Este roadmap é atualizado dentro da branch: tags e handoffs viajam com o código.
+
+**Pré-voo do servidor**
+
+Antes de escolher a etapa, confira o pré-requisito do cabeçalho e rode `tools/server-drift.sh`, registrando o resultado no relatório do lote:
+
+- igual: siga;
+- só acréscimos: siga, sem trocar o commit fixado;
+- breaking change em operação usada pelo front: pare e recomende a rodada do M0.
+
+O repositório do servidor é só leitura.
+
+**Por etapa**
+
+1. **Escolha:** a primeira etapa, na ordem do documento, marcada `#pendente` e com todas as dependências `#concluida`. Etapas `#bloqueada` e as que dependem delas ficam para trás.
+2. **Conferência:** leia a seção da etapa, os handoffs das dependências e o código que eles citam. Se o código divergiu do que a etapa supõe, pare e relate.
+3. **Início:** troque a tag para `#em-andamento` (índice e título).
+4. **Plano:** use `superpowers:writing-plans`. A spec é a seção desta etapa mais o design citado em "Contexto confirmado"; as "Restrições e invariantes" entram como Global Constraints. Salve em `docs/superpowers/plans/AAAA-MM-DD-m8-pagamentos-fiscal-restaurante-eNN.md`. O plano é o contrato da etapa, em fatias, e passa pela revisão de arquitetura (`revisor-arquitetura`) quando a etapa a exige; as regras (forma do contrato, quando a revisão é obrigatória, rodadas, veredito, seção no plano) vivem só no `orquestrador`. A execução já está definida (abaixo): não pergunte ao usuário o método, apenas siga.
+5. **Execução:** use `superpowers:subagent-driven-development` com esse plano, executado pelas souls conforme o ciclo por fatia, a verificação mecânica dos testes e a revisão final da etapa definidos no `orquestrador` (as regras de encaixe vivem só nele). Não invoque `superpowers:finishing-a-development-branch` ao fim da etapa: ele roda uma vez, no fim do lote.
+6. **Fechamento:** publique a captura de atualização do brain, se o bloco "Second Brain" se aplica. Marque `#concluida` (índice e título) só com a revisão final limpa e cada critério de aceite verificado com evidência. Diante de impedimento real, marque `#bloqueada` e preencha "Bloqueios" com causa, evidência, impacto e ação de desbloqueio. Preencha "Evidências e handoff". Rulings do ledger que mudam contrato, escopo, segurança, dados ou algo caro de desfazer vão para "Decisões para o usuário".
+
+**Second Brain**
+
+Vale se o `CLAUDE.md` tiver a seção "Conhecimento do projeto no Second Brain"; senão, ignore este bloco.
+
+- O contexto da sessão precisa trazer a linha `BRAIN: carregado (ZenyHotelManager-DesktopFront)`, injetada pelo hook. Sem ela, pare e relate.
+- Na conferência de cada etapa, leia as notas de tema do brain ligadas a ela e as capturas pendentes do projeto que tratem do assunto: são a referência técnica do projeto.
+- No fechamento de cada etapa que mudou algo descrito no brain (inclusive o estado do roadmap), o orquestrador manda o `brain-escriba` publicar em `00 Inbox/` do vault a captura `ZenyHotelManager-DesktopFront - atualização m8-pagamentos-fiscal-restaurante Eyy`, com o texto novo ou alterado de cada nota afetada e qual nota ele substitui ou complementa; o contrato de agente externo do vault fica com o `brain-escriba`. Nunca edite notas do brain nem registre referência técnica no `CLAUDE.md`.
+- Pedido ao servidor (lacuna na API encontrada durante uma etapa): registre `PF-NN` em `docs/pedidos-servidor.md` e mande o `brain-escriba` publicar a captura `ZenyHotelManager - pedido do front PF-NN` seguida do título, conforme o design §8.
+
+**Paradas**
+
+Qualquer outra necessidade de intervenção é decidida pelo orquestrador pela opção recomendada, depois de avaliar prós e contras, com a ruling registrada; só decisão de arquitetura ou system design espera o usuário (regras em "Decisões" do `orquestrador`). O lote para ao concluir uma etapa com **Revisão humana: sim**, diante de decisão de arquitetura sem a qual nada mais anda, nas paradas que ficam com o usuário (push, deploy, publicação, instalação na máquina, apagar trabalho fora da etapa, segredo exposto), quando não resta etapa elegível e ao atingir o limite de etapas do prompt. Etapa que fica `#bloqueada` sem commit de código na branch não para o lote: o orquestrador segue para a próxima elegível que não depende dela. Etapa bloqueada com código na branch encerra o lote, e esse código não entra na principal (regras no fechamento do `orquestrador`).
+
+**Fim do lote**
+
+1. Use `superpowers:finishing-a-development-branch` com a integração já decidida: merge local na `main`, conforme o passo de fechamento do `orquestrador` (branch atualizada e com gate verde, `merge --no-ff`, repositório limpo e pronto para o próximo orquestrador). Push e deploy ficam com o usuário: o relatório termina com o comando `git push origin main` pronto.
+2. Liste as "Decisões para o usuário" acumuladas, que já foram tomadas pela opção recomendada, com prós e contras, para revisão. As de arquitetura que esperam o usuário vão como entrevista: perguntas de múltipla escolha, cada uma com uma opção recomendada e justificada (no Claude Code, `AskUserQuestion` com a recomendada em primeiro lugar e o rótulo "(Recomendado)"). Registre as respostas no handoff das etapas e em "Hipóteses e decisões em aberto".
+
+## Prompt de execução
+
+```text
+Execute o roadmap docs/roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md deste repositório seguindo a seção "Protocolo de execução" dele, com o plugin superpowers.
+
+Limite desta execução: no máximo 1 etapa concluída.
+
+1. Confira a pré-condição do protocolo: esta sessão roda como orquestrador e as souls desenvolvedor, testador, revisor-seguranca e revisor-arquitetura estão disponíveis; se não, pare e diga como resolver. Leia CLAUDE.md (e AGENTS.md, se existir), docs/roadmaps/README.md e, no roadmap, o cabeçalho inteiro, o pré-requisito, a seção Produção, o protocolo e o índice. Se o pré-requisito não estiver atendido, pare e diga qual etapa do M0 falta. Se o CLAUDE.md exigir o Second Brain, confira a linha BRAIN: carregado no contexto e leia o hub. Rode git status e git branch -a.
+2. Se alguma etapa estiver #em-andamento, retome-a a partir do ledger do superpowers e do handoff; não recomece trabalho já commitado.
+3. Crie ou retome o worktree/branch roadmap/m8-pagamentos-fiscal-restaurante com superpowers:using-git-worktrees. Não trabalhe na branch principal.
+4. Rode o pré-voo do servidor (tools/server-drift.sh) e siga a regra do protocolo.
+5. Repita, uma etapa por vez: escolha a próxima etapa elegível, marque #em-andamento, planeje com superpowers:writing-plans (spec = seção da etapa + design citado), execute com superpowers:subagent-driven-development, feche a etapa e preencha o handoff conforme o protocolo.
+6. Pare nas paradas do protocolo ou ao atingir o limite.
+7. No fim, rode superpowers:finishing-a-development-branch com merge local na main, conforme o fechamento do orquestrador: tudo commitado, pronto para git push origin main e o repositório pronto para o próximo orquestrador. Depois, liste as decisões tomadas e apresente como entrevista com opção recomendada só as de arquitetura que esperam por mim.
+
+O repositório do servidor (/home/caio/repos/ZenyHotelManager) é só leitura: nunca escreva nele. Não mexa na tag inauguracao-2026-12-03 nem na branch hotfix/inauguracao. Qualquer necessidade de intervenção: escolha a opção recomendada depois de uma avaliação crítica dos prós e contras e registre a ruling; intervenção humana só para decisão de arquitetura ou system design. Nunca faça push ou deploy. Não altere tags de etapas que não executou.
+
+Ao parar, responda com: etapas concluídas e o resultado da revisão final de cada uma, a etapa atual e seu estado, o motivo da parada, as etapas #bloqueada com a ação de desbloqueio, o resultado do pré-voo, a branch e os commits do lote e o próximo passo sugerido.
+```
+
+## Índice de etapas
+
+**Bloco A — Base (rodada 6 do M0)**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E01 | Provedor falso de pagamentos no `zeny-front` | #pendente | — | `FAKE_PSP` ligado só no `zeny-front`, com o mock do protocolo, terminais de demonstração, TEF habilitado e o provedor configurado pelo seed |
+
+**Bloco B — Recepção: pagamento integrado (prioridade 1; rodada 6 do M0)**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #pendente | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
+| E03 | Cartão no terminal TEF | #pendente | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
+| E04 | Devolução Pix pelo provedor | #pendente | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
+| E05 | Garantia com cartão na reserva: lista e remoção | #pendente | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
+| E06 | Registro do token pelo componente do provedor | #bloqueada | E05 | Registro do token de garantia sem número de cartão no desktop, pelo componente do provedor escolhido |
+
+**Bloco C — O resto (prioridade 3; rodada 6 do M0)**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E07 | Simulação do expurgo dos dados sensíveis | #pendente | — | Tela da simulação do expurgo da FNRH, só leitura, para quem tem `guests.purge.simulate` |
+
+**Fechamento da leva da rodada 6**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E08 | Roteiro do M8 e atualização do hotel (leva da rodada 6) | #pendente | E02, E03, E04, E05, E07 | `roteiro-m8.md`, pacote de demonstração, condições da atualização de produção e validação no Windows |
+
+---
+
+## E01 — Provedor falso de pagamentos no `zeny-front` — #pendente
+
+**Objetivo:** no `zeny-front`, o servidor usa o provedor falso `FAKE_PSP` para o Pix, a devolução e o cartão Smart POS, com um mock HTTP do protocolo dele, e o TEF fica habilitado. O seed configura o provedor pela API. O operador da demonstração aprova ou recusa uma cobrança, uma devolução ou uma venda no terminal por uma ação documentada. Nada disso vai ao pacote de produção.
+
+**Por que agora:** todas as telas deste bloco dependem de um provedor. Sem ele, só as recusas aparecem na demonstração ([ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md), item 2). Isso também tira da M7 E14 e da E15 a limitação da H4 do M7.
+
+**Dependências:** nenhuma neste roadmap. Exige o pré-requisito do cabeçalho (M0 E06).
+
+**Escopo:**
+
+- o mock do protocolo do `FAKE_PSP` no `tools/server-env/` (WireMock, imagem fixada por digest), só no projeto `zeny-front`: cobrança Pix, devolução e orders do terminal, com cenários de aprovação e recusa;
+- o override do `zeny-front`: `allow-fake-provider`, o `FAKE_PSP` como provedor Pix e de cartão, a URL de homologação no mock, os terminais Smart POS de demonstração e o TEF habilitado;
+- o `demo-seed` configura o provedor pela API (credencial fictícia gerada, ambiente de homologação, ligado), como o Administrador, sem imprimir o segredo;
+- as ações do operador da demonstração (aprovar ou recusar a cobrança, a devolução e a order), documentadas no `LEIA-ME`;
+- o pacote de demonstração e as imagens salvas levam o mock;
+- as verificações ao vivo da M7 E14 e da E15 passam a esperar o provedor ligado. A recusa sem provedor continua provada por teste.
+
+**Fora de escopo:**
+
+- telas novas (E02 a E05);
+- qualquer mudança no pacote de produção além da trava que prova a ausência do mock;
+- adaptadores reais.
+
+**Critérios de aceite:**
+
+- [ ] Com o `zeny-front` recriado e semeado, `GET /api/v1/payment-providers/FAKE_PSP/status` responde com o provedor configurado e ligado, e `GET /api/v1/card-terminals` lista os terminais de demonstração.
+- [ ] Ao vivo, um Pix pedido pela tela da M7 E15 é aprovado pela ação do mock e chega a `RECORDED`, com o pagamento na conta.
+- [ ] Ao vivo, uma order Smart POS pedida pela API é aprovada pela ação do mock e chega a `RECORDED`, e outra, recusada, fica com `chargeStatus` `FAILED`.
+- [ ] Ao vivo, um pedido TEF pela API cria a intenção sem `PAYMENT_TEF_NOT_ENABLED`.
+- [ ] Um teste de `tests/` prova que o pacote de produção (`tools/prod-package/`) não leva o mock, nem a configuração do `FAKE_PSP`, nem o TEF habilitado.
+- [ ] O segredo da credencial fictícia não aparece no log do seed nem em arquivo versionado (teste).
+- [ ] O `LEIA-ME` do pacote descreve as ações do mock, e o pacote sobe seguindo só ele.
+- [ ] O `zeny-front` continua sem tocar em outro projeto compose, e o mock não publica porta fora de `127.0.0.1`.
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- `./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088` contra o `zeny-front` recriado → verde.
+- As verificações ao vivo da M7 E14 e da E15, e as novas desta etapa → verdes.
+
+**Revisão humana:** sim. A etapa traz uma peça nova de runtime ao ambiente de demonstração e muda o que a demonstração mostra em pagamentos.
+
+**Notas para o plano:**
+
+- **Revisão de arquitetura obrigatória:** peça nova de runtime (ADR 0018).
+- O protocolo está no servidor fixado, em `src/main/kotlin/com/zeny/hotel/payments/infrastructure/fake/` (`FakePspPaymentProvider`, `FakePspWire`, `FakePspTerminalWire`), e o servidor de testes em `src/test/kotlin/com/zeny/hotel/payments/FakePspTestServer.kt`. Leia por `git -C /home/caio/repos/ZenyHotelManager show db424c51c752:CAMINHO`, sem checkout (H1).
+- A configuração está no `application.yaml` do servidor, em `zeny.payments` e `zeny.payments.providers.<código>`. Os terminais Smart POS não podem ir por variável de ambiente simples (H2).
+- O `fnrh-mock` do `docker/gate/` do servidor é o modelo de WireMock com stubs montados, mas o `zeny-front` não usa o gate.
+- A configuração do provedor pela API exige `payments.settings.manage` (só o Administrador semeado). O `clientSecret` "ausente mantém o atual" (ADR 0016, item 3).
+- Ajuste a `LivePaymentProvidersCheck` e a `LiveReceiptRequestsCheck` (M7 E14 e E15) ao provedor ligado. Antes, elas esperavam `404 PAYMENT_PROVIDER_NOT_FOUND` e `422 PAYMENT_PIX_NOT_CONFIGURED`.
+- Quando o servidor entregar o PF-13, o mock do front sai, e o `zeny-front` usa o do servidor.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **O protocolo do `FAKE_PSP` muda numa rodada futura.** As verificações ao vivo quebram. Cada rodada do M0 compara os arquivos do protocolo entre os pins e acerta o mock.
+- **Memória no notebook.** O WireMock é pequeno, mas meça e registre junto com o resto do ambiente.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E02 — Cartão no terminal Smart POS e o cartão nos pagamentos — #pendente
+
+**Objetivo:** na conta da hospedagem, a recepção pede um recebimento por cartão de crédito ou de débito num terminal Smart POS do adquirente, escolhido na lista do servidor. A tela acompanha a situação até o servidor registrar o pagamento, ou mostra a recusa, o vencimento e a retenção para conferência como o contrato manda. Os pagamentos e a captura da caução passam a mostrar os dados do cartão quando o servidor os manda.
+
+**Por que agora:** é o primeiro pagamento integrado de cartão e o que a recepção mais usa (prioridade 1). O Smart POS não depende de integração local, porque o servidor fala com o terminal.
+
+**Dependências:** E01.
+
+**Escopo:**
+
+- **Terminais:** `GET /api/v1/card-terminals`. A ação "Cartão no terminal" aparece só quando a lista vem com algum terminal.
+- **Pedido:** `POST /api/v1/folios/{folioId}/receipt-requests` com `method` `CREDIT_CARD` ou `DEBIT_CARD` e `card: {mode: SMART_POS, terminal}`, valor e sinal, no turno aberto do usuário (`Idempotency-Key`).
+- **Situação:** a leitura do pedido, com `card.chargeStatus`, `held`, `requestStatus` e `verification`, cada combinação com um texto pt-BR que diz o que fazer (esperar, pedir de novo, não cobrar de novo, conferir antes).
+- **Lista:** a seção de pedidos de recebimento da conta (hoje "Pedidos Pix", M7 E15) passa a mostrar os pedidos de cartão, com a forma e o terminal, e a alocação do "a alocar" vale para eles.
+- **Cartão nos pagamentos:** o subobjeto `card` nas listas e no detalhe dos pagamentos e no resultado da captura da caução: modo, bandeira e 4 últimos quando houver, terminal e verificação ("não verificado" no TEF, "confirmado pelo provedor" no Smart POS).
+
+**Fora de escopo:**
+
+- o TEF (E03);
+- estorno ou cancelamento da venda de cartão (M7 E24 do servidor, fora do pin);
+- a conciliação (M7 E05 do servidor).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, um recebimento Smart POS aprovado pela ação do mock (E01) termina `RECORDED`, e a conta mostra o pagamento com o terminal e "confirmado pelo provedor".
+- [ ] Ao vivo, um recebimento recusado pela ação do mock mostra em pt-BR que a venda foi recusada e permite pedir de novo; o saldo não muda.
+- [ ] Teste do *state holder* com repositório falso, um caso por combinação do contrato: `PENDING` com e sem `held`, `EXPIRED` e `FAILED` com `held` (não oferece "pedir de novo" sem conferência), `SUCCEEDED` com `held`, `requestStatus` `PENDING` e `FAILED`, e valor desconhecido de cada enum, que não derruba a tela.
+- [ ] Um duplo clique no pedido cria um pedido só, e a repetição depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
+- [ ] Sem terminal na lista (como na VPS sem fornecedor), a conta não mostra a ação de cartão integrado, e a tela de recebimento manual fica igual à de antes (teste). Pagamento sem `card` aparece como antes.
+- [ ] O diálogo não tem campo de texto além do valor, e nenhum dado do cartão vai para log ou preferências (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` com o provedor falso → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Reaproveite a fachada dos pedidos de recebimento e o diálogo do Pix da M7 E15 (`ReceiptRequestsFacade`, a releitura a cada 5 s, o tratamento de `CASHIER_SHIFT_REQUIRED` e de `FOLIO_CLOSED`). Os textos de `held` estão na descrição de `CardResponse.held` no contrato.
+- A seção da conta muda de nome se passar a listar outras formas. Isso não muda nada que o hotel usa hoje, porque a M7 E15 entra na produção junto com esta etapa ou antes.
+- `card.terminal` é o apelido da lista, nunca o id do adquirente.
+- Partes independentes, para as ondas do plano: o cartão nos pagamentos não depende do diálogo do pedido.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Muitas combinações de situação.** A tabela de textos vem do contrato e é testada caso a caso.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E03 — Cartão no terminal TEF — #pendente
+
+**Objetivo:** na conta, a recepção recebe por cartão no terminal TEF da estação. O desktop cria a intenção no servidor, passa a venda pela porta local do terminal, reporta o resultado em `card-result` e confirma ou desfaz a venda no terminal conforme a resposta, pela tabela do contrato. Até a escolha do fornecedor, a porta tem só o simulador ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)).
+
+**Por que agora:** completa o pagamento integrado de cartão da prioridade 1, e o contrato de duas fases é a convenção que o TEF real e a caução TEF (quando o servidor publicar) vão seguir.
+
+**Dependências:** E02 (a fachada dos pedidos de cartão, a lista e o cartão nos pagamentos).
+
+**Escopo:**
+
+- **Porta do terminal TEF** no `app`, com as operações de que o contrato precisa (passar a venda, confirmar e desfazer), e o **simulador**, que aprova ou recusa por escolha do operador e devolve dados fictícios coerentes com o contrato, sem pedir dados do cartão.
+- **Configuração da estação:** o terminal TEF desta estação (identificador, padrão do contrato) e o liga-desliga do simulador, nas preferências locais. Sem terminal configurado, a ação TEF não aparece.
+- **Pedido:** `POST …/receipt-requests` com `card: {mode: TEF}`.
+- **Reporte:** `POST …/receipt-requests/{id}/card-result`, com a tabela de decisão do contrato num só lugar: `RECORDED` confirma; `DISCREPANCY` desfaz; `DECLINED` não confirma; `422 CARD_AMOUNT_MISMATCH`, `400` de validação e `404` desfazem; `409 CARD_REPORT_CONFLICT` não desfaz e escala; `409 CONCURRENT_UPDATE` repete com a mesma chave; `5xx` e timeout repetem com chave nova; `403` não confirma e pede um operador com a permissão; `409 RECEIPT_REQUEST_NOT_CARD` e `RECEIPT_REQUEST_NOT_TEF` não confirmam e escalam; o desconhecido não confirma.
+- **Venda interrompida:** a regra do simulador para uma venda aprovada e não reportada, com o app fechado (ADR 0017, "Consequências").
+
+**Fora de escopo:**
+
+- um TEF real e a forma de integrá-lo (depende de D1);
+- a caução TEF (pré-autorização, captura e liberação), que o servidor ainda não publicou (M7 E04 dele);
+- estorno de cartão.
+
+**Critérios de aceite:**
+
+- [ ] Teste da tabela de decisão: um caso por linha da descrição de `card-result` no contrato, com a ação no terminal (confirmar, desfazer, nada) e a chave usada na repetição (a mesma ou nova). Um `outcome` desconhecido não confirma.
+- [ ] Ao vivo no `zeny-front`, com o simulador aprovando, o recebimento TEF termina `RECORDED`, e a conta mostra o pagamento com "não verificado". Com o simulador recusando, nada muda no saldo.
+- [ ] Ao vivo, o reporte repetido com o mesmo NSU e o mesmo terminal devolve o mesmo `outcome` e não cria um segundo pagamento.
+- [ ] Teste: uma venda aprovada no simulador e não reportada é desfeita na abertura seguinte do app, e a tela diz isso.
+- [ ] Teste: sem terminal TEF configurado na estação, a ação não aparece; com o servidor recusando `PAYMENT_TEF_NOT_ENABLED`, a mensagem é pt-BR e o terminal não é acionado.
+- [ ] Um teste de `tests/` prova que o pacote de produção não liga o simulador. Sem configuração explícita, o app não oferece o simulador.
+- [ ] Nenhum campo pede número de cartão ou CVV, e NSU, autorização e 4 últimos não vão para log nem para preferências (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde.
+
+**Revisão humana:** sim. Estabelece a porta e o contrato de duas fases que o TEF real e a caução TEF vão repetir, e mexe com valor monetário.
+
+**Notas para o plano:**
+
+- **Revisão de arquitetura obrigatória:** aplica o ADR 0017 e cria uma porta nova no `app`.
+- A tabela de decisão está na descrição de `reportCardResult` no `api/openapi.yaml` fixado. Teste contra o texto, linha a linha.
+- O `card-result` não depende de turno aberto nem de conta aberta: o aprovado fica "a alocar" se preciso. O `403` pede a um operador com `billing.payments.receive` que repita o mesmo reporte.
+- A guarda de PAN do servidor recusa `nsu` e `authorizationCode` que passem no Luhn com 13 dígitos ou mais. O simulador gera valores com até 12 dígitos.
+- O identificador do terminal é guardado em maiúsculas pelo servidor.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **A porta não serve ao TEF real.** Ela segue as operações que o contrato exige, e não as de um fornecedor. A etapa do TEF real revisa a porta, se precisar, com o ADR.
+- **Venda presa entre o terminal e o servidor.** A tabela e o teste da venda interrompida cobrem o caso. O que não couber vai para "Decisões para o usuário".
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E04 — Devolução Pix pelo provedor — #pendente
+
+**Objetivo:** num pagamento Pix que entrou pelo provedor, a recepção pede a devolução de parte ou de todo o valor, com motivo, e passa pela aprovação de superior quando o servidor pede. A tela acompanha a situação até o provedor confirmar, quando o servidor registra o reembolso na conta, e quem tem turno aberto aloca um pedido "a alocar". As devoluções "a alocar" aparecem nas pendências do fechamento.
+
+**Por que agora:** completa o Pix da M7 E15 com a volta do dinheiro, que a recepção precisa no cancelamento e no check-out (prioridade 1).
+
+**Dependências:** E01.
+
+**Escopo:**
+
+- **Pedido:** `POST /api/v1/folios/{folioId}/refund-requests` (`paymentId`, valor, motivo), no turno aberto do usuário, com `APPROVAL_REQUIRED` pelo diálogo do M1 e a repetição com o `X-Approval-Token` e outra `Idempotency-Key`.
+- **Leitura:** a lista por conta e a leitura do pedido, com `status`, o provedor e o código da recusa.
+- **Alocação:** `POST …/refund-requests/{id}/allocate`, com `billing.payments.refund`.
+- **Pendências do fechamento:** a lista `refundRequests` na tela da M6 E08, com o caminho para alocar.
+- **Recusas em pt-BR:** `REFUND_REQUEST_NOT_INTEGRATED` (com o caminho do reembolso manual do M4), `PAYMENT_NOT_REFUNDABLE`, `REFUND_EXCEEDS_REFUNDABLE`, `FOLIO_CLOSED`, `PAYMENT_REFUND_PROVIDER_NOT_CONFIGURED`, `CASHIER_SHIFT_REQUIRED`.
+
+**Fora de escopo:**
+
+- estorno de cartão (M7 E24 do servidor);
+- o reembolso manual, que já existe (M4).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, um Pix pago pela ação do mock é devolvido em parte: o pedido fica `AWAITING_REFUND`, a ação do mock confirma, e a conta mostra o reembolso `RECORDED` com o saldo certo.
+- [ ] Ao vivo, uma devolução recusada pelo mock fica `FAILED`, com o código em pt-BR, e o valor volta ao reembolsável.
+- [ ] Teste: com `APPROVAL_REQUIRED`, o diálogo do M1 abre, e a repetição leva o token e uma `Idempotency-Key` diferente da primeira. Repetir depois de erro de rede, sem aprovação, reaproveita a mesma chave.
+- [ ] Teste: o pedido não muda o saldo até `RECORDED`, e o "a alocar" também não.
+- [ ] Teste: as pendências do fechamento mostram as devoluções "a alocar" quando a lista vem com itens; com a lista vazia, a tela fica como antes.
+- [ ] O motivo não vai para log (teste). Na VPS sem provedor, nenhum pagamento existente ganha ação nova, salvo se a H3 cair (veja as notas).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- **H3:** confira ao vivo se `paymentIntentId` vem preenchido só no recebimento que entrou pelo provedor. Se vier, a ação "Devolver pelo provedor" aparece só nele. Se não, ela aparece nos pagamentos Pix e trata `REFUND_REQUEST_NOT_INTEGRATED`. Registre a escolha e, nesse caso, abra um `PF-NN` para o campo.
+- A repetição com aprovação usa chave nova, ao contrário da regra geral de uma chave por intenção. Confira como o diálogo do M1 gera a chave da repetição nas outras ações sensíveis.
+- O motivo fica no reembolso registrado e nunca na trilha nem na resposta do pedido.
+- Partes independentes, para as ondas do plano: as pendências do fechamento não dependem do diálogo do pedido.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Chave de idempotência errada na repetição com aprovação** devolveria a recusa guardada. O teste do critério cobre.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E05 — Garantia com cartão na reserva: lista e remoção — #pendente
+
+**Objetivo:** no detalhe da reserva, a recepção vê os cartões de garantia (bandeira, 4 últimos, validade, situação e prazo do expurgo; o titular só no ativo) e remove um token ativo, com confirmação. O registro pelo desktop fica para a E06.
+
+**Por que agora:** a garantia de reserva com cartão é parte da caução e do no-show (prioridade 1). Listar e remover não dependem do fornecedor e já dão à recepção o caminho de apagar um token a pedido do hóspede (LGPD).
+
+**Dependências:** E01 (o provedor de cartão falso, sem o qual o seed não registra o token de demonstração).
+
+**Escopo:**
+
+- `GET /api/v1/reservations/{id}/card-tokens` e `POST …/{tokenId}/remove` (`Idempotency-Key`), com as recusas `CARD_TOKEN_NOT_FOUND` e `CARD_TOKEN_NOT_ACTIVE` em pt-BR;
+- a seção "Garantia com cartão" no detalhe da reserva;
+- o `demo-seed` registra pela API um token fictício numa reserva de demonstração, sem número de cartão.
+
+**Fora de escopo:**
+
+- registrar o token pelo desktop (E06);
+- cobrar com o token (nenhuma operação do pin recebe o id do token, salvo a remoção).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, a reserva semeada mostra o token ativo com bandeira, 4 últimos e validade. Remover pede confirmação, e depois a linha mostra "removido", sem o titular.
+- [ ] Teste: o token do provedor nunca aparece na tela nem no log; o titular aparece só no token ativo; uma situação desconhecida não derruba a tela.
+- [ ] Teste: sem `reservations.reservations.manage`, a remoção não aparece; com a lista vazia, a seção não aparece, e o detalhe da reserva fica como antes.
+- [ ] Repetir a remoção depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- O registro pelo seed exige o provedor de cartão "com conexão" (E01). Os campos têm formato fixo no contrato (`CardTokenRequest`), e o servidor recusa o que parecer número de cartão.
+- O titular é dado pessoal: trate como os outros dados do hóspede (fora de log e de preferências).
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- Nenhum relevante além dos da E01.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E06 — Registro do token pelo componente do provedor — #bloqueada
+
+**Objetivo:** a recepção registra o cartão de garantia de uma reserva pelo componente do provedor escolhido, que gera o token sem que o desktop veja o número do cartão, e o desktop grava o token com `POST /api/v1/reservations/{id}/card-tokens`.
+
+**Por que agora:** fecha a garantia com cartão (prioridade 1), mas depende do fornecedor.
+
+**Dependências:** E05.
+
+**Escopo:** o componente do provedor embutido no desktop conforme o ADR da integração (a escrever com o fornecedor), o registro com `Idempotency-Key` e as recusas `PAYMENT_CARD_TOKEN_INVALID`, `RESERVATION_CARD_TOKEN_NOT_ALLOWED`, `CARD_NUMBER_NOT_ACCEPTED` e `PAYMENT_CARD_PROVIDER_NOT_CONFIGURED` em pt-BR.
+
+**Fora de escopo:** qualquer campo de número de cartão no desktop ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)).
+
+**Critérios de aceite:**
+
+- [ ] O registro grava o token gerado pelo componente, e a lista da E05 o mostra ativo.
+- [ ] Nenhum número de cartão passa pelo código do desktop (inspeção e teste conforme o componente).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação em homologação do provedor escolhido.
+
+**Revisão humana:** sim. Primeira integração com o provedor de cartão real.
+
+**Notas para o plano:** o servidor não tem operação de tokenização nem expõe a configuração pública do componente no pin. Quando o fornecedor existir, a rodada do M0 avalia se falta um `PF-NN` para isso.
+
+**Bloqueios:**
+
+- **Causa:** o provedor de cartão não foi escolhido (Q-05 do servidor), e o registro exige o componente de tokenização dele.
+- **Evidência:** `registerReservationCardToken` no `api/openapi.yaml` em `db424c51c752` guarda "o token que o componente do provedor gerou"; o `zeny.payments.card-provider` do servidor é vazio por padrão, e o único provedor é o `FAKE_PSP`, sem componente; os adaptadores reais (M7 E09 e E10 do servidor) estão `#bloqueada`.
+- **Impacto:** a recepção não registra cartão de garantia pelo desktop. A lista e a remoção (E05) funcionam.
+- **Ação de desbloqueio:** o usuário escolhe o provedor de cartão; o servidor integra o adaptador e, se preciso, expõe a configuração do componente; o arquiteto escreve o ADR da integração do componente no desktop. Então registrar a decisão em D1 e trocar a tag desta etapa para `#pendente` (índice e título).
+
+**Riscos e mitigação:**
+
+- O componente pode exigir navegador embutido. A decisão vai no ADR da integração.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E07 — Simulação do expurgo dos dados sensíveis — #pendente
+
+**Objetivo:** quem tem `guests.purge.simulate` abre, na gestão, a simulação do expurgo dos dados sensíveis da FNRH: o modo do job, o prazo, o instante de corte e as contagens (no prazo, a expurgar, retidos por estadia e pela FNRH), cada uma explicada em pt-BR. A tela só lê e avisa que a consulta fica na trilha de auditoria.
+
+**Por que agora:** é a revisão que antecede ligar o modo `PURGE` em produção (procedimento do servidor em `docs/operacao/implantacao.md`). Sem a tela, a revisão exige `curl`. Prioridade 3.
+
+**Dependências:** nenhuma neste roadmap.
+
+**Escopo:** `GET /api/v1/guests/sensitive-data-purge/simulation` e a entrada no menu de gestão, só com a permissão.
+
+**Fora de escopo:** ligar ou mudar o modo (configuração do host do servidor); a trilha (já na M7 E10).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, o Gerente semeado abre a simulação e vê as contagens, o modo e o prazo, e a trilha de auditoria mostra a consulta.
+- [ ] Teste: cada contagem tem rótulo e explicação pt-BR, e um modo desconhecido não derruba a tela.
+- [ ] Teste: sem `guests.purge.simulate`, a entrada não aparece no menu. Na VPS, os papéis criados antes do servidor novo não têm a permissão, e o menu fica como antes até alguém concedê-la.
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- A M0 E06 registra se o Gerente semeado recebe a permissão. Se não, o seed a concede (perfil de demonstração).
+- A descrição de cada campo está em `SensitiveDataPurgeSimulationResponse` no contrato.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- Nenhum relevante.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E08 — Roteiro do M8 e atualização do hotel (leva da rodada 6) — #pendente
+
+**Objetivo:** existe o `docs/demo/roteiro-m8.md` (a criar), que o usuário executa no Windows com o pacote de demonstração, mostrando o Smart POS, o TEF simulado, a devolução Pix, a garantia com cartão e a simulação do expurgo, com as ações do mock. Existe também a seção de atualização do hotel: o que muda para a recepção, as condições (servidor da VPS, permissões a conceder) e o que só aparece com fornecedor.
+
+**Por que agora:** fecha a leva da rodada 6 com uma build testável (regra dos marcos) e prepara a atualização de produção.
+
+**Dependências:** E02, E03, E04, E05, E07.
+
+**Escopo:** o roteiro, o pacote de demonstração regenerado, a seção de atualização do hotel e as verificações ao vivo de todas as etapas da leva.
+
+**Fora de escopo:** a implantação na VPS (fica com o usuário); a E06.
+
+**Critérios de aceite:**
+
+- [ ] O roteiro começa pela recriação (regra 5) e cobre cada etapa da leva, com o resultado esperado de cada passo.
+- [ ] Todas as verificações ao vivo das etapas da leva passam juntas contra o `zeny-front` recriado e semeado, na ordem do roteiro.
+- [ ] A seção de atualização do hotel lista as condições (servidor da VPS em `db424c51c752` ou depois; permissões novas a conceder), o que muda na tela sem fornecedor (nada, salvo o que cada etapa registrou) e o que só aparece com fornecedor.
+- [ ] O pacote de produção gerado da `main` não leva o mock nem o simulador (os testes das E01 e E03).
+- [ ] O usuário executou o roteiro no Windows com o pacote desta etapa e aprovou.
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- `./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088` → verde.
+- Roteiro executado pelo usuário no Windows.
+
+**Revisão humana:** sim. Só o usuário executa o roteiro no Windows e decide a atualização do hotel.
+
+**Notas para o plano:** a próxima rodada do M0 pode acrescentar etapas a este roadmap. Esta etapa fecha só a leva da rodada 6; a leva seguinte terá o próprio fechamento.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **O seed fica lento com o provedor e os tokens.** Meça e registre.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## Histórico de revisões
+
+- 2026-11-30 — roadmap criado pela análise automática da rodada 6 do M0 (`claude --agent arquiteto`, regra 10 do README, sem usuário; `development-roadmap`), contra o servidor em `db424c51c752`.
+  - Pré-requisito: a M0 E06, e não o gate do M7 (exceção à regra 1, decisão do usuário em 2026-11-28).
+  - Etapas E01 a E08 para as 10 operações novas do desktop (o webhook do terminal fica fora). A E06 nasce `#bloqueada` pelo fornecedor de cartão (D1).
+  - Decisões tomadas pela opção recomendada e revisáveis: [ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) (cartão sem número no desktop, porta TEF local com simulador, tokenização pelo componente), [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md) (provedor falso só no `zeny-front`), D3 (leitura do pré-requisito) e as ações integradas visíveis só quando o servidor as habilita.
+  - A caução integrada, a NFS-e, a conciliação e o restaurante ainda não existem no servidor e entram pelas próximas rodadas.
