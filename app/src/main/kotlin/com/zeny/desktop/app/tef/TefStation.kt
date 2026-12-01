@@ -1,5 +1,8 @@
 package com.zeny.desktop.app.tef
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import java.util.Locale
 import java.util.prefs.Preferences
 
@@ -18,11 +21,14 @@ class TefStation(
     prop: (String) -> String? = System::getProperty,
     private val lock: TefInstanceLock? = null,
 ) {
+    // Estado do Compose: quem lê o terminal numa tela recompõe quando o diálogo da estação o muda.
+    private var revision by mutableIntStateOf(0)
+
     val simulatorEnabled: Boolean = prop(TEF_SIMULATOR_PROPERTY) == "true"
 
     /** `[A-Za-z0-9_-]{1,32}`, guardado em maiúsculas; inválido lança `IllegalArgumentException` sem gravar. */
     var terminalId: String?
-        get() = prefs.get(KEY_TERMINAL_ID, null)
+        get() = revision.let { prefs.get(KEY_TERMINAL_ID, null) }
         set(value) {
             if (value == null) {
                 prefs.remove(KEY_TERMINAL_ID)
@@ -31,6 +37,7 @@ class TefStation(
                 prefs.put(KEY_TERMINAL_ID, value.uppercase(Locale.ROOT))
             }
             prefs.flush()
+            revision++
         }
 
     val available: Boolean
