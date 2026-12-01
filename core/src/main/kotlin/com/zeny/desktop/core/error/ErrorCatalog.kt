@@ -492,6 +492,30 @@ object ErrorCatalog {
             "WORK_ORDER_NOT_ROOM" to "O bloqueio só vale para uma UH, não para uma área comum.",
             "WORK_ORDER_ROOM_ALREADY_BLOCKED" to "Esta UH já está bloqueada por uma ordem de serviço.",
             "WORK_ORDER_TRANSITION_NOT_ALLOWED" to "Esta ação não vale para a situação atual da ordem de serviço.",
+            // Cartão, devolução e recebimento por maquininha (contrato db424c51c752); a redação é revista no M8.
+            "CARD_AMOUNT_MISMATCH" to "O valor informado não confere com o valor da venda no cartão.",
+            "CARD_NUMBER_NOT_ACCEPTED" to
+                "O texto digitado parece um número de cartão, e o sistema não aceita número de cartão. " +
+                "Apague-o e tente de novo.",
+            "CARD_REPORT_CONFLICT" to "Esta venda no cartão já foi registrada com outros dados.",
+            "CARD_TERMINAL_UNKNOWN" to "A maquininha informada não está configurada para este hotel.",
+            "CARD_TOKEN_NOT_ACTIVE" to "O cartão guardado desta reserva não está mais ativo.",
+            "CARD_TOKEN_NOT_FOUND" to "O cartão guardado não foi encontrado nesta reserva.",
+            "PAYMENT_CARD_PROVIDER_NOT_CONFIGURED" to
+                "Não há provedor de cartão configurado e conectado para este hotel.",
+            "PAYMENT_CARD_TOKEN_INVALID" to "Os dados do cartão guardado estão inválidos ou o cartão está vencido.",
+            "PAYMENT_INTENT_INVALID" to "O pedido de pagamento na maquininha está inválido. Confira o valor e o prazo.",
+            "PAYMENT_REFUND_PROVIDER_NOT_CONFIGURED" to
+                "O provedor de cartão não está configurado para devolver este pagamento.",
+            "PAYMENT_TEF_NOT_ENABLED" to "A cobrança pela maquininha não está habilitada para este hotel.",
+            "RECEIPT_REQUEST_NOT_CARD" to "Este pedido de recebimento não é de cartão.",
+            "RECEIPT_REQUEST_NOT_TEF" to
+                "Este pedido de recebimento é da maquininha integrada e não aceita este tipo de reporte.",
+            "REFUND_REQUEST_NOT_FOUND" to "O pedido de devolução não foi encontrado.",
+            "REFUND_REQUEST_NOT_INTEGRATED" to "Este pedido de devolução não é integrado. Faça a devolução manual.",
+            "REFUND_REQUEST_NOT_UNALLOCATED" to "Este pedido de devolução já foi lançado em uma conta.",
+            "RESERVATION_CARD_TOKEN_NOT_ALLOWED" to "Esta reserva não aceita guardar cartão na situação atual.",
+            "UNKNOWN_PAYMENT" to "O pagamento informado não existe ou não foi feito por um provedor.",
         )
 
     fun message(code: String): String? = messages[code]
