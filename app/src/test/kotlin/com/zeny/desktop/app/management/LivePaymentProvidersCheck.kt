@@ -20,9 +20,10 @@ private const val LIVE_TAG = "LivePaymentProvidersCheck"
 private const val NOT_FOUND_CODE = "PAYMENT_PROVIDER_NOT_FOUND"
 
 /**
- * Verificação ao vivo dos provedores de pagamento (M7 E14): contra o `zeny-front`, onde nenhum
- * provedor está integrado (H4), a configuração e o status do `FAKE_PSP` e do `MANUAL` dão `404
- * PAYMENT_PROVIDER_NOT_FOUND` e a lista de pedidos ao provedor devolve uma página (vazia é aceitável). As chamadas
+ * Verificação ao vivo dos provedores de pagamento (M7 E14, acertada ao provedor ligado na M8 E01): contra o
+ * `zeny-front` semeado, o `FAKE_PSP` está configurado e ligado (configuração e status) e o `MANUAL`, que não tem
+ * integração, dá `404 PAYMENT_PROVIDER_NOT_FOUND`; a lista de pedidos ao provedor devolve uma página (vazia é
+ * aceitável). A recusa sem provedor ligado fica nos testes de unidade (`core` e `app`). As chamadas
  * dos provedores são só de leitura, mas o login **pode trocar a senha do administrador** (a inicial, se ainda
  * pendente, passa a `ZENY_LIVE_ADMIN_NEW_PASSWORD`).
  *
@@ -45,7 +46,7 @@ class LivePaymentProvidersCheck {
     }
 
     @Test
-    fun unintegratedProvidersAreNotFoundAndTheRequestsListIsReadable() {
+    fun theFakeProviderIsConfiguredAndTheManualOneIsNotFound() {
         val connection = login()
         try {
             val permissions = runBlocking { connection.me().permissions }
@@ -54,10 +55,14 @@ class LivePaymentProvidersCheck {
                 "faltam permissões",
             )
             val payments = assertNotNull(connection.paymentProvidersSource(), "a conexão não tem os pagamentos")
-            for (code in listOf("FAKE_PSP", "MANUAL")) {
-                assertNotFound(code, "configuração") { payments.settings(code) }
-                assertNotFound(code, "status") { payments.status(code) }
-            }
+            val settings = runBlocking { payments.settings("FAKE_PSP") }.value
+            assertTrue(settings.enabled, "a configuração do FAKE_PSP devia estar ligada")
+            assertTrue(settings.secretSet, "a configuração do FAKE_PSP devia ter o segredo definido")
+            val status = runBlocking { payments.status("FAKE_PSP") }
+            assertTrue(status.configured && status.enabled, "o status do FAKE_PSP devia ser configurado e ligado")
+            println("$LIVE_TAG: FAKE_PSP configurado e ligado (ambiente ${settings.environment})")
+            assertNotFound("MANUAL", "configuração") { payments.settings("MANUAL") }
+            assertNotFound("MANUAL", "status") { payments.status("MANUAL") }
             val page = runBlocking { payments.requests(null, null) }
             println("$LIVE_TAG: ${page.items.size} pedido(s) na primeira página; há mais: ${page.nextCursor != null}")
         } finally {

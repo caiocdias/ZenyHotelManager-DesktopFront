@@ -71,8 +71,10 @@ Só depois de já ter um `.env`. As imagens vêm em `images\zeny-server-images.t
 
 ```powershell
 docker load -i images\zeny-server-images.tar
-docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env up -d
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env up -d --pull never
 ```
+
+O `--pull never` impede qualquer tentativa de baixar imagem: sem internet, o `up` usa só as imagens carregadas (as do servidor, o mock e a ação do provedor falso).
 
 ## 2. Atualizar
 
@@ -189,7 +191,7 @@ docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.y
 
 **Resultado esperado:** uma linha dizendo qual pedido foi aprovado ou recusado e o valor. Se o id não existe, é de outro tipo ou já foi decidido, o comando diz isso em português, sai com erro e não decide nada.
 
-**Quanto esperar:** o servidor consulta o mock a cada 10 segundos, mas cada pedido só é reconsultado a cada 30 segundos. Depois do comando, a tela muda em **até cerca de 40 segundos** (na verificação, entre 30 e 35 segundos). Não repita o comando por causa da espera.
+**Quanto esperar:** o servidor consulta o mock a cada 10 segundos, mas cada pedido só é reconsultado a cada 30 segundos. Depois do comando, a tela muda em **até cerca de 40 segundos** (na verificação, entre 31 e 40 segundos, contando o tempo do próprio comando). Não repita o comando por causa da espera.
 
 - O pedido da cobrança também leva até cerca de 10 segundos para chegar ao mock: se o comando disser que não achou o pedido logo depois de pedi-lo no app, espere um pouco e rode de novo.
 - O mock guarda os pedidos pendentes na memória: se o contêiner `fake-psp` reiniciar (ou o servidor for parado com `down` e subido de novo), os pedidos pendentes antigos não podem mais ser decididos. Peça a cobrança de novo.

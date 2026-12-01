@@ -51,7 +51,7 @@ make_fake_jars "$f"
 export ZENY_SERVER_REPO="$srv"
 
 # As duas imagens do provedor falso (mock e ação) vêm do override do front (M8 E01), depois das do compose principal.
-fake_imgs="$(grep -E '^    image: (wiremock|python)' "$ROOT/tools/server-env/compose.override.yaml" | sed 's/^    image: //' | tr '\n' ' ')"
+fake_imgs="$(grep -E '^    image: (wiremock|python)' "$ROOT/tools/server-env/compose.override.yaml" | sed 's/^    image: //; s/@sha256:.*//' | tr '\n' ' ')"
 fake_imgs="${fake_imgs% }"
 
 # 1. save-images: as quatro imagens de docker/compose.yaml, na ordem, mais as do provedor falso, sem nada dos outros compose.

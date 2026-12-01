@@ -63,6 +63,19 @@ if ((${#missing[@]} > 0)); then
   exit 2
 fi
 
+# Imagem fixada por digest (repo:tag@sha256:...): o `docker save` a grava sem nome, e o `docker load` sem internet não
+# devolve a referência `repo:tag@sha256:...` do compose (o `up --pull never` não acharia a imagem). Um `docker tag`
+# local para `repo:tag` dá o nome ao que vai no tar; o conteúdo é o do digest, que é o que a referência exige.
+names=()
+for img in "${images[@]}"; do
+  if [[ "$img" == *@sha256:* ]]; then
+    docker tag "$img" "${img%@*}" || die 1 "falha ao nomear a imagem ${img%@*} (digest ${img#*@})"
+    names+=("${img%@*}")
+  else
+    names+=("$img")
+  fi
+done
+
 mkdir -p "$(dirname "$out")" || die 1 "não foi possível criar o diretório de $out"
-docker save -o "$out" "${images[@]}" || die 1 "falha ao gravar $out"
+docker save -o "$out" "${names[@]}" || die 1 "falha ao gravar $out"
 printf 'imagens gravadas em %s\n' "$out"

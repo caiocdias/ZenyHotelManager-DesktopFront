@@ -81,10 +81,18 @@ done
 for img in prom/prometheus prom/alertmanager destino-simulado ':dev'; do
   assert_not_contains "$saveline" "$img" "save não inclui $img"
 done
-# O mock e a ação do provedor falso (M8 E01) vêm do override do front, por digest, para o uso sem internet.
-for img in wiremock/wiremock:3.13.2@sha256: python:3.13-slim@sha256:; do
-  assert_contains "$saveline" "$img" "save inclui $img (provedor falso)"
+# O mock e a ação do provedor falso (M8 E01) vêm do override do front, por digest. O tar leva cada uma com o nome
+# `repo:tag` (um `docker tag` antes do save): sem nome, o `docker load` não devolve a referência `repo:tag@sha256:...` e
+# o `up --pull never` sem internet não acharia a imagem.
+for img in wiremock/wiremock:3.13.2 python:3.13-slim; do
+  assert_contains "$saveline" " $img" "save inclui $img (provedor falso)"
 done
+assert_not_contains "$saveline" "@sha256" "save leva as imagens do provedor falso pelo nome, sem o digest"
+for ref in wiremock/wiremock:3.13.2 python:3.13-slim; do
+  assert_contains "$(grep ' tag ' "$dlog")" " tag $ref@sha256:" "docker tag parte do digest de $ref"
+  assert_contains "$(grep ' tag ' "$dlog")" "$ref" "docker tag nomeia $ref"
+done
+assert_eq "2" "$(grep -c ' tag ' "$dlog")" "dois docker tag (mock e ação), antes do save"
 assert_eq "6" "$(tr ' ' '\n' <<<"${saveline#*save -o $tmp/i.tar}" | grep -c .)" "save leva exatamente 6 imagens"
 
 # Uma imagem de um serviço que sobe ausente (zeny-postgres) falha, mesmo com as outras presentes.
