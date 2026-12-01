@@ -13,6 +13,9 @@ data class TefDecisionResult(
     val text: String,
 )
 
+/** O texto da venda recusada no terminal (nada a confirmar nem a desfazer). */
+internal const val DECLINED_TEXT = "A venda foi recusada no terminal. O saldo não mudou."
+
 private const val HTTP_BAD_REQUEST = 400
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_NOT_FOUND = 404
@@ -54,7 +57,7 @@ object TefDecision {
             true,
             "O servidor registrou a venda como recusada: ela foi desfeita no terminal. $CHECK_ACCOUNT",
         )
-    private val declined = TefDecisionResult(TefAction.HOLD, false, "Cartão recusado. Nada foi cobrado.")
+    private val declined = TefDecisionResult(TefAction.HOLD, false, DECLINED_TEXT)
     private val unknownOutcome =
         TefDecisionResult(
             TefAction.HOLD,

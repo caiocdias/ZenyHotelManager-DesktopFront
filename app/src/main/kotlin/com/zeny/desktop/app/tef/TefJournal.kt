@@ -17,7 +17,12 @@ data class TefJournalEntry(
     val amount: Money,
     val terminalId: String,
     val phase: TefPhase,
-)
+) {
+    // O terminal da estação é dado da tela (ADR 0017), como em `TefSale`.
+    override fun toString(): String =
+        "TefJournalEntry(saleId=$saleId, folioId=$folioId, receiptRequestId=$receiptRequestId, amount=$amount, " +
+            "phase=$phase)"
+}
 
 /** O diário local da venda TEF em andamento. */
 interface TefJournal {

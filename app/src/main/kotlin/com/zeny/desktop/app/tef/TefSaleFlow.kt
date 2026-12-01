@@ -47,7 +47,9 @@ data class TefInterruptedSale(
     val amount: Money,
     val terminalId: String,
     val undone: Boolean,
-)
+) {
+    override fun toString(): String = "TefInterruptedSale(saleId=$saleId, amount=$amount, undone=$undone)"
+}
 
 private const val MAX_REPORTS = 3
 private val SAME_KEY_PAUSE = 1.seconds
@@ -64,6 +66,10 @@ private const val UNDO_FAILED_TEXT =
 private const val EXHAUSTED_TEXT =
     "Não foi possível registrar a venda depois de três tentativas. Ela não foi confirmada nem desfeita: " +
         "repita o reporte ou peça ao gerente que confira a conta."
+private const val JOURNAL_UNAVAILABLE_TEXT =
+    "Não foi possível gravar a venda neste computador. Nada foi cobrado: peça ao suporte que confira o disco."
+private const val JOURNAL_UNDONE_TEXT =
+    "Não foi possível gravar a venda neste computador: ela foi desfeita no terminal. Nada foi cobrado."
 private const val NOTHING_TO_RETRY_TEXT =
     "Não há reporte a repetir para esta venda. Peça ao gerente que confira a conta."
 
@@ -135,20 +141,20 @@ class TefSaleFlow(
                 when (entry.phase) {
                     TefPhase.SELLING, TefPhase.REPORTING -> {
                         if (attempt { terminal.undo(entry.saleId) }) {
-                            journal.remove(entry.saleId)
+                            write { journal.remove(entry.saleId) }
                             entry.interrupted(undone = true)
                         } else {
-                            journal.put(entry.copy(phase = TefPhase.ESCALATED))
+                            write { journal.put(entry.copy(phase = TefPhase.ESCALATED)) }
                             entry.interrupted(undone = false)
                         }
                     }
 
                     TefPhase.RECORDED -> {
                         if (attempt { terminal.confirm(entry.saleId) }) {
-                            journal.remove(entry.saleId)
+                            write { journal.remove(entry.saleId) }
                             null
                         } else {
-                            journal.put(entry.copy(phase = TefPhase.ESCALATED))
+                            write { journal.put(entry.copy(phase = TefPhase.ESCALATED)) }
                             entry.interrupted(undone = false)
                         }
                     }
@@ -166,12 +172,13 @@ class TefSaleFlow(
         journal.remove(saleId)
     }
 
+    /** Sem o diário gravado, a venda não vai ao terminal: sem ele, a recuperação não saberia dela. */
     private suspend fun sell(
         source: ReceiptRequestSource,
         entry: TefJournalEntry,
         sale: TefSale,
     ): TefSaleOutcome {
-        journal.put(entry)
+        if (!write { journal.put(entry) }) return TefSaleOutcome.Declined(JOURNAL_UNAVAILABLE_TEXT)
         val result = sellOnTerminal(sale)
         val input = result?.let { cardResultInput(sale, it) }
         return when {
@@ -185,9 +192,36 @@ class TefSaleFlow(
             }
 
             else -> {
-                val reporting = entry.copy(phase = TefPhase.REPORTING)
-                journal.put(reporting)
+                reportSale(source, entry, input)
+            }
+        }
+    }
+
+    /**
+     * Grava `REPORTING` e reporta. Se o diário não grava, nada sai para o servidor e a venda é desfeita já: com o
+     * diário em `SELLING`, a recuperação a desfaria de qualquer jeito.
+     */
+    private suspend fun reportSale(
+        source: ReceiptRequestSource,
+        entry: TefJournalEntry,
+        input: CardResultInput,
+    ): TefSaleOutcome {
+        val reporting = entry.copy(phase = TefPhase.REPORTING)
+        return when {
+            write { journal.put(reporting) } -> {
                 execute(reporting, input, report(source, reporting, input))
+            }
+
+            !input.approved -> {
+                finish(entry, TefSaleOutcome.Declined(DECLINED_TEXT))
+            }
+
+            attempt { terminal.undo(entry.saleId) } -> {
+                finish(entry, TefSaleOutcome.Undone(JOURNAL_UNDONE_TEXT))
+            }
+
+            else -> {
+                escalate(entry, UNDO_FAILED_TEXT)
             }
         }
     }
@@ -248,7 +282,8 @@ class TefSaleFlow(
     ): TefSaleOutcome =
         when {
             decision.action == TefAction.CONFIRM && input.approved -> {
-                journal.put(entry.copy(phase = TefPhase.RECORDED))
+                // O servidor gravou: confirma no terminal mesmo se o diário não gravar a fase (desfazer seria pior).
+                write { journal.put(entry.copy(phase = TefPhase.RECORDED)) }
                 if (attempt { terminal.confirm(entry.saleId) }) {
                     finish(entry, TefSaleOutcome.Recorded(decision.text, input.brand, input.last4))
                 } else {
@@ -279,7 +314,7 @@ class TefSaleFlow(
         outcome: TefSaleOutcome,
     ): TefSaleOutcome {
         pending.remove(entry.saleId)
-        journal.remove(entry.saleId)
+        write { journal.remove(entry.saleId) }
         return outcome
     }
 
@@ -289,7 +324,8 @@ class TefSaleFlow(
         canRetry: Boolean = false,
     ): TefSaleOutcome {
         if (!canRetry) pending.remove(entry.saleId)
-        journal.put(entry.copy(phase = TefPhase.ESCALATED))
+        // Sem `ESCALATED` gravado, a entrada não pode ficar em `REPORTING`: a recuperação desfaria a venda.
+        if (!write { journal.put(entry.copy(phase = TefPhase.ESCALATED)) }) write { journal.remove(entry.saleId) }
         return TefSaleOutcome.Held(text, canRetry)
     }
 }
@@ -336,3 +372,14 @@ private suspend fun attempt(call: suspend () -> Unit): Boolean =
     }
 
 private fun TefJournalEntry.interrupted(undone: Boolean) = TefInterruptedSale(saleId, amount, terminalId, undone)
+
+/** Uma gravação no diário; `false` se ela lançou (disco cheio, sem permissão). */
+private fun write(change: () -> Unit): Boolean =
+    try {
+        change()
+        true
+    } catch (
+        @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+    ) {
+        false
+    }
