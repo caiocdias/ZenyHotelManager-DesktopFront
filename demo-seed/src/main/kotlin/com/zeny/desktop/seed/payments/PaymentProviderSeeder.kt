@@ -22,7 +22,7 @@ class PaymentProviderSeeder(
     private val random: SecureRandom = SecureRandom(),
 ) {
     suspend fun seed() {
-        val clientId = "zeny-demo-" + randomBytes(ID_BYTES).joinToString("") { "%02x".format(it) }
+        val clientId = "zeny-demo-" + randomBytes(ID_BYTES).toHexString()
         val clientSecret = Secret(Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes(SECRET_BYTES)))
         val result =
             try {
