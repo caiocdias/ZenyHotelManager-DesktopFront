@@ -61,7 +61,15 @@ def now_iso():
 
 
 def logged_at(entry):
-    return int(entry.get("loggedDate", 0))
+    """O instante do pedido em ms; ausente ou fora do formato vale 0 (o valor nunca vai à saída)."""
+    value = entry.get("loggedDate", 0)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def url_of(entry):
+    """A URL do pedido do diário sem a query; vazia se a entrada não a traz."""
+    url = entry.get("url")
+    return url.split("?", 1)[0] if isinstance(url, str) else ""
 
 
 def body_of(entry):
@@ -74,7 +82,8 @@ def body_of(entry):
 
 def find(method, pattern):
     found = admin("POST", "/__admin/requests/find", {"method": method, "urlPathPattern": pattern})
-    return found.get("requests", [])
+    requests = found.get("requests", []) if isinstance(found, dict) else []
+    return [entry for entry in requests if isinstance(entry, dict) and url_of(entry)]
 
 
 def decided():
@@ -90,7 +99,7 @@ def decided():
 def pix_items():
     items = {}
     for entry in find("PUT", "/cob/[A-Za-z0-9]{26,35}"):
-        txid = entry["url"].split("?", 1)[0].rsplit("/", 1)[1]
+        txid = url_of(entry).rsplit("/", 1)[1]
         amount = (body_of(entry).get("valor") or {}).get("original")
         if amount:
             items[txid] = {"tipo": "pix", "id": txid, "valor": amount, "quando": logged_at(entry)}
@@ -100,7 +109,7 @@ def pix_items():
 def refund_items():
     items = {}
     for entry in find("PUT", "/pix/[A-Za-z0-9]{32}/devolucao/[^/]+"):
-        parts = entry["url"].split("?", 1)[0].split("/")
+        parts = url_of(entry).split("/")
         amount = body_of(entry).get("valor")
         if amount:
             items[parts[4]] = {
@@ -286,3 +295,7 @@ if __name__ == "__main__":
     except Failure as failure:
         print(failure, file=sys.stderr)
         sys.exit(failure.code)
+    except Exception:
+        # Resposta inesperada do /__admin: mensagem fixa, sem rastro e sem ecoar valor (o diário tem o Authorization).
+        print("Resposta inesperada da API de administração do provedor falso.", file=sys.stderr)
+        sys.exit(1)
