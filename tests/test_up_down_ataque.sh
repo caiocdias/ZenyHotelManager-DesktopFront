@@ -5,6 +5,7 @@
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tests/lib/assert.sh"
 source "$ROOT/tests/lib/fixtures.sh"
+source "$ROOT/tests/lib/pin_env.sh"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -89,7 +90,7 @@ reset_logs() { : >"$dlog"; : >"$clog"; : >"$elog"; }
 front="$tmp/front"
 new_front "$front"
 envf="$front/.server/zeny-front.env"
-write_test_env_in() { mkdir -p "$(dirname "$1")"; write_test_env "$@"; }
+write_test_env_in() { mkdir -p "$(dirname "$1")"; write_pin_env "$@"; }
 write_test_env_in "$envf"
 export STUB_CURL_BODY='{"status":"UP"}' STUB_IMAGE_PRESENT=1
 
@@ -382,7 +383,9 @@ write_test_env_in "$fenv" ZENY_HTTP_PORT=7001 ZENY_HTTP_PORT=7002
 reset_logs
 run_script "$f_e" up.sh >/dev/null 2>&1
 assert_contains "$(cat "$clog")" "http://127.0.0.1:7002/" "porta duplicada: vale a última (como o compose)"
-printf 'ZENY_HTTP_PORT=7003\r\nZENY_HTTP_ADDRESS=192.168.1.9\r\n' >"$fenv"
+# O env do pin novo inteiro (senão o up.sh recusa por pin anterior), todo com CRLF.
+write_test_env_in "$fenv" ZENY_HTTP_PORT=7003 ZENY_HTTP_ADDRESS=192.168.1.9
+sed -i 's/$/\r/' "$fenv"
 reset_logs
 run_script "$f_e" up.sh >/dev/null 2>&1
 assert_contains "$(cat "$clog")" "http://192.168.1.9:7003/" "env file com CRLF: sem \\r na URL"
@@ -419,5 +422,37 @@ done
 reset_logs
 out="$(run_script "$f_ne" up.sh 2>&1)"
 assert_contains "$out" "arquivo de ambiente não encontrado" "erro sem env file em pt-BR"
+
+# ---------------------------------------------------------------------------
+# 9. Pin novo: .env sem qualquer um dos cinco segredos novos é recusado antes de qualquer docker,
+#    sem imprimir valor de segredo; vazio conta como ausente; COMPOSE_PROFILES do ambiente não vaza.
+# ---------------------------------------------------------------------------
+for chave in ZENY_DB_ADMIN_PASSWORD ZENY_BACKUP_CIPHER_PASS ZENY_BACKUP_S3_SECRET_KEY \
+  ZENY_BACKUP_TARGET_ROOT_PASSWORD ZENY_STORAGE_MIRROR_SECRET_KEY; do
+  for modo in ausente vazia; do
+    f_k="$tmp/front_k_${chave}_$modo"
+    new_front "$f_k"
+    write_test_env_in "$f_k/.server/zeny-front.env"
+    if [[ "$modo" == ausente ]]; then
+      sed -i "/^$chave=/d" "$f_k/.server/zeny-front.env"
+    else
+      sed -i "s/^$chave=.*/$chave=/" "$f_k/.server/zeny-front.env"
+    fi
+    reset_logs
+    assert_exit 2 "up.sh com $chave $modo sai com 2" -- run_script "$f_k" up.sh
+    assert_contains "$ASSERT_OUT" "$chave" "up.sh com $chave $modo: nomeia a chave que falta"
+    assert_contains "$ASSERT_OUT" "gen-env.sh" "up.sh com $chave $modo: manda gerar o env de novo"
+    assert_not_contains "$ASSERT_OUT" "senha-db-teste" "up.sh com $chave $modo: sem valor de segredo na saída"
+    assert_not_contains "$ASSERT_OUT" "senha-admin-db-teste" "up.sh com $chave $modo: sem senha do superusuário na saída"
+    assert_eq "" "$(cat "$dlog")" "up.sh com $chave $modo: nenhuma chamada ao docker"
+  done
+done
+f_p="$tmp/front_profiles"
+new_front "$f_p"
+write_test_env_in "$f_p/.server/zeny-front.env" COMPOSE_PROFILES=backup-target-local,operacao
+reset_logs
+COMPOSE_PROFILES=zeny-front-operacao run_script "$f_p" up.sh >/dev/null 2>&1
+assert_contains "$(cat "$dlog")" " up " "COMPOSE_PROFILES no ambiente e no .env: o up acontece"
+assert_not_contains "$(cat "$dlog")" "--profile" "COMPOSE_PROFILES: nenhum --profile passado ao docker"
 
 finish
