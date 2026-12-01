@@ -236,6 +236,14 @@ fun FolioPanel(
     OpenDialogs(state)
 }
 
+/** Os diálogos dos pedidos de recebimento: Pix, cartão no terminal e cartão TEF. */
+@Composable
+private fun ReceiptDialogs(state: FolioState) {
+    state.pix?.let { PixDialog(it, onLeave = state::finishPix) }
+    state.card?.let { CardDialog(it, onLeave = state::finishCard) }
+    state.tef?.let { TefDialog(it, onLeave = state::finishTef) }
+}
+
 /** Os diálogos abertos do painel (um por vez) e o PDF aberto. */
 @Composable
 private fun OpenDialogs(state: FolioState) {
@@ -243,8 +251,7 @@ private fun OpenDialogs(state: FolioState) {
     state.posting?.let { PostingDialog(it, onLeave = state::dismissPosting) }
     state.payment?.let { PaymentDialog(it, onLeave = state::finishPayment) }
     state.refund?.let { RefundDialog(it, onLeave = state::finishRefund) }
-    state.pix?.let { PixDialog(it, onLeave = state::finishPix) }
-    state.card?.let { CardDialog(it, onLeave = state::finishCard) }
+    ReceiptDialogs(state)
     state.preAuthorizations?.let { PreAuthorizationDialogs(it) }
     state.corrections?.let { CorrectionDialogs(it) }
     state.account?.let { FolioAccountDialog(it, onLeave = state::dismissAccount) }
@@ -412,6 +419,11 @@ private fun Payments(state: FolioState) {
     if (state.canRequestCard) {
         OutlinedButton(onClick = state::startCard, modifier = Modifier.testTag("request-card")) {
             Text(CardText.TITLE)
+        }
+    }
+    if (state.canRequestTef) {
+        OutlinedButton(onClick = state::startTef, modifier = Modifier.testTag("request-tef")) {
+            Text(CardText.TEF_TITLE)
         }
     }
     state.paymentsError?.let {

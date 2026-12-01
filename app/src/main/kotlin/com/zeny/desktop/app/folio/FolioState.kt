@@ -169,7 +169,7 @@ data class StatementView(
  * sucesso, o diálogo sai, a conta e a lista são relidas e o aviso diz "Conta reaberta."; fechá-lo com o resultado
  * desconhecido relê a conta.
  */
-@Suppress("TooManyFunctions") // leitura, extrato, PDF e os diálogos de escrita (abrir, fechar e o resultado)
+@Suppress("TooManyFunctions", "LargeClass") // leitura, extrato, PDF e os diálogos de escrita
 class FolioState(
     private val wiring: FolioWiring,
     scope: CoroutineScope,
@@ -276,6 +276,10 @@ class FolioState(
     var card by mutableStateOf<CardRequestState?>(null)
         private set
 
+    /** O diálogo "Cartão TEF" aberto. */
+    var tef by mutableStateOf<TefRequestState?>(null)
+        private set
+
     /** Os apelidos dos terminais Smart POS que o servidor lista; lidos ao abrir a conta (falha = vazia). */
     var cardTerminals by mutableStateOf<List<String>>(emptyList())
         private set
@@ -352,7 +356,7 @@ class FolioState(
     private val ownDialogOpen: Boolean
         get() =
             posting != null || reversal != null || payment != null || refund != null || account != null ||
-                reopen != null || routing != null || pix != null || card != null
+                reopen != null || routing != null || pix != null || card != null || tef != null
 
     private val dialogOpen: Boolean
         get() = ownDialogOpen || preAuthorizations?.dialogOpen == true || corrections?.dialogOpen == true
@@ -375,6 +379,9 @@ class FolioState(
 
     /** "Cartão no terminal": como "Pedir Pix", e só com algum terminal na lista do servidor. */
     val canRequestCard: Boolean get() = canRequestPix && cardTerminals.isNotEmpty()
+
+    /** "Cartão TEF": como "Pedir Pix", e só com o simulador ligado e o terminal da estação configurado. */
+    val canRequestTef: Boolean get() = canRequestPix && wiring.tef?.station?.available == true
 
     /** "Reembolsar" na linha: um recebimento com reembolsável, com uma das duas permissões e a conta aberta. */
     fun canRefund(row: PaymentRow): Boolean = !closed && canRefundAny && view?.closed == false && row.refundable != null
@@ -634,6 +641,35 @@ class FolioState(
         if (form.unconfirmed) rereadAfterWrite()
     }
 
+    /** Abre "Cartão TEF"; com outro diálogo aberto, nada. */
+    fun startTef() {
+        val ports = wiring.receipts?.let { receipts -> wiring.tef?.let { receipts to it } }
+        if (!canRequestTef || dialogOpen || ports == null) return
+        val (source, desk) = ports
+        notice = null
+        val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishTef, open) } }
+        tef =
+            TefRequestState(
+                source,
+                ownScope,
+                folioId,
+                desk,
+                shortcut,
+                ::rereadAfterWrite,
+                ::rereadAfterWrite,
+                { receiptRequests?.reload() },
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Cartão TEF" (e o atalho do turno); sem resultado conhecido, relê a conta. */
+    fun finishTef() {
+        val form = tef ?: return
+        if (form.busy) return
+        form.close()
+        tef = null
+        if (form.unconfirmed) rereadAfterWrite()
+    }
+
     /** Abre "Reembolsar" para o recebimento [row], com o reembolsável sugerido; com outro diálogo aberto, nada. */
     fun startRefund(row: PaymentRow) {
         val source = wiring.payments
@@ -729,6 +765,7 @@ class FolioState(
         refund?.close()
         pix?.close()
         card?.close()
+        tef?.close()
         preAuthorizations?.close()
         receiptRequests?.close()
         corrections?.close()
