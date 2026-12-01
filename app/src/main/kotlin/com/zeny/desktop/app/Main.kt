@@ -10,6 +10,8 @@ import androidx.compose.ui.window.application
 import com.zeny.desktop.app.catalog.ComponentCatalog
 import com.zeny.desktop.app.catalog.isDevMode
 import com.zeny.desktop.app.session.CoreConnection
+import com.zeny.desktop.app.tef.LocalTefDesk
+import com.zeny.desktop.app.tef.openTefDesk
 import com.zeny.desktop.core.ZenyCore
 import com.zeny.desktop.core.config.PreferencesSettings
 import com.zeny.desktop.core.config.ServerUrlResolver
@@ -42,8 +44,15 @@ fun main() =
 private fun ConnectedApp() {
     val scope = rememberCoroutineScope()
     val controller = remember { appController(scope) }
-    DisposableEffect(controller) { onDispose { controller.close() } }
-    AppRoot(controller, devMode = isShellDevMode())
+    // O TEF é da aplicação, fora da conexão: a trava de instância vale até a janela fechar (ADR 0017).
+    val tef = remember { openTefDesk(scope)?.also { it.recoverOnce() } }
+    DisposableEffect(controller, tef) {
+        onDispose {
+            controller.close()
+            tef?.close()
+        }
+    }
+    CompositionLocalProvider(LocalTefDesk provides tef) { AppRoot(controller, devMode = isShellDevMode()) }
 }
 
 private fun appController(scope: CoroutineScope): AppController {
