@@ -306,6 +306,28 @@ class TefSaleFlowTest {
         }
 
     @Test
+    fun doubleRetryReportSendsOneReportAtATimeAndConfirmsOnce() =
+        runTest {
+            respond(problem(409, "CARD_REPORT_CONFLICT"))
+            val sale = tefSale()
+            val flow = flow()
+            assertIs<TefSaleOutcome.Held>(sell(flow, sale = sale).await())
+            val answer = CompletableDeferred<String>()
+            source.reportCardResult = { answer.await() }
+
+            val first = async { flow.retryReport(source, sale.saleId) }
+            val second = async { flow.retryReport(source, sale.saleId) }
+            runCurrent()
+            assertEquals(2, source.reportCalls.size)
+            answer.complete("RECORDED")
+
+            assertIs<TefSaleOutcome.Recorded>(first.await())
+            assertEquals(false, assertIs<TefSaleOutcome.Held>(second.await()).canRetry)
+            assertEquals(2, source.reportCalls.size)
+            assertEquals(listOf("confirm:${sale.saleId}"), terminal.confirms)
+        }
+
+    @Test
     fun closingTheDialogDoesNotCancelTheReportInFlight() =
         runTest {
             val answer = CompletableDeferred<String>()
