@@ -81,6 +81,7 @@ import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.CaptureInput
 import com.zeny.desktop.core.facade.CardReceiptInput
+import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.CashCount
 import com.zeny.desktop.core.facade.CashMovementType
 import com.zeny.desktop.core.facade.CashPointInput
@@ -204,6 +205,7 @@ import com.zeny.desktop.core.facade.ShiftUpdateInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.facade.TaskRequest
+import com.zeny.desktop.core.facade.TefReceiptInput
 import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.TraceChange
 import com.zeny.desktop.core.facade.TraceFilter
@@ -1319,6 +1321,19 @@ class CoreConnection(
                 input: CardReceiptInput,
                 intent: Intent,
             ): ReceiptRequest = core.receiptRequests.requestCard(folioId, input, intent)
+
+            override suspend fun requestTef(
+                folioId: String,
+                input: TefReceiptInput,
+                intent: Intent,
+            ): ReceiptRequest = core.receiptRequests.requestTef(folioId, input, intent)
+
+            override suspend fun reportCardResult(
+                folioId: String,
+                receiptRequestId: String,
+                input: CardResultInput,
+                intent: Intent,
+            ): String = core.receiptRequests.reportCardResult(folioId, receiptRequestId, input, intent)
 
             override suspend fun page(
                 folioId: String,
