@@ -229,6 +229,7 @@ fun FolioPanel(
                 Payments(state)
                 state.preAuthorizations?.let { PreAuthorizationSection(it) }
                 state.receiptRequests?.let { ReceiptRequestSection(it) }
+                state.refundRequests?.let { RefundRequestSection(it) }
                 Statement(state)
             }
         }

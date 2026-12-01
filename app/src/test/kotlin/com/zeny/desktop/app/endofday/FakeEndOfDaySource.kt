@@ -10,6 +10,7 @@ import com.zeny.desktop.core.facade.PendingCashierShift
 import com.zeny.desktop.core.facade.PendingFnrhSubmission
 import com.zeny.desktop.core.facade.PendingFolio
 import com.zeny.desktop.core.facade.PendingReceipt
+import com.zeny.desktop.core.facade.PendingRefund
 import com.zeny.desktop.core.facade.RunIssue
 import com.zeny.desktop.core.facade.RunStep
 import com.zeny.desktop.core.http.ApiResponse
@@ -95,12 +96,25 @@ internal fun pix(
     Instant.parse("2026-11-27T12:30:00Z"),
 )
 
+internal fun refund(
+    amount: String = "40.00",
+    method: String = "PIX",
+) = PendingRefund(
+    "0190f000-0000-7000-8000-0000000000f1",
+    FOLIO_ID,
+    FOLIO_NUMBER,
+    Money(BigDecimal(amount)),
+    method,
+    Instant.parse("2026-11-27T13:45:00Z"),
+)
+
 internal fun pendingOf(
     folios: List<PendingFolio> = listOf(folio()),
     shifts: List<PendingCashierShift> = listOf(cashierShift()),
     fnrh: List<PendingFnrhSubmission> = listOf(fnrh()),
     receipts: List<PendingReceipt> = listOf(pix()),
-) = EndOfDayPending(folios, shifts, fnrh, receipts)
+    refunds: List<PendingRefund> = emptyList(),
+) = EndOfDayPending(folios, shifts, fnrh, receipts, refunds)
 
 /** 06:00Z é 03:00 em São Paulo. */
 internal val STARTED: Instant = Instant.parse("2026-11-27T06:00:00Z")

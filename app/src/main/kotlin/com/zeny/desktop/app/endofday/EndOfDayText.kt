@@ -31,6 +31,7 @@ object EndOfDayText {
     const val NO_SHIFTS = "Nenhum turno de caixa aberto."
     const val NO_FNRH = "Nenhum envio à FNRH pendente."
     const val NO_PIX = "Nenhum Pix a alocar."
+    const val REFUNDS = "Devoluções a alocar"
     const val SAVE_CSV = "Salvar CSV"
     const val SAVE_XLSX = "Salvar XLSX"
     const val PENDING_FILE_NAME = "pendencias-do-fechamento"
@@ -129,6 +130,21 @@ object EndOfDayText {
             MoneyInput.format(amount),
             "Forma: ${methods.label(method)}",
             "Confirmado em: ${instant(confirmedAt, zone)}",
+        ).joinToString(SEPARATOR)
+
+    /** "Conta <número> · R$ … · Forma: … · Confirmada pelo provedor em: dd/MM/aaaa HH:mm". */
+    fun refund(
+        folioNumber: String,
+        amount: Money,
+        method: String,
+        settledAt: Instant,
+        zone: ZoneId?,
+    ): String =
+        listOf(
+            "Conta $folioNumber",
+            MoneyInput.format(amount),
+            "Forma: ${methods.label(method)}",
+            "Confirmada pelo provedor em: ${instant(settledAt, zone)}",
         ).joinToString(SEPARATOR)
 
     /** "dd/MM/aaaa · <situação> · Disparo: … · Início: dd/MM/aaaa HH:mm" e, se terminou, "· Fim: …". */

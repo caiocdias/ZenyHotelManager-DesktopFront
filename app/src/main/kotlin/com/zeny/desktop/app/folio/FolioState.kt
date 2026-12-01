@@ -332,6 +332,22 @@ class FolioState(
             )
         }
 
+    /**
+     * A seção "Pedidos de devolução", com `billing.folios.read` e a porta dos pedidos: relida junto da conta; "Alocar"
+     * pede `billing.payments.refund`. Um pedido que passa a `RECORDED` relê a conta.
+     */
+    val refundRequests: RefundRequestsState? =
+        wiring.refunds?.takeIf { READ in wiring.permissions }?.let { refunds ->
+            RefundRequestsState(
+                refunds,
+                ownScope,
+                folioId,
+                REFUND in wiring.permissions,
+                wiring.openShift,
+                ::rereadFolio,
+            )
+        }
+
     /** As correções da conta, com a porta delas: fechadas com a conta e com os diálogos contados no [dialogOpen]. */
     val corrections: FolioCorrectionsState? =
         if (wiring.corrections == null) {
@@ -437,6 +453,7 @@ class FolioState(
         readFolio()
         preAuthorizations?.reload()
         receiptRequests?.reload()
+        refundRequests?.reload()
     }
 
     /** A conta, os lançamentos e os pagamentos. */
@@ -769,6 +786,7 @@ class FolioState(
         tef?.close()
         preAuthorizations?.close()
         receiptRequests?.close()
+        refundRequests?.close()
         corrections?.close()
         closePdf()
     }

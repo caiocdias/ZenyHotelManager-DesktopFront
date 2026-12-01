@@ -41,6 +41,7 @@ class FolioWiring(
     val approveReopen: suspend (ApprovableAction<FolioResponse>) -> ApiResponse<FolioResponse>? = { null },
     val routing: RoutingSource? = null,
     val receipts: ReceiptRequestSource? = null,
+    val refunds: RefundRequestSource? = null,
     val tef: TefDesk? = null,
 )
 

@@ -28,6 +28,7 @@ class FolioConnection(
     private val expiring: ExpiringPreAuthorizationSource? = null,
     private val account: FolioAccountSource? = null,
     private val receipts: ReceiptRequestSource? = null,
+    private val refunds: RefundRequestSource? = null,
 ) : ServerConnection {
     override val state = MutableStateFlow<SessionState>(SessionState.Active("u-1", sessionId, false))
 
@@ -75,6 +76,8 @@ class FolioConnection(
     override fun folioAccountSource(): FolioAccountSource? = account
 
     override fun receiptRequestSource(): ReceiptRequestSource? = receipts
+
+    override fun refundRequestSource(): RefundRequestSource? = refunds
 
     override fun close() = Unit
 }

@@ -265,6 +265,7 @@ private fun PendingBody(
             Shifts(view.shifts, links)
             Fnrh(view.fnrh, links)
             Pix(view.pix, links)
+            if (view.refunds.isNotEmpty()) Refunds(view.refunds, links)
         }
     }
 }
@@ -316,6 +317,18 @@ private fun Pix(
     Item("eod-pending-pix-$index", line.text) {
         links.openFolio?.takeIf { line.canOpenFolio }?.let {
             LinkButton(EndOfDayText.OPEN_FOLIO, "eod-open-folio-pix-$index") { it(line.folioId) }
+        }
+    }
+}
+
+@Composable
+private fun Refunds(
+    lines: List<PendingRefundLine>,
+    links: PendingLinks,
+) = Section(EndOfDayText.REFUNDS, "", "refunds", lines) { index, line ->
+    Item("eod-pending-refund-$index", line.text) {
+        links.openFolio?.takeIf { line.canOpenFolio }?.let {
+            LinkButton(EndOfDayText.OPEN_FOLIO, "eod-open-folio-refund-$index") { it(line.folioId) }
         }
     }
 }

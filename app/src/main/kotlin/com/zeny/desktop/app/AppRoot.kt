@@ -1057,6 +1057,7 @@ internal fun folioWiring(
         approveReopen = { approveAction(approval, it) },
         routing = connection.routingSource(),
         receipts = connection.receiptRequestSource(),
+        refunds = connection.refundRequestSource(),
         tef = tef,
     )
 }

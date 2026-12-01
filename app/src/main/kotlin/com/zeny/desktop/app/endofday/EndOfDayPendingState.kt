@@ -59,22 +59,32 @@ data class PendingPixLine(
     override fun toString(): String = "PendingPixLine(folioId=$folioId)"
 }
 
-/** As quatro listas como a aba as mostra, cada uma na ordem do servidor. */
+/** Uma devolução pelo provedor a alocar: "Abrir conta" com `billing.folios.read`. */
+data class PendingRefundLine(
+    val folioId: String,
+    val text: String,
+    val canOpenFolio: Boolean,
+) {
+    override fun toString(): String = "PendingRefundLine(folioId=$folioId)"
+}
+
+/** As listas como a aba as mostra, cada uma na ordem do servidor; [refunds] vazia não ganha seção. */
 data class EndOfDayPendingView(
     val folios: List<PendingFolioLine>,
     val shifts: List<PendingShiftLine>,
     val fnrh: List<PendingFnrhLine>,
     val pix: List<PendingPixLine>,
+    val refunds: List<PendingRefundLine> = emptyList(),
 )
 
 /**
- * A aba "Pendências" do fechamento: as contas com saldo, os turnos de caixa abertos, os envios à FNRH pendentes e os
- * Pix a alocar, numa leitura só, ao nascer e em [refresh] ("Atualizar" e "Tentar de novo"); a resposta de uma leitura
- * superada é descartada. Os instantes vão no fuso do hotel, lido uma vez com sucesso (sem ele, "—"). Cada ligação
- * segue a permissão dela nas [permissions] da casca; "Ir para o caixa" só no turno cujo operador é o [user] da casca,
- * porque o app só tem a tela do turno do próprio usuário. Com o [export], "Salvar CSV" e "Salvar XLSX" ([save]) pedem
- * a exportação, abrem o "Salvar como…" e avisam onde o arquivo ficou; sem ele, a aba não exporta. [close] cancela o
- * que voa.
+ * A aba "Pendências" do fechamento: as contas com saldo, os turnos de caixa abertos, os envios à FNRH pendentes, os
+ * Pix a alocar e as devoluções a alocar, numa leitura só, ao nascer e em [refresh] ("Atualizar" e "Tentar de novo");
+ * a resposta de uma leitura superada é descartada. Os instantes vão no fuso do hotel, lido uma vez com sucesso (sem
+ * ele, "—"). Cada ligação segue a permissão dela nas [permissions] da casca; "Ir para o caixa" só no turno cujo
+ * operador é o [user] da casca, porque o app só tem a tela do turno do próprio usuário. Com o [export], "Salvar CSV"
+ * e "Salvar XLSX" ([save]) pedem a exportação, abrem o "Salvar como…" e avisam onde o arquivo ficou; sem ele, a aba
+ * não exporta. [close] cancela o que voa.
  */
 class EndOfDayPendingState(
     private val source: EndOfDaySource,
@@ -248,6 +258,14 @@ class EndOfDayPendingState(
                 PendingPixLine(
                     it.folioId,
                     EndOfDayText.pix(it.folioNumber, it.amount, it.method, it.confirmedAt, zone),
+                    canOpenFolio = readsFolios,
+                )
+            },
+        refunds =
+            pending.refunds.map {
+                PendingRefundLine(
+                    it.folioId,
+                    EndOfDayText.refund(it.folioNumber, it.amount, it.method, it.settledAt, zone),
                     canOpenFolio = readsFolios,
                 )
             },
