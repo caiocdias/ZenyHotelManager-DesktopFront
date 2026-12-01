@@ -35,7 +35,7 @@ services:
   # O PSP de mentira (WireMock): os stubs de fake-psp/mappings.json, o protocolo do FAKE_PSP do pin. Sem porta
   # publicada: só a api e a ação do operador o alcançam, em http://fake-psp:8080 (o diário e o /__admin guardam o
   # Authorization). Imagem fixada por digest; para conferir, `docker buildx imagetools inspect <imagem>` (o
-  # digest do índice multi-arquitetura é o que vai depois do @). O mesmo WireMock do gate do servidor.
+  # digest do índice multi-arquitetura é o que vai depois do @). É o mesmo WireMock que o servidor usa nos testes dele.
   fake-psp:
     image: wiremock/wiremock:3.13.2@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3
     command: ["--global-response-templating", "--max-request-journal-entries", "1000"]
