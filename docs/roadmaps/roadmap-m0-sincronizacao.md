@@ -167,7 +167,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E03 | Sincronizar com o servidor em `5e06f16d51ff` (rodada 3) | #concluida | E02 | Pin e contrato em `5e06f16d51ff`, `oneOf` das escritas de hóspede caracterizado no SDK, rótulos do no-show nas telas existentes, roteiros avisando do fechamento automático, `smokeTest` verde contra o servidor novo |
 | E04 | Sincronizar com o servidor em `8c563cda0575` (rodada 4) | #em-andamento | E03 | Pin e contrato em `8c563cda0575`, SDK com 376 operações, campos com padrão enviados explícitos (ADR 0014), catálogo de erros com os códigos novos, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 | E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #em-andamento | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
-| E06 | Sincronizar com o servidor em `db424c51c752` (rodada 6) | #pendente | E05 | Pin e contrato em `db424c51c752`, SDK com 426 operações (o webhook do terminal caracterizado), catálogo de erros com os códigos novos, `tools/server-env/` refeito para o compose novo pelo ADR 0018, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
+| E06 | Sincronizar com o servidor em `db424c51c752` (rodada 6) | #em-andamento | E05 | Pin e contrato em `db424c51c752`, SDK com 426 operações (o webhook do terminal caracterizado), catálogo de erros com os códigos novos, `tools/server-env/` refeito para o compose novo pelo ADR 0018, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 
 ---
 
@@ -1094,7 +1094,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E06 — Sincronizar com o servidor em `db424c51c752` (rodada 6) — #pendente
+## E06 — Sincronizar com o servidor em `db424c51c752` (rodada 6) — #em-andamento
 
 **Objetivo:** o front passa a apontar para a `main` do servidor em `db424c51c7525c6542fd3daff1b63e26f93f4fdc`. O pin e a cópia do contrato são trocados, e o SDK é regenerado com as 426 operações. O catálogo de erros cobre os códigos novos, e o webhook do terminal é caracterizado fora do `core`, como o do Pix. O `tools/server-env/` é refeito para o compose novo do servidor, que passou a ser o de produção (migração separada, três papéis de banco, backup, métricas e alertas), pela regra do [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md), item 1. Ao fim, o `smokeTest` e as verificações ao vivo passam contra o servidor novo, e o M8 pode começar.
 
