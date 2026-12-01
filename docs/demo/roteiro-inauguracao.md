@@ -91,6 +91,8 @@ A build de 29/11 (tag `inauguracao-2026-12-03-base`) não tinha as telas abaixo.
 
 A M0 E06 entrou na tag em 2026-12-01 e fixa o front no servidor `db424c51c752`: a VPS precisa rodar esse servidor ou um posterior (a build da tag `inauguracao-2026-12-03` do servidor já o contém). Com um servidor anterior, a tela de pendências do fechamento mostra a falha de resposta incompatível.
 
+A M8 E01 (provedor falso de pagamentos) entrou na tag em 2026-12-01 sem passo novo neste roteiro: ela só mexe no ambiente de demonstração `zeny-front`, no `demo-seed` e nos testes, e não muda o app nem o pacote de produção. O provedor falso nunca vai à VPS.
+
 ## 5. Mapa de UHs ao vivo
 
 No menu, clique em **Governança**.
