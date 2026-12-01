@@ -144,6 +144,8 @@ Para a demo, abra no modo que mostra no menu todas as áreas do perfil, com "(em
 java "-Dzeny.devShell=true" -jar app\zeny-desktop.jar
 ```
 
+Para a demo do cartão no terminal TEF, abra com o simulador, que aprova ou recusa a venda por dois botões, e informe o terminal da estação no app (o pacote de produção nunca liga o simulador): `java "-Dzeny.devShell=true" "-Dzeny.tef.simulator=true" -jar app\zeny-desktop.jar`.
+
 O PowerShell fica ocupado enquanto a janela do app estiver aberta; fechar a janela devolve o prompt. Na tela inicial, informe o servidor (`http://localhost:8088` nesta máquina) e entre com um usuário da demo. Os roteiros da demo estão nesta pasta: `roteiro-m5.md` (o atual, do M5), `roteiro-m4.md`, `roteiro-m3.md`, `roteiro-m2.md` e `roteiro-m1.md`.
 
 ## 5. Firewall
