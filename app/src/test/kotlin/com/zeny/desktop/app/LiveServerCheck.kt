@@ -52,12 +52,37 @@ private val STEP_TIMEOUT = 30.seconds
 private val PROBE_LIMIT = 11.seconds
 private const val CLOSED_PORT = "http://127.0.0.1:1"
 private val DATE_PATTERN = Regex("""\d{2}/\d{2}/\d{4}""")
-private val RECEPTIONIST_AREAS =
-    listOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING)
 
-// As áreas com tela desde a M5 E01 (Hóspedes); a Gestão segue "em breve".
+// O modelo RECEPTIONIST do servidor (igual em c942a356df5f e db424c51c752) dá leituras que abrem o Fechamento do
+// dia, a Manutenção, os Relatórios e, desde a M7 E04, a Gestão (só por fnrh/printing leitura e pick-up de bloqueio).
+private val RECEPTIONIST_AREAS =
+    listOf(
+        Area.RECEPTION,
+        Area.RESERVATIONS,
+        Area.ACCOUNTS,
+        Area.GUESTS,
+        Area.HOUSEKEEPING,
+        Area.END_OF_DAY,
+        Area.MAINTENANCE,
+        Area.REPORTS,
+        Area.MANAGEMENT,
+    )
+
+// As áreas com tela desde a M7 (a Gestão incluída); cópia independente do IMPLEMENTED_AREAS de produção.
 private val IMPLEMENTED_AREAS =
-    setOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING)
+    setOf(
+        Area.RECEPTION,
+        Area.RESERVATIONS,
+        Area.ACCOUNTS,
+        Area.GUESTS,
+        Area.HOUSEKEEPING,
+        Area.CHECKLISTS,
+        Area.SCHEDULE,
+        Area.END_OF_DAY,
+        Area.MAINTENANCE,
+        Area.REPORTS,
+        Area.MANAGEMENT,
+    )
 
 /**
  * Verificação de ponta a ponta contra um servidor real (o ambiente `zeny-front`), pelo `CoreConnection` real e com
@@ -132,9 +157,9 @@ class LiveServerCheck {
             // O mesmo endereço reaproveita a conexão: o segundo login passa pelo mesmo adaptador.
             enter(controller, receptionist)
             val receptionistAreas = shell(controller, "shell-receptionist.png")
-            // As áreas do modelo RECEPTIONIST do servidor fixado, na ordem do menu; Gestão nunca.
+            // As áreas do modelo RECEPTIONIST do servidor fixado, na ordem do menu. A Gestão aparece por leituras
+            // (ver LiveServerAtaqueCheck): o que ele nunca tem é permissão de gerir.
             assertEquals(RECEPTIONIST_AREAS, receptionistAreas)
-            assertTrue(Area.MANAGEMENT !in receptionistAreas, "o Recepcionista não vê Gestão")
         } finally {
             controller.close()
             scope.cancel()
@@ -229,7 +254,7 @@ class LiveServerCheck {
             assertTrue(DATE_PATTERN.matches(state.businessDate), "data operacional: ${state.businessDate}")
             assertTrue(
                 state.areas.all { (area, implemented) -> implemented == (area in IMPLEMENTED_AREAS) },
-                "só a Recepção, as Reservas, Contas e caixa, os Hóspedes e a Governança têm tela",
+                "toda área do menu tem tela desde a M7",
             )
             onNodeWithText(state.hotelName).assertExists()
             onNodeWithText("Data operacional: ${state.businessDate}").assertExists()

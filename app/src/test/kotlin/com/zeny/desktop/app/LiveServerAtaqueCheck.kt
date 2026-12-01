@@ -293,17 +293,40 @@ class LiveServerAtaqueCheck {
             val connection = checkNotNull(controller.connection)
             val me = runBlocking { connection.me() }
             assertEquals(env("ZENY_LIVE_RECEPTIONIST_LOGIN"), me.login)
-            val granted = me.permissions.any { it in Area.MANAGEMENT.permissions }
-            assertFalse(granted, "o servidor deu gestão ao Recepcionista")
+            // As permissões de Gestão do modelo RECEPTIONIST (iguais em c942a356df5f e db424c51c752) são só estas
+            // quatro, de leitura e de pick-up; qualquer outra (iam.*, *.manage...) é gestão dada ao Recepcionista.
+            val granted = me.permissions.filter { it in Area.MANAGEMENT.permissions }.toSet()
+            assertEquals(
+                setOf(
+                    "fnrh.domains.read",
+                    "fnrh.submissions.read",
+                    "printing.jobs.read",
+                    "reservations.blocks.pickup",
+                ),
+                granted,
+                "o servidor deu gestão ao Recepcionista",
+            )
 
             loadedShell(connection) { state ->
                 assertNull(state.error)
                 assertEquals(
-                    listOf(Area.RECEPTION, Area.RESERVATIONS, Area.ACCOUNTS, Area.GUESTS, Area.HOUSEKEEPING),
+                    listOf(
+                        Area.RECEPTION,
+                        Area.RESERVATIONS,
+                        Area.ACCOUNTS,
+                        Area.GUESTS,
+                        Area.HOUSEKEEPING,
+                        Area.END_OF_DAY,
+                        Area.MAINTENANCE,
+                        Area.REPORTS,
+                        Area.MANAGEMENT,
+                    ),
                     state.areas.map { it.first },
                 )
-                onNodeWithText("Gestão (em breve)").assertDoesNotExist()
-                onNodeWithText("Gestão").assertDoesNotExist()
+                // Nem Checklists nem Escala (do administrador) e nenhuma área "em breve".
+                onNodeWithText("Checklists").assertDoesNotExist()
+                onNodeWithText("Escala").assertDoesNotExist()
+                assertTrue(state.areas.all { it.second }, "toda área do Recepcionista tem tela")
                 assertEquals(me.name, state.userName)
             }
         }
@@ -327,7 +350,7 @@ class LiveServerAtaqueCheck {
                 onNodeWithText(expectedHotel).assertExists()
                 onNodeWithText("Data operacional: ${DateInput.format(date)}").assertExists()
                 // Independente do IMPLEMENTED_AREAS de produção: Recepção, Reservas, Contas, Hóspedes,
-                // Governança, Checklists, Escala e Fechamento do dia.
+                // Governança, Checklists, Escala, Fechamento do dia, Manutenção, Relatórios e Gestão (M7).
                 val ready =
                     setOf(
                         Area.RECEPTION,
@@ -338,6 +361,9 @@ class LiveServerAtaqueCheck {
                         Area.CHECKLISTS,
                         Area.SCHEDULE,
                         Area.END_OF_DAY,
+                        Area.MAINTENANCE,
+                        Area.REPORTS,
+                        Area.MANAGEMENT,
                     )
                 assertEquals(Area.entries.map { it to (it in ready) }, state.areas)
                 (Area.entries - ready).forEach { onNodeWithText("${it.label} (em breve)").assertExists() }
@@ -370,8 +396,17 @@ class LiveServerAtaqueCheck {
             val connection = checkNotNull(controller.connection)
             loadedShell(connection) { state ->
                 assertNull(state.error)
-                assertFalse(Area.MANAGEMENT in state.areas.map { it.first }, "áreas do administrador vazaram")
-                assertEquals(env("ZENY_LIVE_RECEPTIONIST_LOGIN"), runBlocking { connection.me() }.login)
+                val me = runBlocking { connection.me() }
+                assertEquals(env("ZENY_LIVE_RECEPTIONIST_LOGIN"), me.login)
+                // As áreas são exatamente as das permissões do Recepcionista (a Gestão dele vem só de leituras):
+                // Checklists e Escala, que o administrador via, não podem ficar.
+                assertEquals(
+                    Area.entries.filter { area -> area.permissions.any { it in me.permissions } },
+                    state.areas.map { it.first },
+                    "áreas do administrador vazaram",
+                )
+                assertFalse(Area.CHECKLISTS in state.areas.map { it.first }, "áreas do administrador vazaram")
+                assertFalse(Area.SCHEDULE in state.areas.map { it.first }, "áreas do administrador vazaram")
             }
         }
 }
