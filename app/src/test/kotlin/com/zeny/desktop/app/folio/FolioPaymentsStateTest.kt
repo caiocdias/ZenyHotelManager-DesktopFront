@@ -69,6 +69,7 @@ class FolioPaymentsStateTest {
             assertNull(card.refunded)
             assertFalse(card.deposit)
             assertFalse("1234" in card.toString(), "o toString não mostra o cartão")
+            assertFalse("RECEPCAO_01" in card.copy(cardSale = "Smart POS · RECEPCAO_01").toString(), "nem a venda")
             assertTrue(cash.deposit)
             assertEquals("Dinheiro", cash.method)
             assertNull(cash.card)

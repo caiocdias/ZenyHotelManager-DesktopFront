@@ -426,7 +426,7 @@ interface ServerConnection : AutoCloseable {
     /** O roteamento da conta (regras e a conta da empresa); `null` quando a conexão não o oferece. */
     fun routingSource(): RoutingSource? = null
 
-    /** Os pedidos de recebimento Pix da conta; `null` quando a conexão não os oferece. */
+    /** Os pedidos de recebimento (Pix e cartão) da conta; `null` quando a conexão não os oferece. */
     fun receiptRequestSource(): ReceiptRequestSource? = null
 
     /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
@@ -1338,7 +1338,7 @@ class CoreConnection(
             ): ReceiptRequest = core.receiptRequests.allocate(folioId, id, intent)
         }
 
-    /** Os pedidos de recebimento Pix da conta sobre `core.receiptRequests`. */
+    /** Os pedidos de recebimento (Pix e cartão) da conta sobre `core.receiptRequests`. */
     override fun receiptRequestSource(): ReceiptRequestSource = receiptRequests
 
     private val guests =

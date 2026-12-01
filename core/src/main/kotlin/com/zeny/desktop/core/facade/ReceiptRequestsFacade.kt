@@ -69,7 +69,10 @@ data class CardReceiptInput(
     val method: CardMethod,
     val terminal: String,
     val deposit: Boolean = false,
-)
+) {
+    // O terminal é dado da tela (ADR 0017): o toString não o mostra.
+    override fun toString(): String = "CardReceiptInput(method=$method, amount=$amount, deposit=$deposit)"
+}
 
 /** O que o pedido de cartão tem de errado; a tela escolhe o texto. */
 enum class CardReceiptProblem { AMOUNT, TERMINAL }

@@ -80,7 +80,7 @@ class LiveSmartPosCheck {
             val payments = checkNotNull(connection.paymentSource()) { "a conexão não tem pagamentos" }
             val terminals = runBlocking { receipts.cardTerminals() }
             assertTrue(TERMINAL in terminals, "o servidor devia listar $TERMINAL; lista: $terminals")
-            println("$LIVE_TAG: terminais listados: $terminals")
+            println("$LIVE_TAG: ${terminals.size} terminais listados; $TERMINAL na lista: ${TERMINAL in terminals}")
             val folioId = prepare(connection)
 
             val amount = randomAmount()
@@ -104,7 +104,7 @@ class LiveSmartPosCheck {
             assertEquals("PROVIDER_CONFIRMED", (card.verification as? Option.Some)?.value, "a verificação")
             val sale = assertNotNull(CardText.sale(card))
             assertTrue("confirmado pelo provedor" in sale, "a linha da venda devia dizer isso: $sale")
-            println("$LIVE_TAG: o pagamento está na conta ($sale)")
+            println("$LIVE_TAG: o pagamento está na conta (confirmado pelo provedor)")
         } finally {
             close(connection)
         }

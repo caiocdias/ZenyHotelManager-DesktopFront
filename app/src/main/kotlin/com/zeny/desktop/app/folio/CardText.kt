@@ -10,7 +10,10 @@ import de.quati.kotlin.util.Option
 internal data class CardSituation(
     val text: String,
     val canAskAgain: Boolean,
-)
+) {
+    // O texto leva o terminal (ADR 0017): o toString não o mostra.
+    override fun toString(): String = "CardSituation(canAskAgain=$canAskAgain)"
+}
 
 /**
  * Os textos do cartão do servidor (ADR 0017: só o que a tela mostra, nunca em log): o modo, a verificação e a linha

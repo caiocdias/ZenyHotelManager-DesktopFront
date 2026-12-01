@@ -76,6 +76,7 @@ class CardRequestState(
     private var closed = false
     private var generation = 0
     private var pollJob: Job? = null
+    private var terminalsJob: Job? = null
     private var recordedReported = false
     private var amountText by mutableStateOf("")
     private var depositValue by mutableStateOf(false)
@@ -143,10 +144,6 @@ class CardRequestState(
     /** O rótulo da verificação da venda, quando o servidor a manda. */
     val verificationText: String?
         get() = shown()?.card?.verification?.let(CardText::verification)
-
-    init {
-        if (terminals.size == 1) terminalValue = terminals.single()
-    }
 
     override fun confirm() {
         if (!canConfirm) return
@@ -239,22 +236,26 @@ class CardRequestState(
     /** Relê a lista de terminais; a falha mantém a lista. A escolha antiga some: o usuário escolhe outra. */
     private fun rereadTerminals() {
         terminalValue = null
-        ownScope.launch {
-            val read =
-                try {
-                    source.cardTerminals()
-                } catch (
-                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
-                ) {
-                    currentCoroutineContext().ensureActive()
-                    null
-                }
-            currentCoroutineContext().ensureActive()
-            if (closed || read == null) return@launch
-            terminals = read
-            terminalValue = read.singleOrNull()
-            onTerminalsRead(read)
-        }
+        // Uma leitura por vez: a anterior (que pode chegar depois) é cancelada e descartada.
+        terminalsJob?.cancel()
+        terminalsJob =
+            ownScope.launch {
+                val read =
+                    try {
+                        source.cardTerminals()
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                    ) {
+                        currentCoroutineContext().ensureActive()
+                        null
+                    }
+                currentCoroutineContext().ensureActive()
+                if (closed || read == null) return@launch
+                terminals = read
+                // Só preenche se o usuário não escolheu nada nesse meio tempo.
+                if (terminalValue == null) terminalValue = read.singleOrNull()
+                onTerminalsRead(read)
+            }
     }
 
     /** Relê o pedido a cada intervalo, uma leitura por vez, até um estado final, o fechamento ou "Pedir de novo". */

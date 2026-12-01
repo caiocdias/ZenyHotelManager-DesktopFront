@@ -305,6 +305,36 @@ class CardRequestStateTest {
         }
 
     @Test
+    fun aLateTerminalListIsDiscardedAndNeverReplacesTheUsersChoice() =
+        runTest {
+            val source = FakeReceiptRequestSource()
+            source.requestCard = { _, _ -> throw problem("CARD_TERMINAL_UNKNOWN", 400) }
+            val late = LateAnswer<List<String>>()
+            source.terminals = { late.await() }
+            val state = requested(source)
+            assertNull(state.terminal)
+
+            state.terminal = "RECEPCAO_02"
+            late.answer(listOf("RECEPCAO_03"))
+            runCurrent()
+            assertEquals("RECEPCAO_02", state.terminal, "a escolha do usuário vale mais que a lista única")
+
+            val second = FakeReceiptRequestSource()
+            second.requestCard = { _, _ -> throw problem("CARD_TERMINAL_UNKNOWN", 400) }
+            val first = LateAnswer<List<String>>()
+            second.terminals = { first.await() }
+            val other = requested(second)
+            second.terminals = { listOf("RECEPCAO_02") }
+            other.terminal = "RECEPCAO_01"
+            other.confirm()
+            runCurrent()
+            first.answer(listOf("VELHO"))
+            runCurrent()
+            assertEquals(listOf("RECEPCAO_02"), other.terminals, "a leitura mais antiga é descartada")
+            assertEquals("RECEPCAO_02", other.terminal)
+        }
+
+    @Test
     fun otherErrorsUseTheCatalogWithoutTheRawCode() =
         runTest {
             val source = FakeReceiptRequestSource()
