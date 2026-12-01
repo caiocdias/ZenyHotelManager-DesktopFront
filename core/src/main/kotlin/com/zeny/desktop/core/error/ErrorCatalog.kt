@@ -513,7 +513,7 @@ object ErrorCatalog {
                 "Este pedido de recebimento é da maquininha integrada e não aceita este tipo de reporte.",
             "REFUND_REQUEST_NOT_FOUND" to "O pedido de devolução não foi encontrado.",
             "REFUND_REQUEST_NOT_INTEGRATED" to
-                "Este pagamento não entrou por um provedor integrado. Use \"Reembolsar\" para a devolução manual.",
+                "Este pagamento não entrou por um provedor integrado; use “Reembolsar” para a devolução manual.",
             "REFUND_REQUEST_NOT_UNALLOCATED" to "Este pedido de devolução já foi lançado em uma conta.",
             "RESERVATION_CARD_TOKEN_NOT_ALLOWED" to "Esta reserva não aceita guardar cartão na situação atual.",
             "UNKNOWN_PAYMENT" to "O pagamento informado não existe ou não foi feito por um provedor.",
