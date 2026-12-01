@@ -29,7 +29,7 @@ class EndOfDayRefundParsingAttackTest {
 
     private fun withRefunds(refunds: String?) =
         """{"folios":[],"cashierShifts":[],"fnrhSubmissions":[],"receiptRequests":[]""" +
-            (refunds?.let { ""","refundRequests":$it""" } ?: "") + "}"
+            refunds?.let { ""","refundRequests":$it""" }.orEmpty() + "}"
 
     private val refundItem =
         """{"refundRequestId":"0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a09","folioId":"0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01",

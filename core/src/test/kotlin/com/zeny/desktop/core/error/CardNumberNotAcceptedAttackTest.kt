@@ -39,7 +39,7 @@ class CardNumberNotAcceptedAttackTest {
     fun problemExposesNoNumberInToStringOrExceptionMessage() {
         val error = ProblemMapper.fromBody(400, body("4111111111111111", "4111 1111 1111 1111"))
         assertFalse(error.toString().contains("4111"), error.toString())
-        assertFalse((error.message ?: "").contains("4111"))
+        assertFalse(error.message.orEmpty().contains("4111"))
     }
 
     @Test
