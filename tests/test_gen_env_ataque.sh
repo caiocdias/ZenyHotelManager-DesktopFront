@@ -10,7 +10,8 @@ trap 'chmod -R u+rwx "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
 
 GEN="$ROOT/tools/server-env/gen-env.sh"
 EX="$ROOT/tools/server-env/.env.example"
-SECRETS=(ZENY_ENCRYPTION_KEYS ZENY_JWT_KEYS ZENY_ADMIN_PASSWORD ZENY_STORAGE_ROOT_PASSWORD ZENY_STORAGE_SECRET_KEY)
+SECRETS=(ZENY_ENCRYPTION_KEYS ZENY_JWT_KEYS ZENY_ADMIN_PASSWORD ZENY_STORAGE_ROOT_PASSWORD ZENY_STORAGE_SECRET_KEY
+  ZENY_DB_ADMIN_PASSWORD ZENY_BACKUP_CIPHER_PASS ZENY_BACKUP_S3_SECRET_KEY ZENY_BACKUP_TARGET_ROOT_PASSWORD ZENY_STORAGE_MIRROR_SECRET_KEY)
 
 val() { awk -v k="$2" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2) } END { print v }' "$1"; }
 others() {
@@ -258,6 +259,17 @@ done
 # dentro da mesma execução, os segredos não se repetem
 f="${runs[0]}"
 assert_eq "3" "$( (val "$f" ZENY_ADMIN_PASSWORD; val "$f" ZENY_STORAGE_ROOT_PASSWORD; val "$f" ZENY_STORAGE_SECRET_KEY) | sort -u | wc -l)" "três senhas distintas na mesma execução"
+# pin novo: as oito senhas e chaves de segredo (sem os pares de chaves) são todas distintas e não vazias
+# na mesma execução, e nenhuma é o placeholder do modelo
+pw=()
+for k in ZENY_ADMIN_PASSWORD ZENY_STORAGE_ROOT_PASSWORD ZENY_STORAGE_SECRET_KEY ZENY_DB_ADMIN_PASSWORD \
+  ZENY_BACKUP_CIPHER_PASS ZENY_BACKUP_S3_SECRET_KEY ZENY_BACKUP_TARGET_ROOT_PASSWORD ZENY_STORAGE_MIRROR_SECRET_KEY; do
+  v="$(val "$f" "$k")"
+  [[ ${#v} -ge 16 ]] || _assert_fail "$k tem menos de 16 caracteres no env gerado" "comprimento ${#v}"
+  [[ "$v" != "$(val "$EX" "$k")" || -z "$(val "$EX" "$k")" ]] || _assert_fail "$k igual ao do modelo"
+  pw+=("$v")
+done
+assert_eq "8" "$(printf '%s\n' "${pw[@]}" | sort -u | wc -l)" "oito segredos distintos na mesma execução"
 assert_eq "$(others "$EX")" "$(others "$f")" "demais linhas iguais ao modelo"
 
 # ---------- 6. sinais: temporário removido ----------
