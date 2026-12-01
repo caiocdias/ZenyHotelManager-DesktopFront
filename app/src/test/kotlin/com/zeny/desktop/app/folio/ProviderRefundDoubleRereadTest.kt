@@ -32,7 +32,7 @@ private val PIX_ZERO = Uuid.parse("70000000-0000-0000-0000-0000000000d4")
  * método do pagamento, o reembolsável e a página do pedido) precisa bastar para tirar ou dar o botão.
  */
 @OptIn(ExperimentalTestApi::class)
-class ProviderRefundDoubleRereadRedTest {
+class ProviderRefundDoubleRereadTest {
     private fun payments() =
         FakePaymentSource().apply {
             payments = {
@@ -136,7 +136,13 @@ class ProviderRefundDoubleRereadRedTest {
                         sent = true
                         refundRequestOf(paymentId = PIX_A.toString(), status = "RECORDED")
                     }
-                    list = { if (sent) listOf(refundRequestOf(paymentId = PIX_A.toString(), status = "RECORDED")) else emptyList() }
+                    list = {
+                        if (sent) {
+                            listOf(refundRequestOf(paymentId = PIX_A.toString(), status = "RECORDED"))
+                        } else {
+                            emptyList()
+                        }
+                    }
                 }
             accounts(receipts(listOf(linked(PIX_A, "PIX"))), folios, refunds)
             val before = folios.folioCalls.size
