@@ -18,6 +18,10 @@ class RefundRequestTextTest {
     fun failureUsesTheCatalogOrTheGenericText() {
         assertEquals("A conta já está fechada.", RefundRequestText.failure("FOLIO_CLOSED"))
         assertEquals("O provedor recusou a devolução.", RefundRequestText.failure("NAO_EXISTE_NO_CATALOGO"))
+        assertEquals(
+            "O provedor não realizou a devolução, e o valor voltou ao reembolsável.",
+            RefundRequestText.failure("PROVIDER_NOT_DONE"),
+        )
         assertNull(RefundRequestText.failure(null))
     }
 }

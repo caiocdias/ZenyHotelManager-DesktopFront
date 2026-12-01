@@ -271,7 +271,7 @@ class ProviderRefundStateTest {
             runCurrent()
 
             assertEquals(
-                "O provedor de cartão não está configurado para devolver este pagamento.",
+                "O provedor de pagamento não está configurado para devolver este pagamento.",
                 state.result,
             )
             assertEquals(1, changes)
@@ -323,6 +323,7 @@ class ProviderRefundStateTest {
             ).forEach { code ->
                 val source = FakeRefundRequestSource().apply { request = { _, _ -> throw refusal(code) } }
                 val state = state(source)
+                state.amount = "50,00"
                 state.send()
                 runCurrent()
                 val expected =
@@ -330,8 +331,11 @@ class ProviderRefundStateTest {
                         .message(code)
                 assertEquals(expected, state.message, code)
                 assertFalse(state.message.orEmpty().contains(code))
-                assertEquals("R$ 80,00", state.amount)
+                advanceTimeBy(60_000)
+                runCurrent()
+                assertEquals("50,00", state.amount, "o valor digitado fica: $code")
                 assertEquals(REASON, state.reason)
+                assertEquals(1, source.requestCalls.size, "nada é reenviado: $code")
             }
         }
 

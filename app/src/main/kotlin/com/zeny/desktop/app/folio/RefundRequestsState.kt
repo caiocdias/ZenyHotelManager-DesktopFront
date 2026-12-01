@@ -33,7 +33,7 @@ data class RefundRequestRow(
 
 /**
  * A seção "Pedidos de devolução" da conta [folioId]: lê todos os pedidos pela porta e os mostra com a situação; só um
- * `UNALLOCATED`, com a permissão de receber, tem "Alocar" ([allocate]). Uma `Idempotency-Key` por pedido (o
+ * `UNALLOCATED`, com `billing.payments.refund`, tem "Alocar" ([allocate]). Uma `Idempotency-Key` por pedido (o
  * `FolioWrite`), a mesma no reenvio depois de erro de rede, e um duplo clique manda uma requisição só. A recusa
  * definitiva mostra o texto do catálogo e relê a lista; o sucesso relê a lista e a conta.
  *
@@ -56,6 +56,7 @@ class RefundRequestsState(
     private val seen = mutableMapOf<String, String>()
     private var firstReadDone = false
     private var closed = false
+    private var quietNextRead = false
     private var generation = 0
     private var activeId by mutableStateOf<String?>(null)
 
@@ -107,6 +108,14 @@ class RefundRequestsState(
         }
     }
 
+    /**
+     * A próxima leitura que terminar não avisa a conta do que mostrar: quem chama já vai reler a conta e a lista (o
+     * diálogo "Devolver pelo provedor" que viu o pedido `RECORDED`).
+     */
+    fun skipNextFolioNotice() {
+        quietNextRead = true
+    }
+
     fun openShift() {
         if (offersOpenShift) openShiftShortcut?.invoke()
     }
@@ -149,7 +158,9 @@ class RefundRequestsState(
         val wasRead = firstReadDone
         firstReadDone = true
         requests.forEach { seen[it.id] = it.status }
-        if (wasRead && becameRecorded) onFolioChanged()
+        val quiet = quietNextRead
+        quietNextRead = false
+        if (wasRead && becameRecorded && !quiet) onFolioChanged()
     }
 
     private fun rowOf(request: RefundRequest): RefundRequestRow {

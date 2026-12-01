@@ -506,8 +506,9 @@ object ErrorCatalog {
             "PAYMENT_CARD_TOKEN_INVALID" to "Os dados do cartão guardado estão inválidos ou o cartão está vencido.",
             "PAYMENT_INTENT_INVALID" to "O pedido de pagamento na maquininha está inválido. Confira o valor e o prazo.",
             "PAYMENT_REFUND_PROVIDER_NOT_CONFIGURED" to
-                "O provedor de cartão não está configurado para devolver este pagamento.",
+                "O provedor de pagamento não está configurado para devolver este pagamento.",
             "PAYMENT_TEF_NOT_ENABLED" to "A cobrança pela maquininha não está habilitada para este hotel.",
+            "PROVIDER_NOT_DONE" to "O provedor não realizou a devolução, e o valor voltou ao reembolsável.",
             "RECEIPT_REQUEST_NOT_CARD" to "Este pedido de recebimento não é de cartão.",
             "RECEIPT_REQUEST_NOT_TEF" to
                 "Este pedido de recebimento é da maquininha integrada e não aceita este tipo de reporte.",

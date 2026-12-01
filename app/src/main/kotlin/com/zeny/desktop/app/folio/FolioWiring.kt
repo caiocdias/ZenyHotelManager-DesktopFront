@@ -35,7 +35,6 @@ class FolioWiring(
     val internalPdf: ((folioId: String, number: String) -> RegistrationCardState)?,
     val payments: PaymentSource? = null,
     val approveRefund: suspend (ApprovableAction<PaymentResponse>) -> ApiResponse<PaymentResponse>? = { null },
-    val approveProviderRefund: suspend (ApprovableAction<RefundRequest>) -> ApiResponse<RefundRequest>? = { null },
     val openShift: (() -> Unit)? = null,
     val corrections: FolioCorrectionSource? = null,
     val expiring: ExpiringPreAuthorizationSource? = null,
@@ -43,8 +42,9 @@ class FolioWiring(
     val approveReopen: suspend (ApprovableAction<FolioResponse>) -> ApiResponse<FolioResponse>? = { null },
     val routing: RoutingSource? = null,
     val receipts: ReceiptRequestSource? = null,
-    val refunds: RefundRequestSource? = null,
     val tef: TefDesk? = null,
+    val refunds: RefundRequestSource? = null,
+    val approveProviderRefund: suspend (ApprovableAction<RefundRequest>) -> ApiResponse<RefundRequest>? = { null },
 )
 
 /**

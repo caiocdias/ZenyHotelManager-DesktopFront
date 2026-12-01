@@ -761,10 +761,17 @@ class FolioState(
                 row,
                 wiring.approveProviderRefund,
                 shortcut,
-                ::rereadAfterWrite,
+                ::providerRefundSettled,
                 ::rereadAfterWrite,
                 { refundRequests?.reload() },
             )
+    }
+
+    /** O pedido do diálogo chegou a `RECORDED` ou `FAILED`: a conta é relida uma vez, e a seção não a relê de novo. */
+    private fun providerRefundSettled() {
+        if (closed) return
+        refundRequests?.skipNextFolioNotice()
+        rereadAfterWrite()
     }
 
     /** "Voltar" ou "Fechar" da devolução pelo provedor (e o atalho do turno); sem resultado conhecido, relê a conta. */
