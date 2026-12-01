@@ -272,6 +272,14 @@ class FolioState(
     var pix by mutableStateOf<PixRequestState?>(null)
         private set
 
+    /** O diálogo "Cartão no terminal" aberto. */
+    var card by mutableStateOf<CardRequestState?>(null)
+        private set
+
+    /** Os apelidos dos terminais Smart POS que o servidor lista; lidos ao abrir a conta (falha = vazia). */
+    var cardTerminals by mutableStateOf<List<String>>(emptyList())
+        private set
+
     /** O diálogo "Roteamento" aberto. */
     var routing by mutableStateOf<RoutingState?>(null)
         private set
@@ -344,7 +352,7 @@ class FolioState(
     private val ownDialogOpen: Boolean
         get() =
             posting != null || reversal != null || payment != null || refund != null || account != null ||
-                reopen != null || routing != null || pix != null
+                reopen != null || routing != null || pix != null || card != null
 
     private val dialogOpen: Boolean
         get() = ownDialogOpen || preAuthorizations?.dialogOpen == true || corrections?.dialogOpen == true
@@ -364,6 +372,9 @@ class FolioState(
     /** "Pedir Pix": com a porta dos pedidos, `billing.payments.receive` e a conta aberta. */
     val canRequestPix: Boolean
         get() = !closed && RECEIVE in wiring.permissions && wiring.receipts != null && view?.closed == false
+
+    /** "Cartão no terminal": como "Pedir Pix", e só com algum terminal na lista do servidor. */
+    val canRequestCard: Boolean get() = canRequestPix && cardTerminals.isNotEmpty()
 
     /** "Reembolsar" na linha: um recebimento com reembolsável, com uma das duas permissões e a conta aberta. */
     fun canRefund(row: PaymentRow): Boolean = !closed && canRefundAny && view?.closed == false && row.refundable != null
@@ -389,7 +400,29 @@ class FolioState(
     val canOpenGuestPdf: Boolean get() = wiring.guestPdf != null
     val canOpenInternalPdf: Boolean get() = wiring.internalPdf != null
 
-    fun start() = reload()
+    fun start() {
+        reload()
+        readCardTerminals()
+    }
+
+    /** A lista de terminais, uma vez; a falha (rede, `403`) deixa a lista vazia, sem erro na conta. */
+    private fun readCardTerminals() {
+        val receipts = wiring.receipts
+        if (receipts == null || RECEIVE !in wiring.permissions) return
+        ownScope.launch {
+            val read =
+                try {
+                    receipts.cardTerminals()
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    emptyList()
+                }
+            currentCoroutineContext().ensureActive()
+            cardTerminals = read
+        }
+    }
 
     /** Relê a conta, os lançamentos, os pagamentos e as cauções; a leitura anterior em voo é descartada. */
     fun reload() {
@@ -572,6 +605,35 @@ class FolioState(
         if (form.unconfirmed) rereadAfterWrite()
     }
 
+    /** Abre "Cartão no terminal"; com outro diálogo aberto, nada. */
+    fun startCard() {
+        val source = wiring.receipts
+        if (!canRequestCard || dialogOpen || source == null) return
+        notice = null
+        val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishCard, open) } }
+        card =
+            CardRequestState(
+                source,
+                ownScope,
+                folioId,
+                cardTerminals,
+                shortcut,
+                ::rereadAfterWrite,
+                ::rereadAfterWrite,
+                { receiptRequests?.reload() },
+                { cardTerminals = it },
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Cartão no terminal" (e o atalho do turno); sem resultado conhecido, relê a conta. */
+    fun finishCard() {
+        val form = card ?: return
+        if (form.busy) return
+        form.close()
+        card = null
+        if (form.unconfirmed) rereadAfterWrite()
+    }
+
     /** Abre "Reembolsar" para o recebimento [row], com o reembolsável sugerido; com outro diálogo aberto, nada. */
     fun startRefund(row: PaymentRow) {
         val source = wiring.payments
@@ -666,6 +728,7 @@ class FolioState(
         payment?.close()
         refund?.close()
         pix?.close()
+        card?.close()
         preAuthorizations?.close()
         receiptRequests?.close()
         corrections?.close()

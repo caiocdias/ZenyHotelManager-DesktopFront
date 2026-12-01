@@ -244,6 +244,7 @@ private fun OpenDialogs(state: FolioState) {
     state.payment?.let { PaymentDialog(it, onLeave = state::finishPayment) }
     state.refund?.let { RefundDialog(it, onLeave = state::finishRefund) }
     state.pix?.let { PixDialog(it, onLeave = state::finishPix) }
+    state.card?.let { CardDialog(it, onLeave = state::finishCard) }
     state.preAuthorizations?.let { PreAuthorizationDialogs(it) }
     state.corrections?.let { CorrectionDialogs(it) }
     state.account?.let { FolioAccountDialog(it, onLeave = state::dismissAccount) }
@@ -407,6 +408,11 @@ private fun Payments(state: FolioState) {
     }
     if (state.canRequestPix) {
         OutlinedButton(onClick = state::startPix, modifier = Modifier.testTag("request-pix")) { Text(PixText.TITLE) }
+    }
+    if (state.canRequestCard) {
+        OutlinedButton(onClick = state::startCard, modifier = Modifier.testTag("request-card")) {
+            Text(CardText.TITLE)
+        }
     }
     state.paymentsError?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("payments-error"))
