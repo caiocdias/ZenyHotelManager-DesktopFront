@@ -127,6 +127,14 @@ Para acessar o servidor de outra máquina da rede (não é preciso nesta demo): 
 
 ## 3. Construir e subir o servidor
 
+Antes, apague do PowerShell a variável de perfis do Compose: uma variável de ambiente do processo vale mais que o `.env` e, se vier herdada, ligaria serviços de operação (backup, monitoramento) que esta demo não usa.
+
+```powershell
+$env:COMPOSE_PROFILES = $null
+```
+
+**Resultado esperado:** nenhuma saída; o prompt volta.
+
 Construa a imagem do servidor:
 
 ```powershell

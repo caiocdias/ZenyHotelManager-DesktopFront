@@ -117,7 +117,7 @@ require_current_env() {
     [[ -n "$(env_get "$key")" ]] || missing+=("$key")
   done
   ((${#missing[@]} == 0)) && return 0
-  die 2 "o arquivo de ambiente $(env_file) é de um pin anterior (faltam: ${missing[*]}). Rode o gen-env.sh de novo: tools/server-env/gen-env.sh --force $(env_file) (as senhas mudam: derrube o ambiente antes, com tools/server-env/down.sh -v)"
+  die 2 "o arquivo de ambiente $(env_file) é de um pin anterior (faltam: ${missing[*]}). Derrube o ambiente antes, com tools/server-env/down.sh -v (as senhas mudam e os volumes antigos não abrem com as novas), e só depois rode o gen-env.sh de novo: tools/server-env/gen-env.sh --force $(env_file)"
 }
 
 # compose ARGS... : docker compose do projeto zeny-front sobre a árvore do commit fixado.

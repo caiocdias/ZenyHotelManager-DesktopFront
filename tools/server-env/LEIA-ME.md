@@ -40,6 +40,14 @@ O endereço `http://localhost:8088` serve para o app nesta máquina. Para acessa
 
 Guarde uma cópia do `.env` fora da pasta do pacote: a chave de cifragem e a senha root do MinIO valem enquanto o volume existir, e perdê-las inutiliza os dados.
 
+Antes, apague do PowerShell a variável de perfis do Compose: uma variável de ambiente do processo vale mais que o `.env` e, se vier herdada, ligaria serviços de operação (backup, monitoramento) que esta demo não usa.
+
+```powershell
+$env:COMPOSE_PROFILES = $null
+```
+
+**Resultado esperado:** nenhuma saída; o prompt volta.
+
 Construa as imagens (`zeny-hotel-manager` e `zeny-postgres`, a partir de `server\`) e suba o servidor:
 
 ```powershell
