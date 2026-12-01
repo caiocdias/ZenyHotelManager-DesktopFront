@@ -87,6 +87,9 @@ A build de 29/11 (tag `inauguracao-2026-12-03-base`) não tinha as telas abaixo.
 | Gestão → Impressão (Agentes, Impressoras e Fila), com o login de administrador | Cadastre um agente e uma impressora para ele; na ficha de registro da seção 7, use **Enviar à impressora do hotel** | O token do agente aparece uma única vez, com "copiar", e some ao fechar o diálogo; sem o agente de impressão instalado na rede do hotel, o job fica pendente na Fila. Desative o agente e a impressora de ensaio no fim |
 | Gestão → Pagamentos (Configuração, Status e Pedidos ao provedor) | Só confira a tela; não grave credencial de provedor sem um contrato com ele | O segredo do cliente nunca reaparece em claro, e o segredo do webhook aparece uma única vez, ao ser gerado. **Esta tela tem revisão humana pendente (M7 E14): confira-a antes de implantar** |
 | Conta da hospedagem → **Pedir Pix** | Peça um Pix na conta do hóspede da seção 7 | Sem provedor de pagamento configurado na VPS, aparece a recusa em português e nada muda na conta. Receba o Pix como pagamento manual, como na seção 9 |
+| Conta da hospedagem → recebimento manual (M0 E06, servidor em `db424c51c752`) | Num recebimento manual, escreva na observação um texto que pareça um número de cartão (por exemplo, `4111 1111 1111 1111`) | Aparece a recusa em português dizendo que o sistema não aceita número de cartão, sem repetir o número, e nada é gravado. Apague o texto e grave de novo |
+
+A M0 E06 entrou na tag em 2026-12-01 e fixa o front no servidor `db424c51c752`: a VPS precisa rodar esse servidor ou um posterior (a build da tag `inauguracao-2026-12-03` do servidor já o contém). Com um servidor anterior, a tela de pendências do fechamento mostra a falha de resposta incompatível.
 
 ## 5. Mapa de UHs ao vivo
 
