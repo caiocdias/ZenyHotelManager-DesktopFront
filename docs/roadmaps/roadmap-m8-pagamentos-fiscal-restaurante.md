@@ -199,7 +199,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #pendente | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
+| E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #em-andamento | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
 | E03 | Cartão no terminal TEF | #pendente | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
 | E04 | Devolução Pix pelo provedor | #pendente | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
 | E05 | Garantia com cartão na reserva: lista e remoção | #pendente | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
@@ -317,7 +317,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E02 — Cartão no terminal Smart POS e o cartão nos pagamentos — #pendente
+## E02 — Cartão no terminal Smart POS e o cartão nos pagamentos — #em-andamento
 
 **Objetivo:** na conta da hospedagem, a recepção pede um recebimento por cartão de crédito ou de débito num terminal Smart POS do adquirente, escolhido na lista do servidor. A tela acompanha a situação até o servidor registrar o pagamento, ou mostra a recusa, o vencimento e a retenção para conferência como o contrato manda. Os pagamentos e a captura da caução passam a mostrar os dados do cartão quando o servidor os manda.
 
