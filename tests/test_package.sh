@@ -76,6 +76,9 @@ assert_contains "$leia" "zeny-front-acoes run --rm fake-psp-acao" "LEIA-ME do pa
 for acao in listar aprovar recusar; do
   assert_contains "$leia" "fake-psp-acao $acao" "LEIA-ME do pacote traz a ação $acao"
 done
+assert_contains "$leia" "o contêiner \`fake-psp\` reiniciar" "LEIA-ME do pacote diz o que acontece quando o mock reinicia"
+assert_contains "$leia" "a devolução pendente é recusada pelo servidor" "LEIA-ME do pacote diz que a devolução é recusada"
+assert_contains "$leia" "1000 pedidos" "LEIA-ME do pacote diz o teto do diário do mock"
 assert_contains "$leia" "ADR 0018" "LEIA-ME do pacote diz que o provedor falso é só de demonstração"
 
 # --- nenhum .env ---
