@@ -43,6 +43,17 @@ for texto in zeny.tef.simulator 'tef[._-]simulator'; do
 done
 assert_eq "" "$(grep -il 'zeny.tef.simulator' "$pkg/Zeny.cmd" "$pkg/LEIA-ME.md")" "Zeny.cmd e LEIA-ME.md não ligam o simulador"
 
+# As variáveis que toda JVM lê (JAVA_TOOL_OPTIONS, JDK_JAVA_OPTIONS e _JAVA_OPTIONS) passariam
+# -Dzeny.tef.simulator=true ao app: o Zeny.cmd do pacote as zera antes do start.
+cmd_text="$(tr -d '\r' <"$pkg/Zeny.cmd")"
+start_line="$(grep -n '^start ' <<<"$cmd_text" | head -1 | cut -d: -f1)"
+for var in JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS; do
+  set_line="$(grep -nxF "set \"$var=\"" <<<"$cmd_text" | head -1 | cut -d: -f1)"
+  if [[ -z "$set_line" || -z "$start_line" ]] || ((set_line >= start_line)); then
+    _assert_fail "o Zeny.cmd do pacote zera $var antes de abrir o app"
+  fi
+done
+
 # A origem do pacote de produção também não cita o simulador.
 achados="$(grep -ril -e 'zeny.tef.simulator' -e 'tef[._-]simulator' "$ROOT/tools/prod-package" 2>/dev/null)"
 assert_eq "" "$achados" "tools/prod-package/ não cita o simulador"
