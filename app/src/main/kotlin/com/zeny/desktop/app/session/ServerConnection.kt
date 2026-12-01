@@ -80,6 +80,7 @@ import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.CaptureInput
+import com.zeny.desktop.core.facade.CardReceiptInput
 import com.zeny.desktop.core.facade.CashCount
 import com.zeny.desktop.core.facade.CashMovementType
 import com.zeny.desktop.core.facade.CashPointInput
@@ -1310,6 +1311,14 @@ class CoreConnection(
                 input: ReceiptRequestInput,
                 intent: Intent,
             ): ReceiptRequest = core.receiptRequests.request(folioId, input, intent)
+
+            override suspend fun cardTerminals(): List<String> = core.receiptRequests.cardTerminals()
+
+            override suspend fun requestCard(
+                folioId: String,
+                input: CardReceiptInput,
+                intent: Intent,
+            ): ReceiptRequest = core.receiptRequests.requestCard(folioId, input, intent)
 
             override suspend fun page(
                 folioId: String,

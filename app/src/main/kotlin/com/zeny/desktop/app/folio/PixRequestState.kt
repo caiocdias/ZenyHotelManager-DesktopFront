@@ -45,8 +45,9 @@ private val FINAL_CHARGES = setOf("FAILED", "EXPIRED")
  * para ao fechar, com o pedido `RECORDED` ou `UNALLOCATED` ou com a cobrança `FAILED` ou `EXPIRED` (a `SUCCEEDED`
  * com o pedido ainda aguardando continua: o servidor registra depois); a que chega depois de fechar é descartada. Só
  * o pedido `RECORDED` chama [onRecorded] (a conta é relida): o front nunca muda o saldo por conta própria. O
- * `FOLIO_CLOSED` chama [onFolioClosed]. O [onListChanged] relê só a lista "Pedidos Pix" (com o pedido criado e com o
- * que chega a `UNALLOCATED`). O [readZone] é o fuso do hotel para a validade (`null`: a data UTC) e não lança.
+ * `FOLIO_CLOSED` chama [onFolioClosed]. O [onListChanged] relê só a lista "Pedidos de recebimento" (com o pedido
+ * criado e com o que chega a `UNALLOCATED`). O [readZone] é o fuso do hotel para a validade (`null`: a data UTC) e
+ * não lança.
  */
 @Suppress("LongParameterList", "TooManyFunctions") // a porta, a conta, o fuso e os dois avisos para o painel
 class PixRequestState(

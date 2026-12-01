@@ -1,6 +1,9 @@
 package com.zeny.desktop.app.folio
 
+import com.zeny.desktop.core.facade.CardMethod
+import com.zeny.desktop.core.facade.CardReceiptInput
 import com.zeny.desktop.core.facade.ReceiptRequest
+import com.zeny.desktop.core.facade.ReceiptRequestCard
 import com.zeny.desktop.core.facade.ReceiptRequestInput
 import com.zeny.desktop.core.facade.ReceiptRequestPage
 import com.zeny.desktop.core.facade.ReceiptRequestPix
@@ -35,6 +38,33 @@ fun receiptRequestOf(
     pix = ReceiptRequestPix("TX123", copyAndPaste, expiresAt, chargeStatus, requestStatus, held),
 )
 
+/** Um pedido de cartão no terminal (`CREDIT_CARD`; `card` no lugar do Pix), com o terminal do cartão programável. */
+@Suppress("LongParameterList") // fixture: cada campo que os testes variam, com padrão
+fun cardRequestOf(
+    id: String = PIX_REQUEST_ID,
+    amount: String = "150.00",
+    status: String = "AWAITING_PAYMENT",
+    method: String = "CREDIT_CARD",
+    mode: String = "SMART_POS",
+    chargeStatus: String = "PENDING",
+    terminalId: String? = "RECEPCAO_01",
+    acquirer: String? = "ADQUIRENTE_X",
+    verification: String? = null,
+    held: Boolean? = false,
+    requestStatus: String? = "PENDING",
+) = receiptRequestOf(id = id, amount = amount, status = status).copy(
+    method = method,
+    pix = null,
+    card = ReceiptRequestCard(mode, chargeStatus, held, requestStatus, terminalId, acquirer, verification),
+)
+
+/** Um pedido de cartão feito ao falso: a conta, a entrada e a `Intent` da tela. */
+data class CardRequestCall(
+    val folioId: String,
+    val input: CardReceiptInput,
+    val intent: Intent,
+)
+
 /** Uma escrita pedida ao falso: a conta, a entrada e a `Intent` da tela. */
 data class RequestCall(
     val folioId: String,
@@ -49,6 +79,15 @@ class FakeReceiptRequestSource : ReceiptRequestSource {
     val allocateCalls = mutableListOf<Pair<String, Intent>>()
     var inFlightReads = 0
     var maxInFlightReads = 0
+
+    val cardCalls = mutableListOf<CardRequestCall>()
+    val cardCallsByKey = mutableMapOf<String, Int>()
+    var cardTerminalCalls = 0
+
+    var terminals: suspend () -> List<String> = { emptyList() }
+    var requestCard: suspend (CardReceiptInput, Intent) -> ReceiptRequest = { input, _ ->
+        cardRequestOf(method = if (input.method == CardMethod.CREDIT) "CREDIT_CARD" else "DEBIT_CARD")
+    }
 
     var request: suspend (ReceiptRequestInput, Intent) -> ReceiptRequest = { _, _ -> receiptRequestOf() }
     var get: suspend (String) -> ReceiptRequest = { receiptRequestOf() }
@@ -65,6 +104,21 @@ class FakeReceiptRequestSource : ReceiptRequestSource {
     ): ReceiptRequest {
         requestCalls += RequestCall(folioId, input, intent)
         return request(input, intent)
+    }
+
+    override suspend fun cardTerminals(): List<String> {
+        cardTerminalCalls++
+        return terminals()
+    }
+
+    override suspend fun requestCard(
+        folioId: String,
+        input: CardReceiptInput,
+        intent: Intent,
+    ): ReceiptRequest {
+        cardCalls += CardRequestCall(folioId, input, intent)
+        cardCallsByKey.merge(intent.key, 1, Int::plus)
+        return requestCard(input, intent)
     }
 
     override suspend fun page(

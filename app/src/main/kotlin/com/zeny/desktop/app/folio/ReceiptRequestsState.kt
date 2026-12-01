@@ -19,8 +19,9 @@ private val REREAD_REFUSALS = setOf("RECEIPT_REQUEST_NOT_UNALLOCATED", "RECEIPT_
 
 /**
  * Um pedido de recebimento na tabela, na ordem do servidor; o [id] serve à alocação e nunca aparece. [status] e
- * [charge] são os rótulos (o código desconhecido vira "Outro (VALOR)"); [statusCode] é o valor do servidor. O copia e
- * cola não está aqui: a lista nunca o mostra.
+ * [method] e [charge] são os rótulos (o código desconhecido vira "Outro (VALOR)"); [statusCode] é o valor do servidor.
+ * [terminal] é o apelido do terminal do cartão. O copia e cola e o terminal não vão ao `toString()`: a lista nunca
+ * mostra o primeiro e o segundo só aparece na tela.
  */
 data class ReceiptRequestRow(
     val id: String,
@@ -28,6 +29,8 @@ data class ReceiptRequestRow(
     val deposit: Boolean,
     val statusCode: String,
     val status: String,
+    val method: String,
+    val terminal: String?,
     val charge: String?,
     val requestedAt: String,
     val confirmedAt: String?,
@@ -36,7 +39,8 @@ data class ReceiptRequestRow(
 }
 
 /**
- * A seção "Pedidos Pix" da conta [folioId], criada pelo `FolioState` com `billing.folios.read` e a porta dos pedidos.
+ * A seção "Pedidos de recebimento" (Pix e cartão) da conta [folioId], criada pelo `FolioState` com
+ * `billing.folios.read` e a porta dos pedidos.
  * Lê a página do [filter] (trocar de filtro limpa as linhas e o cursor e relê) e "Carregar mais" ([loadMore]) usa o
  * cursor do filtro atual; a leitura superada por outra é descartada. A falha da leitura só diz isso ([error]).
  *
@@ -220,10 +224,17 @@ class ReceiptRequestsState(
             deposit = request.deposit,
             statusCode = request.status,
             status = PixText.requestStatus(request.status),
-            charge = request.pix?.let { PixText.chargeStatus(it.chargeStatus) },
+            method = PixText.method(request.method),
+            terminal = request.card?.terminalId?.takeIf { it.isNotBlank() },
+            charge = chargeOf(request),
             requestedAt = FolioText.expiresAt(request.requestedAt, zone),
             confirmedAt = request.confirmedAt?.let { FolioText.expiresAt(it, zone) },
         )
+
+    private fun chargeOf(request: ReceiptRequest): String? {
+        val code = request.pix?.chargeStatus ?: request.card?.chargeStatus
+        return if (code == null) null else PixText.chargeStatus(code)
+    }
 
     override fun toString(): String = "ReceiptRequestsState(rows=${rows.size}, loading=$loading)"
 }

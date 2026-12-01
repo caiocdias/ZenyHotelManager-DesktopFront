@@ -20,7 +20,7 @@ internal object PixText {
     const val POLL_FAILED = "Não foi possível conferir o pedido agora. A tela tenta de novo em instantes."
     const val COPIED = "O copia e cola foi para a área de transferência."
 
-    const val LIST_FAILED = "Não foi possível ler os pedidos Pix."
+    const val LIST_FAILED = "Não foi possível ler os pedidos de recebimento."
     const val ALLOCATE_FOLIO_CLOSED = "A conta está encerrada. Reabra a conta (Reabrir conta) e aloque de novo."
     const val ALLOCATE_UNCONFIRMED =
         "Não foi possível confirmar a alocação. Aloque de novo sem mudar nada; " +
@@ -64,6 +64,6 @@ internal object PixText {
     /** A situação do envio da cobrança ao provedor (`PENDING`, `SENT`, `FAILED`, `DISMISSED`). */
     fun sendStatus(value: String): String = sendStatuses.label(value)
 
-    /** A forma do pedido: "Pix"; outra, com o rótulo de forma de pagamento do recebimento. */
+    /** A forma do pedido ("Pix", "Cartão de crédito", "Cartão de débito"); desconhecida, "Outro (VALOR)". */
     fun method(value: String): String = FolioText.paymentMethod(value)
 }

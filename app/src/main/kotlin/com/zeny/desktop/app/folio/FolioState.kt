@@ -304,7 +304,7 @@ class FolioState(
             )
         }
 
-    /** A seção "Pedidos Pix", com `billing.folios.read` e a porta dos pedidos: relida junto da conta. */
+    /** A seção "Pedidos de recebimento", com `billing.folios.read` e a porta dos pedidos: relida junto da conta. */
     val receiptRequests: ReceiptRequestsState? =
         wiring.receipts?.takeIf { READ in wiring.permissions }?.let { receipts ->
             val payments = wiring.payments
