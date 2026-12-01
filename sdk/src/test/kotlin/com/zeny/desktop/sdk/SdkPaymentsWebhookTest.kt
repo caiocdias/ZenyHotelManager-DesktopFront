@@ -68,7 +68,7 @@ class SdkPaymentsWebhookTest {
         }
 
     @Test
-    fun receivePixWebhookIsTheOnlyOperationWithPaymentsWebhookToken() {
+    fun onlyThePixAndTerminalWebhooksDeclarePaymentsWebhookToken() {
         val declared = declaredSecurityByOperation()
 
         val withScheme = declared.filterValues { "paymentsWebhookToken" in it }.keys
@@ -77,7 +77,7 @@ class SdkPaymentsWebhookTest {
     }
 
     /**
-     * Piso do leitor por indentação (testador): ele tem de achar as 415 operações do pin (as mesmas que o
+     * Piso do leitor por indentação (testador): ele tem de achar as 426 operações do pin (as mesmas que o
      * `SdkAttackTest` amarra), cada `operationId` do arquivo inteiro, cada `security:` próprio e cada esquema
      * listado neles. Se uma mudança de forma do YAML o fizer ler de menos, isto fica vermelho antes que a
      * exclusividade do `paymentsWebhookToken` passe por não ter lido a operação.
