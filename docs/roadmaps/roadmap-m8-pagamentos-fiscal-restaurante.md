@@ -201,7 +201,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #concluida | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
 | E03 | Cartão no terminal TEF | #concluida | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
-| E04 | Devolução Pix pelo provedor | #pendente | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
+| E04 | Devolução Pix pelo provedor | #em-andamento | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
 | E05 | Garantia com cartão na reserva: lista e remoção | #pendente | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
 | E06 | Registro do token pelo componente do provedor | #bloqueada | E05 | Registro do token de garantia sem número de cartão no desktop, pelo componente do provedor escolhido |
 
@@ -519,7 +519,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E04 — Devolução Pix pelo provedor — #pendente
+## E04 — Devolução Pix pelo provedor — #em-andamento
 
 **Objetivo:** num pagamento Pix que entrou pelo provedor, a recepção pede a devolução de parte ou de todo o valor, com motivo, e passa pela aprovação de superior quando o servidor pede. A tela acompanha a situação até o provedor confirmar, quando o servidor registra o reembolso na conta, e quem tem turno aberto aloca um pedido "a alocar". As devoluções "a alocar" aparecem nas pendências do fechamento.
 
