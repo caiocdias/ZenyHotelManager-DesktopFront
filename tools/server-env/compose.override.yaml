@@ -10,6 +10,55 @@ services:
       ZENY_STORAGE_PUBLIC_ENDPOINT: ${ZENY_STORAGE_PUBLIC_ENDPOINT:-http://localhost:${ZENY_HTTP_PORT:-8088}}
       # Igual à produção: nenhum dado da demo é apagado, mesmo num ambiente que dure mais de 30 dias.
       ZENY_GUESTS_SENSITIVE_DATA_PURGE_MODE: SIMULATE
+      # Provedor falso de pagamentos (M8 E01, ADR 0018): só no zeny-front, nunca no pacote de produção. O FAKE_PSP é o
+      # provedor Pix e de cartão, a trava allow-fake-provider o libera, e a URL de homologação é o mock `fake-psp` na
+      # rede do compose. Os nomes das variáveis seguem o application.yaml do pin (Spring tira os hífens e usa o
+      # código do provedor sem o "_").
+      ZENY_PAYMENTS_ALLOWFAKEPROVIDER: "true"
+      ZENY_PAYMENTS_PIXPROVIDER: FAKE_PSP
+      ZENY_PAYMENTS_CARDPROVIDER: FAKE_PSP
+      ZENY_PAYMENTS_TEF_ENABLED: "true"
+      ZENY_PAYMENTS_PROVIDERS_FAKEPSP_HOMOLOGATIONURL: http://fake-psp:8080
+      # Os jobs de verificação (Pix, terminal e devolução) a cada 10 s: o operador não espera minutos pela decisão.
+      ZENY_PAYMENTS_PIX_CHECKS_INTERVAL: PT10S
+      ZENY_PAYMENTS_PIX_CHECKS_INITIALDELAY: PT10S
+      ZENY_PAYMENTS_SMARTPOS_CHECKS_INTERVAL: PT10S
+      ZENY_PAYMENTS_SMARTPOS_CHECKS_INITIALDELAY: PT10S
+      ZENY_PAYMENTS_REFUNDS_CHECKS_INTERVAL: PT10S
+      ZENY_PAYMENTS_REFUNDS_CHECKS_INITIALDELAY: PT10S
+      # O envio do pedido ao provedor (job payments-requests-send, padrão de 1 min) também a cada 10 s.
+      ZENY_PAYMENTS_REQUESTS_INTERVAL: PT10S
+      ZENY_PAYMENTS_REQUESTS_INITIALDELAY: PT10S
+      # Os terminais Smart POS de demonstração. Por SPRING_APPLICATION_JSON (H2): por variável de ambiente o Spring
+      # minuscula o apelido (a chave do mapa), e o apelido minúsculo derruba o boot; o "_" do apelido pede colchetes.
+      SPRING_APPLICATION_JSON: '{"zeny":{"payments":{"smart-pos":{"terminals":{"[RECEPCAO_01]":"demo-terminal-01","[RECEPCAO_02]":"demo-terminal-02"}}}}}'
+    depends_on:
+      fake-psp:
+        condition: service_healthy
+  # O PSP de mentira (WireMock): os stubs de fake-psp/mappings.json, o protocolo do FAKE_PSP do pin. Sem porta
+  # publicada: só a api e a ação do operador o alcançam, em http://fake-psp:8080 (o diário e o /__admin guardam o
+  # Authorization). Imagem fixada por digest; para conferir, `docker buildx imagetools inspect <imagem>` (o
+  # digest do índice multi-arquitetura é o que vai depois do @). É o mesmo WireMock que o servidor usa nos testes dele.
+  fake-psp:
+    image: wiremock/wiremock:3.13.2@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3
+    command: ["--global-response-templating", "--max-request-journal-entries", "1000"]
+    volumes:
+      - "@FAKE_PSP_DIR@/mappings.json:/home/wiremock/mappings/mappings.json:ro"
+    restart: "no"
+    # O HEALTHCHECK (GET /__admin/health) vem da imagem.
+  # A ação do operador (aprovar ou recusar cobrança, devolução e order): `run --rm` de uso único, fora do `up`.
+  # Windows e notebook usam o mesmo comando (docker compose ... --profile zeny-front-acoes run --rm fake-psp-acao).
+  fake-psp-acao:
+    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+    profiles: [zeny-front-acoes]
+    entrypoint: ["python", "-I", "/acao/fake-psp.py"]
+    environment:
+      ZENY_FAKE_PSP_ADMIN: http://fake-psp:8080
+    volumes:
+      - "@FAKE_PSP_DIR@:/acao:ro"
+    depends_on:
+      fake-psp:
+        condition: service_healthy
   migrate:
     image: zeny-hotel-manager:@SERVER_TAG@
   db:

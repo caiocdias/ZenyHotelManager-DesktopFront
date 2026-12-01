@@ -1,0 +1,125 @@
+{
+  "mappings": [
+    {
+      "name": "pix-criar",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "urlPathPattern": "/cob/[A-Za-z0-9]{26,35}"
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"txid\":\"{{request.pathSegments.[1]}}\",\"status\":\"ATIVA\",\"calendario\":{\"criacao\":\"{{now}}\",\"expiracao\":3600},\"valor\":{\"original\":\"{{jsonPath request.body '$.valor.original'}}\"},\"chave\":\"chave-do-hotel\",\"pixCopiaECola\":\"00020126-copia-e-cola-demo\"}",
+        "transformers": [
+          "response-template"
+        ]
+      },
+      "serveEventListeners": [
+        {
+          "name": "webhook",
+          "parameters": {
+            "method": "POST",
+            "url": "http://localhost:8080/__admin/mappings",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"name\":\"pix-pendente\",\"priority\":3,\"request\":{\"method\":\"GET\",\"urlPath\":\"/cob/{{originalRequest.pathSegments.[1]}}\"},\"response\":{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"jsonBody\":{\"txid\":\"{{originalRequest.pathSegments.[1]}}\",\"status\":\"ATIVA\",\"calendario\":{\"criacao\":\"{{now}}\",\"expiracao\":3600},\"valor\":{\"original\":\"{{jsonPath originalRequest.body '$.valor.original'}}\"},\"chave\":\"chave-do-hotel\",\"pixCopiaECola\":\"00020126-copia-e-cola-demo\"}}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "devolucao-criar",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "urlPathPattern": "/pix/[A-Za-z0-9]{32}/devolucao/[^/]+"
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"id\":\"{{request.pathSegments.[3]}}\",\"rtrId\":\"D00000000000000000000FAKEPSP0000\",\"valor\":\"{{jsonPath request.body '$.valor'}}\",\"horario\":{\"solicitacao\":\"{{now}}\"},\"status\":\"EM_PROCESSAMENTO\"}",
+        "transformers": [
+          "response-template"
+        ]
+      },
+      "serveEventListeners": [
+        {
+          "name": "webhook",
+          "parameters": {
+            "method": "POST",
+            "url": "http://localhost:8080/__admin/mappings",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"name\":\"devolucao-pendente\",\"priority\":3,\"request\":{\"method\":\"GET\",\"urlPath\":\"/pix/{{originalRequest.pathSegments.[1]}}/devolucao/{{originalRequest.pathSegments.[3]}}\"},\"response\":{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"jsonBody\":{\"id\":\"{{originalRequest.pathSegments.[3]}}\",\"rtrId\":\"D00000000000000000000FAKEPSP0000\",\"valor\":\"{{jsonPath originalRequest.body '$.valor'}}\",\"horario\":{\"solicitacao\":\"{{now}}\"},\"status\":\"EM_PROCESSAMENTO\"}}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "order-criar",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/v1/orders"
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"id\":\"ORD{{upper (jsonPath request.body '$.external_reference')}}\",\"type\":\"point\",\"status\":\"created\",\"external_reference\":\"{{jsonPath request.body '$.external_reference'}}\",\"total_amount\":\"{{jsonPath request.body '$.transactions.payments[0].amount'}}\",\"config\":{\"point\":{\"terminal_id\":\"{{jsonPath request.body '$.config.point.terminal_id'}}\"}},\"transactions\":{\"payments\":[]}}",
+        "transformers": [
+          "response-template"
+        ]
+      },
+      "serveEventListeners": [
+        {
+          "name": "webhook",
+          "parameters": {
+            "method": "POST",
+            "url": "http://localhost:8080/__admin/mappings",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"name\":\"order-pendente\",\"priority\":3,\"request\":{\"method\":\"GET\",\"urlPath\":\"/v1/orders/ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}\"},\"response\":{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"jsonBody\":{\"id\":\"ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}\",\"type\":\"point\",\"status\":\"created\",\"external_reference\":\"{{jsonPath originalRequest.body '$.external_reference'}}\",\"total_amount\":\"{{jsonPath originalRequest.body '$.transactions.payments[0].amount'}}\",\"config\":{\"point\":{\"terminal_id\":\"{{jsonPath originalRequest.body '$.config.point.terminal_id'}}\"}},\"transactions\":{\"payments\":[]}}}}"
+          }
+        },
+        {
+          "name": "webhook",
+          "parameters": {
+            "method": "POST",
+            "url": "http://localhost:8080/__admin/mappings",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"name\":\"order-pendente-por-referencia\",\"priority\":3,\"request\":{\"method\":\"GET\",\"urlPath\":\"/v1/orders\",\"queryParameters\":{\"external_reference\":{\"equalTo\":\"{{jsonPath originalRequest.body '$.external_reference'}}\"}}},\"response\":{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"jsonBody\":{\"data\":[{\"id\":\"ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}\",\"type\":\"point\",\"status\":\"created\",\"external_reference\":\"{{jsonPath originalRequest.body '$.external_reference'}}\",\"total_amount\":\"{{jsonPath originalRequest.body '$.transactions.payments[0].amount'}}\",\"config\":{\"point\":{\"terminal_id\":\"{{jsonPath originalRequest.body '$.config.point.terminal_id'}}\"}},\"transactions\":{\"payments\":[]}}]}}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "order-busca-vazia",
+      "priority": 9,
+      "request": {
+        "method": "GET",
+        "urlPath": "/v1/orders"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": []
+        }
+      }
+    }
+  ]
+}

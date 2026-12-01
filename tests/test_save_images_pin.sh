@@ -73,7 +73,8 @@ make_fake_jars "$front"
 # --- save-images: só os serviços que sobem ---
 : >"$dlog"
 assert_exit 0 "save-images sai com 0" -- \
-  env PATH="$stubpath" STUB_IMAGE_PRESENT=1 bash "$front/tools/server-env/save-images.sh" "$tmp/i.tar"
+  env PATH="$stubpath" STUB_IMAGE_PRESENT=1 STUB_ABSENT="wiremock/wiremock:3.13.2 python:3.13-slim" \
+  bash "$front/tools/server-env/save-images.sh" "$tmp/i.tar"
 saveline="$(grep ' save -o ' "$dlog")"
 for img in "zeny-hotel-manager:$tag" "zeny-postgres:$tag" pgsty/minio:RELEASE.2026-08-04T00-00-00Z caddy:2.11-alpine; do
   assert_contains "$saveline" "$img" "save inclui $img"
@@ -81,7 +82,38 @@ done
 for img in prom/prometheus prom/alertmanager destino-simulado ':dev'; do
   assert_not_contains "$saveline" "$img" "save não inclui $img"
 done
-assert_eq "4" "$(tr ' ' '\n' <<<"${saveline#*save -o $tmp/i.tar}" | grep -c .)" "save leva exatamente 4 imagens"
+# O mock e a ação do provedor falso (M8 E01) vêm do override do front, por digest. O tar leva cada uma com o nome
+# `repo:tag` (um `docker tag` antes do save): sem nome, o `docker load` não devolve a referência `repo:tag@sha256:...` e
+# o `up --pull never` sem internet não acharia a imagem.
+for img in wiremock/wiremock:3.13.2 python:3.13-slim; do
+  assert_contains "$saveline" " $img" "save inclui $img (provedor falso)"
+done
+assert_not_contains "$saveline" "@sha256" "save leva as imagens do provedor falso pelo nome, sem o digest"
+for ref in wiremock/wiremock:3.13.2 python:3.13-slim; do
+  assert_contains "$(grep ' tag ' "$dlog")" " tag $ref@sha256:" "docker tag parte do digest de $ref"
+  assert_contains "$(grep ' tag ' "$dlog")" "$ref" "docker tag nomeia $ref"
+done
+assert_eq "2" "$(grep -c ' tag ' "$dlog")" "dois docker tag (mock e ação), antes do save"
+assert_eq "6" "$(tr ' ' '\n' <<<"${saveline#*save -o $tmp/i.tar}" | grep -c .)" "save leva exatamente 6 imagens"
+
+# O daemon é compartilhado: a tag global só é criada se estiver ausente ou já apontar para o mesmo ID.
+: >"$dlog"
+assert_exit 0 "tag já existente e igual: save sai com 0" -- \
+  env PATH="$stubpath" STUB_IMAGE_PRESENT=1 STUB_NAME_ID=sha256:aa STUB_REF_ID=sha256:aa \
+  bash "$front/tools/server-env/save-images.sh" "$tmp/i3.tar"
+assert_eq "0" "$(grep -c ' tag ' "$dlog")" "tag já aponta para o mesmo ID: nenhum docker tag"
+saveline="$(grep ' save -o ' "$dlog")"
+assert_contains "$saveline" " wiremock/wiremock:3.13.2" "tag igual: o save usa o nome"
+assert_not_contains "$saveline" "@sha256" "tag igual: o save usa o nome, sem o digest"
+
+: >"$dlog"
+assert_exit 0 "tag existente e diferente: save sai com 0" -- \
+  env PATH="$stubpath" STUB_IMAGE_PRESENT=1 STUB_NAME_ID=sha256:aa STUB_REF_ID=sha256:bb \
+  bash "$front/tools/server-env/save-images.sh" "$tmp/i4.tar"
+assert_eq "0" "$(grep -c ' tag ' "$dlog")" "tag aponta para outra imagem: o docker tag não troca"
+assert_contains "$ASSERT_OUT" "não foi trocada" "tag diferente: avisa que a tag global não foi trocada"
+saveline="$(grep ' save -o ' "$dlog")"
+assert_contains "$saveline" "wiremock/wiremock:3.13.2@sha256:" "tag diferente: o save usa a referência com digest"
 
 # Uma imagem de um serviço que sobe ausente (zeny-postgres) falha, mesmo com as outras presentes.
 : >"$dlog"
@@ -97,6 +129,8 @@ assert_file "$pkg/server/docker/compose.yaml" "compose do servidor no pacote"
 assert_file "$pkg/compose.override.yaml" "override no pacote"
 assert_contains "$(cat "$pkg/compose.override.yaml")" "zeny-postgres:$tag" "override com a imagem do db"
 assert_contains "$(cat "$pkg/images/LEIA-ME.txt")" "zeny-postgres" "images/LEIA-ME.txt cita as duas imagens"
+assert_contains "$(cat "$pkg/images/LEIA-ME.txt")" "wiremock" "images/LEIA-ME.txt cita o mock do provedor falso"
+assert_contains "$(cat "$pkg/images/LEIA-ME.txt")" "python" "images/LEIA-ME.txt cita a imagem da ação do provedor falso"
 
 # --- LEIA-ME e roteiros reais nunca mandam rodar gate, prod nem backup do servidor ---
 for f in "$ROOT/tools/server-env/LEIA-ME.md" "$ROOT"/docs/demo/roteiro-m*.md; do

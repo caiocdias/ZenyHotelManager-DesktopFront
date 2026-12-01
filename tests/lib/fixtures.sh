@@ -192,7 +192,16 @@ install_docker_stub() {
     printf 'printf "cwd=%%s %%s\\n" "$(pwd)" "$*" >>%q\n' "$dir/docker.log"
     cat <<'STUB'
 if [[ "${1:-}" == image && "${2:-}" == inspect ]]; then
-  [[ "${STUB_IMAGE_PRESENT:-0}" == 1 ]] && exit 0
+  last="${*: -1}"
+  # STUB_ABSENT: nomes (separados por espaço) que o daemon não tem, mesmo com STUB_IMAGE_PRESENT=1.
+  for gone in ${STUB_ABSENT:-}; do [[ "$last" == "$gone" ]] && exit 1; done
+  if [[ "${STUB_IMAGE_PRESENT:-0}" == 1 ]]; then
+    # Com --format: o ID da imagem; STUB_REF_ID para a referência com digest (repo:tag@sha256:...), STUB_NAME_ID para o nome.
+    if [[ " $* " == *" --format "* ]]; then
+      if [[ "$last" == *@* ]]; then printf '%s\n' "${STUB_REF_ID:-}"; else printf '%s\n' "${STUB_NAME_ID:-}"; fi
+    fi
+    exit 0
+  fi
   exit 1
 fi
 exit "${STUB_DOCKER_EXIT:-0}"

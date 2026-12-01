@@ -191,7 +191,7 @@ run_save() { # run_save PRESENT ARGS...
   : >"$dlog"
   env PATH="$stubpath" STUB_IMAGE_PRESENT="$present" bash "$f8/tools/server-env/save-images.sh" "$@"
 }
-# 6a. OUT em diretório inexistente (aninhado) e com espaço; exatamente as 4 imagens
+# 6a. OUT em diretório inexistente (aninhado) e com espaço; exatamente as 4 imagens do servidor e as 2 do provedor falso
 out="$tmp/dir novo/sub dir/img.tar"
 assert_exit 0 "save-images em OUT com espaço e diretório inexistente" -- run_save 1 "$out"
 assert_eq "1" "$([[ -d "$tmp/dir novo/sub dir" ]] && echo 1 || echo 0)" "diretório de OUT criado"
@@ -199,8 +199,10 @@ assert_eq "1" "$(grep -c ' save -o ' "$dlog")" "um único save"
 saveline="$(grep ' save -o ' "$dlog")"
 assert_contains "$saveline" "save -o $out " "OUT com espaço passado inteiro ao docker save"
 imgs="${saveline#*"save -o $out "}"
-assert_eq "caddy:2.11-alpine pgsty/minio:RELEASE.2026-08-04T00-00-00Z postgres:18 zeny-hotel-manager:$tag" \
-  "$(tr ' ' '\n' <<<"$imgs" | sort | tr '\n' ' ' | sed 's/ $//')" "exatamente as 4 imagens, sem :dev e sem duplicata"
+fake_imgs="$(grep -E '^    image: (wiremock|python)' "$ROOT/tools/server-env/compose.override.yaml" | sed 's/^    image: //; s/@sha256:.*//')"
+want="$( (printf '%s\n' caddy:2.11-alpine pgsty/minio:RELEASE.2026-08-04T00-00-00Z postgres:18 "zeny-hotel-manager:$tag"; printf '%s\n' "$fake_imgs") | sort | tr '\n' ' ' | sed 's/ $//')"
+assert_eq "$want" \
+  "$(tr ' ' '\n' <<<"$imgs" | sort | tr '\n' ' ' | sed 's/ $//')" "exatamente as 4 imagens do servidor e as 2 do provedor falso, sem :dev e sem duplicata"
 
 # 6b. faltando só uma imagem: exit 2, lista o que falta, sem save
 cat >"$tmp/stub/bin/docker" <<'STUB'

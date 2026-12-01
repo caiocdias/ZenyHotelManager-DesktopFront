@@ -62,7 +62,24 @@ assert_contains "$leia" "zeny-hotel-manager:$tag" "LEIA-ME.md contém a imagem c
 ov="$(cat "$pkg/compose.override.yaml")"
 assert_contains "$ov" "zeny-hotel-manager:$tag" "override com a imagem do commit"
 assert_contains "$ov" "ZENY_HTTP_ADDRESS:-0.0.0.0}" "override com endereço padrão 0.0.0.0"
-assert_not_contains "$ov" "@" "override sem marcador"
+[[ "$ov" =~ @[A-Z_]+@ ]] && _assert_fail "override sem marcador"
+
+# --- provedor falso (M8 E01): mock e ação vão no pacote da demonstração, com o caminho relativo ao pacote ---
+assert_eq "0" "$([[ -e "$pkg/fake-psp.sh" ]] && echo 1 || echo 0)" "fake-psp.sh fica fora do pacote (depende do lib.sh; o Windows usa o docker compose do LEIA-ME)"
+assert_file "$pkg/fake-psp/fake-psp.py" "fake-psp/fake-psp.py no pacote"
+assert_file "$pkg/fake-psp/mappings.json" "fake-psp/mappings.json no pacote"
+assert_contains "$ov" '"../../fake-psp/mappings.json:' "override monta os stubs pelo caminho relativo ao pacote"
+assert_contains "$ov" '"../../fake-psp:/acao:ro"' "override monta a ação pelo caminho relativo ao pacote"
+assert_eq "0" "$(grep -c "$front" "$pkg/compose.override.yaml")" "override do pacote sem caminho absoluto do checkout"
+assert_contains "$leia" "Provedor falso de pagamentos" "LEIA-ME do pacote tem a seção do provedor falso"
+assert_contains "$leia" "zeny-front-acoes run --rm fake-psp-acao" "LEIA-ME do pacote traz o comando da ação do operador"
+for acao in listar aprovar recusar; do
+  assert_contains "$leia" "fake-psp-acao $acao" "LEIA-ME do pacote traz a ação $acao"
+done
+assert_contains "$leia" "o contêiner \`fake-psp\` reiniciar" "LEIA-ME do pacote diz o que acontece quando o mock reinicia"
+assert_contains "$leia" "a devolução pendente é recusada pelo servidor" "LEIA-ME do pacote diz que a devolução é recusada"
+assert_contains "$leia" "1000 pedidos" "LEIA-ME do pacote diz o teto do diário do mock"
+assert_contains "$leia" "ADR 0018" "LEIA-ME do pacote diz que o provedor falso é só de demonstração"
 
 # --- nenhum .env ---
 assert_eq "" "$(find "$pkg" \( -name '.env' -o -name '*.env' \))" "pacote sem .env nem *.env"
@@ -344,7 +361,7 @@ assert_exit 0 "save-images com docker/gate no servidor" -- \
   env PATH="$stubpath" ZENY_SERVER_REPO="$srvg" STUB_IMAGE_PRESENT=1 bash "$fg/tools/server-env/save-images.sh" "$tmp/gate.tar"
 saveline="$(grep ' save -o ' "$dlog")"
 assert_not_contains "$saveline" "zeny-hotel-manager:gate" "save-images ignora docker/gate: sem a imagem :gate"
-assert_not_contains "$saveline" "wiremock" "save-images ignora docker/gate: sem wiremock"
+assert_not_contains "$saveline" "wiremock/wiremock:3.13.1" "save-images ignora docker/gate: sem o wiremock do gate"
 for img in "zeny-hotel-manager:${cg:0:12}" postgres:18 pgsty/minio:RELEASE.2026-08-04T00-00-00Z caddy:2.11-alpine; do
   assert_contains "$saveline" "$img" "save-images com docker/gate inclui $img"
 done

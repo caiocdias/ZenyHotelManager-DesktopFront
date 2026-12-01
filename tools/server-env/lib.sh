@@ -8,7 +8,7 @@ source "$_SERVER_ENV_DIR/../lib/common.sh"
 
 readonly ZENY_FRONT_PROJECT=zeny-front
 # O mínimo que deixa a api com readiness UP (ADR 0018); o resto do compose do servidor não sobe no front.
-readonly ZENY_FRONT_SERVICES=(db migrate storage storage-init api proxy)
+readonly ZENY_FRONT_SERVICES=(db migrate storage storage-init fake-psp api proxy)
 # Imagens que o servidor constrói (tag = commit curto do pin), na ordem de construção.
 readonly ZENY_FRONT_BUILD_SERVICES=(api db)
 
@@ -72,13 +72,15 @@ _replace_all() {
   printf '%s' "$out$text"
 }
 
-# render_override DEST DEFAULT_ADDRESS
+# render_override DEST DEFAULT_ADDRESS [FAKE_PSP_DIR] : FAKE_PSP_DIR é o caminho do fake-psp/ que o override monta
+# (o Compose resolve caminho relativo a partir do primeiro -f; no notebook, o absoluto da pasta do repositório).
 render_override() {
-  local dest="$1" address="$2" tag content
+  local dest="$1" address="$2" fake_psp_dir="${3:-$_SERVER_ENV_DIR/fake-psp}" tag content
   tag="$(server_tag)" || exit "$?"
   content="$(<"$_SERVER_ENV_DIR/compose.override.yaml")"
   content="$(_replace_all "$content" @SERVER_TAG@ "$tag")"
   content="$(_replace_all "$content" @DEFAULT_ADDRESS@ "$address")"
+  content="$(_replace_all "$content" @FAKE_PSP_DIR@ "$fake_psp_dir")"
   printf '%s\n' "$content" >"$dest"
 }
 

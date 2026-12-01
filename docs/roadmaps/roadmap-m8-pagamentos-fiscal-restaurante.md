@@ -1,6 +1,6 @@
 # Roadmap — M8 Pagamentos integrados, fiscal e restaurante
 
-> Arquivo: `docs/roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md` · branch de execução: `roadmap/m8-pagamentos-fiscal-restaurante` · criado em 2026-11-30 · última revisão 2026-11-30
+> Arquivo: `docs/roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md` · branch de execução: `roadmap/m8-pagamentos-fiscal-restaurante` · criado em 2026-11-30 · última revisão 2026-12-01
 
 > **Pré-requisito:** a etapa mecânica mais recente do M0 (`docs/roadmaps/roadmap-m0-sincronizacao.md`; hoje a **E06**, rodada 6) precisa estar `#concluida`, ou `#em-andamento` só "Aguardando o Windows", que conta como concluída pela regra 7 do `docs/roadmaps/README.md`. Este marco **não** espera o gate do M7: é a exceção à regra 1 da regra 10 do README (decisão do usuário em 2026-11-28). Se a `main` do servidor avançou além do pin, a rodada seguinte do M0 escreve as próximas etapas deste roadmap.
 
@@ -193,7 +193,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | Provedor falso de pagamentos no `zeny-front` | #pendente | — | `FAKE_PSP` ligado só no `zeny-front`, com o mock do protocolo, terminais de demonstração, TEF habilitado e o provedor configurado pelo seed |
+| E01 | Provedor falso de pagamentos no `zeny-front` | #concluida | — | `FAKE_PSP` ligado só no `zeny-front`, com o mock do protocolo, terminais de demonstração, TEF habilitado e o provedor configurado pelo seed |
 
 **Bloco B — Recepção: pagamento integrado (prioridade 1; rodada 6 do M0)**
 
@@ -219,7 +219,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E01 — Provedor falso de pagamentos no `zeny-front` — #pendente
+## E01 — Provedor falso de pagamentos no `zeny-front` — #concluida
 
 **Objetivo:** no `zeny-front`, o servidor usa o provedor falso `FAKE_PSP` para o Pix, a devolução e o cartão Smart POS, com um mock HTTP do protocolo dele, e o TEF fica habilitado. O seed configura o provedor pela API. O operador da demonstração aprova ou recusa uma cobrança, uma devolução ou uma venda no terminal por uma ação documentada. Nada disso vai ao pacote de produção.
 
@@ -280,12 +280,40 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-01 (`claude --agent orquestrador`, lote automático). **Revisão humana: sim** — o lote parou para o usuário revisar a demonstração do provedor falso (roteiro abaixo); a execução no Windows entrou na lista acumulada do README (entrada 13).
+- **Plano:** `docs/superpowers/plans/2026-12-01-m8-pagamentos-fiscal-restaurante-e01.md`, 3 fatias. Revisão de arquitetura (`revisor-arquitetura`, opus): bloqueado na rodada 0 com 2 Críticos, corrigido sem re-revisão (C1: os pedidos de cartão ao vivo foram para o `demo-seed`, porque o `app` não tem cliente HTTP, ADR 0008; C2: a ação do operador virou Python executado por `docker compose run`, o mesmo comando no notebook e no Windows, sem bash, ADR 0003) e 6 Importantes aplicados.
+- **Commits** (`8d9cdf97..` na branch `roadmap/m8-pagamentos-fiscal-restaurante`):
+  - Task 1, mock e ação (`05b8f53..025398b`): serviço `fake-psp` (WireMock 3.13.2 por digest, sem porta, stubs em `tools/server-env/fake-psp/mappings.json`, `--max-request-journal-entries 1000`) e `fake-psp-acao` (python:3.13-slim por digest, profile `zeny-front-acoes`, `fake-psp/fake-psp.py`); a `api` com `allow-fake-provider`, `FAKE_PSP` no Pix e no cartão, TEF ligado, terminais `RECEPCAO_01`/`RECEPCAO_02` por `SPRING_APPLICATION_JSON` e os jobs de pagamentos em 10 s; marcador `@FAKE_PSP_DIR@` no `render_override`. A H1 vale: o estado por id sem extensão própria vem do `serveEventListeners` `webhook` nativo do WireMock 3, que registra a consulta pendente exata de cada pedido.
+  - Task 2, seed (`025398b..914094f`, mais `83c58cd` do gate): o `demo-seed` liga o `FAKE_PSP` pela API (`PaymentProvidersFacade.updateSettings`, `HOMOLOGATION`, credencial `zeny-demo-<8 hex>` e segredo de 32 bytes de `SecureRandom`, novos a cada execução, só em memória); `404 PAYMENT_PROVIDER_NOT_FOUND` vira "pulado".
+  - Task 3, verificações ao vivo e pacote (`914094f..86fc0ac`, mais `9ae3d35` do gate): `LiveFakePspCheck` (`app`), `LiveFakePspCardCheck` (`demo-seed`), `LivePaymentProvidersCheck` e `LiveReceiptRequestsCheck` com o provedor ligado; `save-images.sh` com as duas imagens novas; `LEIA-ME.md` §6 "Provedor falso de pagamentos"; `tests/test_prod_package_fake_psp.sh`.
+  - Testador de etapa (`093e340`): ataque ao segredo no `DemoSeed.run` inteiro e à ação com `/__admin` hostil.
+  - Correção da revisão final (`093e340..1691b5c`): ação sem Traceback nem eco de valor, `fake-psp.sh` fora do pacote, `docker tag` só com a tag ausente ou igual, `addSuppressed` na limpeza, trava do wiremock do gate sem versão fixa, `LEIA-ME` sobre o reinício do mock.
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, 0 Críticos. I1 coberto pelos testes do testador; I2 tratado no `LEIA-ME` (a persistência fica como dívida); I3 com o scanner das imagens anexado (ver Decisões); M1 a M4 corrigidos. Integridade (`--base 8d9cdf97`): 17 `ASSERCAO_REMOVIDA` e 3 `SEM_SOUL`, todos justificados pela revisora (verificações da M7 E14/E15 passaram ao provedor ligado; contagens de imagens e serviços; `@sha256` legítimo; os 3 `SEM_SOUL` são commits de documento do orquestrador com o trailer separado por linha em branco); na correção, 1 `ASSERCAO_REMOVIDA` (o `fake-psp.sh` saiu do pacote, e o teste passou a exigir a ausência). Scanner: `osv-scanner` nos 5 `gradle.lockfile` (1299 pacotes), "No issues found".
+- **Critérios verificados** (ao vivo, `zeny-front` recriado do zero e semeado; seed em 8,2 s com "FAKE_PSP ligado (homologação)"):
+  - [x] `GET /payment-providers/FAKE_PSP/status` configurado e ligado (`LivePaymentProvidersCheck`, `LiveFakePspCheck`); `GET /card-terminals` = `RECEPCAO_01`, `RECEPCAO_02` (`LiveFakePspCardCheck`).
+  - [x] Pix pedido pelo `ReceiptRequestsFacade` (caminho da tela da M7 E15), aprovado pela ação do mock, `RECORDED` 34 s depois, pagamento na conta (`LiveFakePspCheck`).
+  - [x] Order Smart POS aprovada → `RECORDED` (37 s); outra recusada → `card.chargeStatus` `FAILED` (`LiveFakePspCardCheck`).
+  - [x] Pedido TEF cria a intenção sem `PAYMENT_TEF_NOT_ENABLED` (`LiveFakePspCardCheck`).
+  - [x] O pacote de produção não leva mock, ação, `FAKE_PSP`, `allow-fake-provider` nem TEF habilitado (`tests/test_prod_package_fake_psp.sh`, com mutação conferida).
+  - [x] O segredo não aparece na saída do seed nem em arquivo versionado (`PaymentProviderSeederTest`, `DemoSeedPaymentProviderAtaqueTest`, `tests/test_seed_provider_secret.sh`).
+  - [x] O `LEIA-ME` descreve as ações, e o pacote gerado num diretório limpo subiu e aprovou um Pix só com os comandos dele; sem internet: `docker save`/`rmi`/`load` e `up --pull never` subiram.
+  - [x] Nenhum outro projeto compose tocado; nenhuma porta do mock publicada (só o `proxy` tem `ports`).
+  - [x] `smokeTest` verde (1 teste, 0 pulados); `LivePaymentCheck`, `LivePreAuthorizationCheck` e as `Live*Check` do `demo-seed` verdes. A recusa sem provedor segue provada por `PixRequestStateTest`, `FolioPixScreenTest` e `PaymentProvider*StateTest`.
+  - [x] Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde no HEAD do fechamento (evidência no relatório do lote).
+  - Memória: `fake-psp` 100 MiB (`docker stats --no-stream`). Espera do operador, da aprovação a `RECORDED`: 31 a 40 s (cadência de reconsulta de 30 s do servidor mais o job de 10 s).
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Ação do operador por `docker compose run` de uma imagem Python** (C2 da revisão de arquitetura), em vez de um gêmeo `.ps1`: um só código para o notebook e o Windows, testável no Linux; custa uma imagem a mais (~50 MB) no tar.
+  2. **Vulnerabilidades do sistema base das imagens do mock aceitas como dívida** (`osv-scanner scan image`): wiremock 3.13.2 com 187 (9 Critical) em pacotes Ubuntu 26.04 da base `eclipse-temurin` e no `pebble`; python:3.13-slim com 79 (0 Critical) em pacotes Debian 13. São contêineres só da demonstração, sem porta publicada, fora da produção. A próxima rodada do M0 atualiza os digests.
+  3. **Tag `inauguracao-2026-12-03` não movida.** A regra 9 do README manda movê-la no fechamento, mas o prompt deste lote proíbe mexer nela. Se o usuário quiser a E01 na build de 03/12: `git tag -f -a inauguracao-2026-12-03 <merge do lote na main> -m "..."` (a condição 3 vale: o pin `db424c51c752` já estava na tag). Como o provedor falso nunca vai à produção, a E01 não muda nada na build do hotel.
+- **Dívida:**
+  - O estado dos pedidos pendentes vive na memória do WireMock (`tools/server-env/fake-psp/fake-psp.py`, `compose.override.yaml`): reiniciar o `fake-psp` perde os pendentes (a devolução pendente é recusada, e o Pix e a order ficam presos), e o diário guarda 1000 pedidos. Documentado no `LEIA-ME` §6; a persistência em volume (stubs `persistent`) fica para depois.
+  - Imagens do mock com vulnerabilidades do sistema base (Decisão 2).
+- **Notas para a próxima etapa:**
+  - E02 e E04: o mock já aprova ou recusa order e devolução (`fake-psp.sh aprovar|recusar terminal|devolucao`, ou o comando `docker compose` do `LEIA-ME`). As verificações ao vivo pagam na última conta aberta de reserva e deixam um turno aberto da Recepcionista.
+  - O `core` não lê `GET /card-terminals` nem pede cartão: a E02 cria isso no `core`, e a `LiveFakePspCardCheck` do `demo-seed` pode migrar para o `app`.
+  - Os nomes das variáveis da `api` seguem o binding relaxado do `application.yaml` do pin, sem `_` dentro das palavras (`ZENY_PAYMENTS_ALLOWFAKEPROVIDER`). Os terminais vão por `SPRING_APPLICATION_JSON`, com a chave entre colchetes (H2 confirmada).
+  - Rodada do M0: compare `FakePspWire.kt` e `FakePspTerminalWire.kt` entre os pins e acerte o `mappings.json`. Quando o servidor entregar o PF-13, o mock do front sai.
+  - Processo: o gate deste lote ficou vermelho duas vezes por `ImplicitDefaultLocale` no `detektMain` e no `detektTest`, que o `detekt` simples da verificação rápida não roda. Na verificação das fatias, inclua `:<módulo>:detektMain :<módulo>:detektTest`.
 
 ---
 
@@ -682,3 +710,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - Decisões tomadas pela opção recomendada e revisáveis: [ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) (cartão sem número no desktop, porta TEF local com simulador, tokenização pelo componente), [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md) (provedor falso só no `zeny-front`), D3 (leitura do pré-requisito) e as ações integradas visíveis só quando o servidor as habilita.
   - A caução integrada, a NFS-e, a conciliação e o restaurante ainda não existem no servidor e entram pelas próximas rodadas.
 - 2026-11-30 — regra 9 do README revista pelo usuário (`development-roadmap` em modo atualização): a M0 E06 começa já, sem esperar 2026-12-04, e a seção "Produção" passa a admitir que uma etapa deste marco integrada antes da linha de corte entre na build de 03/12 pela tag móvel. Nenhuma tag de etapa mudou.
+- 2026-12-01 — lote automático da E01 (`claude --agent orquestrador`): o `zeny-front` ganha o mock do `FAKE_PSP` (WireMock) e a ação do operador, o seed liga o provedor, e as verificações ao vivo provam Pix, Smart POS e TEF. Pré-voo aditivo (código 11), servidor em `f63bf43d9edd`, pin `db424c51c752` mantido. A E01 fecha `#concluida`, com **Revisão humana: sim**: o lote para para o usuário revisar. A execução no Windows entra na lista acumulada do README (entrada 13). A tag de inauguração não foi movida (o prompt do lote proíbe). A próxima elegível é a E02.

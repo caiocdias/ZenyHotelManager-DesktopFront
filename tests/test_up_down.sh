@@ -118,14 +118,14 @@ STUB
 cp "$tmp/stub/bin/curl" "$tmp/envstub/bin/curl"
 chmod +x "$tmp/envstub/bin/docker"
 export STUB_ENV_LOG="$tmp/envstub/docker.log"
-want_up="up -d db migrate storage storage-init api proxy"
+want_up="up -d db migrate storage storage-init fake-psp api proxy"
 for caso in ambiente env; do
   : >"$STUB_ENV_LOG"
   if [[ "$caso" == env ]]; then write_pin_env "$envf" COMPOSE_PROFILES=backup-target-local; else write_pin_env "$envf"; fi
   (cd / && if [[ "$caso" == ambiente ]]; then export COMPOSE_PROFILES=backup-target-local,zeny-front-operacao; fi
     PATH="$tmp/envstub/bin:$PATH" bash "$front/tools/server-env/up.sh" >/dev/null 2>&1)
   l="$(grep '\] compose ' "$STUB_ENV_LOG" | sed 's/^profiles=\[[^]]*\] //')"
-  assert_contains "$l" "$want_up" "COMPOSE_PROFILES no $caso: up pede só os seis serviços do front"
+  assert_contains "$l" "$want_up" "COMPOSE_PROFILES no $caso: up pede só os sete serviços do front"
   assert_not_contains "$l" "backup" "COMPOSE_PROFILES no $caso: nenhum serviço de operação pedido"
   assert_eq "0" "$(grep '\] compose ' "$STUB_ENV_LOG" | grep -vc '^profiles=\[\] ')" "COMPOSE_PROFILES no $caso: sempre vazio nas chamadas compose"
 done
