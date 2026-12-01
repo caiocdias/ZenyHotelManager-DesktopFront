@@ -193,7 +193,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E01 | Provedor falso de pagamentos no `zeny-front` | #pendente | — | `FAKE_PSP` ligado só no `zeny-front`, com o mock do protocolo, terminais de demonstração, TEF habilitado e o provedor configurado pelo seed |
+| E01 | Provedor falso de pagamentos no `zeny-front` | #em-andamento | — | `FAKE_PSP` ligado só no `zeny-front`, com o mock do protocolo, terminais de demonstração, TEF habilitado e o provedor configurado pelo seed |
 
 **Bloco B — Recepção: pagamento integrado (prioridade 1; rodada 6 do M0)**
 
@@ -219,7 +219,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E01 — Provedor falso de pagamentos no `zeny-front` — #pendente
+## E01 — Provedor falso de pagamentos no `zeny-front` — #em-andamento
 
 **Objetivo:** no `zeny-front`, o servidor usa o provedor falso `FAKE_PSP` para o Pix, a devolução e o cartão Smart POS, com um mock HTTP do protocolo dele, e o TEF fica habilitado. O seed configura o provedor pela API. O operador da demonstração aprova ou recusa uma cobrança, uma devolução ou uma venda no terminal por uma ação documentada. Nada disso vai ao pacote de produção.
 
