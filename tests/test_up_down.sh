@@ -3,6 +3,7 @@
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tests/lib/assert.sh"
 source "$ROOT/tests/lib/fixtures.sh"
+source "$ROOT/tests/lib/pin_env.sh"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -45,16 +46,25 @@ assert_contains "$ASSERT_OUT" "$envf" "mensagem cita o caminho do env file"
 assert_eq "" "$(cat "$dlog")" "nenhuma chamada ao docker sem env file"
 assert_file "$front/.server/.gitignore" ".server nasce autoignorado"
 
-# --- build conforme a imagem ---
+# --- .env de um pin anterior (sem os segredos novos): recusa, sem subir nada ---
 write_test_env "$envf"
+reset_logs
+assert_exit 2 "up com .env de pin anterior sai com 2" -- run_script "$front" up.sh
+assert_contains "$ASSERT_OUT" "gen-env.sh --force" "mensagem manda rodar o gen-env.sh de novo"
+assert_contains "$ASSERT_OUT" "ZENY_DB_ADMIN_PASSWORD" "mensagem nomeia o segredo que falta"
+assert_eq "" "$(cat "$dlog")" "nenhuma chamada ao docker com .env de pin anterior"
+
+# --- build conforme a imagem ---
+write_pin_env "$envf"
 export STUB_CURL_BODY='{"status":"UP"}'
 
 reset_logs
 STUB_IMAGE_PRESENT=0 assert_exit 0 "up com imagem ausente" -- run_script "$front" up.sh
 log="$(cat "$dlog")"
 assert_contains "$log" "image inspect zeny-hotel-manager:${FAKE_C1:0:12}" "inspeciona a imagem do commit fixado"
-assert_contains "$log" "build api" "imagem ausente constrói"
-b="$(grep -n 'build api' "$dlog" | head -1 | cut -d: -f1)"
+assert_contains "$log" "image inspect zeny-postgres:${FAKE_C1:0:12}" "inspeciona a imagem do banco do commit fixado"
+assert_contains "$log" "build api db" "imagem ausente constrói a api e o db"
+b="$(grep -n 'build api db' "$dlog" | head -1 | cut -d: -f1)"
 u="$(grep -n 'up -d' "$dlog" | head -1 | cut -d: -f1)"
 assert_eq "1" "$((b < u ? 1 : 0))" "build vem antes de up -d"
 
@@ -66,7 +76,7 @@ assert_contains "$log" "up -d" "sobe os serviços"
 
 reset_logs
 STUB_IMAGE_PRESENT=1 assert_exit 0 "up --build" -- run_script "$front" up.sh --build
-assert_contains "$(cat "$dlog")" "build api" "--build constrói mesmo com imagem"
+assert_contains "$(cat "$dlog")" "build api db" "--build constrói mesmo com imagem"
 assert_contains "$ASSERT_OUT" "zeny-front no ar em http://127.0.0.1:8088 (servidor ${FAKE_C1:0:12})" "mensagem de sucesso"
 
 # --- URL de readiness ---
@@ -74,28 +84,52 @@ reset_logs
 STUB_IMAGE_PRESENT=1 run_script "$front" up.sh >/dev/null 2>&1
 assert_contains "$(cat "$clog")" "http://127.0.0.1:8088/actuator/health/readiness" "URL padrão"
 
-write_test_env "$envf" ZENY_HTTP_PORT=9099
+write_pin_env "$envf" ZENY_HTTP_PORT=9099
 reset_logs
 STUB_IMAGE_PRESENT=1 run_script "$front" up.sh >/dev/null 2>&1
 assert_contains "$(cat "$clog")" "http://127.0.0.1:9099/actuator/health/readiness" "porta do env"
 
-write_test_env "$envf" ZENY_HTTP_ADDRESS=0.0.0.0
+write_pin_env "$envf" ZENY_HTTP_ADDRESS=0.0.0.0
 reset_logs
 STUB_IMAGE_PRESENT=1 run_script "$front" up.sh >/dev/null 2>&1
 assert_contains "$(cat "$clog")" "http://127.0.0.1:8088/" "0.0.0.0 consulta 127.0.0.1"
 
-write_test_env "$envf" ZENY_HTTP_ADDRESS=192.168.0.20
+write_pin_env "$envf" ZENY_HTTP_ADDRESS=192.168.0.20
 reset_logs
 STUB_IMAGE_PRESENT=1 run_script "$front" up.sh >/dev/null 2>&1
 assert_contains "$(cat "$clog")" "http://192.168.0.20:8088/" "endereço próprio consulta o próprio endereço"
 
 # --- timeout ---
-write_test_env "$envf"
+write_pin_env "$envf"
 reset_logs
 STUB_IMAGE_PRESENT=1 STUB_CURL_BODY='{"status":"DOWN"}' ZENY_UP_TIMEOUT=1 \
   assert_exit 1 "readiness DOWN estoura o tempo" -- run_script "$front" up.sh
 assert_contains "$ASSERT_OUT" '"status":"DOWN"' "mostra a última resposta"
 assert_contains "$ASSERT_OUT" "docker compose -p zeny-front logs api" "dica de logs"
+
+# --- conjunto fixo de serviços, com COMPOSE_PROFILES no ambiente e no .env ---
+mkdir -p "$tmp/envstub/bin"
+cat >"$tmp/envstub/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+printf 'profiles=[%s] %s\n' "${COMPOSE_PROFILES-unset}" "$*" >>"$STUB_ENV_LOG"
+[[ "${1:-}" == image && "${2:-}" == inspect ]] && exit 0
+exit 0
+STUB
+cp "$tmp/stub/bin/curl" "$tmp/envstub/bin/curl"
+chmod +x "$tmp/envstub/bin/docker"
+export STUB_ENV_LOG="$tmp/envstub/docker.log"
+want_up="up -d db migrate storage storage-init api proxy"
+for caso in ambiente env; do
+  : >"$STUB_ENV_LOG"
+  if [[ "$caso" == env ]]; then write_pin_env "$envf" COMPOSE_PROFILES=backup-target-local; else write_pin_env "$envf"; fi
+  (cd / && if [[ "$caso" == ambiente ]]; then export COMPOSE_PROFILES=backup-target-local,zeny-front-operacao; fi
+    PATH="$tmp/envstub/bin:$PATH" bash "$front/tools/server-env/up.sh" >/dev/null 2>&1)
+  l="$(grep '\] compose ' "$STUB_ENV_LOG" | sed 's/^profiles=\[[^]]*\] //')"
+  assert_contains "$l" "$want_up" "COMPOSE_PROFILES no $caso: up pede só os seis serviços do front"
+  assert_not_contains "$l" "backup" "COMPOSE_PROFILES no $caso: nenhum serviço de operação pedido"
+  assert_eq "0" "$(grep '\] compose ' "$STUB_ENV_LOG" | grep -vc '^profiles=\[\] ')" "COMPOSE_PROFILES no $caso: sempre vazio nas chamadas compose"
+done
+write_pin_env "$envf"
 
 # --- down ---
 reset_logs

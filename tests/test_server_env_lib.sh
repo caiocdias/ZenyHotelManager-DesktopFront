@@ -4,6 +4,7 @@
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tests/lib/assert.sh"
 source "$ROOT/tests/lib/fixtures.sh"
+source "$ROOT/tests/lib/pin_env.sh"
 source "$ROOT/tools/lib/common.sh"
 
 tmp="$(mktemp -d)"
@@ -104,6 +105,11 @@ o="$(cat "$tmp/o.yaml")"
 assert_contains "$o" "image: zeny-hotel-manager:$tag" "override com a tag"
 assert_contains "$o" '${ZENY_HTTP_ADDRESS:-0.0.0.0}' "override com o endereço padrão"
 assert_not_contains "$o" "@" "sem marcadores restantes"
+assert_contains "$o" "ZENY_GUESTS_SENSITIVE_DATA_PURGE_MODE: SIMULATE" "override fixa o expurgo em SIMULATE na api"
+assert_not_contains "$o" ":dev" "override sem imagem :dev"
+for img in zeny-hotel-manager zeny-postgres; do
+  assert_contains "$o" "image: $img:$tag" "override com a imagem $img:<commit curto>"
+done
 
 # --- compose config (Docker real, sem subir nada) ---
 docker_ok=0
@@ -155,17 +161,47 @@ else
   front6="$tmp/front6"
   make_fake_front "$front6" # copia o pin real do worktree
   mkdir -p "$front6/.server"
-  write_test_env "$front6/.server/zeny-front.env"
+  write_pin_env "$front6/.server/zeny-front.env"
+  rtag="${real_commit:0:12}"
   j="$(ZENY_SERVER_REPO="$real_srv" fe "$front6" compose config --format json 2>&1)"
   if ! jq -e . >/dev/null 2>&1 <<<"$j"; then
-    _assert_fail "compose config do servidor real" "$j"
+    _assert_fail "compose config do servidor real" "$(grep -o 'required variable [A-Z_]*' <<<"$j" | sort -u)"
   else
     assert_eq "zeny-front" "$(jq -r .name <<<"$j")" "real: projeto zeny-front"
-    assert_eq "zeny-hotel-manager:${real_commit:0:12}" "$(jq -r .services.api.image <<<"$j")" "real: imagem do api"
+    assert_eq "zeny-hotel-manager:$rtag" "$(jq -r .services.api.image <<<"$j")" "real: imagem do api"
+    assert_eq "zeny-hotel-manager:$rtag" "$(jq -r .services.migrate.image <<<"$j")" "real: imagem do migrate"
+    assert_eq "zeny-postgres:$rtag" "$(jq -r .services.db.image <<<"$j")" "real: imagem do db"
     assert_eq "1" "$(jq '.services.proxy.ports | length' <<<"$j")" "real: um único mapeamento"
     assert_eq "127.0.0.1" "$(jq -r '.services.proxy.ports[0].host_ip' <<<"$j")" "real: host_ip"
     assert_eq "8088" "$(jq -r '.services.proxy.ports[0].published' <<<"$j")" "real: porta"
     assert_eq "0" "$(jq -r '[.services[].image // empty | select(endswith(":dev"))] | length' <<<"$j")" "real: nenhuma imagem :dev"
+    assert_eq "SIMULATE" "$(jq -r '.services.api.environment.ZENY_GUESTS_SENSITIVE_DATA_PURGE_MODE' <<<"$j")" "real: expurgo em SIMULATE"
+
+    # conjunto fixo de serviços, com ou sem COMPOSE_PROFILES no ambiente e no .env
+    want="api db migrate proxy storage storage-init"
+    assert_eq "$want" "$(ZENY_SERVER_REPO="$real_srv" fe "$front6" compose config --services | sort | tr '\n' ' ' | sed 's/ $//')" "real: serviços do front"
+    assert_eq "$want" "$(COMPOSE_PROFILES=backup-target-local ZENY_SERVER_REPO="$real_srv" fe "$front6" compose config --services | sort | tr '\n' ' ' | sed 's/ $//')" "real: COMPOSE_PROFILES do ambiente não muda os serviços"
+    write_pin_env "$front6/.server/zeny-front.env" COMPOSE_PROFILES=backup-target-local
+    assert_eq "$want" "$(ZENY_SERVER_REPO="$real_srv" fe "$front6" compose config --services | sort | tr '\n' ' ' | sed 's/ $//')" "real: COMPOSE_PROFILES do .env não muda os serviços"
+    write_pin_env "$front6/.server/zeny-front.env"
+
+    # nenhuma imagem :dev em config --images
+    imgs="$(ZENY_SERVER_REPO="$real_srv" fe "$front6" compose config --images)"
+    assert_not_contains "$imgs" ":dev" "real: config --images sem :dev"
+    assert_contains "$imgs" "zeny-postgres:$rtag" "real: config --images traz zeny-postgres:<commit curto>"
+
+    # isolamento de nomes: tudo sob zeny-front e só a 8088 publicada (down -v só alcança o que é do projeto)
+    assert_eq "0" "$(jq '[.volumes[]?.name | select(startswith("zeny-front") | not)] | length' <<<"$j")" "real: todo volume começa com zeny-front"
+    assert_eq "0" "$(jq '[.volumes[]? | select(.external == true)] | length' <<<"$j")" "real: nenhum volume externo"
+    assert_eq "0" "$(jq '[.networks[]?.name | select(startswith("zeny-front") | not)] | length' <<<"$j")" "real: toda rede começa com zeny-front"
+    assert_eq "0" "$(jq '[.services[].container_name? // empty | select(startswith("zeny-front") | not)] | length' <<<"$j")" "real: todo container_name começa com zeny-front"
+    assert_eq "8088" "$(jq -r '[.services[].ports[]?.published] | unique | join(",")' <<<"$j")" "real: só a 8088 é publicada"
+    for vol in db-socket db-data storage-data; do
+      assert_eq "zeny-front_$vol" "$(jq -r --arg v "$vol" '.volumes[$v].name' <<<"$j")" "real: volume $vol é do projeto zeny-front"
+    done
+
+    # sem arquivar o WAL: o destino do backup não sobe
+    assert_contains "$(jq -c '.services.db.command' <<<"$j")" "archive_mode=off" "real: db sem arquivamento do WAL"
   fi
 fi
 
