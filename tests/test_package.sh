@@ -65,7 +65,7 @@ assert_contains "$ov" "ZENY_HTTP_ADDRESS:-0.0.0.0}" "override com endereço padr
 [[ "$ov" =~ @[A-Z_]+@ ]] && _assert_fail "override sem marcador"
 
 # --- provedor falso (M8 E01): mock e ação vão no pacote da demonstração, com o caminho relativo ao pacote ---
-assert_file "$pkg/fake-psp.sh" "fake-psp.sh no pacote"
+assert_eq "0" "$([[ -e "$pkg/fake-psp.sh" ]] && echo 1 || echo 0)" "fake-psp.sh fica fora do pacote (depende do lib.sh; o Windows usa o docker compose do LEIA-ME)"
 assert_file "$pkg/fake-psp/fake-psp.py" "fake-psp/fake-psp.py no pacote"
 assert_file "$pkg/fake-psp/mappings.json" "fake-psp/mappings.json no pacote"
 assert_contains "$ov" '"../../fake-psp/mappings.json:' "override monta os stubs pelo caminho relativo ao pacote"

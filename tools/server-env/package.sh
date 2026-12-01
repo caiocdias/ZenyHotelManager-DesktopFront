@@ -72,7 +72,7 @@ require_artifact "$roteiro_m5" "o roteiro docs/demo/roteiro-m5.md é versionado 
 # Os arquivos de origem que o pacote copia ou lê de tools/server-env (render_override lê o compose.override.yaml)
 # também são conferidos antes do rm -rf: arquivo regular, não symlink (um link para um segredo sairia com outro
 # nome, fora da salvaguarda *.env) e legível.
-for src in LEIA-ME.md .env.example gen-env.sh compose.override.yaml fake-psp.sh fake-psp/fake-psp.py fake-psp/mappings.json; do
+for src in LEIA-ME.md .env.example gen-env.sh compose.override.yaml fake-psp/fake-psp.py fake-psp/mappings.json; do
   [[ -f "$_SERVER_ENV_DIR/$src" && ! -L "$_SERVER_ENV_DIR/$src" && -r "$_SERVER_ENV_DIR/$src" ]] ||
     die 1 "arquivo de origem ausente, symlink ou ilegível: $_SERVER_ENV_DIR/$src; restaure o arquivo versionado no front"
 done
@@ -85,8 +85,6 @@ cp -a "$tree/." "$pkg/server/" || die 1 "falha ao copiar a árvore do servidor"
 # em ../../fake-psp, sem caminho do notebook.
 render_override "$pkg/compose.override.yaml" 0.0.0.0 ../../fake-psp || exit "$?"
 mkdir -p "$pkg/fake-psp" || die 1 "não foi possível criar $pkg/fake-psp"
-cp "$_SERVER_ENV_DIR/fake-psp.sh" "$pkg/" || die 1 "falha ao copiar fake-psp.sh"
-chmod +x "$pkg/fake-psp.sh"
 cp "$_SERVER_ENV_DIR/fake-psp/fake-psp.py" "$_SERVER_ENV_DIR/fake-psp/mappings.json" "$pkg/fake-psp/" ||
   die 1 "falha ao copiar fake-psp/"
 cp "$_SERVER_ENV_DIR/.env.example" "$_SERVER_ENV_DIR/gen-env.sh" "$pkg/" || die 1 "falha ao copiar .env.example e gen-env.sh"
