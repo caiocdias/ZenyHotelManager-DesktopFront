@@ -2,12 +2,14 @@ package com.zeny.desktop.app.folio
 
 import com.zeny.desktop.core.facade.CardMethod
 import com.zeny.desktop.core.facade.CardReceiptInput
+import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.ReceiptRequest
 import com.zeny.desktop.core.facade.ReceiptRequestCard
 import com.zeny.desktop.core.facade.ReceiptRequestInput
 import com.zeny.desktop.core.facade.ReceiptRequestPage
 import com.zeny.desktop.core.facade.ReceiptRequestPix
 import com.zeny.desktop.core.facade.ReceiptRequestStatus
+import com.zeny.desktop.core.facade.TefReceiptInput
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 
@@ -65,6 +67,21 @@ data class CardRequestCall(
     val intent: Intent,
 )
 
+/** Um pedido TEF feito ao falso: a conta, a entrada e a `Intent` da tela. */
+data class TefRequestCall(
+    val folioId: String,
+    val input: TefReceiptInput,
+    val intent: Intent,
+)
+
+/** Um reporte de resultado TEF feito ao falso: a conta, o pedido, o corpo e a `Intent` da tela. */
+data class CardResultCall(
+    val folioId: String,
+    val receiptRequestId: String,
+    val input: CardResultInput,
+    val intent: Intent,
+)
+
 /** Uma escrita pedida ao falso: a conta, a entrada e a `Intent` da tela. */
 data class RequestCall(
     val folioId: String,
@@ -83,6 +100,22 @@ class FakeReceiptRequestSource : ReceiptRequestSource {
     val cardCalls = mutableListOf<CardRequestCall>()
     val cardCallsByKey = mutableMapOf<String, Int>()
     var cardTerminalCalls = 0
+
+    val tefCalls = mutableListOf<TefRequestCall>()
+    val reportCalls = mutableListOf<CardResultCall>()
+
+    /** O pedido TEF: devolve o pedido ou lança o `ApiError` programado. */
+    var requestTef: suspend (TefReceiptInput, Intent) -> ReceiptRequest = { input, _ ->
+        cardRequestOf(
+            method = if (input.method == CardMethod.CREDIT) "CREDIT_CARD" else "DEBIT_CARD",
+            mode = "TEF",
+            terminalId = null,
+            acquirer = null,
+        )
+    }
+
+    /** O reporte: devolve o `outcome` ou lança o `ApiError` programado. */
+    var reportCardResult: suspend (CardResultCall) -> String = { "RECORDED" }
 
     var terminals: suspend () -> List<String> = { emptyList() }
     var requestCard: suspend (CardReceiptInput, Intent) -> ReceiptRequest = { input, _ ->
@@ -119,6 +152,26 @@ class FakeReceiptRequestSource : ReceiptRequestSource {
         cardCalls += CardRequestCall(folioId, input, intent)
         cardCallsByKey.merge(intent.key, 1, Int::plus)
         return requestCard(input, intent)
+    }
+
+    override suspend fun requestTef(
+        folioId: String,
+        input: TefReceiptInput,
+        intent: Intent,
+    ): ReceiptRequest {
+        tefCalls += TefRequestCall(folioId, input, intent)
+        return requestTef(input, intent)
+    }
+
+    override suspend fun reportCardResult(
+        folioId: String,
+        receiptRequestId: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        val call = CardResultCall(folioId, receiptRequestId, input, intent)
+        reportCalls += call
+        return reportCardResult(call)
     }
 
     override suspend fun page(

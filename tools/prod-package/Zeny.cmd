@@ -12,4 +12,8 @@ echo Java não encontrado. Instale o JDK 25 (Eclipse Temurin 25) conforme o LEIA
 pause
 exit /b 1
 :abrir
+rem Nenhuma opcao de JVM herdada do ambiente (elas ligariam o simulador TEF ou outra propriedade).
+set "JAVA_TOOL_OPTIONS="
+set "JDK_JAVA_OPTIONS="
+set "_JAVA_OPTIONS="
 start "" "%JAVAW%" -jar "%~dp0app\zeny-desktop.jar"

@@ -130,6 +130,10 @@ import com.zeny.desktop.app.shell.Area
 import com.zeny.desktop.app.shell.SessionUser
 import com.zeny.desktop.app.shell.ShellScreen
 import com.zeny.desktop.app.shell.ShellState
+import com.zeny.desktop.app.tef.LocalTefDesk
+import com.zeny.desktop.app.tef.TefDesk
+import com.zeny.desktop.app.tef.TefRecoveryNotices
+import com.zeny.desktop.app.tef.TefStationMenu
 import com.zeny.desktop.app.traces.TraceFormState
 import com.zeny.desktop.app.traces.TracesListState
 import com.zeny.desktop.app.traces.TracesSource
@@ -272,12 +276,13 @@ private fun SessionShell(
         ShellScreen(
             state,
             onLogout = { scope.launch { controller.logout() } },
-            notifications = rememberSessionBell(connection, sessionId, scope),
+            notifications = rememberSessionBell(connection, sessionId, scope).withTefStation(),
             onMySessions = mySessions?.let { it::open },
         ) { area, permissions ->
             ShellArea(area, connection, sessionId, permissions, state)
         }
         mySessions?.let { MySessionsDialog(it) }
+        TefRecoveryNotices()
         insideShell()
         ApprovalHost(approvals)
     }
@@ -334,6 +339,15 @@ internal fun rememberSessionBell(
         content
     } else {
         {}
+    }
+}
+
+/** O sino (quando há) e, com o simulador TEF ligado, o botão do terminal TEF da estação. */
+private fun (@Composable () -> Unit).withTefStation(): @Composable () -> Unit {
+    val bell = this
+    return {
+        bell()
+        TefStationMenu()
     }
 }
 
@@ -533,8 +547,9 @@ internal fun rememberFolioWiring(
     val approval = LocalApprovalCoordinatorOrNull.current
     val window = LocalWindowFrame.current
     val latestOpenShift by rememberUpdatedState(openShift)
-    return remember(source, sessionId, permissions) {
-        folioWiring(connection, permissions, scope, approval, window) { latestOpenShift() }
+    val tef = LocalTefDesk.current
+    return remember(source, sessionId, permissions, tef) {
+        folioWiring(connection, permissions, scope, approval, window, tef) { latestOpenShift() }
     }
 }
 
@@ -1004,6 +1019,7 @@ internal fun folioWiring(
     scope: CoroutineScope,
     approval: ApprovalCoordinator?,
     window: Frame?,
+    tef: TefDesk? = null,
     openShift: (() -> Unit)? = null,
 ): FolioWiring? {
     val source = connection.folioSource()
@@ -1041,6 +1057,7 @@ internal fun folioWiring(
         approveReopen = { approveAction(approval, it) },
         routing = connection.routingSource(),
         receipts = connection.receiptRequestSource(),
+        tef = tef,
     )
 }
 

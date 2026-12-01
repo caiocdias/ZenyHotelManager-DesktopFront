@@ -1,10 +1,12 @@
 package com.zeny.desktop.app.folio
 
 import com.zeny.desktop.core.facade.CardReceiptInput
+import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.ReceiptRequest
 import com.zeny.desktop.core.facade.ReceiptRequestInput
 import com.zeny.desktop.core.facade.ReceiptRequestPage
 import com.zeny.desktop.core.facade.ReceiptRequestStatus
+import com.zeny.desktop.core.facade.TefReceiptInput
 import com.zeny.desktop.core.http.Intent
 
 /**
@@ -27,6 +29,21 @@ interface ReceiptRequestSource {
         input: CardReceiptInput,
         intent: Intent,
     ): ReceiptRequest
+
+    /** O pedido de cartão no terminal TEF da estação (sem terminal nem validade). */
+    suspend fun requestTef(
+        folioId: String,
+        input: TefReceiptInput,
+        intent: Intent,
+    ): ReceiptRequest
+
+    /** Reporta o resultado da venda no terminal TEF; devolve o `outcome` do contrato como veio. */
+    suspend fun reportCardResult(
+        folioId: String,
+        receiptRequestId: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String
 
     suspend fun page(
         folioId: String,

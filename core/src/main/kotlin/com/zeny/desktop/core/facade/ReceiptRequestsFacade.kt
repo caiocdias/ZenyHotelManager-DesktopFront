@@ -7,6 +7,7 @@ import com.zeny.desktop.core.types.toApi
 import com.zeny.desktop.sdk.client.BillingApi
 import com.zeny.desktop.sdk.model.CardRequest
 import com.zeny.desktop.sdk.model.CardResponse
+import com.zeny.desktop.sdk.model.CardResultRequest
 import com.zeny.desktop.sdk.model.ListReceiptRequestsParamStatus
 import com.zeny.desktop.sdk.model.ReceiptRequestPixResponse
 import com.zeny.desktop.sdk.model.ReceiptRequestResponse
@@ -84,6 +85,36 @@ fun CardReceiptInput.problems(): Set<CardReceiptProblem> =
         if (!TERMINAL_PATTERN.matches(terminal)) add(CardReceiptProblem.TERMINAL)
     }
 
+/** O pedido de cartão no terminal TEF da estação: valor, forma e sinal; sem terminal (é o do reporte). */
+data class TefReceiptInput(
+    val amount: Money,
+    val method: CardMethod,
+    val deposit: Boolean = false,
+)
+
+/** Valor de 0,01 a 1.000.000,00: a regra da fachada, para a tela avisar antes. */
+fun TefReceiptInput.problems(): Set<CardReceiptProblem> =
+    buildSet { if (amount.amount < MIN_AMOUNT || amount.amount > MAX_AMOUNT) add(CardReceiptProblem.AMOUNT) }
+
+/**
+ * O resultado da venda no terminal TEF, como o `card-result` o recebe. Os campos opcionais nulos não vão no corpo.
+ * Tudo, menos [approved] e [amount], é dado da tela (ADR 0017): o `toString()` não o mostra.
+ */
+@Suppress("LongParameterList") // espelha o `CardResultRequest` do contrato
+data class CardResultInput(
+    val terminalId: String,
+    val approved: Boolean,
+    val amount: Money,
+    val nsu: String? = null,
+    val authorizationCode: String? = null,
+    val brand: String? = null,
+    val last4: String? = null,
+    val acquirer: String? = null,
+    val declineCode: String? = null,
+) {
+    override fun toString(): String = "CardResultInput(approved=$approved, amount=$amount)"
+}
+
 /**
  * O cartão do pedido. [terminalId] e [acquirer] são dados da tela (ADR 0017): o `toString()` não os mostra.
  * Os textos são os do contrato.
@@ -130,6 +161,13 @@ private const val PAGE_SIZE = 50
 private const val MIN_EXPIRY_MINUTES = 1
 private const val MAX_EXPIRY_MINUTES = 10080
 private val TERMINAL_PATTERN = Regex("^[A-Z0-9_-]{1,32}$")
+private val RESULT_TERMINAL_PATTERN = Regex("^[A-Za-z0-9_-]{1,32}$")
+private val RESULT_CODE_PATTERN = Regex("^[A-Za-z0-9]{1,20}$")
+private val RESULT_BRAND_PATTERN = Regex("^[A-Za-z ]{1,20}$")
+private val RESULT_LAST4_PATTERN = Regex("^\\d{4}$")
+private val RESULT_ACQUIRER_PATTERN = Regex("^[A-Za-z0-9_]{1,30}$")
+private val RESULT_DECLINE_PATTERN = Regex("^[A-Za-z0-9]{1,6}$")
+private const val MAX_RESULT_DIGITS = 12
 private val MIN_AMOUNT = BigDecimal("0.01")
 private val MAX_AMOUNT = BigDecimal("1000000.00")
 
@@ -191,6 +229,60 @@ class ReceiptRequestsFacade internal constructor(
             .toDomain()
     }
 
+    /** O pedido de cartão no terminal TEF da estação (`card.mode` `TEF`, sem `terminal` nem validade). */
+    suspend fun requestTef(
+        folioId: String,
+        input: TefReceiptInput,
+        intent: Intent,
+    ): ReceiptRequest {
+        val folio = idOf(folioId, "conta")
+        val problems = input.problems()
+        if (problems.isNotEmpty()) throw LocalValidationException("pedido de cartão inválido: $problems")
+        val body =
+            RequestReceiptRequest(
+                amount = input.amount.toApi(),
+                card = Option.Some(CardRequest(mode = CardRequest.Mode.TEF)),
+                deposit = Option.Some(input.deposit),
+                method = input.method.wire,
+            )
+        return executor
+            .execute(intent) { billing.requestReceipt(folio, it.requireIdempotencyKey(), body, it.headers) }
+            .value
+            .toDomain()
+    }
+
+    /**
+     * Reporta o resultado da venda no terminal TEF e devolve o `outcome` do contrato como veio (valor desconhecido
+     * passa). As falhas são o `ApiError` do executor, sem reclassificar.
+     */
+    suspend fun reportCardResult(
+        folioId: String,
+        receiptRequestId: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        val folio = idOf(folioId, "conta")
+        val request = idOf(receiptRequestId, "pedido")
+        if (!input.isValid()) throw LocalValidationException("resultado de cartão inválido")
+        val body =
+            CardResultRequest(
+                acquirer = input.acquirer.toOption(),
+                amount = input.amount.toApi(),
+                approved = input.approved,
+                authorizationCode = input.authorizationCode.toOption(),
+                brand = input.brand.toOption(),
+                declineCode = input.declineCode.toOption(),
+                last4 = input.last4.toOption(),
+                nsu = input.nsu.toOption(),
+                terminalId = input.terminalId,
+            )
+        return executor
+            .execute(intent) {
+                billing.reportCardResult(folio, request, it.requireIdempotencyKey(), body, it.headers)
+            }.value
+            .outcome
+    }
+
     /** Os apelidos dos terminais Smart POS, na ordem do servidor; vazia sem provedor de cartão. */
     suspend fun cardTerminals(): List<String> =
         executor.execute { billing.listCardTerminals(it.headers) }.value.map { it.terminal }
@@ -238,6 +330,21 @@ class ReceiptRequestsFacade internal constructor(
         what: String,
     ): Uuid = Uuid.parseOrNull(id) ?: throw LocalValidationException("id de $what inválido")
 }
+
+private fun String?.toOption(): Option<String?> = if (this == null) Option.Undefined else Option.Some(this)
+
+private fun CardResultInput.isValid(): Boolean =
+    RESULT_TERMINAL_PATTERN.matches(terminalId) &&
+        TefReceiptInput(amount, CardMethod.CREDIT).problems().isEmpty() &&
+        (nsu == null || isCode(nsu)) &&
+        (authorizationCode == null || isCode(authorizationCode)) &&
+        (brand == null || RESULT_BRAND_PATTERN.matches(brand)) &&
+        (last4 == null || RESULT_LAST4_PATTERN.matches(last4)) &&
+        (acquirer == null || RESULT_ACQUIRER_PATTERN.matches(acquirer)) &&
+        (declineCode == null || RESULT_DECLINE_PATTERN.matches(declineCode))
+
+private fun isCode(text: String): Boolean =
+    RESULT_CODE_PATTERN.matches(text) && text.count { it.isDigit() } <= MAX_RESULT_DIGITS
 
 private fun <T> Option<T?>.value(): T? = (this as? Option.Some)?.value
 
