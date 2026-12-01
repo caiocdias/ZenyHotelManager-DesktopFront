@@ -38,6 +38,7 @@ class SeedReport {
     private var staffLine: String? = null
     private var housekeepingTasksLine: String? = null
     private var occurrencesLine: String? = null
+    private var paymentProviderLine: String? = null
 
     /** Consumos de exemplo lançados e já presentes nas contas. Contados à parte dos `SeedItem`: não são cadastro. */
     var consumptionsCreated = 0
@@ -126,6 +127,12 @@ class SeedReport {
         occurrencesLine = "Achados e danos: $created criados, $kept já existiam"
     }
 
+    /** Linha do provedor falso de pagamento; nunca o identificador nem o segredo da credencial. */
+    fun paymentProvider(enabled: Boolean) {
+        paymentProviderLine =
+            if (enabled) "FAKE_PSP ligado (homologação)" else "provedor falso indisponível no servidor: pulado"
+    }
+
     /** Aviso que não falha o seed; texto fixo, sem dado de hóspede ou empresa (LGPD). */
     fun warn(message: String) {
         warnings += message
@@ -153,7 +160,14 @@ class SeedReport {
         val afterHotel = if (createdCount(SeedItem.HOTEL) + keptCount(SeedItem.HOTEL) > 0) 1 else 0
         return items.take(afterHotel) + listOfNotNull(serviceChargeLine) + items.drop(afterHotel) +
             listOfNotNull(duplicatePairLine) + CareGuestKind.entries.mapNotNull { careGuestLines[it] } +
-            listOfNotNull(attachmentLine, checklistTemplateLine, staffLine, housekeepingTasksLine, occurrencesLine) +
+            listOfNotNull(
+                attachmentLine,
+                checklistTemplateLine,
+                staffLine,
+                housekeepingTasksLine,
+                occurrencesLine,
+                paymentProviderLine,
+            ) +
             warnings.map { "aviso: $it" }
     }
 

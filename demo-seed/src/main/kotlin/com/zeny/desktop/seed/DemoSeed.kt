@@ -34,6 +34,8 @@ import com.zeny.desktop.seed.housekeeping.HousekeepingGateway
 import com.zeny.desktop.seed.housekeeping.HousekeepingSeeder
 import com.zeny.desktop.seed.housekeeping.OccurrenceGateway
 import com.zeny.desktop.seed.housekeeping.OccurrenceSeeder
+import com.zeny.desktop.seed.payments.PaymentProviderGateway
+import com.zeny.desktop.seed.payments.PaymentProviderSeeder
 import com.zeny.desktop.seed.pending.FutureGateway
 import com.zeny.desktop.seed.pending.FutureSeeder
 import com.zeny.desktop.seed.pending.PendingGateway
@@ -49,6 +51,7 @@ import com.zeny.desktop.seed.sdk.SdkChecklistGateway
 import com.zeny.desktop.seed.sdk.SdkConfigGateway
 import com.zeny.desktop.seed.sdk.SdkFolioGateway
 import com.zeny.desktop.seed.sdk.SdkGuestCareGateway
+import com.zeny.desktop.seed.sdk.SdkPaymentProviderGateway
 import com.zeny.desktop.seed.sdk.SdkPendingGateway
 import com.zeny.desktop.seed.sdk.SdkSessionFactory
 import com.zeny.desktop.seed.sdk.SdkStaffGateway
@@ -100,6 +103,9 @@ data class AdminContext(
 
     /** A porta do achado e do dano, no corpo pelo mesmo motivo; sem ela, os dois não são semeados. */
     var occurrences: OccurrenceGateway? = null
+
+    /** A porta do provedor de pagamento, no corpo pelo mesmo motivo; sem ela, o `FAKE_PSP` não é ligado. */
+    var paymentProvider: PaymentProviderGateway? = null
 }
 
 /** O achado e o dano do seed sobre `seed.core.lostAndFound` e `seed.core.damages`; lê todas as páginas. */
@@ -196,6 +202,7 @@ object DemoSeed {
             it.staff = SdkStaffGateway(seed)
             it.housekeeping = CoreHousekeepingGateway(seed.core)
             it.occurrences = CoreOccurrenceGateway(seed.core)
+            it.paymentProvider = SdkPaymentProviderGateway(seed.core)
         }
     }
 
@@ -274,6 +281,8 @@ object DemoSeed {
             }
             // Depois das reservas e das hospedagens: o dano nasce vinculado à reserva hospedada na UH.
             admin.occurrences?.let { OccurrenceSeeder(it, report).seed(data, seeded) }
+            // Por último: um servidor sem o provedor falso só pula, e o resto já foi semeado.
+            admin.paymentProvider?.let { PaymentProviderSeeder(it, report).seed() }
             return report
         } finally {
             admin.session.shutDown()
