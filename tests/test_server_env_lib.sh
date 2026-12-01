@@ -104,7 +104,7 @@ fe "$front" render_override "$tmp/o.yaml" 0.0.0.0
 o="$(cat "$tmp/o.yaml")"
 assert_contains "$o" "image: zeny-hotel-manager:$tag" "override com a tag"
 assert_contains "$o" '${ZENY_HTTP_ADDRESS:-0.0.0.0}' "override com o endereço padrão"
-assert_not_contains "$o" "@" "sem marcadores restantes"
+[[ "$o" =~ @[A-Z_]+@ ]] && _assert_fail "sem marcadores restantes"
 assert_contains "$o" "ZENY_GUESTS_SENSITIVE_DATA_PURGE_MODE: SIMULATE" "override fixa o expurgo em SIMULATE na api"
 assert_not_contains "$o" ":dev" "override sem imagem :dev"
 for img in zeny-hotel-manager zeny-postgres; do
@@ -178,7 +178,7 @@ else
     assert_eq "SIMULATE" "$(jq -r '.services.api.environment.ZENY_GUESTS_SENSITIVE_DATA_PURGE_MODE' <<<"$j")" "real: expurgo em SIMULATE"
 
     # conjunto fixo de serviços, com ou sem COMPOSE_PROFILES no ambiente e no .env
-    want="api db migrate proxy storage storage-init"
+    want="api db fake-psp migrate proxy storage storage-init"
     assert_eq "$want" "$(ZENY_SERVER_REPO="$real_srv" fe "$front6" compose config --services | sort | tr '\n' ' ' | sed 's/ $//')" "real: serviços do front"
     assert_eq "$want" "$(COMPOSE_PROFILES=backup-target-local ZENY_SERVER_REPO="$real_srv" fe "$front6" compose config --services | sort | tr '\n' ' ' | sed 's/ $//')" "real: COMPOSE_PROFILES do ambiente não muda os serviços"
     write_pin_env "$front6/.server/zeny-front.env" COMPOSE_PROFILES=backup-target-local

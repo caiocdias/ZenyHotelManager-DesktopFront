@@ -226,12 +226,16 @@ check_addr '::1' "IPv6"
 assert_eq "no" "$([[ -e "$tmp/pwned-ro" ]] && echo yes || echo no)" "render_override não executa o endereço"
 # marcadores restantes e demais linhas intactas
 fe "$fr" render_override "$tmp/r.yaml" 0.0.0.0
-assert_not_contains "$(cat "$tmp/r.yaml")" "@" "nenhum marcador restante"
+[[ "$(cat "$tmp/r.yaml")" =~ @[A-Z_]+@ ]] && _assert_fail "nenhum marcador restante"
 assert_contains "$(cat "$tmp/r.yaml")" "ports: !override" "!override preservado"
-# toda imagem do override é do commit fixado (sem marcador, sem :dev) e só das duas famílias locais
-imgs_r="$(sed -n 's/^.*image: //p' "$tmp/r.yaml" | sort -u)"
+# toda imagem do override é do commit fixado (sem marcador, sem :dev) e só das duas famílias locais, fora as duas do
+# provedor falso (M8 E01), que vão fixadas por digest
+imgs_r="$(sed -n 's/^.*image: //p' "$tmp/r.yaml" | grep -v '@sha256:' | sort -u)"
 assert_eq "zeny-hotel-manager:$tag
 zeny-postgres:$tag" "$imgs_r" "imagens renderizadas: só zeny-hotel-manager e zeny-postgres do commit"
+imgs_d="$(sed -n 's/^.*image: //p' "$tmp/r.yaml" | grep '@sha256:' | sed -E 's/:[^:@]+@sha256:[0-9a-f]{64}$//' | sort -u)"
+assert_eq "python
+wiremock/wiremock" "$imgs_d" "imagens por digest renderizadas: só o WireMock e o Python do provedor falso"
 # DEST maior pré-existente é totalmente substituído
 head -c 5000 /dev/zero | tr '\0' 'x' >"$tmp/r2.yaml"
 fe "$fr" render_override "$tmp/r2.yaml" 127.0.0.1
@@ -456,7 +460,7 @@ else
   mkdir -p "$fp/.server"
   write_pin_env "$fp/.server/zeny-front.env"
   rcfg() { ZENY_SERVER_REPO="$real_srv" fe "$fp" compose "$@"; }
-  want="api db migrate proxy storage storage-init"
+  want="api db fake-psp migrate proxy storage storage-init"
   svcs() { rcfg config --services | sort | tr '\n' ' ' | sed 's/ $//'; }
 
   assert_eq "$want" "$(svcs)" "pin real: serviços do front sem nada no ambiente"

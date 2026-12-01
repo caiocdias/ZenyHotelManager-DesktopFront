@@ -62,7 +62,7 @@ assert_contains "$leia" "zeny-hotel-manager:$tag" "LEIA-ME.md contém a imagem c
 ov="$(cat "$pkg/compose.override.yaml")"
 assert_contains "$ov" "zeny-hotel-manager:$tag" "override com a imagem do commit"
 assert_contains "$ov" "ZENY_HTTP_ADDRESS:-0.0.0.0}" "override com endereço padrão 0.0.0.0"
-assert_not_contains "$ov" "@" "override sem marcador"
+[[ "$ov" =~ @[A-Z_]+@ ]] && _assert_fail "override sem marcador"
 
 # --- nenhum .env ---
 assert_eq "" "$(find "$pkg" \( -name '.env' -o -name '*.env' \))" "pacote sem .env nem *.env"
