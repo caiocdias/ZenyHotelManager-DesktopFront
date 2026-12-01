@@ -5,6 +5,8 @@ import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.core.types.toApi
 import com.zeny.desktop.sdk.client.BillingApi
+import com.zeny.desktop.sdk.model.CardRequest
+import com.zeny.desktop.sdk.model.CardResponse
 import com.zeny.desktop.sdk.model.ListReceiptRequestsParamStatus
 import com.zeny.desktop.sdk.model.ReceiptRequestPixResponse
 import com.zeny.desktop.sdk.model.ReceiptRequestResponse
@@ -53,6 +55,53 @@ data class ReceiptRequestPix(
             "requestStatus=$requestStatus, held=$held)"
 }
 
+/** A forma do pedido de cartão: crédito ou débito. */
+enum class CardMethod(
+    internal val wire: RequestReceiptRequest.Method,
+) {
+    CREDIT(RequestReceiptRequest.Method.CREDIT_CARD),
+    DEBIT(RequestReceiptRequest.Method.DEBIT_CARD),
+}
+
+/** O pedido de cartão no terminal Smart POS: valor, forma, apelido do [terminal] (da lista do servidor) e sinal. */
+data class CardReceiptInput(
+    val amount: Money,
+    val method: CardMethod,
+    val terminal: String,
+    val deposit: Boolean = false,
+) {
+    // O terminal é dado da tela (ADR 0017): o toString não o mostra.
+    override fun toString(): String = "CardReceiptInput(method=$method, amount=$amount, deposit=$deposit)"
+}
+
+/** O que o pedido de cartão tem de errado; a tela escolhe o texto. */
+enum class CardReceiptProblem { AMOUNT, TERMINAL }
+
+/** Valor de 0,01 a 1.000.000,00 e terminal `^[A-Z0-9_-]{1,32}$`: as regras da fachada, para a tela avisar antes. */
+fun CardReceiptInput.problems(): Set<CardReceiptProblem> =
+    buildSet {
+        if (amount.amount < MIN_AMOUNT || amount.amount > MAX_AMOUNT) add(CardReceiptProblem.AMOUNT)
+        if (!TERMINAL_PATTERN.matches(terminal)) add(CardReceiptProblem.TERMINAL)
+    }
+
+/**
+ * O cartão do pedido. [terminalId] e [acquirer] são dados da tela (ADR 0017): o `toString()` não os mostra.
+ * Os textos são os do contrato.
+ */
+data class ReceiptRequestCard(
+    val mode: String,
+    val chargeStatus: String,
+    val held: Boolean?,
+    val requestStatus: String?,
+    val terminalId: String?,
+    val acquirer: String?,
+    val verification: String?,
+) {
+    override fun toString(): String =
+        "ReceiptRequestCard(mode=$mode, chargeStatus=$chargeStatus, held=$held, requestStatus=$requestStatus, " +
+            "verification=$verification)"
+}
+
 /** Um pedido de recebimento; [status] e [method] são o texto do contrato. */
 data class ReceiptRequest(
     val id: String,
@@ -66,6 +115,7 @@ data class ReceiptRequest(
     val confirmedAt: String?,
     val paymentId: String?,
     val pix: ReceiptRequestPix?,
+    val card: ReceiptRequestCard? = null,
 )
 
 /** Uma página de pedidos; [nextCursor] nulo é a última. */
@@ -79,12 +129,14 @@ internal const val DEFAULT_EXPIRY_MINUTES = 30
 private const val PAGE_SIZE = 50
 private const val MIN_EXPIRY_MINUTES = 1
 private const val MAX_EXPIRY_MINUTES = 10080
+private val TERMINAL_PATTERN = Regex("^[A-Z0-9_-]{1,32}$")
 private val MIN_AMOUNT = BigDecimal("0.01")
 private val MAX_AMOUNT = BigDecimal("1000000.00")
 
 /**
- * Os pedidos de recebimento de uma conta (Pix): o pedido, a página (com filtro e cursor), a leitura e a alocação.
- * As escritas levam `Idempotency-Key` pela `Intent`. A forma é sempre `PIX` e a validade vai sempre explícita.
+ * Os pedidos de recebimento de uma conta (Pix e cartão): os pedidos, os terminais, a página (com filtro e cursor),
+ * a leitura e a alocação. As escritas levam `Idempotency-Key` pela `Intent`. O Pix tem a validade sempre explícita;
+ * o cartão é sempre `SMART_POS` e sem validade.
  * Valor fora de 0,01 a 1.000.000,00, validade fora de 1 a 10080 minutos e `id` que não é UUID lançam
  * [LocalValidationException] antes da rede, sem o valor na mensagem. O copia e cola só vem na leitura e nunca sai
  * em `toString()`: quem o recebe não o loga.
@@ -113,6 +165,35 @@ class ReceiptRequestsFacade internal constructor(
             .value
             .toDomain()
     }
+
+    /** O pedido de cartão no terminal Smart POS; a validade é a do modo no servidor (sem `expiresInMinutes`). */
+    suspend fun requestCard(
+        folioId: String,
+        input: CardReceiptInput,
+        intent: Intent,
+    ): ReceiptRequest {
+        val folio = idOf(folioId, "conta")
+        val problems = input.problems()
+        if (problems.isNotEmpty()) throw LocalValidationException("pedido de cartão inválido: $problems")
+        val body =
+            RequestReceiptRequest(
+                amount = input.amount.toApi(),
+                card =
+                    Option.Some(
+                        CardRequest(mode = CardRequest.Mode.SMART_POS, terminal = Option.Some(input.terminal)),
+                    ),
+                deposit = Option.Some(input.deposit),
+                method = input.method.wire,
+            )
+        return executor
+            .execute(intent) { billing.requestReceipt(folio, it.requireIdempotencyKey(), body, it.headers) }
+            .value
+            .toDomain()
+    }
+
+    /** Os apelidos dos terminais Smart POS, na ordem do servidor; vazia sem provedor de cartão. */
+    suspend fun cardTerminals(): List<String> =
+        executor.execute { billing.listCardTerminals(it.headers) }.value.map { it.terminal }
 
     suspend fun page(
         folioId: String,
@@ -170,6 +251,17 @@ private fun ReceiptRequestPixResponse.toDomain() =
         held = held,
     )
 
+private fun CardResponse.toDomain() =
+    ReceiptRequestCard(
+        mode = mode,
+        chargeStatus = chargeStatus,
+        held = held.value(),
+        requestStatus = requestStatus.value(),
+        terminalId = terminalId.value(),
+        acquirer = acquirer.value(),
+        verification = verification.value(),
+    )
+
 private fun ReceiptRequestResponse.toDomain() =
     ReceiptRequest(
         id = id.toString(),
@@ -183,4 +275,5 @@ private fun ReceiptRequestResponse.toDomain() =
         confirmedAt = confirmedAt.value(),
         paymentId = paymentId.value()?.toString(),
         pix = pix.value()?.toDomain(),
+        card = card.value()?.toDomain(),
     )

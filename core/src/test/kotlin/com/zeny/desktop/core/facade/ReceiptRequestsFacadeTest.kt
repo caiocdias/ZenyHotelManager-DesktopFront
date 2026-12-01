@@ -189,6 +189,144 @@ class ReceiptRequestsFacadeTest {
             }
         }
 
+    private fun cardResponse(
+        method: String = "CREDIT_CARD",
+        card: String? =
+            """{"mode":"SMART_POS","chargeStatus":"PENDING","held":false,"requestStatus":"PENDING",""" +
+                """"terminalId":"RECEPCAO_01","acquirer":"ADQUIRENTE_X","verification":"UNVERIFIED"}""",
+    ): String =
+        """{"amount":"150.00","confirmedAt":null,"deposit":false,"folioId":"$FOLIO","id":"$REQUEST",""" +
+            """"method":"$method","paymentId":null,"card":$card,"requestedAt":"2026-11-29T15:00:00Z",""" +
+            """"requestedBy":"$USER","status":"AWAITING_PAYMENT"}"""
+
+    private fun cardInput(
+        amount: String = "150.00",
+        method: CardMethod = CardMethod.CREDIT,
+        terminal: String = "RECEPCAO_01",
+        deposit: Boolean = false,
+    ) = CardReceiptInput(Money.parse(amount), method, terminal, deposit)
+
+    @Test
+    fun requestCardSendsMethodSmartPosTerminalDepositAndKeyWithoutExpiry() =
+        runTest {
+            core { json(cardResponse(), HttpStatusCode.Created) }.use { core ->
+                core.receiptRequests.requestCard(FOLIO, cardInput(), Intent())
+                core.receiptRequests.requestCard(
+                    FOLIO,
+                    cardInput(method = CardMethod.DEBIT, deposit = true),
+                    Intent(),
+                )
+            }
+            assertEquals(2, requests.size)
+            val sent = requests.first()
+            assertEquals(HttpMethod.Post, sent.method)
+            assertEquals("/api/v1/folios/$FOLIO/receipt-requests", sent.url.encodedPath)
+            assertTrue(sent.headers["Idempotency-Key"]?.isNotBlank() == true)
+            val credit = Json.parseToJsonElement(bodies[0]).jsonObject
+            assertEquals("CREDIT_CARD", credit["method"]?.jsonPrimitive?.content)
+            assertEquals("150.00", credit["amount"]?.jsonPrimitive?.content)
+            assertEquals("false", credit["deposit"]?.jsonPrimitive?.content)
+            assertEquals(
+                "SMART_POS",
+                credit["card"]
+                    ?.jsonObject
+                    ?.get("mode")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertEquals(
+                "RECEPCAO_01",
+                credit["card"]
+                    ?.jsonObject
+                    ?.get("terminal")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertFalse(credit.containsKey("expiresInMinutes"))
+            val debit = Json.parseToJsonElement(bodies[1]).jsonObject
+            assertEquals("DEBIT_CARD", debit["method"]?.jsonPrimitive?.content)
+            assertEquals("true", debit["deposit"]?.jsonPrimitive?.content)
+        }
+
+    @Test
+    fun requestCardInvalidInputIsRefusedBeforeNetwork() =
+        runTest {
+            core { json(cardResponse(), HttpStatusCode.Created) }.use { core ->
+                listOf(
+                    cardInput(terminal = "pos 1"),
+                    cardInput(terminal = "A".repeat(33)),
+                    cardInput(terminal = ""),
+                    cardInput(amount = "0.00"),
+                    cardInput(amount = "1000000.01"),
+                ).forEach { bad ->
+                    val failure =
+                        assertFailsWith<LocalValidationException> {
+                            core.receiptRequests.requestCard(FOLIO, bad, Intent())
+                        }
+                    assertFalse(failure.message.orEmpty().contains("pos 1"))
+                }
+                assertFailsWith<LocalValidationException> {
+                    core.receiptRequests.requestCard("nao-e-uuid", cardInput(), Intent())
+                }
+                core.receiptRequests.requestCard(FOLIO, cardInput(amount = "0.01", terminal = "A".repeat(32)), Intent())
+            }
+            assertEquals(1, requests.size)
+            assertEquals(setOf(CardReceiptProblem.TERMINAL), cardInput(terminal = "x y").problems())
+            assertEquals(setOf(CardReceiptProblem.AMOUNT), cardInput(amount = "0.00").problems())
+        }
+
+    @Test
+    fun cardTerminalsReturnsNicknamesInServerOrderOrEmpty() =
+        runTest {
+            core { json("""[{"terminal":"RECEPCAO_01"},{"terminal":"BAR-2"}]""", HttpStatusCode.OK) }.use { core ->
+                assertEquals(listOf("RECEPCAO_01", "BAR-2"), core.receiptRequests.cardTerminals())
+            }
+            assertEquals("/api/v1/card-terminals", requests.single().url.encodedPath)
+            requests.clear()
+            core { json("[]", HttpStatusCode.OK) }.use { core ->
+                assertEquals(emptyList(), core.receiptRequests.cardTerminals())
+            }
+        }
+
+    @Test
+    fun cardReachesTheDomainWithAllFieldsAndHidesTerminalAndAcquirerInToString() =
+        runTest {
+            core { json(cardResponse(), HttpStatusCode.OK) }.use { core ->
+                val read = core.receiptRequests.get(FOLIO, REQUEST)
+                val card = checkNotNull(read.card)
+                assertEquals(
+                    ReceiptRequestCard(
+                        "SMART_POS",
+                        "PENDING",
+                        false,
+                        "PENDING",
+                        "RECEPCAO_01",
+                        "ADQUIRENTE_X",
+                        "UNVERIFIED",
+                    ),
+                    card,
+                )
+                assertNull(read.pix)
+                assertFalse(read.toString().contains("RECEPCAO_01"))
+                assertFalse(read.toString().contains("ADQUIRENTE_X"))
+                assertFalse(card.toString().contains("RECEPCAO_01"))
+                assertFalse(card.toString().contains("ADQUIRENTE_X"))
+            }
+        }
+
+    @Test
+    fun cardWithoutOptionalFieldsAndPixRequestHaveNullCard() =
+        runTest {
+            val tef = cardResponse(card = """{"mode":"TEF","chargeStatus":"FAILED"}""")
+            core { json(tef, HttpStatusCode.OK) }.use { core ->
+                val card = checkNotNull(core.receiptRequests.get(FOLIO, REQUEST).card)
+                assertEquals(ReceiptRequestCard("TEF", "FAILED", null, null, null, null, null), card)
+            }
+            core { json(response(), HttpStatusCode.OK) }.use { core ->
+                assertNull(core.receiptRequests.get(FOLIO, REQUEST).card)
+            }
+        }
+
     private fun assertNotNullPix(request: ReceiptRequest): ReceiptRequestPix =
         checkNotNull(request.pix) { "o pedido veio sem a cobrança Pix" }
 }

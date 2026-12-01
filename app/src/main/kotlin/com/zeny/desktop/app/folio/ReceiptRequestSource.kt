@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.folio
 
+import com.zeny.desktop.core.facade.CardReceiptInput
 import com.zeny.desktop.core.facade.ReceiptRequest
 import com.zeny.desktop.core.facade.ReceiptRequestInput
 import com.zeny.desktop.core.facade.ReceiptRequestPage
@@ -7,14 +8,23 @@ import com.zeny.desktop.core.facade.ReceiptRequestStatus
 import com.zeny.desktop.core.http.Intent
 
 /**
- * O que os pedidos de recebimento (Pix) da conta usam de um servidor: o pedido, a página (com filtro e cursor), a
- * leitura de um pedido e a alocação. As escritas levam a `Intent` da tela. O pedido traz o copia e cola, que nunca
- * vai a log, `toString` nem disco: quem o recebe não o imprime.
+ * O que os pedidos de recebimento (Pix e cartão) da conta usam de um servidor: os pedidos, os terminais Smart POS,
+ * a página (com filtro e cursor), a leitura de um pedido e a alocação. As escritas levam a `Intent` da tela. O
+ * pedido traz o copia e cola, que nunca vai a log, `toString` nem disco: quem o recebe não o imprime.
  */
 interface ReceiptRequestSource {
     suspend fun request(
         folioId: String,
         input: ReceiptRequestInput,
+        intent: Intent,
+    ): ReceiptRequest
+
+    /** Os apelidos dos terminais Smart POS, na ordem do servidor; vazia sem provedor de cartão. */
+    suspend fun cardTerminals(): List<String>
+
+    suspend fun requestCard(
+        folioId: String,
+        input: CardReceiptInput,
         intent: Intent,
     ): ReceiptRequest
 

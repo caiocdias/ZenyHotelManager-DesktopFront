@@ -69,6 +69,7 @@ class FolioPaymentsStateTest {
             assertNull(card.refunded)
             assertFalse(card.deposit)
             assertFalse("1234" in card.toString(), "o toString não mostra o cartão")
+            assertFalse("RECEPCAO_01" in card.copy(cardSale = "Smart POS · RECEPCAO_01").toString(), "nem a venda")
             assertTrue(cash.deposit)
             assertEquals("Dinheiro", cash.method)
             assertNull(cash.card)
@@ -131,6 +132,35 @@ class FolioPaymentsStateTest {
             assertEquals("Outro (CHARGEBACK)", unknown.type)
             assertEquals("Outra", other.method)
             assertEquals(PaymentMethod.OTHER, other.methodCode)
+        }
+
+    @Test
+    fun cardSaleShowsModeTerminalAndVerification() =
+        runTest {
+            val payments =
+                FakePaymentSource().apply {
+                    this.payments = {
+                        listOf(
+                            paymentOf(method = "CREDIT_CARD", cardBrand = "Visa", cardLast4 = "1234").withCard(
+                                cardOf("SMART_POS", terminal = "RECEPCAO_01", verification = "PROVIDER_CONFIRMED"),
+                            ),
+                            paymentOf(method = "DEBIT_CARD").withCard(cardOf("TEF", verification = "UNVERIFIED")),
+                            paymentOf(method = "CASH"),
+                            paymentOf(method = "CREDIT_CARD").withCard(cardOf("NFC", verification = "MAYBE")),
+                        )
+                    }
+                }
+
+            val state = started(FakeFolioSource(), payments)
+
+            val (smart, tef, none) = state.payments
+            val unknown = state.payments.last()
+            assertEquals("Smart POS · RECEPCAO_01 · confirmado pelo provedor", smart.cardSale)
+            assertEquals("Visa final 1234", smart.card)
+            assertEquals("TEF · não verificado", tef.cardSale)
+            assertNull(none.cardSale)
+            assertNull(none.card)
+            assertEquals("Outro (NFC) · Outro (MAYBE)", unknown.cardSale)
         }
 
     @Test

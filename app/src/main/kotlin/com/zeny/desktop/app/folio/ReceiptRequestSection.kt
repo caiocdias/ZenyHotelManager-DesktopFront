@@ -26,13 +26,14 @@ private val FILTERS: List<Pair<ReceiptRequestStatus?, String>> =
     )
 
 /**
- * A seção "Pedidos Pix" do painel da conta: o filtro por situação, as linhas (valor, sinal, situação, cobrança, pedido
- * em e confirmado em; nunca o copia e cola), "Carregar mais" e, num `UNALLOCATED` com permissão, "Alocar".
+ * A seção "Pedidos de recebimento" do painel da conta: o filtro por situação, as linhas (valor, sinal, forma,
+ * terminal do cartão, situação, cobrança, pedido em e confirmado em; nunca o copia e cola), "Carregar mais" e, num
+ * `UNALLOCATED` com permissão, "Alocar".
  */
 @Composable
 internal fun ReceiptRequestSection(state: ReceiptRequestsState) {
     Text(
-        "Pedidos Pix",
+        "Pedidos de recebimento",
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.padding(top = 8.dp).testTag("pix-requests"),
     )
@@ -61,7 +62,7 @@ internal fun ReceiptRequestSection(state: ReceiptRequestsState) {
             Text("Abrir turno")
         }
     }
-    if (state.loaded && state.error == null && state.rows.isEmpty()) Text("Nenhum pedido Pix nesta conta.")
+    if (state.loaded && state.error == null && state.rows.isEmpty()) Text("Nenhum pedido de recebimento nesta conta.")
     state.rows.forEachIndexed { index, row ->
         key(row.id) { ReceiptRequestLine(index, row, onAllocate = if (state.canAllocate(row)) state else null) }
     }
@@ -90,6 +91,8 @@ private fun ReceiptRequestLine(
     ) {
         Text("Valor: ${row.amount}")
         Text(if (row.deposit) "Sinal: sim" else "Sinal: não")
+        Text("Forma: ${row.method}")
+        row.terminal?.let { Text("Terminal: $it") }
         Text("Situação: ${row.status}")
         row.charge?.let { Text("Cobrança: $it") }
         Text("Pedido em: ${row.requestedAt}")

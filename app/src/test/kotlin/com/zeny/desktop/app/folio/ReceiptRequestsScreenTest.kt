@@ -2,6 +2,7 @@ package com.zeny.desktop.app.folio
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +13,7 @@ import com.zeny.desktop.app.AreaContent
 import com.zeny.desktop.app.cashier.FakeCashierSource
 import com.zeny.desktop.app.shell.Area
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.ReceiptRequest
 import com.zeny.desktop.core.facade.ReceiptRequestPage
 import com.zeny.desktop.design.theme.ZenyTheme
 import kotlin.test.Test
@@ -20,7 +22,7 @@ import kotlin.test.assertEquals
 private const val READ = "billing.folios.read"
 private const val RECEIVE = "billing.payments.receive"
 
-/** A seção "Pedidos Pix" da conta: a lista, o filtro, "Carregar mais" e "Alocar". */
+/** A seção "Pedidos de recebimento" da conta (Pix e cartão): a lista, o filtro, "Carregar mais" e "Alocar". */
 @OptIn(ExperimentalTestApi::class)
 class ReceiptRequestsScreenTest {
     private fun ComposeUiTest.accounts(
@@ -153,5 +155,72 @@ class ReceiptRequestsScreenTest {
 
             onNodeWithText("A conta está encerrada. Reabra a conta (Reabrir conta) e aloque de novo.").assertExists()
             onNodeWithTag("folio-reopen").assertExists()
+        }
+
+    private fun cardSource(request: ReceiptRequest) =
+        FakeReceiptRequestSource().apply { page = { _, _ -> ReceiptRequestPage(listOf(request), null) } }
+
+    @Test
+    fun sectionIsTitledPedidosDeRecebimento() =
+        runComposeUiTest {
+            accounts(sourceWith(), setOf(READ))
+            onNodeWithTag("pix-requests").assertTextEquals("Pedidos de recebimento")
+        }
+
+    @Test
+    fun cardRowShowsMethodTerminalAndCardChargeStatus() =
+        runComposeUiTest {
+            accounts(cardSource(cardRequestOf(chargeStatus = "FAILED")), setOf(READ))
+
+            onNodeWithText("Forma: Cartão de crédito").assertExists()
+            onNodeWithText("Terminal: RECEPCAO_01").assertExists()
+            onNodeWithText("Cobrança: Recusada").assertExists()
+            onNodeWithText("ADQUIRENTE_X", substring = true).assertDoesNotExist()
+        }
+
+    @Test
+    fun debitAndUnknownMethodsAndStatusesDoNotBreakTheRow() =
+        runComposeUiTest {
+            accounts(
+                cardSource(cardRequestOf(method = "DEBIT_CARD", chargeStatus = "NOVA", terminalId = null)),
+                setOf(READ),
+            )
+            onNodeWithText("Forma: Cartão de débito").assertExists()
+            onNodeWithText("Cobrança: Outro (NOVA)").assertExists()
+            onNodeWithText("Terminal:", substring = true).assertDoesNotExist()
+        }
+
+    @Test
+    fun unknownMethodShowsOutro() =
+        runComposeUiTest {
+            accounts(cardSource(cardRequestOf(method = "QUANTUM")), setOf(READ))
+            onNodeWithText("Forma: Outro (QUANTUM)").assertExists()
+        }
+
+    @Test
+    fun pixRowKeepsTheSameLinesPlusTheMethod() =
+        runComposeUiTest {
+            accounts(sourceWith("a" to "AWAITING_PAYMENT"), setOf(READ))
+            onNodeWithText("Forma: Pix").assertExists()
+            onNodeWithText("Cobrança: Pendente").assertExists()
+            onNodeWithText("Terminal:", substring = true).assertDoesNotExist()
+        }
+
+    @Test
+    fun allocateShowsOnAnUnallocatedCardRequestAndUsesTheSameRule() =
+        runComposeUiTest {
+            val receipts = cardSource(cardRequestOf(id = "c", status = "UNALLOCATED", chargeStatus = "SUCCEEDED"))
+            accounts(receipts, setOf(READ, RECEIVE))
+
+            click("pix-allocate-0")
+
+            assertEquals(listOf("c"), receipts.allocateCalls.map { it.first })
+        }
+
+    @Test
+    fun noAllocateOnAwaitingCardRequest() =
+        runComposeUiTest {
+            accounts(cardSource(cardRequestOf(status = "AWAITING_PAYMENT")), setOf(READ, RECEIVE))
+            onNodeWithTag("pix-allocate-0").assertDoesNotExist()
         }
 }

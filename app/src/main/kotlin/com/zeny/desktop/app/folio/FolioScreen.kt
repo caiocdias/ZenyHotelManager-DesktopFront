@@ -244,6 +244,7 @@ private fun OpenDialogs(state: FolioState) {
     state.payment?.let { PaymentDialog(it, onLeave = state::finishPayment) }
     state.refund?.let { RefundDialog(it, onLeave = state::finishRefund) }
     state.pix?.let { PixDialog(it, onLeave = state::finishPix) }
+    state.card?.let { CardDialog(it, onLeave = state::finishCard) }
     state.preAuthorizations?.let { PreAuthorizationDialogs(it) }
     state.corrections?.let { CorrectionDialogs(it) }
     state.account?.let { FolioAccountDialog(it, onLeave = state::dismissAccount) }
@@ -408,6 +409,11 @@ private fun Payments(state: FolioState) {
     if (state.canRequestPix) {
         OutlinedButton(onClick = state::startPix, modifier = Modifier.testTag("request-pix")) { Text(PixText.TITLE) }
     }
+    if (state.canRequestCard) {
+        OutlinedButton(onClick = state::startCard, modifier = Modifier.testTag("request-card")) {
+            Text(CardText.TITLE)
+        }
+    }
     state.paymentsError?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("payments-error"))
     }
@@ -432,7 +438,10 @@ private fun PaymentLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(listOfNotNull(row.date, row.type, row.method, row.card).joinToString(" · "), Modifier.weight(1f))
+        Text(
+            listOfNotNull(row.date, row.type, row.method, row.card, row.cardSale).joinToString(" · "),
+            Modifier.weight(1f),
+        )
         Text(row.amount)
         if (row.deposit) Text(FolioText.DEPOSIT, color = MaterialTheme.colorScheme.secondary)
         row.refunded?.let { Text("${FolioText.REFUNDED} $it", color = MaterialTheme.colorScheme.secondary) }

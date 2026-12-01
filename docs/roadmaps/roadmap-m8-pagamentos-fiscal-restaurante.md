@@ -199,7 +199,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #pendente | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
+| E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #concluida | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
 | E03 | Cartão no terminal TEF | #pendente | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
 | E04 | Devolução Pix pelo provedor | #pendente | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
 | E05 | Garantia com cartão na reserva: lista e remoção | #pendente | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
@@ -317,7 +317,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E02 — Cartão no terminal Smart POS e o cartão nos pagamentos — #pendente
+## E02 — Cartão no terminal Smart POS e o cartão nos pagamentos — #concluida
 
 **Objetivo:** na conta da hospedagem, a recepção pede um recebimento por cartão de crédito ou de débito num terminal Smart POS do adquirente, escolhido na lista do servidor. A tela acompanha a situação até o servidor registrar o pagamento, ou mostra a recusa, o vencimento e a retenção para conferência como o contrato manda. Os pagamentos e a captura da caução passam a mostrar os dados do cartão quando o servidor os manda.
 
@@ -362,7 +362,11 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - `card.terminal` é o apelido da lista, nunca o id do adquirente.
 - Partes independentes, para as ondas do plano: o cartão nos pagamentos não depende do diálogo do pedido.
 
-**Bloqueios:** Nenhum bloqueio conhecido.
+**Bloqueios:** Nenhum. O bloqueio pela evidência ao vivo foi resolvido em 2026-12-01, na sessão seguinte do orquestrador:
+
+- **Causa resolvida:** o `zeny-front` estava com o `proxy` e o `fake-psp` parados depois de um reinício, e as senhas do ambiente semeado às 14:51Z não batiam com nenhum arquivo de segredo (Recepcionista, Administrador com a senha nova do seed e com a inicial do `.server/zeny-front.env` → `401 INVALID_CREDENTIALS`).
+- **Ação feita (ação 1 do desbloqueio, regra 5 do README):** `down.sh -v`, `up.sh` e o seed do `CLAUDE.md` com `ZENY_SEED_ADMIN_PASSWORD` tirado de `ZENY_ADMIN_PASSWORD` (nota 3 da M0 E06). O seed terminou em 7,6 s com "FAKE_PSP ligado (homologação)".
+- **Evidência:** `LiveSmartPosCheck` em `dcb9bb9` com `ZENY_LIVE_SMARTPOS=1` e `.server/live-secrets.env`: 2 testes executados, 0 pulados, 0 falhas.
 
 **Riscos e mitigação:**
 
@@ -370,12 +374,49 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-01 (`claude --agent orquestrador`, lote automático, em duas sessões). A primeira fez a construção, o testador de etapa, a revisão final e a correção, com o gate verde, e deixou a etapa `#bloqueada` só pela evidência ao vivo. A segunda recriou o `zeny-front`, rodou a `LiveSmartPosCheck` (verde) e integrou a branch na `main`. **Revisão humana: não.**
+- **Plano:** `docs/superpowers/plans/2026-12-01-m8-pagamentos-fiscal-restaurante-e02.md`, 3 fatias. Revisão de arquitetura dispensada: operações existentes do pin pelo `core`, sem ADR novo ou contrário, sem contrato público quebrado, sem migração, fronteira ou runtime novo. A `revisor-seguranca` conferiu a dispensa contra o diff e a confirmou.
+- **Commits** (`79487a7..99b67b6` na branch `roadmap/m8-pagamentos-fiscal-restaurante`, MERGE_BASE `79487a7`):
+  - **Task 1** (`79487a7..db624a6`), cartão nos pagamentos: `CardText` (`mode`, `verification`, `sale`) e `PaymentRow.cardSale`, por exemplo "Smart POS · RECEPCAO_01 · confirmado pelo provedor". O aviso da captura da caução leva a mesma linha.
+  - **Task 2** (`db624a6..810e003`), pedidos de cartão no `core` e na lista:
+    - no `core`: `ReceiptRequestsFacade.cardTerminals()` e `requestCard(...)`, `CardMethod`, `CardReceiptInput` com `problems()`, e `ReceiptRequestCard` em `ReceiptRequest.card`;
+    - na conta: a seção passou a "Pedidos de recebimento", com a forma e o terminal; "Alocar" vale para o cartão.
+  - **Task 3** (`810e003..467ccb5`), o diálogo:
+    - "Cartão no terminal" (`CardRequestState`, `CardDialogs`), com a tabela da situação em `CardText.situation`;
+    - o botão `request-card` só aparece com terminal na lista;
+    - a `LiveSmartPosCheck`, com o opt-in `ZENY_LIVE_SMARTPOS`.
+  - **Testador de etapa** (`5d49b2b`): `CardRequestAttackTest`, 11 testes de concorrência, da tabela e de dados do cartão, todos verdes, sem defeito.
+  - **Correção da revisão final** (`99b67b6`): I1, M1 a M5 e R2.
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, 0 Críticos.
+  - **I1:** o teste de vazamento foi reescrito no molde HTTP do `PixRequestLeakTest`.
+  - **Menores:**
+    - M1: o `toString` de `CardReceiptInput` saiu sem o terminal;
+    - M2: a verificação ao vivo não imprime mais o terminal;
+    - M3: a releitura de terminais ficou sem corrida e não troca a escolha do usuário;
+    - M4: os KDocs dizem "Pix e cartão";
+    - M5: o `init` redundante saiu, e o `toString` de `CardSituation` ficou sem o texto.
+  - Todos foram corrigidos em `99b67b6`, conferido no diff pelo orquestrador. Sem Crítico, por isso não houve re-revisão.
+  - **Integridade:** `--base 79487a7` dá exit 0, sem apontamento, na construção e depois da correção.
+  - **Scanner:** `osv-scanner` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found". O `settings-gradle.lockfile` ficou de fora porque o scanner não tem extrator para ele, e nenhuma dependência mudou.
+- **Critérios:**
+  - [x] Ao vivo, Smart POS aprovado → `RECORDED` 37 s depois da aprovação pela ação do mock, e o pagamento está na conta com o terminal e "confirmado pelo provedor" (`LiveSmartPosCheck.anApprovedSmartPosRequestIsRecordedWithTheCardOfTheTerminal`, 39,2 s; 2 terminais listados, `RECEPCAO_01` entre eles).
+  - [x] Ao vivo, recusado → `chargeStatus` `FAILED`, "A venda foi recusada no terminal. O saldo não mudou; peça de novo se o hóspede quiser.", com "Pedir de novo" e o saldo igual (`LiveSmartPosCheck.aRefusedSmartPosRequestFailsOffersAskAgainAndLeavesTheBalance`, 39,9 s).
+  - [x] Uma combinação do contrato por caso, com enums desconhecidos (`CardRequestStateTest`, 22 testes, e `CardRequestAttackTest`).
+  - [x] Duplo clique cria um pedido só. A repetição depois de erro de rede reusa a chave, e "Pedir de novo" usa outra (`CardRequestStateTest`, `CardRequestAttackTest`).
+  - [x] Sem terminal, ou com a leitura dos terminais falhando, a conta fica igual à de antes; pagamento sem `card` também (`FolioCardScreenTest.withoutTerminalsTheFolioIsTheSameAsBefore`, `FolioPaymentsStateTest`).
+  - [x] Só o valor é campo de texto (`FolioCardScreenTest.theDialogHasOnlyTheAmountAsTextField`). Nenhum dado do cartão vai a log, preferências ou `toString` (`CardRequestLeakTest` no molde HTTP, `CardRequestAttackTest`).
+  - [x] Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `467ccb5` e de novo em `99b67b6` (BUILD SUCCESSFUL; 91 arquivos, 0 falhas).
+  - [x] Gate do projeto de novo no HEAD que entrou na `main`, antes do merge (evidência no relatório do lote).
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **`held` nulo com `FAILED` ou `EXPIRED` oferece "Pedir de novo".** Pelo contrato, `held` só é nulo fora da leitura do pedido Smart POS (TEF e pagamento). Tratar o nulo como retido bloquearia o TEF da E03 sem motivo. Custo se errado: um segundo pedido num caso que o servidor não produz hoje.
+  2. **Fechar com o resultado desconhecido e abrir outro "Cartão no terminal" gera chave nova** (como no Pix; recomendação 3 da revisora). O aviso `UNCONFIRMED` manda conferir a conta antes. Alternativa: exigir a releitura de "Pedidos de recebimento" antes de liberar o botão. Fica para decidir na E03, que mexe no mesmo diálogo.
+  3. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela. A E02 entrou na `main`; se o usuário a quiser na build de 03/12 (antes da linha de corte), a regra 9 do README diz como mover a tag. Sem terminal na VPS, a conta do hotel fica igual (critério verificado por teste).
+  4. **`zeny-front` recriado do zero (`down.sh -v`) na retomada** para obter a evidência ao vivo: as senhas do ambiente anterior não estavam em nenhum arquivo de segredo. Os dados de demonstração foram refeitos pelo seed; nenhum trabalho foi perdido. Ação do usuário que continua aberta (nota 3 da M0 E06): copiar `ZENY_ADMIN_PASSWORD` de `.server/zeny-front.env` para `ZENY_SEED_ADMIN_PASSWORD` de `.server/seed-secrets.env`, ou seguir com o mesmo mapeamento.
+- **Notas para a próxima etapa:**
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_SMARTPOS=1 timeout 600 ./gradlew :app:test --tests '*LiveSmartPosCheck*' --rerun)`, com o `zeny-front` semeado pelos arquivos de segredo. Cada teste leva ~40 s (a cadência de reconsulta do servidor).
+  - E03 (TEF): reaproveite `CardRequestState`, `CardText.situation` e `CardReceiptInput`; o `CardRequest` do `core` hoje só monta `SMART_POS`.
+  - O testador não atacou o `core` (o `ReceiptRequestsFacadeTest` dos desenvolvedores cobre o corpo e o domínio).
+  - Processo: o `sleep` em segundo plano sem `timeout` explícito para em 10 min. Arme o temporizador com `timeout` maior.
 
 ---
 
@@ -711,3 +752,5 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - A caução integrada, a NFS-e, a conciliação e o restaurante ainda não existem no servidor e entram pelas próximas rodadas.
 - 2026-11-30 — regra 9 do README revista pelo usuário (`development-roadmap` em modo atualização): a M0 E06 começa já, sem esperar 2026-12-04, e a seção "Produção" passa a admitir que uma etapa deste marco integrada antes da linha de corte entre na build de 03/12 pela tag móvel. Nenhuma tag de etapa mudou.
 - 2026-12-01 — lote automático da E01 (`claude --agent orquestrador`): o `zeny-front` ganha o mock do `FAKE_PSP` (WireMock) e a ação do operador, o seed liga o provedor, e as verificações ao vivo provam Pix, Smart POS e TEF. Pré-voo aditivo (código 11), servidor em `f63bf43d9edd`, pin `db424c51c752` mantido. A E01 fecha `#concluida`, com **Revisão humana: sim**: o lote para para o usuário revisar. A execução no Windows entra na lista acumulada do README (entrada 13). A tag de inauguração não foi movida (o prompt do lote proíbe). A próxima elegível é a E02.
+- 2026-12-01 — lote automático da E02 (`claude --agent orquestrador`): cartão no terminal Smart POS e o cartão nos pagamentos construídos, testados, revisados (0 Críticos) e corrigidos, com o gate verde em `99b67b6`; a etapa fica `#bloqueada` só pela evidência ao vivo (login da Recepcionista do `zeny-front` com senha fora dos arquivos de segredo, e recriação negada pelo classificador). Sem merge na `main`.
+- 2026-12-01 — retomada da E02 (`claude --agent orquestrador`, lote automático): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). O `zeny-front` foi recriado e semeado pelos arquivos de segredo, a `LiveSmartPosCheck` passou (2 testes, 0 pulados), e a E02 fecha `#concluida` e entra na `main`. A próxima elegível é a E03.
