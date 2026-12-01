@@ -182,7 +182,7 @@ class LiveFakePspCardCheck {
 
     private fun randomAmount(): String {
         val cents = MIN_CENTS + Random.nextInt(CENTS_RANGE)
-        return "%d.%02d".format(cents / 100, cents % 100)
+        return "${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
     }
 
     /**
