@@ -85,8 +85,14 @@ for g in lib-roteiro.sh lib-selftest.sh m5-roteiro.sh m6-roteiro.sh gate-env.sh 
   assert_file "$pkg/server/docker/gate/$g" "$g do gate no pacote, em server/docker/gate/"
   assert_eq "" "$(find "$pkg" -name "$(basename "$g")" -not -path "$pkg/server/docker/gate/*" -print)" "$g só em server/docker/gate/"
 done
-anchored='docker/gate|compose\.gate|zeny-gate|run-gate|gate-env|m5-roteiro|m6-roteiro|lib-roteiro|lib-selftest|lib-edge-selftest|run-gate-selftest|fnrh-mock|wiremock/wiremock:3\.13\.1'
-hits="$(cd "$pkg" && grep -rIlE "$anchored" . --exclude-dir=server || true)"
+anchored='docker/gate|compose\.gate|zeny-gate|run-gate|gate-env|m5-roteiro|m6-roteiro|lib-roteiro|lib-selftest|lib-edge-selftest|run-gate-selftest|fnrh-mock|wiremock/wiremock'
+# O wiremock do provedor falso do front (M8 E01) está no override: some só a referência exata dele (com o digest, e a
+# forma sem digest do tar), qualquer outro wiremock fora de server/ continua sendo do gate.
+override_ref="$(grep -E '^    image: wiremock' "$ROOT/tools/server-env/compose.override.yaml" | sed 's/^    image: //')"
+hits=""
+while IFS= read -r f; do
+  if sed -e "s|${override_ref}||g" -e "s|${override_ref%@*}||g" "$pkg/$f" | grep -qE "$anchored"; then hits+="$f "; fi
+done < <(cd "$pkg" && grep -rIlE "$anchored" . --exclude-dir=server | sed 's|^\./||' || true)
 assert_eq "" "$hits" "nenhum arquivo do pacote fora de server/ referencia o gate"
 assert_not_contains "$(cat "$pkg/compose.override.yaml")" "gate" "override sem gate"
 assert_not_contains "$(cat "$pkg/server-pin.properties" "$pkg/VERSAO.txt")" "gate" "pin e VERSAO sem gate"

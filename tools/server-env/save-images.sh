@@ -65,12 +65,23 @@ fi
 
 # Imagem fixada por digest (repo:tag@sha256:...): o `docker save` a grava sem nome, e o `docker load` sem internet não
 # devolve a referência `repo:tag@sha256:...` do compose (o `up --pull never` não acharia a imagem). Um `docker tag`
-# local para `repo:tag` dá o nome ao que vai no tar; o conteúdo é o do digest, que é o que a referência exige.
+# local para `repo:tag` dá o nome ao que vai no tar. O daemon é compartilhado (servidor, outros projetos): a tag global
+# só é criada se estiver ausente; se já existe e aponta para o mesmo ID, nada a fazer; se aponta para outra imagem,
+# avisa, não a troca e grava a referência com digest (o tar fica sem nome para ela).
 names=()
 for img in "${images[@]}"; do
   if [[ "$img" == *@sha256:* ]]; then
-    docker tag "$img" "${img%@*}" || die 1 "falha ao nomear a imagem ${img%@*} (digest ${img#*@})"
-    names+=("${img%@*}")
+    name="${img%@*}"
+    if ! docker image inspect "$name" >/dev/null 2>&1; then
+      docker tag "$img" "$name" || die 1 "falha ao nomear a imagem $name (digest ${img#*@})"
+      names+=("$name")
+    elif [[ "$(docker image inspect --format '{{.Id}}' "$name" 2>/dev/null)" == "$(docker image inspect --format '{{.Id}}' "$img" 2>/dev/null)" ]]; then
+      names+=("$name")
+    else
+      printf 'aviso: a tag %s já aponta para outra imagem; não foi trocada. O tar leva %s sem nome: sem internet, o docker load não a devolve ao compose (rode docker pull %s antes, ou apague a tag local).\n' \
+        "$name" "$img" "$img" >&2
+      names+=("$img")
+    fi
   else
     names+=("$img")
   fi
