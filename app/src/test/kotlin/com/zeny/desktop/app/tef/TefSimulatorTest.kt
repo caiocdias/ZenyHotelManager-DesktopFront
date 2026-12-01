@@ -64,6 +64,38 @@ class TefSimulatorTest {
         }
 
     @Test
+    fun cancellingASaleBeforeItReachesTheTerminalReturnsCancelledWithoutAPrompt() =
+        runTest {
+            val store = MemoryTefSimulatorStore()
+            val simulator = TefSimulator(store)
+            simulator.cancel("venda-fechada")
+
+            assertEquals(TefSaleResult.Cancelled, simulator.sell(tefSale(saleId = "venda-fechada")))
+            assertNull(simulator.prompt)
+
+            val next = async { simulator.sell(tefSale(saleId = "venda-seguinte")) }
+            runCurrent()
+            assertEquals("venda-seguinte", simulator.prompt?.saleId)
+            simulator.choose(true)
+            assertIs<TefSaleResult.Approved>(next.await())
+        }
+
+    @Test
+    fun cancellingBySaleIdOnlyCancelsThatSale() =
+        runTest {
+            val simulator = TefSimulator(MemoryTefSimulatorStore())
+            val result = async { simulator.sell(tefSale(saleId = "venda-1")) }
+            runCurrent()
+
+            simulator.cancel("outra-venda")
+            assertEquals("venda-1", simulator.prompt?.saleId)
+            simulator.cancel("venda-1")
+
+            assertEquals(TefSaleResult.Cancelled, result.await())
+            assertNull(simulator.prompt)
+        }
+
+    @Test
     fun confirmAndUndoForgetTheSaleAndUnknownSalesDoNotThrow() =
         runTest {
             val store = MemoryTefSimulatorStore()

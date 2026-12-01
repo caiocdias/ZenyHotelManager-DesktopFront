@@ -70,6 +70,7 @@ private const val NSU_MAX_DIGITS = 12
 private const val AUTHORIZATION_LENGTH = 6
 private const val LAST4_LENGTH = 4
 private const val DECLINE_CODE = "05"
+private const val MAX_REMEMBERED_CANCELS = 50
 private const val ACQUIRER = "SIMULADOR"
 private val BRANDS = listOf("VISA", "MASTERCARD", "ELO")
 private const val DIGITS = "0123456789"
@@ -86,6 +87,9 @@ class TefSimulator(
 ) : TefTerminal {
     private val lock = Any()
     private var waiting: CompletableDeferred<TefSaleResult>? = null
+
+    /** As vendas fechadas na tela antes de chegar ao terminal (as mais recentes). */
+    private val cancelled = LinkedHashSet<String>()
 
     var prompt: TefSale? by mutableStateOf(null)
         private set
@@ -108,15 +112,46 @@ class TefSimulator(
         take()?.second?.complete(TefSaleResult.Cancelled)
     }
 
+    /**
+     * A tela da venda [saleId] fechou antes da escolha: cancela a venda se ela espera no simulador; se ainda não chegou
+     * (espera a vez no terminal), lembra o id, e o [sell] dela devolve `Cancelled` sem mostrar nada.
+     */
+    fun cancel(saleId: String) {
+        val deferred =
+            synchronized(lock) {
+                if (prompt?.saleId == saleId) {
+                    take()?.second
+                } else {
+                    cancelled += saleId
+                    if (cancelled.size > MAX_REMEMBERED_CANCELS) cancelled.remove(cancelled.first())
+                    null
+                }
+            }
+        deferred?.complete(TefSaleResult.Cancelled)
+    }
+
     override suspend fun sell(sale: TefSale): TefSaleResult {
         val deferred = CompletableDeferred<TefSaleResult>()
-        synchronized(lock) {
-            if (waiting != null) return TefSaleResult.Failed("O terminal já tem uma venda em andamento.")
-            waiting = deferred
-            prompt = sale
-        }
-        try {
-            return deferred.await()
+        val immediate =
+            synchronized(lock) {
+                when {
+                    cancelled.remove(sale.saleId) -> {
+                        TefSaleResult.Cancelled
+                    }
+
+                    waiting != null -> {
+                        TefSaleResult.Failed("O terminal já tem uma venda em andamento.")
+                    }
+
+                    else -> {
+                        waiting = deferred
+                        prompt = sale
+                        null
+                    }
+                }
+            }
+        return immediate ?: try {
+            deferred.await()
         } finally {
             synchronized(lock) {
                 if (waiting === deferred) {

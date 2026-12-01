@@ -118,9 +118,7 @@ private fun TefSaleBody(form: TefRequestState) {
             OutlinedButton(onClick = form::decline, modifier = Modifier.testTag("tef-decline")) { Text("Recusar") }
         }
     }
-    if (form.prompt == null && form.reporting) {
-        Text(CardText.TEF_REPORTING, modifier = Modifier.testTag("tef-reporting"))
-    }
+    form.progressText?.let { Text(it, modifier = Modifier.testTag("tef-reporting")) }
     form.resultText?.let { Text(it, modifier = Modifier.testTag("tef-result")) }
     form.cardLine?.let { Text(it, modifier = Modifier.testTag("tef-card")) }
     if (form.canRetry) {

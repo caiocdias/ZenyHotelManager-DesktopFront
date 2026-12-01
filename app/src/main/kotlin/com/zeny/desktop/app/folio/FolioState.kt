@@ -658,6 +658,7 @@ class FolioState(
                 ::rereadAfterWrite,
                 ::rereadAfterWrite,
                 { receiptRequests?.reload() },
+                { notice = it },
             )
     }
 

@@ -8,6 +8,7 @@ import com.zeny.desktop.app.tef.TefInstanceLock
 import com.zeny.desktop.app.tef.TefPhase
 import com.zeny.desktop.app.tef.TefSaleFlow
 import com.zeny.desktop.app.tef.TefSaleOutcome
+import com.zeny.desktop.app.tef.TefSaleResult
 import com.zeny.desktop.app.tef.TefSimulator
 import com.zeny.desktop.app.tef.TefStation
 import com.zeny.desktop.core.error.ApiError
@@ -43,6 +44,7 @@ class TefRequestStateTest {
     private var recorded = 0
     private var listChanged = 0
     private var folioClosed = 0
+    private val notices = mutableListOf<String>()
 
     @AfterTest
     fun cleanUp() {
@@ -73,6 +75,7 @@ class TefRequestStateTest {
                 { recorded++ },
                 { folioClosed++ },
                 { listChanged++ },
+                { notices += it },
             )
         return Rig(desk, terminal, source, state)
     }
@@ -268,5 +271,75 @@ class TefRequestStateTest {
             assertEquals(listOf("confirm:$saleId"), rig.terminal.confirms)
             assertEquals(1, recorded)
             assertIs<TefSaleOutcome.Recorded>(state.outcome)
+        }
+
+    @Test
+    fun aSaleWaitingForTheTerminalSaysSoAndAfterTheChoiceSaysItIsRegistering() =
+        runTest {
+            val first = rig()
+            val gate = CompletableDeferred<String>()
+            first.source.reportCardResult = { gate.await() }
+            val firstState = requested(first)
+            firstState.approve()
+            runCurrent()
+            assertEquals("Registrando a venda na conta…", firstState.progressText)
+            val second =
+                TefRequestState(first.source, backgroundScope, FOLIO_ID.toString(), first.desk, null, {}, {})
+            requested(Rig(first.desk, first.terminal, first.source, second))
+
+            assertNull(second.prompt)
+            assertEquals("Aguardando o terminal…", second.progressText)
+            gate.complete("RECORDED")
+            runCurrent()
+            assertNotNull(second.prompt)
+            assertNull(second.progressText)
+        }
+
+    @Test
+    fun aHeldResultArrivingWithTheDialogClosedGoesToTheFolioNotice() =
+        runTest {
+            val rig = rig()
+            val gate = CompletableDeferred<String>()
+            rig.source.reportCardResult = { gate.await() }
+            val state = requested(rig)
+            state.approve()
+            runCurrent()
+            state.close()
+
+            gate.completeExceptionally(ApiError.Problem(409, "CARD_REPORT_CONFLICT", null, emptyList()))
+            runCurrent()
+
+            val text = notices.single()
+            assertTrue("não foi desfeita" in text, text)
+            assertFalse("CARD_REPORT_CONFLICT" in text)
+        }
+
+    @Test
+    fun anUndoneResultArrivingWithTheDialogClosedGoesToTheFolioNotice() =
+        runTest {
+            val rig = rig()
+            val gate = CompletableDeferred<String>()
+            rig.source.reportCardResult = { gate.await() }
+            val state = requested(rig)
+            state.approve()
+            runCurrent()
+            state.close()
+
+            gate.complete("DISCREPANCY")
+            runCurrent()
+
+            assertEquals(1, rig.terminal.undos.size)
+            assertTrue("desfeita" in notices.single())
+        }
+
+    @Test
+    fun aTerminalThatFailsShowsTheFlowTextNotDeclined() =
+        runTest {
+            val rig = rig()
+            rig.terminal.sellOverride = { TefSaleResult.Failed("sem papel") }
+            val state = requested(rig)
+
+            assertEquals("O terminal não passou a venda. Nada foi cobrado.", state.resultText)
+            assertTrue(notices.isEmpty())
         }
 }

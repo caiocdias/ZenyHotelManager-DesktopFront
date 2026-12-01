@@ -41,6 +41,7 @@ class TefRequestState(
     private val onRecorded: () -> Unit,
     onFolioClosed: () -> Unit,
     private val onListChanged: () -> Unit = {},
+    private val onNotice: (String) -> Unit = {},
 ) : FolioWriteForm {
     private val openShiftShortcut = openShift
     private val write: FolioWrite =
@@ -60,6 +61,7 @@ class TefRequestState(
 
     private var closed = false
     private var recordedReported = false
+    private var chosen = false
     private var saleId: String? = null
     private var amountText by mutableStateOf("")
     private var depositValue by mutableStateOf(false)
@@ -114,13 +116,25 @@ class TefRequestState(
     /** A venda à espera de "Aprovar" ou "Recusar" no simulador; `null` fora desse momento. */
     val prompt: TefSale? get() = desk.simulator.prompt?.takeIf { requested && it.saleId == saleId }
 
+    /**
+     * O que o diálogo mostra enquanto a venda corre sem o simulador na tela: "Aguardando o terminal…" antes da escolha
+     * (a venda espera a vez, com outra no terminal) e "Registrando a venda na conta…" depois dela.
+     */
+    val progressText: String?
+        get() =
+            when {
+                closed || !running || prompt != null -> null
+                chosen -> CardText.TEF_REPORTING
+                else -> CardText.TEF_WAITING
+            }
+
     /** O texto do fim da venda, em pt-BR; `null` enquanto ela corre. */
     val resultText: String?
         get() =
             when (val done = finished) {
                 null -> null
                 is TefSaleOutcome.Recorded -> CardText.TEF_RECORDED
-                is TefSaleOutcome.Declined -> CardText.TEF_DECLINED
+                is TefSaleOutcome.Declined -> done.text
                 is TefSaleOutcome.Undone -> done.text
                 is TefSaleOutcome.Held -> done.text
             }
@@ -152,10 +166,10 @@ class TefRequestState(
     }
 
     /** "Aprovar" no simulador; a segunda escolha da mesma venda é ignorada. */
-    fun approve() = desk.simulator.choose(true)
+    fun approve() = choose(true)
 
     /** "Recusar" no simulador. */
-    fun decline() = desk.simulator.choose(false)
+    fun decline() = choose(false)
 
     /** "Repetir o reporte": o flow repete o reporte da venda retida, com chave nova. */
     fun retryReport() {
@@ -165,12 +179,22 @@ class TefRequestState(
         scope.launch { finish { desk.flow.retryReport(source, id) } }
     }
 
-    /** Fecha o diálogo; antes da escolha no simulador, cancela a venda. O reporte em voo segue (e confirma). */
+    /**
+     * Fecha o diálogo; antes da escolha, cancela a venda, esteja ela no simulador ou ainda à espera do terminal. O
+     * reporte em voo segue (e confirma).
+     */
     fun close() {
-        if (prompt != null) desk.simulator.cancel()
+        val id = saleId
+        if (id != null && running && !chosen) desk.simulator.cancel(id)
         closed = true
         current = null
         write.close()
+    }
+
+    private fun choose(approve: Boolean) {
+        if (prompt == null) return
+        chosen = true
+        desk.simulator.choose(approve)
     }
 
     private fun edit(
@@ -232,7 +256,16 @@ class TefRequestState(
             onRecorded()
         }
         running = false
-        if (!closed) finished = result
+        if (!closed) {
+            finished = result
+        } else {
+            // Com o diálogo fechado, o que pede atenção vai ao aviso da conta.
+            when (result) {
+                is TefSaleOutcome.Held -> onNotice(result.text)
+                is TefSaleOutcome.Undone -> onNotice(result.text)
+                else -> Unit
+            }
+        }
     }
 
     override fun toString(): String = "TefRequestState(busy=$busy, unconfirmed=$unconfirmed, requested=$requested)"

@@ -144,8 +144,8 @@ internal object CardText {
     /** Os textos do "Cartão TEF" (terminal da estação); o terminal e os dados do cartão nunca vão a log (ADR 0017). */
     const val TEF_TITLE = "Cartão TEF"
     const val TEF_RECORDED = "Venda aprovada e registrada. Confirmada no terminal."
-    const val TEF_DECLINED = "A venda foi recusada no terminal. O saldo não mudou."
     const val TEF_REPORTING = "Registrando a venda na conta…"
+    const val TEF_WAITING = "Aguardando o terminal…"
     const val TEF_NO_TERMINAL = "Esta estação não tem terminal TEF configurado."
     const val TEF_UNEXPECTED = "Não foi possível concluir a venda. Peça ao gerente que confira o terminal e a conta."
     const val TEF_UNCONFIRMED =

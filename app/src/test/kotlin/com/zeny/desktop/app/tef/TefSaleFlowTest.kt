@@ -100,7 +100,7 @@ class TefSaleFlowTest {
         }
 
     @Test
-    fun cancelledAndFailedReportNothingAndLeaveTheJournal() =
+    fun cancelledAndFailedReportNothingAndClearTheJournal() =
         runTest {
             val flow = flow()
             val cancelled = async { flow.run(source, FOLIO_ID, RECEIPT_REQUEST_ID, tefSale()) }
@@ -325,6 +325,32 @@ class TefSaleFlowTest {
             assertEquals(false, assertIs<TefSaleOutcome.Held>(second.await()).canRetry)
             assertEquals(2, source.reportCalls.size)
             assertEquals(listOf("confirm:${sale.saleId}"), terminal.confirms)
+        }
+
+    @Test
+    fun aSaleCancelledWhileWaitingForTheTerminalEndsWithoutReportAndTheNextOnePasses() =
+        runTest {
+            val gate = CompletableDeferred<String>()
+            source.reportCardResult = { if (source.reportCalls.size == 1) gate.await() else "RECORDED" }
+            val flow = flow()
+            val first = sell(flow, sale = tefSale(saleId = "venda-1"))
+            runCurrent()
+            val second = async { flow.run(source, FOLIO_ID, RECEIPT_REQUEST_ID, tefSale(saleId = "venda-2")) }
+            runCurrent()
+            assertEquals(null, simulator.prompt)
+
+            simulator.cancel("venda-2")
+            gate.complete("RECORDED")
+
+            assertIs<TefSaleOutcome.Recorded>(first.await())
+            assertIs<TefSaleOutcome.Declined>(second.await())
+            assertEquals(null, simulator.prompt)
+            assertEquals(1, source.reportCalls.size)
+            assertTrue(journal.all().isEmpty())
+            val third = sell(flow, sale = tefSale(saleId = "venda-3")).await()
+            assertIs<TefSaleOutcome.Recorded>(third)
+            assertEquals(listOf("confirm:venda-1", "confirm:venda-3"), terminal.confirms)
+            assertTrue(terminal.undos.isEmpty())
         }
 
     @Test
