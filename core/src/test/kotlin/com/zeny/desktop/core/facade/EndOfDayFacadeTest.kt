@@ -46,6 +46,7 @@ private const val FOLIO = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a01"
 private const val RESERVATION = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a02"
 private const val SHIFT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a03"
 private const val OPERATOR = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a04"
+private const val REFUND = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a09"
 private const val RECEIPT = "0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9a05"
 private const val FOLIO_NUMBER = "F-SIGILO-0042"
 private const val RESERVATION_CODE = "R-SIGILO-0099"
@@ -93,12 +94,18 @@ class EndOfDayFacadeTest {
         """{"receiptRequestId":"$RECEIPT","folioId":"$FOLIO","folioNumber":"$FOLIO_NUMBER","amount":"$amount",
         "method":"PIX","confirmedAt":"2026-11-27T12:30:00Z"}"""
 
+    private fun refund() =
+        """{"refundRequestId":"$REFUND","folioId":"$FOLIO","folioNumber":"$FOLIO_NUMBER","amount":"80.00",
+        "method":"PIX","settledAt":"2026-11-27T13:00:00Z"}"""
+
     private fun body(
         folios: String = folio(),
         shifts: String = shift(),
         fnrh: String = fnrh(),
         receipts: String = receipt(),
-    ) = """{"folios":[$folios],"cashierShifts":[$shifts],"fnrhSubmissions":[$fnrh],"receiptRequests":[$receipts]}"""
+        refunds: String = "",
+    ) = """{"folios":[$folios],"cashierShifts":[$shifts],"fnrhSubmissions":[$fnrh],"receiptRequests":[$receipts],
+        "refundRequests":[$refunds]}"""
 
     private fun step(
         name: String,
@@ -488,9 +495,9 @@ class EndOfDayFacadeTest {
     @Test
     fun emptyListsAndNullsAreValid() =
         runTest {
-            val empty =
-                core { json("""{"folios":[],"cashierShifts":[],"fnrhSubmissions":[],"receiptRequests":[]}""") }
-                    .use { it.endOfDay.pending() }
+            val emptyBody =
+                """{"folios":[],"cashierShifts":[],"fnrhSubmissions":[],"receiptRequests":[],"refundRequests":[]}"""
+            val empty = core { json(emptyBody) }.use { it.endOfDay.pending() }
             assertEquals(EndOfDayPending(emptyList(), emptyList(), emptyList(), emptyList()), empty)
 
             val noCode =
@@ -509,6 +516,26 @@ class EndOfDayFacadeTest {
 
             val negative = core { json(body(folios = folio(balance = "-12.50"))) }.use { it.endOfDay.pending() }
             assertEquals(Money(BigDecimal("-12.50")), negative.folios.single().balance)
+        }
+
+    @Test
+    fun pendingReadsRefundRequestsInTheContractShapeWithoutBreakingTheOtherLists() =
+        runTest {
+            val empty = core { json(body()) }.use { it.endOfDay.pending() }
+            val withRefund = core { json(body(refunds = refund())) }.use { it.endOfDay.pending() }
+
+            assertEquals(empty, withRefund)
+            assertEquals(FOLIO_NUMBER, withRefund.folios.single().folioNumber)
+            assertEquals(1, withRefund.receipts.size)
+        }
+
+    @Test
+    fun pendingWithoutRefundRequestsIsIncompatibleNotASerializationError() =
+        runTest {
+            val older = """{"folios":[],"cashierShifts":[],"fnrhSubmissions":[],"receiptRequests":[]}"""
+            core { json(older) }.use { core ->
+                assertFailsWith<ApiError.IncompatibleResponse> { core.endOfDay.pending() }
+            }
         }
 
     @Test
