@@ -200,7 +200,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #concluida | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
-| E03 | Cartão no terminal TEF | #pendente | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
+| E03 | Cartão no terminal TEF | #em-andamento | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
 | E04 | Devolução Pix pelo provedor | #pendente | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
 | E05 | Garantia com cartão na reserva: lista e remoção | #pendente | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
 | E06 | Registro do token pelo componente do provedor | #bloqueada | E05 | Registro do token de garantia sem número de cartão no desktop, pelo componente do provedor escolhido |
@@ -420,7 +420,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E03 — Cartão no terminal TEF — #pendente
+## E03 — Cartão no terminal TEF — #em-andamento
 
 **Objetivo:** na conta, a recepção recebe por cartão no terminal TEF da estação. O desktop cria a intenção no servidor, passa a venda pela porta local do terminal, reporta o resultado em `card-result` e confirma ou desfaz a venda no terminal conforme a resposta, pela tabela do contrato. Até a escolha do fornecedor, a porta tem só o simulador ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)).
 
