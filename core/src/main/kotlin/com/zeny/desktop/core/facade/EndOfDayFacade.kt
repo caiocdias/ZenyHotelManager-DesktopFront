@@ -18,6 +18,7 @@ import com.zeny.desktop.sdk.model.PendingCashierShiftResponse
 import com.zeny.desktop.sdk.model.PendingFnrhSubmissionResponse
 import com.zeny.desktop.sdk.model.PendingFolioResponse
 import com.zeny.desktop.sdk.model.PendingReceiptRequestResponse
+import com.zeny.desktop.sdk.model.PendingRefundRequestResponse
 import com.zeny.desktop.sdk.model.StartEndOfDayRunRequest
 import de.quati.kotlin.util.Option
 import io.ktor.client.plugins.timeout
@@ -89,12 +90,25 @@ data class PendingReceipt(
     override fun toString(): String = "PendingReceipt(receiptRequestId=$receiptRequestId, method=$method)"
 }
 
-/** As quatro listas do que impede, ou merece atenção antes de, fechar o dia; qualquer uma pode vir vazia. */
+/** Uma devolução Pix confirmada e ainda não alocada na conta. O número da conta fica fora do `toString`. */
+data class PendingRefund(
+    val refundRequestId: String,
+    val folioId: String,
+    val folioNumber: String,
+    val amount: Money,
+    val method: String,
+    val settledAt: Instant,
+) {
+    override fun toString(): String = "PendingRefund(refundRequestId=$refundRequestId, method=$method)"
+}
+
+/** As cinco listas do que impede, ou merece atenção antes de, fechar o dia; qualquer uma pode vir vazia. */
 data class EndOfDayPending(
     val folios: List<PendingFolio>,
     val cashierShifts: List<PendingCashierShift>,
     val fnrhSubmissions: List<PendingFnrhSubmission>,
     val receipts: List<PendingReceipt>,
+    val refunds: List<PendingRefund> = emptyList(),
 )
 
 /**
@@ -188,7 +202,7 @@ class EndOfDayFacade internal constructor(
     private val endOfDay: EndOfDayApi,
     private val executor: ApiExecutor,
 ) {
-    /** As contas com saldo, os turnos abertos, os envios à FNRH pendentes e os Pix a alocar, numa leitura só. */
+    /** As contas com saldo, os turnos abertos, os envios à FNRH, os Pix e as devoluções a alocar, numa leitura só. */
     suspend fun pending(): EndOfDayPending {
         val response = executor.execute { reporting.getEndOfDayPending(it.headers) }.value
         return EndOfDayPending(
@@ -196,6 +210,7 @@ class EndOfDayFacade internal constructor(
             cashierShifts = response.cashierShifts.map(::shiftOf),
             fnrhSubmissions = response.fnrhSubmissions.map(::fnrhOf),
             receipts = response.receiptRequests.map(::receiptOf),
+            refunds = response.refundRequests.map(::refundOf),
         )
     }
 
@@ -331,6 +346,16 @@ class EndOfDayFacade internal constructor(
             amount = moneyOf(it.amount),
             method = it.method,
             confirmedAt = instantOf(it.confirmedAt),
+        )
+
+    private fun refundOf(it: PendingRefundRequestResponse) =
+        PendingRefund(
+            refundRequestId = it.refundRequestId.toString(),
+            folioId = it.folioId.toString(),
+            folioNumber = it.folioNumber,
+            amount = moneyOf(it.amount),
+            method = it.method,
+            settledAt = instantOf(it.settledAt),
         )
 }
 

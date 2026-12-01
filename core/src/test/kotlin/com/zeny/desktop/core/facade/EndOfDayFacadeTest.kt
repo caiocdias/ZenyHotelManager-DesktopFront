@@ -519,12 +519,36 @@ class EndOfDayFacadeTest {
         }
 
     @Test
-    fun pendingReadsRefundRequestsInTheContractShapeWithoutBreakingTheOtherLists() =
+    fun pendingDeliversRefundRequestsWithoutChangingTheOtherLists() =
         runTest {
             val empty = core { json(body()) }.use { it.endOfDay.pending() }
             val withRefund = core { json(body(refunds = refund())) }.use { it.endOfDay.pending() }
 
-            assertEquals(empty, withRefund)
+            assertEquals(emptyList(), empty.refunds)
+            assertEquals(empty.copy(refunds = withRefund.refunds), withRefund)
+            assertEquals(
+                PendingRefund(
+                    refundRequestId = REFUND,
+                    folioId = FOLIO,
+                    folioNumber = FOLIO_NUMBER,
+                    amount = Money(BigDecimal("80.00")),
+                    method = "PIX",
+                    settledAt = Instant.parse("2026-11-27T13:00:00Z"),
+                ),
+                withRefund.refunds.single(),
+            )
+            assertFalse(
+                withRefund.refunds
+                    .single()
+                    .toString()
+                    .contains(FOLIO_NUMBER),
+            )
+            assertFalse(
+                withRefund.refunds
+                    .single()
+                    .toString()
+                    .contains("80"),
+            )
             assertEquals(FOLIO_NUMBER, withRefund.folios.single().folioNumber)
             assertEquals(1, withRefund.receipts.size)
         }

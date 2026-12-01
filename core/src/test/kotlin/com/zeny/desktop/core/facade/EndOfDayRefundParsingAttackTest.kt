@@ -80,5 +80,6 @@ class EndOfDayRefundParsingAttackTest {
             val pending = core(withRefunds("[$extra]")).use { it.endOfDay.pending() }
             assertEquals(emptyList(), pending.folios)
             assertEquals(emptyList(), pending.receipts)
+            assertEquals("F-1", pending.refunds.single().folioNumber)
         }
 }
