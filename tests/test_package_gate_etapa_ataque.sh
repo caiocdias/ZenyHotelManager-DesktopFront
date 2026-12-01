@@ -87,10 +87,63 @@ assert_eq "" "$hits" "nenhum arquivo do pacote fora de server/ referencia o gate
 assert_not_contains "$(cat "$pkg/compose.override.yaml")" "gate" "override sem gate"
 assert_not_contains "$(cat "$pkg/server-pin.properties" "$pkg/VERSAO.txt")" "gate" "pin e VERSAO sem gate"
 svc="$(grep -E '^  [a-z-]+:$' "$pkg/compose.override.yaml" | tr -d ' :' | tr '\n' ' ')"
-assert_eq "api proxy " "$svc" "override só declara api e proxy"
+# O override declara só serviços do próprio servidor (api, migrate, db, proxy) e os de operação que ele
+# desliga por profile; nunca um serviço de gate.
+assert_eq "api migrate db proxy backup backup-target-certs storage-mirror prometheus alertmanager " "$svc" "override só declara serviços do servidor (nenhum de gate)"
+assert_not_contains "$svc" "gate" "override sem serviço de gate"
+assert_not_contains "$svc" "fnrh" "override sem mock do FNRH"
 assert_eq "0" "$(grep -cE 'docker/gate|run-gate|compose\.gate|-f [^ ]*gate' "$pkg/LEIA-ME.md")" "LEIA-ME sem comando que rode o gate"
 leia_gate='docker/gate|run-gate|compose\.gate|-f [^ ]*gate|m[0-9]+-roteiro|lib-roteiro|gate-env|selftest'
 assert_eq "0" "$(grep -cE "$leia_gate" "$pkg/LEIA-ME.md")" "LEIA-ME sem roteiro, selftest nem gate-env do gate"
 assert_eq "" "$(find "$pkg" \( -name '.env' -o -name '*.env' \) -print)" "pacote sem .env"
+
+# 4. Compose REAL do pin (db424c51c752, só leitura) e as pastas novas do servidor: nada de docker/gate, prod,
+#    backup, alertmanager, prometheus nem postgres fora de server/, nem no LEIA-ME, no override ou no VERSAO.
+real_srv="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && server_repo' _ "$ROOT" 2>/dev/null)"
+pin_c="$(sed -n 's/^commit=//p' "$ROOT/api/server-pin.properties" 2>/dev/null)"
+if [[ -z "$real_srv" || -z "$pin_c" ]] || ! git -C "$real_srv" cat-file -e "$pin_c:docker/compose.yaml" 2>/dev/null; then
+  skip_case "pin real: compose do servidor fixado ausente"
+else
+  srv4="$tmp/srv4"
+  make_fake_server "$srv4"
+  git -C "$real_srv" show "$pin_c:docker/compose.yaml" >"$srv4/docker/compose.yaml"
+  for d in prod backup alertmanager prometheus postgres gate; do
+    mkdir -p "$srv4/docker/$d"
+    printf 'image: intruso-%s:1\n# docker/%s docker/gate docker/prod backup-roteiro\n' "$d" "$d" >"$srv4/docker/$d/arquivo.txt"
+  done
+  printf '#!/usr/bin/env bash\necho ops\n' >"$srv4/docker/prod/preflight.sh"
+  printf '#!/usr/bin/env bash\necho ops\n' >"$srv4/docker/backup/backup-roteiro.sh"
+  _fgit "$srv4" add -A >/dev/null
+  _fgit "$srv4" commit -q -m "compose real do pin"
+  c4="$(_fgit "$srv4" rev-parse HEAD)"
+  f4="$tmp/front4"
+  make_fake_front "$f4"
+  write_fake_pin "$f4" "$srv4" "$c4"
+  _fgit "$f4" add -A >/dev/null
+  _fgit "$f4" commit -q --allow-empty -m "pin"
+  make_fake_jars "$f4"
+  export ZENY_SERVER_REPO="$srv4"
+
+  : >"$dlog"
+  assert_exit 0 "save-images com o compose real do pin" -- \
+    env PATH="$stubpath" STUB_IMAGE_PRESENT=1 bash "$f4/tools/server-env/save-images.sh" "$tmp/o4.tar"
+  saveline4="$(grep ' save -o ' "$dlog")"
+  for bad in intruso prom/prometheus prom/alertmanager ':dev'; do
+    assert_not_contains "$saveline4" "$bad" "pin real: save-images não inclui $bad"
+  done
+  assert_contains "$saveline4" "zeny-postgres:${c4:0:12}" "pin real: save-images inclui o zeny-postgres do commit"
+
+  assert_exit 0 "package.sh com o compose real do pin" -- bash "$f4/tools/server-env/package.sh"
+  pkg4="$f4/build/demo-package"
+  ops='docker/(gate|prod|backup|alertmanager|prometheus)|compose\.prod|compose\.restore|backup-roteiro|preflight|intruso'
+  hits4="$(cd "$pkg4" && grep -rIlE "$ops" . --exclude-dir=server || true)"
+  assert_eq "" "$hits4" "pin real: nenhum arquivo do pacote fora de server/ cita gate, prod nem operação"
+  for d in prod backup alertmanager prometheus gate; do
+    assert_eq "" "$(find "$pkg4" -path "*/docker/$d" -not -path "$pkg4/server/*" -print)" "pin real: docker/$d só dentro de server/"
+  done
+  assert_eq "0" "$(grep -cE "$ops" "$pkg4/LEIA-ME.md")" "pin real: LEIA-ME do pacote sem gate, prod nem operação"
+  assert_eq "" "$(find "$pkg4" \( -name '.env' -o -name '*.env' \) -print)" "pin real: pacote sem .env"
+  export ZENY_SERVER_REPO="$srv"
+fi
 
 finish

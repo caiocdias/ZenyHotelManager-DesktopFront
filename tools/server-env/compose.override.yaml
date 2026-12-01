@@ -1,8 +1,42 @@
+# Override do compose do servidor para o front (não se edita o compose do servidor).
+# O front sobe só o que a api precisa para ficar com readiness UP: db, migrate, storage, storage-init,
+# api e proxy (ADR 0018). Os serviços de operação (backup, espelho dos anexos, prometheus e
+# alertmanager) ficam atrás de um profile que ninguém liga; o destino simulado do backup
+# (backup-target*) já está atrás do profile backup-target-local, que o compose() do lib.sh desliga.
 services:
   api:
     image: zeny-hotel-manager:@SERVER_TAG@
     environment:
       ZENY_STORAGE_PUBLIC_ENDPOINT: ${ZENY_STORAGE_PUBLIC_ENDPOINT:-http://localhost:${ZENY_HTTP_PORT:-8088}}
+      # Igual à produção: nenhum dado da demo é apagado, mesmo num ambiente que dure mais de 30 dias.
+      ZENY_GUESTS_SENSITIVE_DATA_PURGE_MODE: SIMULATE
+  migrate:
+    image: zeny-hotel-manager:@SERVER_TAG@
+  db:
+    image: zeny-postgres:@SERVER_TAG@
+    # Sem o destino do backup, o archive_command falha a cada segmento de WAL e o pg_wal só cresce. O front
+    # não sobe a cadeia do backup (ADR 0018), então desliga o arquivamento. O restante é o command do
+    # servidor no pin, sem o archive_command e o archive_timeout (log sem valores das linhas, ARCHITECTURE §16).
+    command: !override
+      - postgres
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - archive_mode=off
   proxy:
     ports: !override
       - "${ZENY_HTTP_ADDRESS:-@DEFAULT_ADDRESS@}:${ZENY_HTTP_PORT:-8088}:80"
+  # Serviços de operação: fora do front (com a tag do commit, caso alguém os ligue à mão).
+  backup:
+    image: zeny-postgres:@SERVER_TAG@
+    profiles: !override [zeny-front-operacao]
+  backup-target-certs:
+    image: zeny-postgres:@SERVER_TAG@
+  storage-mirror:
+    profiles: !override [zeny-front-operacao]
+  prometheus:
+    profiles: !override [zeny-front-operacao]
+  alertmanager:
+    profiles: !override [zeny-front-operacao]

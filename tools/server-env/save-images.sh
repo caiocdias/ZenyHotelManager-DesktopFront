@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Grava num único tar as imagens do compose do servidor fixado (zeny-hotel-manager:<tag> no lugar de :dev).
+# Grava num único tar as imagens dos serviços que o front sobe (zeny-hotel-manager:<tag> e zeny-postgres:<tag> no
+# lugar de :dev, mais as de terceiros), sem as dos serviços de operação.
 # Uso: save-images.sh [OUT]   (padrão: build/demo-package/images/zeny-server-images.tar)
 set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
@@ -13,17 +14,27 @@ if [[ -z "$out" ]]; then
   out="$main/build/demo-package/images/zeny-server-images.tar"
 fi
 
+# Só as imagens dos serviços que o up.sh sobe (ZENY_FRONT_SERVICES); as dos serviços de operação (backup,
+# espelho, prometheus, alertmanager, destino simulado) ficam fora. As do próprio servidor trocam :dev pela tag.
 images=()
-while IFS= read -r line; do
-  img="${line#*image:}"
-  img="${img%%#*}"
-  img="${img//[[:space:]\"\']/}"
-  [[ -n "$img" ]] || continue
-  [[ "$img" == "zeny-hotel-manager:dev" ]] && img="zeny-hotel-manager:$tag"
+while IFS= read -r img; do
+  case "$img" in
+    zeny-hotel-manager:dev) img="zeny-hotel-manager:$tag" ;;
+    zeny-postgres:dev) img="zeny-postgres:$tag" ;;
+  esac
   dup=0
   for seen in "${images[@]+"${images[@]}"}"; do [[ "$seen" == "$img" ]] && dup=1; done
   ((dup)) || images+=("$img")
-done < <(grep -E '^[[:space:]]*image:' "$tree/docker/compose.yaml")
+done < <(awk -v services="${ZENY_FRONT_SERVICES[*]}" '
+  BEGIN { n = split(services, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
+  /^services:/ { in_services = 1; next }
+  /^[^ #]/ { in_services = 0 }
+  in_services && /^  [A-Za-z0-9_.-]+:[[:space:]]*$/ { svc = $1; sub(/:$/, "", svc); next }
+  in_services && /^    image:/ && (svc in want) {
+    img = $0; sub(/^    image:/, "", img); sub(/#.*/, "", img); gsub(/[[:space:]"\047]/, "", img)
+    if (img != "") print img
+  }
+' "$tree/docker/compose.yaml")
 ((${#images[@]} > 0)) || die 2 "nenhuma imagem encontrada em $tree/docker/compose.yaml"
 
 missing=()

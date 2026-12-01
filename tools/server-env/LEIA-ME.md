@@ -4,6 +4,8 @@ Este pacote sobe o servidor do Zeny (commit `@SERVER_COMMIT@`, imagem `zeny-hote
 
 Para a demo atual (M5), siga `roteiro-m5.md` do início ao fim; este arquivo é a referência de operação.
 
+O compose do servidor tem serviços de operação (backup, espelho dos anexos, monitoramento). Este pacote sobe só o que o app precisa: banco (`db`), `migrate`, `storage`, `storage-init`, `api` e `proxy`. `migrate` e `storage-init` são de uso único: aplicam as migrações e criam o espaço dos arquivos e terminam com `Exited`, o que não é erro. As imagens são `zeny-hotel-manager:@SERVER_TAG@` (api e migrate), `zeny-postgres:@SERVER_TAG@` (banco), mais `pgsty/minio` e `caddy`.
+
 Atenção: o servidor fala HTTP puro. Use apenas em rede confiável. Nunca use `-p zeny` nos comandos (esse é o projeto de desenvolvimento do servidor); use sempre `-p zeny-front`.
 
 ## 0. Pré-requisitos
@@ -32,11 +34,21 @@ Gere o `.env` sem precisar de bash no Windows. O endereço de escuta `0.0.0.0` j
 docker run --rm -v "${PWD}:/w" -w /w alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c "apk add --no-cache bash openssl >/dev/null && bash gen-env.sh --public-endpoint http://localhost:8088 .env"
 ```
 
-O endereço `http://localhost:8088` serve para o app nesta máquina. Para acessar de outra máquina da rede, edite só a linha `ZENY_STORAGE_PUBLIC_ENDPOINT` do `.env` (`http://<IP do Windows>:8088`) e rode o `up -d` de novo. Nunca gere o `.env` de novo com `--force` com os volumes existentes: as chaves novas não abrem os dados antigos.
+O `gen-env.sh` gera dez segredos, entre eles os do banco (`ZENY_DB_ADMIN_PASSWORD`), do backup e do espelho dos anexos que o compose do servidor exige mesmo sem esses serviços no ar; ele não imprime os valores, só os nomes. Um `.env` de uma versão anterior do pacote não os tem: não adianta reaproveitá-lo.
+
+O endereço `http://localhost:8088` serve para o app nesta máquina. Para acessar de outra máquina da rede, edite só a linha `ZENY_STORAGE_PUBLIC_ENDPOINT` do `.env` (`http://<IP do Windows>:8088`) e rode o `up -d` de novo. Só use `--force` depois do `down -v` (seção 3): com os volumes existentes, as chaves novas não abrem os dados antigos.
 
 Guarde uma cópia do `.env` fora da pasta do pacote: a chave de cifragem e a senha root do MinIO valem enquanto o volume existir, e perdê-las inutiliza os dados.
 
-Construa a imagem e suba o servidor:
+Antes, apague do PowerShell a variável de perfis do Compose: uma variável de ambiente do processo vale mais que o `.env` e, se vier herdada, ligaria serviços de operação (backup, monitoramento) que esta demo não usa.
+
+```powershell
+$env:COMPOSE_PROFILES = $null
+```
+
+**Resultado esperado:** nenhuma saída; o prompt volta.
+
+Construa as imagens (`zeny-hotel-manager` e `zeny-postgres`, a partir de `server\`) e suba o servidor:
 
 ```powershell
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env build
@@ -49,11 +61,13 @@ Espere o readiness repetindo o comando abaixo até aparecer `{"status":"UP"}` (o
 curl.exe -fsS http://localhost:8088/actuator/health/readiness
 ```
 
+Ao terminar o `up -d`, `docker compose -p zeny-front ps -a` mostra `db`, `storage`, `api` e `proxy` rodando e `migrate` e `storage-init` com `Exited (0)`.
+
 Login do admin: usuário `ZENY_ADMIN_LOGIN` e senha `ZENY_ADMIN_PASSWORD`, ambos no `.env`. A troca de senha é obrigatória no primeiro login.
 
 ### Sem internet
 
-Só depois de já ter um `.env`. Carregue as imagens e suba sem `build`:
+Só depois de já ter um `.env`. As imagens vêm em `images\zeny-server-images.tar` (gerado no notebook com `tools/server-env/save-images.sh`). Carregue-as e suba sem `build`:
 
 ```powershell
 docker load -i images\zeny-server-images.tar
@@ -62,10 +76,12 @@ docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.y
 
 ## 2. Atualizar
 
+Trocar o commit do servidor (o `@SERVER_COMMIT@` do início) exige recomeçar do zero: os volumes antigos não servem para o servidor novo e o compose do servidor muda de uma versão para outra.
+
 1. Extraia o pacote novo numa pasta nova.
-2. Copie o `.env` antigo para a pasta nova.
-3. Compare os nomes das variáveis do `.env` com os do `.env.example` novo e acrescente ao `.env` as que faltarem.
-4. Rode `build` e `up -d` (comandos da seção 1).
+2. Na pasta antiga, rode `down -v` (seção 3). Isso apaga os dados da demo.
+3. Na pasta nova, gere o `.env` (seção 1). Só use `--force` depois do `down -v`; um `.env` do pacote anterior não serve (faltam segredos).
+4. Rode `build` e `up -d` (comandos da seção 1) e popule os dados com o seed (seção 3).
 
 ## 3. Parar e recriar a demo
 

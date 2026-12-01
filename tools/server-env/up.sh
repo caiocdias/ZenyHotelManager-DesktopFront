@@ -21,11 +21,17 @@ ensure_state_dir "$main/.server"
 envf="$(env_file)" || exit "$?"
 [[ -f "$envf" ]] || die 2 "arquivo de ambiente não encontrado: $envf. Gere-o com: tools/server-env/gen-env.sh $envf"
 
+require_current_env || exit "$?"
+
 tag="$(server_tag)" || exit "$?"
-if ((force_build)) || ! docker image inspect "zeny-hotel-manager:$tag" >/dev/null 2>&1; then
-  compose build api || die 1 "falha ao construir a imagem zeny-hotel-manager:$tag"
+need_build=$force_build
+for image in zeny-hotel-manager zeny-postgres; do
+  docker image inspect "$image:$tag" >/dev/null 2>&1 || need_build=1
+done
+if ((need_build)); then
+  compose build "${ZENY_FRONT_BUILD_SERVICES[@]}" || die 1 "falha ao construir as imagens zeny-hotel-manager:$tag e zeny-postgres:$tag"
 fi
-compose up -d || die 1 "falha ao subir o projeto $ZENY_FRONT_PROJECT"
+compose up -d "${ZENY_FRONT_SERVICES[@]}" || die 1 "falha ao subir o projeto $ZENY_FRONT_PROJECT"
 
 port="$(env_get ZENY_HTTP_PORT 8088)"
 port="${port:-8088}"

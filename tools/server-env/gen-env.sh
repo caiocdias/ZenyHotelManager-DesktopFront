@@ -75,11 +75,19 @@ jwt="dev:$jwt_der"
 admin="$(openssl rand -base64 18)" || fail "openssl falhou" 3
 root_pw="$(openssl rand -base64 24)" || fail "openssl falhou" 3
 secret_key="$(openssl rand -base64 24)" || fail "openssl falhou" 3
+db_admin_pw="$(openssl rand -base64 24)" || fail "openssl falhou" 3
+backup_cipher="$(openssl rand -hex 24)" || fail "openssl falhou" 3
+backup_s3_secret="$(openssl rand -hex 24)" || fail "openssl falhou" 3
+backup_target_pw="$(openssl rand -hex 24)" || fail "openssl falhou" 3
+mirror_secret="$(openssl rand -hex 24)" || fail "openssl falhou" 3
 
 # Valores entram por ENVIRON (literais; awk -v interpretaria barras invertidas) e a troca é pela
 # chave inteira, sem o valor em padrão de sed.
 GEN_ENCRYPTION_KEYS="$enc" GEN_JWT_KEYS="$jwt" GEN_ADMIN_PASSWORD="$admin" \
   GEN_STORAGE_ROOT_PASSWORD="$root_pw" GEN_STORAGE_SECRET_KEY="$secret_key" \
+  GEN_DB_ADMIN_PASSWORD="$db_admin_pw" GEN_BACKUP_CIPHER_PASS="$backup_cipher" \
+  GEN_BACKUP_S3_SECRET_KEY="$backup_s3_secret" GEN_BACKUP_TARGET_ROOT_PASSWORD="$backup_target_pw" \
+  GEN_STORAGE_MIRROR_SECRET_KEY="$mirror_secret" \
   GEN_HTTP_ADDRESS="$address" GEN_HAVE_ADDRESS="$have_address" \
   GEN_PUBLIC_ENDPOINT="$endpoint" GEN_HAVE_ENDPOINT="$have_endpoint" \
   awk '
@@ -89,6 +97,11 @@ GEN_ENCRYPTION_KEYS="$enc" GEN_JWT_KEYS="$jwt" GEN_ADMIN_PASSWORD="$admin" \
       v["ZENY_ADMIN_PASSWORD"] = ENVIRON["GEN_ADMIN_PASSWORD"]
       v["ZENY_STORAGE_ROOT_PASSWORD"] = ENVIRON["GEN_STORAGE_ROOT_PASSWORD"]
       v["ZENY_STORAGE_SECRET_KEY"] = ENVIRON["GEN_STORAGE_SECRET_KEY"]
+      v["ZENY_DB_ADMIN_PASSWORD"] = ENVIRON["GEN_DB_ADMIN_PASSWORD"]
+      v["ZENY_BACKUP_CIPHER_PASS"] = ENVIRON["GEN_BACKUP_CIPHER_PASS"]
+      v["ZENY_BACKUP_S3_SECRET_KEY"] = ENVIRON["GEN_BACKUP_S3_SECRET_KEY"]
+      v["ZENY_BACKUP_TARGET_ROOT_PASSWORD"] = ENVIRON["GEN_BACKUP_TARGET_ROOT_PASSWORD"]
+      v["ZENY_STORAGE_MIRROR_SECRET_KEY"] = ENVIRON["GEN_STORAGE_MIRROR_SECRET_KEY"]
       if (ENVIRON["GEN_HAVE_ADDRESS"] == "1") v["ZENY_HTTP_ADDRESS"] = ENVIRON["GEN_HTTP_ADDRESS"]
       if (ENVIRON["GEN_HAVE_ENDPOINT"] == "1") v["ZENY_STORAGE_PUBLIC_ENDPOINT"] = ENVIRON["GEN_PUBLIC_ENDPOINT"]
     }
@@ -115,4 +128,4 @@ fi
 mv -f "$tmpfile" "$dest" || fail "não foi possível gravar $dest" 3
 trap - EXIT
 
-echo "Gerado $dest (segredos: ZENY_ENCRYPTION_KEYS, ZENY_JWT_KEYS, ZENY_ADMIN_PASSWORD, ZENY_STORAGE_ROOT_PASSWORD, ZENY_STORAGE_SECRET_KEY)"
+echo "Gerado $dest (segredos: ZENY_ENCRYPTION_KEYS, ZENY_JWT_KEYS, ZENY_ADMIN_PASSWORD, ZENY_STORAGE_ROOT_PASSWORD, ZENY_STORAGE_SECRET_KEY, ZENY_DB_ADMIN_PASSWORD, ZENY_BACKUP_CIPHER_PASS, ZENY_BACKUP_S3_SECRET_KEY, ZENY_BACKUP_TARGET_ROOT_PASSWORD, ZENY_STORAGE_MIRROR_SECRET_KEY)"

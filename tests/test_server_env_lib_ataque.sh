@@ -228,7 +228,10 @@ assert_eq "no" "$([[ -e "$tmp/pwned-ro" ]] && echo yes || echo no)" "render_over
 fe "$fr" render_override "$tmp/r.yaml" 0.0.0.0
 assert_not_contains "$(cat "$tmp/r.yaml")" "@" "nenhum marcador restante"
 assert_contains "$(cat "$tmp/r.yaml")" "ports: !override" "!override preservado"
-assert_eq "$(sed -n 's/^.*image: //p' "$tmp/r.yaml")" "zeny-hotel-manager:$tag" "imagem renderizada"
+# toda imagem do override é do commit fixado (sem marcador, sem :dev) e só das duas famílias locais
+imgs_r="$(sed -n 's/^.*image: //p' "$tmp/r.yaml" | sort -u)"
+assert_eq "zeny-hotel-manager:$tag
+zeny-postgres:$tag" "$imgs_r" "imagens renderizadas: só zeny-hotel-manager e zeny-postgres do commit"
 # DEST maior pré-existente é totalmente substituído
 head -c 5000 /dev/zero | tr '\0' 'x' >"$tmp/r2.yaml"
 fe "$fr" render_override "$tmp/r2.yaml" 127.0.0.1
@@ -383,11 +386,14 @@ YAML
     assert_eq "zeny-front_back" "$(jq -r .networks.back.name <<<"$j")" "rede pertence ao projeto zeny-front"
     # nenhuma string estrutural (fora de environment) cita o projeto zeny ou :dev
     leaks="$(jq -r 'del(.services[].environment) | [.. | strings
-      | select(test("^zeny($|[^-]|-(?!front|hotel-manager))") or test(":dev$") or test("^zeny_"))] | unique | .[]' <<<"$j")"
+      | select(test("^zeny($|[^-]|-(?!front|hotel-manager|postgres:[0-9a-f]{12}$))") or test(":dev$") or test("^zeny_"))] | unique | .[]' <<<"$j")"
     assert_eq "" "$leaks" "nada na config cita o projeto zeny nem a imagem :dev"
     assert_eq "0" "$(jq -r '[.services[].image // empty | select(endswith(":dev"))] | length' <<<"$j")" "nenhuma imagem :dev"
     assert_eq "zeny-hotel-manager:${s2:0:12}" "$(jq -r .services.api.image <<<"$j")" "imagem do api é a do commit"
-    assert_eq "$(jq -r '.services | keys | join(",")' <<<"$j")" "api,db,proxy" "serviços do servidor preservados"
+    for sv in api db proxy; do
+      assert_contains "$(jq -r '.services | keys | join(",")' <<<"$j")" "$sv" "serviço $sv do servidor preservado"
+    done
+    assert_eq "api,db,proxy" "$(jq -r '[.services | keys[] | select(. == "api" or . == "db" or . == "proxy")] | join(",")' <<<"$j")" "serviços do servidor preservados"
     assert_eq "1" "$(jq '.services.proxy.ports | length' <<<"$j")" "porta do servidor (80) substituída, não somada"
     assert_eq "80" "$(jq -r '.services.proxy.ports[0].target' <<<"$j")" "alvo do proxy continua 80"
   fi
@@ -432,6 +438,52 @@ YAML
   # env file ausente: o docker reclama, o código de saída não é 0
   assert_exit 1 "env file inexistente -> falha do docker" -- env ZENY_FRONT_ENV_FILE="$tmp/nao-existe.env" bash -c \
     'source "$1/tools/server-env/lib.sh" && compose config >/dev/null' _ "$fn"
+fi
+
+# =====================================================================
+# Compose do servidor fixado de verdade (db424c51c752, só leitura): isolamento, serviços fixos e sem :dev
+# =====================================================================
+real_srv="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && server_repo' _ "$ROOT" 2>/dev/null)"
+pin_c="$(sed -n 's/^commit=//p' "$ROOT/api/server-pin.properties" 2>/dev/null)"
+if ((docker_ok == 0)) || [[ -z "$real_srv" || -z "$pin_c" ]] ||
+  ! git -C "$real_srv" rev-parse --verify --end-of-options "$pin_c^{commit}" >/dev/null 2>&1; then
+  skip_case "pin real: servidor, pin ou docker compose ausente"
+else
+  # shellcheck source=/dev/null
+  source "$ROOT/tests/lib/pin_env.sh"
+  fp="$tmp/fpin"
+  make_fake_front "$fp"
+  mkdir -p "$fp/.server"
+  write_pin_env "$fp/.server/zeny-front.env"
+  rcfg() { ZENY_SERVER_REPO="$real_srv" fe "$fp" compose "$@"; }
+  want="api db migrate proxy storage storage-init"
+  svcs() { rcfg config --services | sort | tr '\n' ' ' | sed 's/ $//'; }
+
+  assert_eq "$want" "$(svcs)" "pin real: serviços do front sem nada no ambiente"
+  for perfil in zeny-front-operacao backup-target-local backup-target-local,zeny-front-operacao '*' monitoring ''; do
+    assert_eq "$want" "$(COMPOSE_PROFILES="$perfil" svcs)" "pin real: COMPOSE_PROFILES='$perfil' no ambiente não muda os serviços"
+    write_pin_env "$fp/.server/zeny-front.env" "COMPOSE_PROFILES=$perfil"
+    assert_eq "$want" "$(svcs)" "pin real: COMPOSE_PROFILES='$perfil' no .env não muda os serviços"
+    write_pin_env "$fp/.server/zeny-front.env"
+  done
+  svs="$(svcs)"
+  for op in backup storage-mirror prometheus alertmanager backup-target backup-target-certs backup-target-init; do
+    assert_not_contains " $svs " " $op " "pin real: serviço de operação $op fora do ambiente"
+  done
+
+  jr="$(COMPOSE_PROJECT_NAME=zeny COMPOSE_FILE=/nonexistent.yaml ZENY_FRONT_PROJECT=zeny COMPOSE_PROFILES='*' rcfg config --format json 2>&1)"
+  if ! jq -e . >/dev/null 2>&1 <<<"$jr"; then
+    _assert_fail "pin real: compose config com ambiente hostil" "$(grep -o 'required variable [A-Z_]*' <<<"$jr" | sort -u)"
+  else
+    assert_eq "zeny-front" "$(jq -r .name <<<"$jr")" "pin real: COMPOSE_PROJECT_NAME/ZENY_FRONT_PROJECT=zeny não vencem o -p"
+    assert_eq "0" "$(jq '[.volumes[]?.name | select(startswith("zeny-front_") | not)] | length' <<<"$jr")" "pin real: todo volume é zeny-front_*"
+    assert_eq "0" "$(jq '[.networks[]?.name | select(startswith("zeny-front_") | not)] | length' <<<"$jr")" "pin real: toda rede é zeny-front_*"
+    assert_eq "0" "$(jq '[.services[].container_name? // empty] | length' <<<"$jr")" "pin real: nenhum container_name fixo (colidiria com o projeto zeny)"
+    assert_eq "8088" "$(jq -r '[.services[].ports[]?.published] | unique | join(",")' <<<"$jr")" "pin real: só a 8088 publicada"
+    assert_eq "0" "$(jq '[.services[].image // empty | select(endswith(":dev") or (startswith("zeny-") and (test(":[0-9a-f]{12}$") | not)))] | length' <<<"$jr")" "pin real: imagens locais com o commit curto, nunca :dev"
+    assert_eq "SIMULATE" "$(jq -r '.services.api.environment.ZENY_GUESTS_SENSITIVE_DATA_PURGE_MODE' <<<"$jr")" "pin real: expurgo de dados sensíveis só simulado"
+  fi
+  assert_not_contains "$(rcfg config --images)" ":dev" "pin real: config --images sem :dev"
 fi
 
 finish

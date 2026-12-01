@@ -123,13 +123,21 @@ O `.env` guarda os segredos do servidor: chaves de cifragem, a senha inicial do 
 docker run --rm -v "${PWD}:/w" -w /w alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c "apk add --no-cache bash openssl >/dev/null && bash gen-env.sh --public-endpoint http://localhost:8088 .env"
 ```
 
-**Resultado esperado:** na primeira vez, o Docker baixa a imagem do Alpine (linhas `Pulling from library/alpine` e `Downloaded newer image`). Depois aparecem duas linhas longas de pontos e `+`: é o progresso da geração da chave, não é erro. No fim, aparece `Gerado .env (segredos: ZENY_ENCRYPTION_KEYS, ZENY_JWT_KEYS, ZENY_ADMIN_PASSWORD, ZENY_STORAGE_ROOT_PASSWORD, ZENY_STORAGE_SECRET_KEY)`. Se aparecer também `gen-env: aviso: não foi possível aplicar chmod 600`, não é erro no Windows.
+**Resultado esperado:** na primeira vez, o Docker baixa a imagem do Alpine (linhas `Pulling from library/alpine` e `Downloaded newer image`). Depois aparecem duas linhas longas de pontos e `+`: é o progresso da geração da chave, não é erro. No fim, aparece `Gerado .env (segredos: ZENY_ENCRYPTION_KEYS, ZENY_JWT_KEYS, ZENY_ADMIN_PASSWORD, ZENY_STORAGE_ROOT_PASSWORD, ZENY_STORAGE_SECRET_KEY, ZENY_DB_ADMIN_PASSWORD, ZENY_BACKUP_CIPHER_PASS, ZENY_BACKUP_S3_SECRET_KEY, ZENY_BACKUP_TARGET_ROOT_PASSWORD, ZENY_STORAGE_MIRROR_SECRET_KEY)`: só os nomes, os valores não são impressos. Se aparecer também `gen-env: aviso: não foi possível aplicar chmod 600`, não é erro no Windows.
 
 Guarde uma cópia do `.env` fora da pasta (num pendrive ou no gerenciador de senhas). A chave de cifragem e as senhas internas valem enquanto os volumes existirem; perder o `.env` inutiliza os dados da demo.
 
 Para acessar o servidor de outra máquina da rede (não é preciso nesta demo): abra o `.env` no Bloco de Notas, troque só a linha `ZENY_STORAGE_PUBLIC_ENDPOINT` para o IP desta máquina (`http://<IP do Windows>:8088`), salve, rode de novo o `up -d` do passo 3 e libere a porta 8088 no firewall do Windows. **Nunca** gere o `.env` de novo com `--force` com os volumes existentes: as chaves novas não abrem os dados antigos.
 
 ## 3. Construir e subir o servidor
+
+Antes, apague do PowerShell a variável de perfis do Compose: uma variável de ambiente do processo vale mais que o `.env` e, se vier herdada, ligaria serviços de operação (backup, monitoramento) que esta demo não usa.
+
+```powershell
+$env:COMPOSE_PROFILES = $null
+```
+
+**Resultado esperado:** nenhuma saída; o prompt volta.
 
 Construa a imagem do servidor:
 
@@ -145,7 +153,7 @@ Suba o servidor:
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env up -d
 ```
 
-**Resultado esperado:** linhas `Network zeny-front_default  Created`, `Volume zeny-front_…  Created` e `Container zeny-front-…` com `Started` ou `Healthy`, sem `Error`. Aparece também `Container zeny-front-storage-init-1  Exited`, que não é erro: esse container cria o espaço dos arquivos da demo e termina. O prompt volta.
+**Resultado esperado:** linhas `Network zeny-front_default  Created`, `Volume zeny-front_…  Created` e `Container zeny-front-…` com `Started` ou `Healthy`, sem `Error`. Aparece também `Container zeny-front-storage-init-1  Exited`, que não é erro: esse container cria o espaço dos arquivos da demo e termina. O mesmo vale para `Container zeny-front-migrate-1  Exited`: ele aplica as migrações do banco e termina. O prompt volta.
 
 Espere o servidor ficar pronto. Rode o comando abaixo e repita a cada 15 segundos até aparecer `{"status":"UP"}`. É `curl.exe`, com `.exe`: no Windows PowerShell 5.1, `curl` sozinho é outro comando.
 
@@ -166,8 +174,8 @@ Select-String -Path .env -Pattern "^ZENY_ADMIN_(LOGIN|PASSWORD)="
 **Resultado esperado:** duas linhas (os números depois de `.env:` podem variar):
 
 ```text
-.env:46:ZENY_ADMIN_LOGIN=admin
-.env:47:ZENY_ADMIN_PASSWORD=<senha inicial, 24 caracteres>
+.env:50:ZENY_ADMIN_LOGIN=admin
+.env:51:ZENY_ADMIN_PASSWORD=<senha inicial, 24 caracteres>
 ```
 
 O login do administrador é o que vem depois do sinal de igual na linha `ZENY_ADMIN_LOGIN` (normalmente `admin`). A senha inicial é tudo o que vem depois do sinal de igual na linha `ZENY_ADMIN_PASSWORD`. Ela vai na primeira janela do passo 5; deixe esta tela à vista até lá. Para copiá-la, selecione com o mouse só o valor e clique com o botão direito (isso copia).

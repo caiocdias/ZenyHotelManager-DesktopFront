@@ -194,7 +194,12 @@ for f in "$rot" "$leia_f"; do
   assert_contains "$note" "\`up -d\`" "$nm: a nota manda rodar o up -d de novo"
   assert_eq "" "$(grep -oE 'ZENY_[A-Z_]+' <<<"$note" | grep -vxF ZENY_STORAGE_PUBLIC_ENDPOINT)" "$nm: a nota não manda mexer em outra variável"
   # --force só em frase que o proíbe, e nunca num bloco de código.
-  assert_eq "" "$(grep -F -- '--force' "$f" | grep -vE '([Nn]unca|Não use)([^.]|\.[^ ])*--force')" "$nm: --force só em frase que o proíbe"
+  # No compose novo o --force troca as senhas e as chaves: só vale DEPOIS do `down -v` (frase "Só use `--force`
+  # depois do `down -v`") ou numa frase que o proíbe. Qualquer outra menção reprova.
+  assert_eq "" "$(grep -F -- '--force' "$f" | grep -vE '([Nn]unca|Não use)([^.]|\.[^ ])*--force' |
+    grep -vE 'Só use `--force` depois do `down -v`')" "$nm: --force só em frase que o proíbe ou que o põe depois do down -v"
+  assert_eq "" "$(grep -F -- '--force' "$f" | grep -E 'Só use `--force` depois do `down -v`' |
+    grep -E 'antes d|sem (o )?`down -v`|em vez d')" "$nm: nenhuma frase põe o --force antes ou no lugar do down -v"
   assert_eq "" "$(ps_code "$f" | grep -F -- '--force')" "$nm: nenhum bloco PowerShell com --force"
   assert_eq "1" "$(ps_code "$f" | grep -c 'gen-env\.sh')" "$nm: o .env é gerado uma vez só"
 done

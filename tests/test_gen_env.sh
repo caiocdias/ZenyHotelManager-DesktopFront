@@ -11,7 +11,9 @@ trap 'rm -rf "$tmp"' EXIT
 
 GEN="$ROOT/tools/server-env/gen-env.sh"
 EX="$ROOT/tools/server-env/.env.example"
-SECRETS=(ZENY_ENCRYPTION_KEYS ZENY_JWT_KEYS ZENY_ADMIN_PASSWORD ZENY_STORAGE_ROOT_PASSWORD ZENY_STORAGE_SECRET_KEY)
+SECRETS=(ZENY_ENCRYPTION_KEYS ZENY_JWT_KEYS ZENY_ADMIN_PASSWORD ZENY_STORAGE_ROOT_PASSWORD ZENY_STORAGE_SECRET_KEY
+  ZENY_DB_ADMIN_PASSWORD ZENY_BACKUP_CIPHER_PASS ZENY_BACKUP_S3_SECRET_KEY ZENY_BACKUP_TARGET_ROOT_PASSWORD
+  ZENY_STORAGE_MIRROR_SECRET_KEY)
 
 # val FILE KEY : valor da última linha KEY= do arquivo.
 val() { awk -v k="$2" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2) } END { print v }' "$1"; }
@@ -33,7 +35,9 @@ assert_file "$EX" ".env.example existe"
 # --- modelo ---
 assert_eq "8088" "$(val "$EX" ZENY_HTTP_PORT)" "porta padrão 8088"
 for k in ZENY_HTTP_ADDRESS ZENY_STORAGE_PUBLIC_ENDPOINT ZENY_ENCRYPTION_KEYS ZENY_JWT_KEYS \
-  ZENY_ADMIN_PASSWORD ZENY_STORAGE_ROOT_PASSWORD ZENY_STORAGE_SECRET_KEY ZENY_FCM_CREDENTIALS; do
+  ZENY_ADMIN_PASSWORD ZENY_STORAGE_ROOT_PASSWORD ZENY_STORAGE_SECRET_KEY ZENY_FCM_CREDENTIALS \
+  ZENY_DB_ADMIN_PASSWORD ZENY_BACKUP_CIPHER_PASS ZENY_BACKUP_S3_SECRET_KEY ZENY_BACKUP_TARGET_ROOT_PASSWORD \
+  ZENY_STORAGE_MIRROR_SECRET_KEY; do
   assert_eq "1" "$(grep -c "^$k=\$" "$EX")" "$k aparece uma vez, vazio, no modelo"
 done
 
@@ -59,6 +63,12 @@ assert_contains "$bits" "3072 bit" "JWT é RSA 3072"
 enc="$(val "$d1/.env" ZENY_ENCRYPTION_KEYS)"
 assert_eq "dev:" "${enc:0:4}" "cifragem com prefixo dev:"
 assert_eq "32" "$(printf '%s' "${enc#dev:}" | base64 -d 2>/dev/null | wc -c)" "chave de cifragem com 32 bytes"
+
+# nenhum segredo gerado entra no Git (árvore rastreada do front)
+for k in "${SECRETS[@]}"; do
+  v="$(val "$d1/.env" "$k")"
+  if git -C "$ROOT" grep -qF -e "$v" -- . 2>/dev/null; then _assert_fail "valor de $k não pode estar no Git"; fi
+done
 
 # saída sem segredos
 for k in "${SECRETS[@]}"; do
@@ -109,6 +119,16 @@ for c in bash openssl base64 tr awk mktemp chmod mv cat dirname rm cp stat head 
 done
 assert_exit 0 "fora de repositório, sem git" -- bash -c 'cd "$1/pkg" && PATH="$1/bin" bash ./gen-env.sh "$1/pkg/.env"' _ "$iso"
 assert_file "$iso/pkg/.env" ".env gerado fora do repositório"
+
+# --- real: nenhuma chave do .env.example do servidor no pin falta no .env gerado ---
+real_commit0="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && pin_get commit' _ "$ROOT" 2>/dev/null)"
+srv_example0="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && srv_git show "$2:docker/.env.example"' _ "$ROOT" "$real_commit0" 2>/dev/null)"
+if [[ -n "$real_commit0" && -n "$srv_example0" ]]; then
+  faltam="$(comm -23 <(names <<<"$srv_example0" | sort -u) <(names <"$d1/.env" | sort -u) | tr '\n' ' ')"
+  assert_eq "" "$faltam" "o .env gerado tem todas as chaves do .env.example do servidor no pin"
+else
+  skip_case "servidor ou pin real ausente: chaves do .env gerado"
+fi
 
 # --- real: mesmas variáveis, na mesma ordem, do servidor no commit do pin ---
 real_commit="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && pin_get commit' _ "$ROOT" 2>/dev/null)"

@@ -64,7 +64,7 @@ class ErrorCatalogTest {
         println("CONTRACT_CODES_BEGIN")
         codes.sorted().forEach { println(it) }
         println("CONTRACT_CODES_END")
-        assertEquals(450, codes.size)
+        assertEquals(468, codes.size)
         assertTrue(codes.containsAll(common), "faltam comuns: ${common - codes.toSet()}")
     }
 

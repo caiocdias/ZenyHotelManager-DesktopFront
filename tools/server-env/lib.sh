@@ -7,6 +7,10 @@ _SERVER_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$_SERVER_ENV_DIR/../lib/common.sh"
 
 readonly ZENY_FRONT_PROJECT=zeny-front
+# O mínimo que deixa a api com readiness UP (ADR 0018); o resto do compose do servidor não sobe no front.
+readonly ZENY_FRONT_SERVICES=(db migrate storage storage-init api proxy)
+# Imagens que o servidor constrói (tag = commit curto do pin), na ordem de construção.
+readonly ZENY_FRONT_BUILD_SERVICES=(api db)
 
 server_tag() {
   short_commit "$(pin_get commit)"
@@ -104,14 +108,27 @@ env_get() {
   printf '%s\n' "$default"
 }
 
+# require_current_env : o .env tem de ter os segredos que o compose do pin exige (um .env de pin anterior
+# não tem). Sem eles, sai com 2 e manda gerar de novo, sem subir nada.
+require_current_env() {
+  local key missing=()
+  for key in ZENY_DB_ADMIN_PASSWORD ZENY_BACKUP_CIPHER_PASS ZENY_BACKUP_S3_SECRET_KEY \
+    ZENY_BACKUP_TARGET_ROOT_PASSWORD ZENY_STORAGE_MIRROR_SECRET_KEY; do
+    [[ -n "$(env_get "$key")" ]] || missing+=("$key")
+  done
+  ((${#missing[@]} == 0)) && return 0
+  die 2 "o arquivo de ambiente $(env_file) é de um pin anterior (faltam: ${missing[*]}). Derrube o ambiente antes, com tools/server-env/down.sh -v (as senhas mudam e os volumes antigos não abrem com as novas), e só depois rode o gen-env.sh de novo: tools/server-env/gen-env.sh --force $(env_file)"
+}
+
 # compose ARGS... : docker compose do projeto zeny-front sobre a árvore do commit fixado.
+# COMPOSE_PROFILES vazio na chamada vale mais que o do ambiente e o do .env: o conjunto de serviços é fixo.
 compose() {
   local tree override envf
   tree="$(ensure_server_tree)" || exit "$?"
   override="$(override_file)" || exit "$?"
   render_override "$override" 127.0.0.1 || exit "$?"
   envf="$(env_file)" || exit "$?"
-  docker compose -p "$ZENY_FRONT_PROJECT" \
+  COMPOSE_PROFILES= docker compose -p "$ZENY_FRONT_PROJECT" \
     -f "$tree/docker/compose.yaml" -f "$override" \
     --env-file "$envf" "$@"
 }
