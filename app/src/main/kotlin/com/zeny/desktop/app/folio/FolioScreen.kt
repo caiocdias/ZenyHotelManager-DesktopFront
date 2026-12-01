@@ -252,6 +252,7 @@ private fun OpenDialogs(state: FolioState) {
     state.posting?.let { PostingDialog(it, onLeave = state::dismissPosting) }
     state.payment?.let { PaymentDialog(it, onLeave = state::finishPayment) }
     state.refund?.let { RefundDialog(it, onLeave = state::finishRefund) }
+    state.providerRefund?.let { ProviderRefundDialog(it, onLeave = state::finishProviderRefund) }
     ReceiptDialogs(state)
     state.preAuthorizations?.let { PreAuthorizationDialogs(it) }
     state.corrections?.let { CorrectionDialogs(it) }
@@ -434,17 +435,23 @@ private fun Payments(state: FolioState) {
     state.payments.forEachIndexed { index, row ->
         // A chave é o pagamento: "Reembolsar" segue a linha dele quando a lista relida muda de ordem.
         key(row.id) {
-            PaymentLine(index, row, onRefund = if (state.canRefund(row)) ({ state.startRefund(row) }) else null)
+            PaymentLine(
+                index,
+                row,
+                onRefund = if (state.canRefund(row)) ({ state.startRefund(row) }) else null,
+                onProviderRefund = if (state.canProviderRefund(row)) ({ state.startProviderRefund(row) }) else null,
+            )
         }
     }
 }
 
-/** Uma linha dos pagamentos; com [onRefund], o botão "Reembolsar". */
+/** Uma linha dos pagamentos; com [onRefund], o botão "Reembolsar"; com [onProviderRefund], "Devolver pelo provedor". */
 @Composable
 private fun PaymentLine(
     index: Int,
     row: PaymentRow,
     onRefund: (() -> Unit)?,
+    onProviderRefund: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().testTag("payment-$index"),
@@ -460,6 +467,11 @@ private fun PaymentLine(
         row.refunded?.let { Text("${FolioText.REFUNDED} $it", color = MaterialTheme.colorScheme.secondary) }
         if (onRefund != null) {
             TextButton(onClick = onRefund, modifier = Modifier.testTag("refund-$index")) { Text("Reembolsar") }
+        }
+        if (onProviderRefund != null) {
+            TextButton(onClick = onProviderRefund, modifier = Modifier.testTag("provider-refund-$index")) {
+                Text(RefundRequestText.BUTTON)
+            }
         }
     }
 }

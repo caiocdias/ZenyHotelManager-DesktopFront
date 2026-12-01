@@ -6,6 +6,7 @@ import com.zeny.desktop.app.reception.RegistrationCards
 import com.zeny.desktop.app.tef.TefDesk
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.PdfDocument
+import com.zeny.desktop.core.facade.RefundRequest
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.sdk.model.FolioResponse
@@ -34,6 +35,7 @@ class FolioWiring(
     val internalPdf: ((folioId: String, number: String) -> RegistrationCardState)?,
     val payments: PaymentSource? = null,
     val approveRefund: suspend (ApprovableAction<PaymentResponse>) -> ApiResponse<PaymentResponse>? = { null },
+    val approveProviderRefund: suspend (ApprovableAction<RefundRequest>) -> ApiResponse<RefundRequest>? = { null },
     val openShift: (() -> Unit)? = null,
     val corrections: FolioCorrectionSource? = null,
     val expiring: ExpiringPreAuthorizationSource? = null,

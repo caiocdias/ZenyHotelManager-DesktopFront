@@ -14,6 +14,20 @@ internal object RefundRequestText {
     const val ALLOCATE_SERVER_UNCONFIRMED =
         "O servidor não confirmou a alocação. Releia a lista e a conta antes de alocar de novo."
 
+    const val BUTTON = "Devolver pelo provedor"
+    const val DIALOG_TITLE = "Devolver pelo provedor"
+    const val APPROVAL_CANCELLED = "Aprovação cancelada. A devolução não foi pedida."
+    const val REQUEST_UNCONFIRMED =
+        "Não foi possível confirmar o pedido de devolução. Confira os pedidos de devolução antes de pedir de novo; " +
+            "para repetir o mesmo pedido, peça de novo sem mudar nada."
+    const val REQUEST_SERVER_UNCONFIRMED =
+        "O servidor não confirmou o pedido de devolução. Feche e confira os pedidos de devolução antes de pedir de novo."
+    const val AWAITING_RESULT = "Aguardando o provedor confirmar a devolução. A situação é relida a cada 5 segundos."
+    const val UNALLOCATED_RESULT =
+        "Devolução confirmada, a alocar: alguém com turno aberto aloca em Pedidos de devolução."
+    const val RECORDED_RESULT = "Devolução registrada na conta."
+    const val POLL_FAILED = "Não foi possível reler a situação do pedido. Tentando de novo."
+
     private val statuses =
         ExtensibleEnumLabels(
             mapOf(

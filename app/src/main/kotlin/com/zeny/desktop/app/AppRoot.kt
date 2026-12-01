@@ -1050,6 +1050,7 @@ internal fun folioWiring(
             ),
         payments = payments,
         approveRefund = { approveAction(approval, it) },
+        approveProviderRefund = { approveAction(approval, it) },
         openShift = openShift?.takeIf { CASHIER_OPERATE in permissions },
         corrections = connection.folioCorrectionSource(),
         expiring = payments?.let { connection.expiringPreAuthorizationSource() },
