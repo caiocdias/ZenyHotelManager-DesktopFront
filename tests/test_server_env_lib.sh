@@ -202,6 +202,28 @@ else
 
     # sem arquivar o WAL: o destino do backup não sobe
     assert_contains "$(jq -c '.services.db.command' <<<"$j")" "archive_mode=off" "real: db sem arquivamento do WAL"
+
+    # o `command: !override` do db é dono das flags do servidor: igual ao do pin, só sem arquivar o WAL
+    # (sem archive_command nem archive_timeout, archive_mode=on vira off); as flags de log sem PII ficam.
+    srv_cmd="$(git -C "$real_srv" show "$real_commit:docker/compose.yaml" | python3 -I -c '
+import json, sys, yaml
+cmd = yaml.safe_load(sys.stdin)["services"]["db"]["command"]
+out, i = [], 0
+while i < len(cmd):
+    if cmd[i] == "-c" and i + 1 < len(cmd) and cmd[i + 1].split("=")[0] in ("archive_command", "archive_timeout"):
+        i += 2
+        continue
+    out.append("archive_mode=off" if cmd[i] == "archive_mode=on" else cmd[i])
+    i += 1
+print(json.dumps(out, separators=(",", ":")))
+')"
+    db_cmd="$(jq -c '.services.db.command' <<<"$j")"
+    assert_contains "$srv_cmd" "log_error_verbosity=terse" "real: o pin do servidor tem log_error_verbosity=terse"
+    assert_eq "$srv_cmd" "$db_cmd" "real: command do db = o do servidor no pin, sem arquivar o WAL"
+    assert_contains "$db_cmd" '"-c","log_error_verbosity=terse"' "real: db com log_error_verbosity=terse"
+    assert_contains "$db_cmd" '"-c","log_min_error_statement=panic"' "real: db com log_min_error_statement=panic"
+    assert_not_contains "$db_cmd" "archive_command" "real: db sem archive_command"
+    assert_not_contains "$db_cmd" "archive_timeout" "real: db sem archive_timeout"
   fi
 fi
 
