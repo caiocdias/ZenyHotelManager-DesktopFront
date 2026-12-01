@@ -105,14 +105,22 @@ class LiveReceiptRequestsCheck {
                 println(
                     "$LIVE_TAG: saldo e pagamentos iguais; lista de $requestsBefore para ${listed.size}",
                 )
-            } finally {
-                val txid = requested.pix?.txid ?: fail("sem txid para recusar")
-                FakePspAction.decide("recusar", "pix", txid)
+            } catch (failure: Throwable) {
+                // A falha original é a que vale: se a limpeza também falhar, ela vai junto como suprimida.
+                runCatching { refuse(requested) }.exceptionOrNull()?.let(failure::addSuppressed)
+                throw failure
             }
+            refuse(requested)
         } finally {
             runCatching { runBlocking { connection.logout() } }
             connection.close()
         }
+    }
+
+    /** Recusa a cobrança pela ação do operador, para não deixar um Pix pendente na demonstração. */
+    private fun refuse(request: ReceiptRequest) {
+        val txid = request.pix?.txid ?: fail("sem txid para recusar")
+        FakePspAction.decide("recusar", "pix", txid)
     }
 
     private class Attempt(
