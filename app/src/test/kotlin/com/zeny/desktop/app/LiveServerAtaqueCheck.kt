@@ -38,6 +38,7 @@ import kotlin.concurrent.thread
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -332,6 +333,22 @@ class LiveServerAtaqueCheck {
         }
 
     @Test
+    fun serverRefusesAManagementWriteFromTheReceptionistWith403() =
+        harness {
+            enter("RECEPTIONIST")
+            val connection = checkNotNull(controller.connection)
+            val printing = checkNotNull(connection.printingSource())
+            // `printing.agents.manage` (Gestão > Impressão): o Recepcionista só tem `printing.jobs.read`. Se o
+            // servidor aceitar, um agente "ataque-recepcionista" fica criado: é o defeito que este teste acusa.
+            val refused =
+                assertFailsWith<ApiError.Problem>("o servidor aceitou criar agente de impressão do Recepcionista") {
+                    runBlocking { printing.createAgent("ataque-recepcionista") }
+                }
+            assertEquals(403, refused.status, "recusa de escrita de Gestão sem permissão não é 403")
+            assertUserText(refused.userMessage)
+        }
+
+    @Test
     fun adminShellShowsServerHotelNameBusinessDateAndUserExactly() =
         harness {
             enter("ADMIN")
@@ -398,10 +415,20 @@ class LiveServerAtaqueCheck {
                 assertNull(state.error)
                 val me = runBlocking { connection.me() }
                 assertEquals(env("ZENY_LIVE_RECEPTIONIST_LOGIN"), me.login)
-                // As áreas são exatamente as das permissões do Recepcionista (a Gestão dele vem só de leituras):
-                // Checklists e Escala, que o administrador via, não podem ficar.
+                // As áreas são exatamente as do Recepcionista (a Gestão dele vem só de leituras), em lista literal,
+                // independente da regra de `visibleAreas`: Checklists e Escala, que o administrador via, não ficam.
                 assertEquals(
-                    Area.entries.filter { area -> area.permissions.any { it in me.permissions } },
+                    listOf(
+                        Area.RECEPTION,
+                        Area.RESERVATIONS,
+                        Area.ACCOUNTS,
+                        Area.GUESTS,
+                        Area.HOUSEKEEPING,
+                        Area.END_OF_DAY,
+                        Area.MAINTENANCE,
+                        Area.REPORTS,
+                        Area.MANAGEMENT,
+                    ),
                     state.areas.map { it.first },
                     "áreas do administrador vazaram",
                 )
