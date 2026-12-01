@@ -163,3 +163,35 @@ Para remover a regra:
 ```powershell
 Remove-NetFirewallRule -DisplayName "Zeny front 8088"
 ```
+
+## 6. Provedor falso de pagamentos
+
+O servidor desta demonstração cobra Pix, devolução e cartão (maquininha Smart POS) de mentira: o provedor é o `FAKE_PSP` (ADR 0018), ligado pelo seed, e o "banco" é um mock (`fake-psp`) que roda junto do servidor, sem porta aberta. Ninguém paga nada de verdade: **quem decide** se a cobrança, a devolução ou a venda da maquininha foi aprovada ou recusada é o operador da demonstração, por um comando. É só para a demonstração: o pacote de produção não leva o mock, os comandos abaixo nem a configuração do provedor falso.
+
+Depois do seed, o app tem o `FAKE_PSP` ligado e dois terminais de demonstração (`RECEPCAO_01` e `RECEPCAO_02`). Peça a cobrança pelo app (por exemplo, "Pedir Pix" numa conta) e, quando a tela mostrar que espera o pagamento, rode **na pasta deste pacote**, no PowerShell. Cada comando abaixo é uma linha só:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao listar
+```
+
+**Resultado esperado:** três listas ("Cobranças Pix pendentes", "Devoluções pendentes" e "Orders do terminal pendentes"), cada uma com o id, o valor e a hora dos pedidos que ainda esperam decisão (a mais recente primeiro).
+
+Aprove ou recuse um pedido pelo tipo (`pix`, `devolucao` ou `terminal`). Sem o id no fim do comando, vale o pedido pendente mais recente do tipo; com o id da lista, vale aquele:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar pix
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar pix
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar devolucao
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar devolucao
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar terminal
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar terminal
+```
+
+**Resultado esperado:** uma linha dizendo qual pedido foi aprovado ou recusado e o valor. Se o id não existe, é de outro tipo ou já foi decidido, o comando diz isso em português, sai com erro e não decide nada.
+
+**Quanto esperar:** o servidor consulta o mock a cada 10 segundos, mas cada pedido só é reconsultado a cada 30 segundos. Depois do comando, a tela muda em **até cerca de 40 segundos** (na verificação, entre 30 e 35 segundos). Não repita o comando por causa da espera.
+
+- O pedido da cobrança também leva até cerca de 10 segundos para chegar ao mock: se o comando disser que não achou o pedido logo depois de pedi-lo no app, espere um pouco e rode de novo.
+- O mock guarda os pedidos pendentes na memória: se o contêiner `fake-psp` reiniciar (ou o servidor for parado com `down` e subido de novo), os pedidos pendentes antigos não podem mais ser decididos. Peça a cobrança de novo.
+- Sem internet: as imagens do mock (`wiremock`) e da ação (`python`) vêm em `images\zeny-server-images.tar`, junto com as do servidor (seção 1, "Sem internet").
+- No notebook de desenvolvimento, `tools/server-env/fake-psp.sh listar|aprovar|recusar <tipo> [id]` faz o mesmo, pelo mesmo serviço.

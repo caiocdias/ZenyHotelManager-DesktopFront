@@ -26,6 +26,9 @@ services:
       ZENY_PAYMENTS_SMARTPOS_CHECKS_INITIALDELAY: PT10S
       ZENY_PAYMENTS_REFUNDS_CHECKS_INTERVAL: PT10S
       ZENY_PAYMENTS_REFUNDS_CHECKS_INITIALDELAY: PT10S
+      # O envio do pedido ao provedor (job payments-requests-send, padrão de 1 min) também a cada 10 s.
+      ZENY_PAYMENTS_REQUESTS_INTERVAL: PT10S
+      ZENY_PAYMENTS_REQUESTS_INITIALDELAY: PT10S
       # Os terminais Smart POS de demonstração. Por SPRING_APPLICATION_JSON (H2): por variável de ambiente o Spring
       # minuscula o apelido (a chave do mapa), e o apelido minúsculo derruba o boot; o "_" do apelido pede colchetes.
       SPRING_APPLICATION_JSON: '{"zeny":{"payments":{"smart-pos":{"terminals":{"[RECEPCAO_01]":"demo-terminal-01","[RECEPCAO_02]":"demo-terminal-02"}}}}}'

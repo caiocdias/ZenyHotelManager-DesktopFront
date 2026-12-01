@@ -81,7 +81,11 @@ done
 for img in prom/prometheus prom/alertmanager destino-simulado ':dev'; do
   assert_not_contains "$saveline" "$img" "save não inclui $img"
 done
-assert_eq "4" "$(tr ' ' '\n' <<<"${saveline#*save -o $tmp/i.tar}" | grep -c .)" "save leva exatamente 4 imagens"
+# O mock e a ação do provedor falso (M8 E01) vêm do override do front, por digest, para o uso sem internet.
+for img in wiremock/wiremock:3.13.2@sha256: python:3.13-slim@sha256:; do
+  assert_contains "$saveline" "$img" "save inclui $img (provedor falso)"
+done
+assert_eq "6" "$(tr ' ' '\n' <<<"${saveline#*save -o $tmp/i.tar}" | grep -c .)" "save leva exatamente 6 imagens"
 
 # Uma imagem de um serviço que sobe ausente (zeny-postgres) falha, mesmo com as outras presentes.
 : >"$dlog"
@@ -97,6 +101,8 @@ assert_file "$pkg/server/docker/compose.yaml" "compose do servidor no pacote"
 assert_file "$pkg/compose.override.yaml" "override no pacote"
 assert_contains "$(cat "$pkg/compose.override.yaml")" "zeny-postgres:$tag" "override com a imagem do db"
 assert_contains "$(cat "$pkg/images/LEIA-ME.txt")" "zeny-postgres" "images/LEIA-ME.txt cita as duas imagens"
+assert_contains "$(cat "$pkg/images/LEIA-ME.txt")" "wiremock" "images/LEIA-ME.txt cita o mock do provedor falso"
+assert_contains "$(cat "$pkg/images/LEIA-ME.txt")" "python" "images/LEIA-ME.txt cita a imagem da ação do provedor falso"
 
 # --- LEIA-ME e roteiros reais nunca mandam rodar gate, prod nem backup do servidor ---
 for f in "$ROOT/tools/server-env/LEIA-ME.md" "$ROOT"/docs/demo/roteiro-m*.md; do

@@ -90,7 +90,7 @@ assert_contains "$api" "demo-terminal-01" "terminal RECEPCAO_01 aponta para demo
 assert_contains "$api" "RECEPCAO_02" "terminal RECEPCAO_02 em maiúsculas"
 assert_contains "$api" "demo-terminal-02" "terminal RECEPCAO_02 aponta para demo-terminal-02"
 assert_contains "$api" "fake-psp:" "api depende do fake-psp"
-for job in PIX_CHECKS SMARTPOS_CHECKS REFUNDS_CHECKS; do
+for job in PIX_CHECKS SMARTPOS_CHECKS REFUNDS_CHECKS REQUESTS; do
   assert_contains "$api" "ZENY_PAYMENTS_${job}_INTERVAL: PT10S" "api acelera o intervalo do job $job"
   assert_contains "$api" "ZENY_PAYMENTS_${job}_INITIALDELAY: PT10S" "api acelera o atraso inicial do job $job"
 done

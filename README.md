@@ -69,7 +69,8 @@ O ambiente usa sempre o projeto compose `zeny-front`, a imagem `zeny-hotel-manag
 | Derrubar o `zeny-front`; `-v` remove também os volumes dele | `tools/server-env/down.sh [-v\|--volumes]` |
 | Montar o pacote do Windows em `build/demo-package/`, com os JARs e o roteiro (gere antes os JARs com `./gradlew :app:desktopJar :demo-seed:seedJar`; o script não chama o Gradle e precisa do `python3` para validar os JARs) | `tools/server-env/package.sh` |
 | Montar o pacote de produção em `build/prod-package/` (gere antes o JAR com `./gradlew :app:desktopJar`; o script não chama o Gradle nem o Docker e precisa do `python3`) | `tools/prod-package/package.sh` |
-| Gravar as imagens do servidor num `.tar` (padrão: `build/demo-package/images/zeny-server-images.tar`) | `tools/server-env/save-images.sh [OUT]` |
+| Gravar as imagens do servidor, do mock e da ação do provedor falso num `.tar` (padrão: `build/demo-package/images/zeny-server-images.tar`) | `tools/server-env/save-images.sh [OUT]` |
+| Listar, aprovar ou recusar cobrança Pix, devolução e order do terminal do provedor falso do `zeny-front` (só demonstração, ADR 0018; o Windows usa o `docker compose` do `LEIA-ME`) | `tools/server-env/fake-psp.sh listar \| aprovar <pix\|devolucao\|terminal> [id] \| recusar <pix\|devolucao\|terminal> [id]` |
 | Rodar os testes (`bash -n`, `shellcheck` se existir, e `tests/test_*.sh`) | `bash tests/run.sh [ARQUIVO...]` |
 
 Primeiro uso do ambiente: rode `tools/server-env/up.sh`; na primeira vez ele cria `.server/` e imprime o comando exato do `gen-env.sh` (com o caminho absoluto). Rode esse comando e depois o `up.sh` de novo. O `save-images.sh` deve rodar depois do `package.sh`, porque o `package.sh` recria `build/demo-package/` e apaga um `images/zeny-server-images.tar` anterior. O `down.sh` sempre atinge só o projeto `zeny-front` e funciona sem `.env`.

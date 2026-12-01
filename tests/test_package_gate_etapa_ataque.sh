@@ -50,23 +50,27 @@ _fgit "$f" commit -q --allow-empty -m "pin"
 make_fake_jars "$f"
 export ZENY_SERVER_REPO="$srv"
 
-# 1. save-images: só as quatro imagens de docker/compose.yaml, na ordem, sem nada dos outros compose.
+# As duas imagens do provedor falso (mock e ação) vêm do override do front (M8 E01), depois das do compose principal.
+fake_imgs="$(grep -E '^    image: (wiremock|python)' "$ROOT/tools/server-env/compose.override.yaml" | sed 's/^    image: //' | tr '\n' ' ')"
+fake_imgs="${fake_imgs% }"
+
+# 1. save-images: as quatro imagens de docker/compose.yaml, na ordem, mais as do provedor falso, sem nada dos outros compose.
 : >"$dlog"
 assert_exit 0 "save-images com gate e outros compose" -- \
   env PATH="$stubpath" STUB_IMAGE_PRESENT=1 bash "$f/tools/server-env/save-images.sh" "$tmp/o.tar"
 saveline="$(grep ' save -o ' "$dlog")"
-assert_contains "$saveline" "save -o $tmp/o.tar zeny-hotel-manager:${cg:0:12} postgres:18 pgsty/minio:RELEASE.2026-08-04T00-00-00Z caddy:2.11-alpine" "exatamente as quatro imagens do compose principal, na ordem"
+assert_contains "$saveline" "save -o $tmp/o.tar zeny-hotel-manager:${cg:0:12} postgres:18 pgsty/minio:RELEASE.2026-08-04T00-00-00Z caddy:2.11-alpine $fake_imgs" "as quatro imagens do compose principal, na ordem, e as do provedor falso"
 assert_eq "1" "$(grep -o 'postgres:18' <<<"$saveline" | wc -l)" "postgres:18 do gate não duplica a do compose principal"
-for bad in zeny-hotel-manager:gate wiremock so-do-readme override-intruso prod-intruso; do
+for bad in zeny-hotel-manager:gate wiremock/wiremock:3.13.1 so-do-readme override-intruso prod-intruso; do
   assert_not_contains "$saveline" "$bad" "save-images não inclui $bad"
 done
-assert_eq "4" "$(wc -w <<<"${saveline#*save -o $tmp/o.tar }")" "quatro imagens no save"
+assert_eq "6" "$(wc -w <<<"${saveline#*save -o $tmp/o.tar }")" "seis imagens no save (quatro do compose, mock e ação)"
 
 # 2. Imagem ausente: o erro lista só imagens do compose principal; nenhuma consulta (inspect) às do gate.
 : >"$dlog"
 assert_exit 2 "save-images com imagens ausentes e gate na árvore" -- \
   env PATH="$stubpath" STUB_IMAGE_PRESENT=0 bash "$f/tools/server-env/save-images.sh" "$tmp/o2.tar"
-for bad in zeny-hotel-manager:gate wiremock override-intruso prod-intruso; do
+for bad in zeny-hotel-manager:gate wiremock/wiremock:3.13.1 override-intruso prod-intruso; do
   assert_not_contains "$ASSERT_OUT" "$bad" "erro de imagem ausente não cita $bad"
   assert_not_contains "$(cat "$dlog")" "$bad" "docker não é consultado sobre $bad"
 done
@@ -81,15 +85,15 @@ for g in lib-roteiro.sh lib-selftest.sh m5-roteiro.sh m6-roteiro.sh gate-env.sh 
   assert_file "$pkg/server/docker/gate/$g" "$g do gate no pacote, em server/docker/gate/"
   assert_eq "" "$(find "$pkg" -name "$(basename "$g")" -not -path "$pkg/server/docker/gate/*" -print)" "$g só em server/docker/gate/"
 done
-anchored='docker/gate|compose\.gate|zeny-gate|run-gate|gate-env|m5-roteiro|m6-roteiro|lib-roteiro|lib-selftest|lib-edge-selftest|run-gate-selftest|fnrh-mock|wiremock'
+anchored='docker/gate|compose\.gate|zeny-gate|run-gate|gate-env|m5-roteiro|m6-roteiro|lib-roteiro|lib-selftest|lib-edge-selftest|run-gate-selftest|fnrh-mock|wiremock/wiremock:3\.13\.1'
 hits="$(cd "$pkg" && grep -rIlE "$anchored" . --exclude-dir=server || true)"
 assert_eq "" "$hits" "nenhum arquivo do pacote fora de server/ referencia o gate"
 assert_not_contains "$(cat "$pkg/compose.override.yaml")" "gate" "override sem gate"
 assert_not_contains "$(cat "$pkg/server-pin.properties" "$pkg/VERSAO.txt")" "gate" "pin e VERSAO sem gate"
 svc="$(grep -E '^  [a-z-]+:$' "$pkg/compose.override.yaml" | tr -d ' :' | tr '\n' ' ')"
-# O override declara só serviços do próprio servidor (api, migrate, db, proxy) e os de operação que ele
-# desliga por profile; nunca um serviço de gate.
-assert_eq "api migrate db proxy backup backup-target-certs storage-mirror prometheus alertmanager " "$svc" "override só declara serviços do servidor (nenhum de gate)"
+# O override declara só serviços do próprio servidor (api, migrate, db, proxy), o provedor falso do front (fake-psp e
+# fake-psp-acao) e os de operação que ele desliga por profile; nunca um serviço de gate.
+assert_eq "api fake-psp fake-psp-acao migrate db proxy backup backup-target-certs storage-mirror prometheus alertmanager " "$svc" "override só declara serviços do servidor (nenhum de gate)"
 assert_not_contains "$svc" "gate" "override sem serviço de gate"
 assert_not_contains "$svc" "fnrh" "override sem mock do FNRH"
 assert_eq "0" "$(grep -cE 'docker/gate|run-gate|compose\.gate|-f [^ ]*gate' "$pkg/LEIA-ME.md")" "LEIA-ME sem comando que rode o gate"

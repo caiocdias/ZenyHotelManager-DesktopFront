@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Grava num único tar as imagens dos serviços que o front sobe (zeny-hotel-manager:<tag> e zeny-postgres:<tag> no
-# lugar de :dev, mais as de terceiros), sem as dos serviços de operação.
+# lugar de :dev, mais as de terceiros e as do provedor falso da demonstração), sem as dos serviços de operação.
 # Uso: save-images.sh [OUT]   (padrão: build/demo-package/images/zeny-server-images.tar)
 set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
@@ -35,6 +35,21 @@ done < <(awk -v services="${ZENY_FRONT_SERVICES[*]}" '
     if (img != "") print img
   }
 ' "$tree/docker/compose.yaml")
+# O provedor falso (M8 E01) vem do override do front, não do compose do servidor: o mock (fake-psp) e a ação do
+# operador (fake-psp-acao, de um profile que o up não liga) também entram no tar, para o uso sem internet.
+while IFS= read -r img; do
+  dup=0
+  for seen in "${images[@]+"${images[@]}"}"; do [[ "$seen" == "$img" ]] && dup=1; done
+  ((dup)) || images+=("$img")
+done < <(awk '
+  /^services:/ { in_services = 1; next }
+  /^[^ #]/ { in_services = 0 }
+  in_services && /^  [A-Za-z0-9_.-]+:[[:space:]]*$/ { svc = $1; sub(/:$/, "", svc); next }
+  in_services && /^    image:/ && (svc == "fake-psp" || svc == "fake-psp-acao") {
+    img = $0; sub(/^    image:/, "", img); sub(/#.*/, "", img); gsub(/[[:space:]"\047]/, "", img)
+    if (img != "") print img
+  }
+' "$_SERVER_ENV_DIR/compose.override.yaml")
 ((${#images[@]} > 0)) || die 2 "nenhuma imagem encontrada em $tree/docker/compose.yaml"
 
 missing=()

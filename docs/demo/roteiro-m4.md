@@ -24,7 +24,7 @@ Você precisa de:
 - Windows com o **Docker Desktop** instalado e aberto (o ícone da baleia na bandeja diz "Engine running").
 - **JDK 25** instalado. Com um Java mais antigo, o app e o seed não abrem.
 - Internet, na primeira vez: o servidor é construído a partir do código e baixa as dependências.
-- A pasta do pacote da demo (`demo-package`), copiada do notebook. Ela tem as pastas `app`, `images` e `server` e os arquivos `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md` (este), `roteiro-m5.md`, `LEIA-ME.md`, `gen-env.sh`, `.env.example`, `compose.override.yaml`, `server-pin.properties` e `VERSAO.txt`. Você não precisa abrir o `LEIA-ME.md` para seguir este roteiro.
+- A pasta do pacote da demo (`demo-package`), copiada do notebook. Ela tem as pastas `app`, `fake-psp`, `images` e `server` e os arquivos `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md` (este), `roteiro-m5.md`, `LEIA-ME.md`, `fake-psp.sh`, `gen-env.sh`, `.env.example`, `compose.override.yaml`, `server-pin.properties` e `VERSAO.txt`. Você não precisa abrir o `LEIA-ME.md` para seguir este roteiro.
 
 Abra o Windows PowerShell (menu Iniciar, digite `PowerShell`, clique em "Windows PowerShell") e confira as versões. Primeiro, o Docker Compose:
 
@@ -73,7 +73,7 @@ Rename-Item C:\zeny-demo zeny-demo-antiga
 
 **Resultado esperado:** o prompt volta a `PS C:\>` sem mensagem em vermelho, e a pasta antiga passa a se chamar `C:\zeny-demo-antiga`. Uma mensagem em vermelho dizendo que a pasta está em uso quer dizer que algo ainda está aberto nela: feche e rode de novo. Se `C:\zeny-demo-antiga` também já existe, renomeie-a antes no Explorador de Arquivos, com qualquer outro nome. Se `C:\zeny-demo` não existe, pule este bloco.
 
-Crie a pasta nova e vazia `C:\zeny-demo` e copie para dentro dela **todo o conteúdo** da pasta do pacote (a que veio do notebook, não a `zeny-demo-antiga`): as pastas `app`, `images` e `server` e os arquivos.
+Crie a pasta nova e vazia `C:\zeny-demo` e copie para dentro dela **todo o conteúdo** da pasta do pacote (a que veio do notebook, não a `zeny-demo-antiga`): as pastas `app`, `fake-psp`, `images` e `server` e os arquivos.
 
 No PowerShell, entre na pasta:
 
@@ -89,7 +89,7 @@ Confira o conteúdo:
 Get-ChildItem -Name
 ```
 
-**Resultado esperado:** a lista tem `app`, `images`, `server`, `.env.example`, `compose.override.yaml`, `gen-env.sh`, `LEIA-ME.md`, `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md`, `roteiro-m5.md`, `server-pin.properties` e `VERSAO.txt`. Não pode ter `.env` (sem `.example`): se tiver, a pasta não é nova. Nesse caso, volte ao começo deste passo: o bloco que renomeia a pasta para `zeny-demo-antiga` sai dela antes, e depois você cria a `C:\zeny-demo` de novo.
+**Resultado esperado:** a lista tem `app`, `fake-psp`, `images`, `server`, `.env.example`, `compose.override.yaml`, `fake-psp.sh`, `gen-env.sh`, `LEIA-ME.md`, `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md`, `roteiro-m5.md`, `server-pin.properties` e `VERSAO.txt`. Não pode ter `.env` (sem `.example`): se tiver, a pasta não é nova. Nesse caso, volte ao começo deste passo: o bloco que renomeia a pasta para `zeny-demo-antiga` sai dela antes, e depois você cria a `C:\zeny-demo` de novo.
 
 Agora confira que o Docker não tem nada do projeto `zeny-front`. Primeiro, os projetos:
 
