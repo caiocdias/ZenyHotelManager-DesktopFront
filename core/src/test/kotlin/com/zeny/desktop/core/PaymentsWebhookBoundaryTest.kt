@@ -6,8 +6,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * O webhook Pix é do provedor (`paymentsWebhookToken`), não do usuário: nenhuma fachada do `core` o chama, porque o
- * `401` dele, com o token do usuário, viraria `SessionEnded`.
+ * Os webhooks Pix e do terminal são do provedor (`paymentsWebhookToken`), não do usuário: nenhuma fachada do `core`
+ * os chama, porque o `401` dele, com o token do usuário, viraria `SessionEnded`.
  */
 class PaymentsWebhookBoundaryTest {
     private fun mainSources(): File {
@@ -16,11 +16,13 @@ class PaymentsWebhookBoundaryTest {
     }
 
     @Test
-    fun noCoreMainSourceReferencesReceivePixWebhook() {
+    fun noCoreMainSourceReferencesProviderWebhooks() {
         val sources = mainSources().walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         assertTrue(sources.isNotEmpty(), "nenhum fonte lido em ${mainSources()}")
 
-        val offenders = sources.filter { it.readText().contains("ReceivePixWebhook", ignoreCase = true) }
-        assertTrue(offenders.isEmpty(), "referem receivePixWebhook: $offenders")
+        for (name in listOf("ReceivePixWebhook", "ReceiveTerminalWebhook")) {
+            val offenders = sources.filter { it.readText().contains(name, ignoreCase = true) }
+            assertTrue(offenders.isEmpty(), "referem $name: $offenders")
+        }
     }
 }

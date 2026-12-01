@@ -72,7 +72,7 @@ class SdkPaymentsWebhookTest {
         val declared = declaredSecurityByOperation()
 
         val withScheme = declared.filterValues { "paymentsWebhookToken" in it }.keys
-        assertEquals(setOf("receivePixWebhook"), withScheme)
+        assertEquals(setOf("receivePixWebhook", "receiveTerminalWebhook"), withScheme)
         assertEquals(listOf("paymentsWebhookToken"), declared["receivePixWebhook"])
     }
 
@@ -95,6 +95,6 @@ class SdkPaymentsWebhookTest {
     }
 
     private companion object {
-        const val EXPECTED_OPERATIONS = 415
+        const val EXPECTED_OPERATIONS = 426
     }
 }
