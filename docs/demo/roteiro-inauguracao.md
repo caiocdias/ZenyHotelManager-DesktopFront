@@ -73,6 +73,21 @@ Nota: cada etapa do recorte atualiza a sua linha quando é concluída, trocando 
 
 **Resultado esperado:** os cadastros acima existem no servidor antes de seguir (pela tela da etapa ou pela carga inicial). Sem eles, a reserva da seção 6 não encontra UH, preço nem plano.
 
+### Entrou depois da base
+
+A build de 29/11 (tag `inauguracao-2026-12-03-base`) não tinha as telas abaixo. Elas entraram na build da tag `inauguracao-2026-12-03` em 2026-12-01 (etapas E08, E09, E10, E12, E13, E14 e E15 do M7). No plano B, de volta à base, elas não existem e vale só o que está acima. Com elas, a governança (setores, turnos, checklists, tipos de limpeza e faxinas) também pode ser cadastrada pelas telas, além da carga inicial. Confira cada linha com o login de gerente (a Impressão, com o de administrador) e use dados de ensaio, que a limpeza do banco depois do ensaio apaga (seção 11).
+
+| Onde | O que fazer | Resultado esperado |
+|---|---|---|
+| Gestão → Checklists (Modelos e Rotinas) | Crie o rascunho de um modelo com uma seção e um item, publique e depois edite o rascunho de novo | A versão publicada não muda com a edição do rascunho, e o modelo publicado aparece para execução nos checklists |
+| Gestão → Pessoal (Setores, Turnos, Colaboradores, Padrões e Montar escala) | Cadastre um setor, um turno, um colaborador e um padrão; monte a escala da semana e acrescente uma entrada avulsa | A escala da semana aparece na tela Escala, e a entrada avulsa aparece na data escolhida |
+| Gestão → Governança (Tipos de limpeza e Faxinas programadas) | Crie um tipo de limpeza com créditos para dois tipos de UH; programe uma faxina numa UH | O tipo aparece na lista; a faxina mostra a próxima data calculada pelo servidor; repetir um tipo de UH nos créditos mostra a recusa em português, no campo |
+| Gestão → FNRH (Configuração, Solicitantes, Domínios e Fila de envio) | Abra o status e a fila de envio depois do check-in da seção 7 | O status aparece em português; sem a credencial da FNRH, o envio do check-in fica pendente na fila. A credencial gravada aparece só como "configurada", nunca em claro |
+| Gestão → Auditoria | Consulte as ações do dia | As ações do ensaio aparecem, com os valores sensíveis mascarados como o servidor manda |
+| Gestão → Impressão (Agentes, Impressoras e Fila), com o login de administrador | Cadastre um agente e uma impressora para ele; na ficha de registro da seção 7, use **Enviar à impressora do hotel** | O token do agente aparece uma única vez, com "copiar", e some ao fechar o diálogo; sem o agente de impressão instalado na rede do hotel, o job fica pendente na Fila. Desative o agente e a impressora de ensaio no fim |
+| Gestão → Pagamentos (Configuração, Status e Pedidos ao provedor) | Só confira a tela; não grave credencial de provedor sem um contrato com ele | O segredo do cliente nunca reaparece em claro, e o segredo do webhook aparece uma única vez, ao ser gerado. **Esta tela tem revisão humana pendente (M7 E14): confira-a antes de implantar** |
+| Conta da hospedagem → **Pedir Pix** | Peça um Pix na conta do hóspede da seção 7 | Sem provedor de pagamento configurado na VPS, aparece a recusa em português e nada muda na conta. Receba o Pix como pagamento manual, como na seção 9 |
+
 ## 5. Mapa de UHs ao vivo
 
 No menu, clique em **Governança**.
@@ -163,7 +178,7 @@ Confira que as pendências estão resolvidas e clique em **Fechar o dia**. O app
 
 **Pendência da FNRH que não se resolve.** Na abertura, a integração com a FNRH não está configurada no servidor: os envios ficam em "Envios à FNRH pendentes" e não saem dali, por mais que se tente. Eles não impedem o fechamento. Para cada um, registre o hóspede à mão no sistema da FNRH, como o hotel já faz, anote o código da reserva e feche o dia. A lista é tratada quando o responsável pelo servidor configurar a integração.
 
-**Depois do ensaio geral: limpar o banco da VPS.** O ensaio deixa no servidor a reserva, o check-in, o lançamento, o pagamento e a data operacional avançada pelo fechamento. Antes da carga real dos cadastros do hotel, o responsável pelo servidor limpa ou recria o banco da VPS, pelo procedimento do servidor (`docs/operacao/implantacao.md`, no repositório do servidor). Esse procedimento ainda não cobre a limpeza depois do ensaio: ele foi pedido ao servidor como `PF-09`, e até a entrega o responsável pelo servidor decide como fazer. Na abertura real, a VPS tem de estar com a data operacional do dia da abertura. Antes do primeiro check-in, confira a data no topo do app: se for outra, não lance nada e avise o responsável pelo servidor.
+**Depois do ensaio geral: limpar o banco da VPS.** O ensaio deixa no servidor a reserva, o check-in, o lançamento, o pagamento e a data operacional avançada pelo fechamento. Antes da carga real dos cadastros do hotel, o responsável pelo servidor limpa ou recria o banco da VPS, pelo procedimento do servidor (`docs/operacao/implantacao.md`, no repositório do servidor), na seção "Depois do ensaio geral: limpar o banco e a data operacional da abertura". Essa seção atende o pedido `PF-09` do front e está na build do servidor da inauguração. Na abertura real, a VPS tem de estar com a data operacional do dia da abertura. Antes do primeiro check-in, confira a data no topo do app: se for outra, não lance nada e avise o responsável pelo servidor.
 
 ## 12. Problemas comuns
 
