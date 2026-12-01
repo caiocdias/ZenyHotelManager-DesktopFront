@@ -200,7 +200,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #concluida | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
-| E03 | Cartão no terminal TEF | #em-andamento | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
+| E03 | Cartão no terminal TEF | #concluida | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
 | E04 | Devolução Pix pelo provedor | #pendente | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
 | E05 | Garantia com cartão na reserva: lista e remoção | #pendente | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
 | E06 | Registro do token pelo componente do provedor | #bloqueada | E05 | Registro do token de garantia sem número de cartão no desktop, pelo componente do provedor escolhido |
@@ -420,7 +420,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E03 — Cartão no terminal TEF — #em-andamento
+## E03 — Cartão no terminal TEF — #concluida
 
 **Objetivo:** na conta, a recepção recebe por cartão no terminal TEF da estação. O desktop cria a intenção no servidor, passa a venda pela porta local do terminal, reporta o resultado em `card-result` e confirma ou desfaz a venda no terminal conforme a resposta, pela tabela do contrato. Até a escolha do fornecedor, a porta tem só o simulador ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)).
 
@@ -467,7 +467,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - A guarda de PAN do servidor recusa `nsu` e `authorizationCode` que passem no Luhn com 13 dígitos ou mais. O simulador gera valores com até 12 dígitos.
 - O identificador do terminal é guardado em maiúsculas pelo servidor.
 
-**Bloqueios:** Nenhum bloqueio conhecido.
+**Bloqueios:** Nenhum.
 
 **Riscos e mitigação:**
 
@@ -476,12 +476,46 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-01 (`claude --agent orquestrador`, lote automático). **Revisão humana: sim, pendente:** o usuário revisa a porta `TefTerminal`, a tabela de decisão e a regra da venda interrompida (abaixo) antes da próxima etapa; o lote parou aqui por isso.
+- **Plano:** `docs/superpowers/plans/2026-12-01-m8-pagamentos-fiscal-restaurante-e03.md`, 3 fatias. **Revisão de arquitetura** (obrigatória: aplica o ADR 0017 e cria a porta no `app`): `revisor-arquitetura` (opus), rodada 0, **aprovado com notas**, 0 Críticos; os Importantes I1 a I9 e os Menores foram aplicados no plano antes da execução.
+- **Commits** (`d1804aa..bea321d` na branch `roadmap/m8-pagamentos-fiscal-restaurante`, MERGE_BASE `d1804aa`):
+  - **Task 1** (`d1804aa..6d7398b`), `core`: `ReceiptRequestsFacade.requestTef` (`card: {mode: TEF}`, sem terminal) e `reportCardResult` (o `outcome` como texto), `TefReceiptInput` e `CardResultInput` com a validação local de `CardResultRequest` e `toString()` sem dados do cartão; a porta `ReceiptRequestSource` e o `ServerConnection` repassam os dois.
+  - **Task 2** (`6d7398b..5451b2f`, fatia crítica, opus high), pacote `app/.../tef/`: a porta `TefTerminal` (passar a venda, confirmar, desfazer) com o `TefSimulator`; a `TefStation` (terminal da estação nas preferências, em maiúsculas; simulador só com `-Dzeny.tef.simulator=true`); a `TefInstanceLock` (`~/.zeny-desktop/tef.lock`); a `TefDecision`, a tabela do `card-result` num lugar só; o `TefSaleFlow`, com o diário `TefJournal` (fases `SELLING`, `REPORTING`, `RECORDED`, `ESCALATED`, sem NSU, autorização nem final) e a recuperação na abertura; `tests/test_prod_package_tef.sh`.
+  - **Task 3** (`5451b2f..15eed7c`): a ação "Cartão TEF" (`request-tef`) na conta, o diálogo com o simulador ("Aprovar"/"Recusar"), o diálogo "Terminal TEF desta estação" no menu da casca, o aviso da venda interrompida depois do login (com "Conferido" para a venda para conferência) e a `LiveTefCheck` (opt-in `ZENY_LIVE_TEF`). O `TefDesk` nasce em `Main.kt` e chega à conta por `LocalTefDesk`.
+  - **Testador de etapa** (`44075a8`, opus high): 19 testes de ataque verdes (chaves de cada repetição, `ApprovalRequired`, `outcome` desconhecido, a tela da conta descartada com o reporte em voo, trava, permissão, NSU com 13 dígitos); 2 defeitos, D1 e D2, que são os I2 e I1 da revisão.
+  - **Correção da revisão final** (`44075a8..bea321d`): I1, I2, M1 a M5, com os testes vermelhos do testador colados sem mudança e verdes.
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, **0 Críticos**.
+  - **I1:** uma falha ao gravar o diário (disco cheio, `flush` que lança) podia levar a desfazer uma venda que o servidor gravou. Agora o `RECORDED` confirma mesmo sem gravar a fase, o `ESCALATED` que não grava tira a entrada do diário, e sem `REPORTING` gravado nada vai ao servidor e a venda é desfeita já (`7cc9701`).
+  - **I2:** fechar o diálogo antes de a venda chegar ao simulador a deixava órfã e travava o TEF até reiniciar. Agora `TefSimulator.cancel(saleId)` lembra a venda cancelada, o fechamento da conta também cancela, e o diálogo diz "Aguardando o terminal…" (`fb0d81e`).
+  - **Menores:** M1 o `Held` e o `Undone` que chegam com o diálogo fechado vão ao aviso da conta; M2 o `Zeny.cmd` zera `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` e `_JAVA_OPTIONS`, que poderiam ligar o simulador na produção (`bea321d`); M3 o texto do `Failed`; M4 nome de teste; M5 `toString()` sem o terminal. M6 fica como dívida (abaixo).
+  - Conferido no diff pelo orquestrador; sem Crítico, sem re-revisão.
+  - **Integridade:** `check_test_integrity.py --base d1804aa` dá exit 0, sem apontamento, na construção (`15eed7c`) e depois da correção (`bea321d`).
+  - **Scanner:** `osv-scanner` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou.
+- **Critérios:**
+  - [x] Tabela de decisão, um caso por linha do texto de `reportCardResult`, com a ação no terminal e a chave da repetição; `outcome` desconhecido não confirma (`TefDecisionTest`, `TefSaleFlowTest`, `TefSaleFlowAttackTest`).
+  - [x] Ao vivo, simulador aprovando → `RECORDED`, e a conta tem o pagamento com `card.mode` `TEF` e "não verificado"; recusando → `DECLINED`, saldo igual (`LiveTefCheck`, `ZENY_LIVE_TEF=1`, em `15eed7c` pelo desenvolvedor e de novo em `bea321d` pelo orquestrador: 3 testes, 0 pulados, 0 falhas).
+  - [x] Ao vivo, o mesmo reporte repetido (mesmo NSU e terminal, chave nova) → o mesmo `outcome` e um pagamento só (`LiveTefCheck.theSameReportRepeatedGivesTheSameOutcomeAndOnePayment`).
+  - [x] A venda aprovada e não reportada é desfeita na abertura seguinte, e a tela diz isso (`TefSaleFlowTest`, `TefRecoveryNoticeTest`).
+  - [x] Sem terminal configurado, ou sem simulador, a ação não aparece; `PAYMENT_TEF_NOT_ENABLED` dá o texto pt-BR e o terminal não é acionado (`FolioTefScreenTest`, `TefRequestStateTest.theServerRefusingTefShowsTheCatalogTextAndNeverTouchesTheTerminal`).
+  - [x] O pacote de produção não liga o simulador (`tests/test_prod_package_tef.sh`, `tests/test_zeny_cmd_ataque.sh`), e sem a propriedade o app não o oferece (`TefStationTest`).
+  - [x] Nenhum campo de número de cartão ou CVV; NSU, autorização e 4 últimos fora de log, preferências, diário e `toString` (`TefLeakTest`, `CardResultInput`).
+  - [x] Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `15eed7c` e em `bea321d` (BUILD SUCCESSFUL; 92 arquivos, 0 falhas); lint dentro do `build`.
+- **Dívida:**
+  - M6: as preferências do diário e do simulador gravam com `flush` na thread da tela (`TefSaleFlow`, `TefDesk.recoverOnce`, `TefSimulator.choose`). Custo pequeno com poucas entradas; mover para `Dispatchers.IO` antes do TEF real.
+  - O aviso da venda interrompida não tem teste ponta a ponta no `AppRoot` depois do login; só `TefRecoveryNotices` é testado isolado.
+  - O cancelamento por venda é do `TefSimulator` (`cancel(saleId)`), e não da porta `TefTerminal`: o TEF real decide como cancelar uma venda que ainda não chegou ao terminal.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Venda interrompida (ADR 0017, "Consequências"):** aprovada e sem `RECORDED` recebido, ela é desfeita na abertura seguinte. Se o servidor gravou e a resposta se perdeu, fica pagamento na conta sem cobrança, para a conciliação. O diário não guarda o NSU, então a recuperação não repete o reporte. Alternativa: depois do login, a recuperação consultar o pedido no servidor antes de desfazer. Custo se errado: um pagamento `UNVERIFIED` sem cobrança, que a conciliação mostra.
+  2. **Venda "para conferência" não é desfeita na recuperação** (`409 CARD_REPORT_CONFLICT`, `403`, `5xx` esgotado, `outcome` desconhecido): exceção à frase do ADR 0017 "desfaz a venda pendente", porque o contrato manda não desfazer no conflito e os outros podem ter gravado. Ela sai do diário no "Conferido".
+  3. **Simulador por propriedade de JVM, não por preferência:** diverge da letra da etapa ("o liga-desliga do simulador, nas preferências locais") para que nada na tela possa ligá-lo e o pacote de produção nunca o ligue. Para a demonstração: `java "-Dzeny.tef.simulator=true" -jar app\zeny-desktop.jar` (linha nova no `tools/server-env/LEIA-ME.md`).
+  4. **O disco do desktop ganhou dados além do design §6.2** (endereço, último login e id do dispositivo): o terminal da estação (`com/zeny/desktop/tef`), o diário da venda em andamento (`…/tef/journal`: ids, valor, terminal e fase) e as vendas pendentes do simulador (`…/tef/simulator`, no máximo 50), além de `~/.zeny-desktop/tef.lock`. Nada de NSU, autorização, bandeira ou final. Cabe uma nota no ADR 0017, que é revisável.
+  5. **Uma instância do app por usuário com TEF:** sem a trava (outra instância aberta), a segunda não oferece o TEF nem roda a recuperação.
+  6. **Teto de 3 reportes por venda,** somando as repetições com a mesma chave e com chave nova; esgotado, a venda fica para conferência com "Repetir o reporte" (chave nova) nesta sessão.
+  7. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela. A E03 entrou na `main`; sem a propriedade do simulador, a conta do hotel fica igual (teste), e o `Zeny.cmd` de produção agora zera as opções de JVM herdadas do ambiente.
+- **Notas para a próxima etapa:**
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_TEF=1 timeout 600 ./gradlew :app:test --tests '*LiveTefCheck*' --rerun)`, com o `zeny-front` semeado. Cada execução grava 2 pagamentos TEF e 1 pedido recusado na última conta aberta de reserva da demonstração.
+  - E04 (devolução Pix) não depende desta etapa; a E08 (roteiro do M8) precisa da linha do simulador acima para o roteiro e o pacote de demonstração.
+  - O testador não rodou a verificação ao vivo nem testes de mutantes.
 
 ---
 
@@ -754,3 +788,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - 2026-12-01 — lote automático da E01 (`claude --agent orquestrador`): o `zeny-front` ganha o mock do `FAKE_PSP` (WireMock) e a ação do operador, o seed liga o provedor, e as verificações ao vivo provam Pix, Smart POS e TEF. Pré-voo aditivo (código 11), servidor em `f63bf43d9edd`, pin `db424c51c752` mantido. A E01 fecha `#concluida`, com **Revisão humana: sim**: o lote para para o usuário revisar. A execução no Windows entra na lista acumulada do README (entrada 13). A tag de inauguração não foi movida (o prompt do lote proíbe). A próxima elegível é a E02.
 - 2026-12-01 — lote automático da E02 (`claude --agent orquestrador`): cartão no terminal Smart POS e o cartão nos pagamentos construídos, testados, revisados (0 Críticos) e corrigidos, com o gate verde em `99b67b6`; a etapa fica `#bloqueada` só pela evidência ao vivo (login da Recepcionista do `zeny-front` com senha fora dos arquivos de segredo, e recriação negada pelo classificador). Sem merge na `main`.
 - 2026-12-01 — retomada da E02 (`claude --agent orquestrador`, lote automático): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). O `zeny-front` foi recriado e semeado pelos arquivos de segredo, a `LiveSmartPosCheck` passou (2 testes, 0 pulados), e a E02 fecha `#concluida` e entra na `main`. A próxima elegível é a E03.
+- 2026-12-01 — lote automático da E03 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). Cartão no terminal TEF construído em 3 fatias (porta `TefTerminal` com o simulador, tabela de decisão do `card-result`, venda interrompida), com a revisão de arquitetura aprovada com notas, o testador de etapa (2 defeitos), a revisão final (0 Críticos; I1 e I2 corrigidos) e a `LiveTefCheck` verde. Integrada na `main`; o lote parou pela revisão humana da etapa.
