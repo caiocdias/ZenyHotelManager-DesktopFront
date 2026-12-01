@@ -9,6 +9,7 @@ import com.zeny.desktop.core.facade.problems
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.design.input.InputResult
 import com.zeny.desktop.design.input.MoneyInput
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -19,7 +20,8 @@ import kotlinx.coroutines.CoroutineScope
  *
  * O envio, a `Idempotency-Key` por intenção, a classificação da falha e o fechamento são do ajudante comum
  * `FolioWrite`: o sucesso vai a [onCaptured]; a recusa definitiva, depois do texto do catálogo, a [onRefused] com o
- * `code`. Com o resultado desconhecido, a repetição reenvia a mesma entrada. A captura exige turno: o
+ * `code`. O sucesso leva ao [onCaptured] a linha do cartão da captura (`CardText.sale`, nula sem `card`). Com o
+ * resultado desconhecido, a repetição reenvia a mesma entrada. A captura exige turno: o
  * `CASHIER_SHIFT_REQUIRED` mostra o texto do catálogo e, com [openShift], o atalho ([offersOpenShift],
  * [openShiftAndClose]). A resposta do servidor nunca fica aqui (ela imprime o cartão no `toString`), e o `toString()`
  * daqui não mostra o digitado.
@@ -31,7 +33,7 @@ class CaptureState(
     private val folioId: String,
     val row: PreAuthorizationRow,
     private val openShift: (() -> Unit)?,
-    private val onCaptured: () -> Unit,
+    private val onCaptured: (cardSale: String?) -> Unit,
     onRefused: (code: String) -> Unit,
     private val latest: () -> Money? = { row.capturable },
 ) : FolioWriteForm {
@@ -89,9 +91,9 @@ class CaptureState(
         val input = sent.takeIf { write.unconfirmed } ?: checkedInput() ?: return
         sent = input
         write.send({
-            source.capturePreAuthorization(folioId, row.id, input, it)
-            WriteOutcome.Done(Unit)
-        }) { onCaptured() }
+            val captured = source.capturePreAuthorization(folioId, row.id, input, it)
+            WriteOutcome.Done(CardText.sale((captured.payment.card as? Option.Some)?.value))
+        }) { onCaptured(it) }
     }
 
     /** "Abrir turno": quem criou o diálogo o fecha e leva ao caixa. Sem o atalho, nada. */

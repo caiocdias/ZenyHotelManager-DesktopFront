@@ -264,11 +264,11 @@ class PreAuthorizationsState(
         open()
     }
 
-    private fun captured() {
+    private fun captured(cardSale: String?) {
         capture?.close()
         capture = null
         changed()
-        notify(FolioText.CAPTURE_DONE)
+        notify(listOfNotNull(FolioText.CAPTURE_DONE, cardSale).joinToString(" "))
     }
 
     private fun released() {

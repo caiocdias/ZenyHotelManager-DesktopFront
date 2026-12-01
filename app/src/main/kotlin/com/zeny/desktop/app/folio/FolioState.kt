@@ -86,9 +86,10 @@ data class PostingRow(
 
 /**
  * Um pagamento na tabela, na ordem do servidor; o [id] serve às ações e nunca aparece. [method] é o rótulo da forma e
- * [methodCode] a forma reconhecida (nula quando desconhecida); [card] é "<bandeira> final <últimos>" quando vem;
+ * [methodCode] a forma reconhecida (nula quando desconhecida); [card] é "<bandeira> final <últimos>" quando vem e
+ * [cardSale], a linha do cartão do servidor (modo, terminal e verificação, `CardText.sale`) quando vem;
  * [refunded], o reembolsado formatado só quando maior que zero; [refundable], o reembolsável do servidor só num
- * recebimento em que é maior que zero. O `toString()` não mostra [card].
+ * recebimento em que é maior que zero. O `toString()` não mostra [card] nem [cardSale].
  */
 data class PaymentRow(
     val id: String,
@@ -97,6 +98,7 @@ data class PaymentRow(
     val method: String,
     val methodCode: PaymentMethod?,
     val card: String?,
+    val cardSale: String? = null,
     val amount: String,
     val refunded: String?,
     val refundable: Money?,
@@ -864,6 +866,7 @@ private fun paymentRowOf(payment: PaymentResponse): PaymentRow {
         method = FolioText.paymentMethod(payment.method),
         methodCode = PaymentMethod.entries.firstOrNull { it.name == payment.method },
         card = listOfNotNull(brand, last4?.let { "final $it" }).joinToString(" ").takeIf { it.isNotEmpty() },
+        cardSale = CardText.sale((payment.card as? Option.Some)?.value),
         amount = FolioText.money(payment.amount),
         refunded = refunded?.let(MoneyInput::format),
         refundable = refundable,

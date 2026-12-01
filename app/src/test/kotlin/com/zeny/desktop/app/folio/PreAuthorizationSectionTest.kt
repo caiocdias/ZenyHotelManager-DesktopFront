@@ -22,6 +22,7 @@ import com.zeny.desktop.design.input.DateInput
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.CardPreAuthorizationResponse
 import com.zeny.desktop.sdk.model.FolioResponse
+import com.zeny.desktop.sdk.model.PreAuthorizationCaptureResponse
 import kotlinx.coroutines.CompletableDeferred
 import java.time.LocalDate
 import java.time.ZoneId
@@ -200,6 +201,29 @@ class PreAuthorizationSectionTest {
             onNodeWithTag("folio-panel").performScrollToNode(hasTestTag("pre-authorization-row-0"))
             onNodeWithText("Capturada em parte", substring = true).assertExists()
             onNodeWithText("Capturável: R$ 200,00").assertExists()
+        }
+
+    @Test
+    fun captureResultShowsTheCardSale() =
+        runComposeUiTest {
+            val payments =
+                FakePaymentSource().apply {
+                    preAuthorizations = { listOf(preAuthorizationOf()) }
+                    capture = {
+                        PreAuthorizationCaptureResponse(
+                            payment =
+                                paymentOf(amount = it.amount.toApi(), method = "CREDIT_CARD")
+                                    .withCard(cardOf("TEF", verification = "UNVERIFIED")),
+                            preAuthorization = preAuthorizationOf(captured = it.amount.toApi()),
+                        )
+                    }
+                }
+            accounts(payments)
+
+            scrollAndClick("capture-0")
+            click("capture-submit")
+
+            onNodeWithText("Caução capturada. TEF · não verificado").assertExists()
         }
 
     @Test

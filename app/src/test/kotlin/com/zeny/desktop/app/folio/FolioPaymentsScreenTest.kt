@@ -178,6 +178,25 @@ class FolioPaymentsScreenTest {
         }
 
     @Test
+    fun paymentLineShowsTheCardSale() =
+        runComposeUiTest {
+            val payments =
+                FakePaymentSource().apply {
+                    this.payments = {
+                        listOf(
+                            paymentOf(method = "CREDIT_CARD").withCard(
+                                cardOf("SMART_POS", terminal = "RECEPCAO_01", verification = "PROVIDER_CONFIRMED"),
+                            ),
+                        )
+                    }
+                }
+            accounts(FakeFolioSource(), payments, setOf(READ))
+
+            onNodeWithTag("folio-panel").performScrollToNode(hasTestTag("payment-0"))
+            onNodeWithText("Smart POS · RECEPCAO_01 · confirmado pelo provedor", substring = true).assertExists()
+        }
+
+    @Test
     fun newPaymentShowsInTheTableAfterConfirm() =
         runComposeUiTest {
             val payments = FakePaymentSource()

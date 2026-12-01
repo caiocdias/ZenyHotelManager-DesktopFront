@@ -134,6 +134,35 @@ class FolioPaymentsStateTest {
         }
 
     @Test
+    fun cardSaleShowsModeTerminalAndVerification() =
+        runTest {
+            val payments =
+                FakePaymentSource().apply {
+                    this.payments = {
+                        listOf(
+                            paymentOf(method = "CREDIT_CARD", cardBrand = "Visa", cardLast4 = "1234").withCard(
+                                cardOf("SMART_POS", terminal = "RECEPCAO_01", verification = "PROVIDER_CONFIRMED"),
+                            ),
+                            paymentOf(method = "DEBIT_CARD").withCard(cardOf("TEF", verification = "UNVERIFIED")),
+                            paymentOf(method = "CASH"),
+                            paymentOf(method = "CREDIT_CARD").withCard(cardOf("NFC", verification = "MAYBE")),
+                        )
+                    }
+                }
+
+            val state = started(FakeFolioSource(), payments)
+
+            val (smart, tef, none) = state.payments
+            val unknown = state.payments.last()
+            assertEquals("Smart POS · RECEPCAO_01 · confirmado pelo provedor", smart.cardSale)
+            assertEquals("Visa final 1234", smart.card)
+            assertEquals("TEF · não verificado", tef.cardSale)
+            assertNull(none.cardSale)
+            assertNull(none.card)
+            assertEquals("Outro (NFC) · Outro (MAYBE)", unknown.cardSale)
+        }
+
+    @Test
     fun receiveNeedsPermissionAndOpenFolio() =
         runTest {
             val payments = FakePaymentSource()

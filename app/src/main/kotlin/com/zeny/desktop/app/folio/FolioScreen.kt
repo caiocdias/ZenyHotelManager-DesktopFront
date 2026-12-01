@@ -432,7 +432,10 @@ private fun PaymentLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(listOfNotNull(row.date, row.type, row.method, row.card).joinToString(" · "), Modifier.weight(1f))
+        Text(
+            listOfNotNull(row.date, row.type, row.method, row.card, row.cardSale).joinToString(" · "),
+            Modifier.weight(1f),
+        )
         Text(row.amount)
         if (row.deposit) Text(FolioText.DEPOSIT, color = MaterialTheme.colorScheme.secondary)
         row.refunded?.let { Text("${FolioText.REFUNDED} $it", color = MaterialTheme.colorScheme.secondary) }
