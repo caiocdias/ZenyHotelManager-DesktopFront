@@ -5,6 +5,7 @@ import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CheckInInput
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.NewGuest
+import com.zeny.desktop.core.facade.ReservationCardToken
 import com.zeny.desktop.core.facade.ReservationVersion
 import com.zeny.desktop.core.facade.RoomMoveInput
 import com.zeny.desktop.core.facade.WalkInInput
@@ -83,6 +84,16 @@ interface ReceptionSource {
     suspend fun history(id: String): List<ReservationHistoryResponse>
 
     suspend fun roomAssignments(id: String): List<RoomAssignmentResponse>
+
+    /** Os cartões de garantia da reserva; sem a leitura nesta porta, nenhum. */
+    suspend fun cardTokens(id: String): List<ReservationCardToken> = emptyList()
+
+    /** Remove um token ativo; a [intent] dá a `Idempotency-Key`. */
+    suspend fun removeCardToken(
+        id: String,
+        tokenId: String,
+        intent: Intent,
+    ): ReservationCardToken = throw UnsupportedOperationException("remoção de cartão fora desta porta")
 
     suspend fun holder(guestId: String): HolderSummary
 

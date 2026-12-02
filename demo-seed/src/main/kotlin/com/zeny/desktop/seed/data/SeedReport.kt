@@ -24,6 +24,9 @@ enum class SeedItem(
     TRACE("recados"),
 }
 
+/** O que o seed fez com o token de cartão de demonstração. */
+enum class CardTokenResult { CREATED, KEPT, SKIPPED }
+
 /** Relatório do seed: só contagens por tipo de item, nunca dado de hóspede ou empresa (LGPD). */
 @Suppress("TooManyFunctions") // uma função por linha do relatório: o registro de cada seeder é o conteúdo
 class SeedReport {
@@ -39,6 +42,7 @@ class SeedReport {
     private var housekeepingTasksLine: String? = null
     private var occurrencesLine: String? = null
     private var paymentProviderLine: String? = null
+    private var cardTokenLine: String? = null
 
     /** Consumos de exemplo lançados e já presentes nas contas. Contados à parte dos `SeedItem`: não são cadastro. */
     var consumptionsCreated = 0
@@ -133,6 +137,17 @@ class SeedReport {
             if (enabled) "FAKE_PSP ligado (homologação)" else "provedor falso indisponível no servidor: pulado"
     }
 
+    /** Linha do token de cartão de demonstração; nunca o token nem o titular. */
+    fun cardToken(result: CardTokenResult) {
+        val outcome =
+            when (result) {
+                CardTokenResult.CREATED -> "criado"
+                CardTokenResult.KEPT -> "já existia"
+                CardTokenResult.SKIPPED -> "pulado"
+            }
+        cardTokenLine = "token de cartão de garantia: $outcome"
+    }
+
     /** Aviso que não falha o seed; texto fixo, sem dado de hóspede ou empresa (LGPD). */
     fun warn(message: String) {
         warnings += message
@@ -167,6 +182,7 @@ class SeedReport {
                 housekeepingTasksLine,
                 occurrencesLine,
                 paymentProviderLine,
+                cardTokenLine,
             ) +
             warnings.map { "aviso: $it" }
     }
