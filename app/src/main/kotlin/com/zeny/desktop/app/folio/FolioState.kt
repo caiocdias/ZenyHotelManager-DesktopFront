@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.reception.RegistrationCardState
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.PaymentMethod
+import com.zeny.desktop.core.facade.ReceiptRequestStatus
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.design.input.MoneyInput
@@ -28,6 +29,8 @@ import java.time.ZoneId
 private const val CREATE = "billing.postings.create"
 private const val REVERSE = "billing.postings.reverse"
 private const val RECEIVE = "billing.payments.receive"
+private const val MAX_RECEIPT_PAGES = 100
+private const val PIX = "PIX"
 private const val REFUND = "billing.payments.refund"
 private const val MANAGE = "billing.folios.manage"
 private const val REOPEN = "billing.folios.reopen"
@@ -242,6 +245,13 @@ class FolioState(
     var payment by mutableStateOf<PaymentFormState?>(null)
         private set
 
+    /** O diálogo "Devolver pelo provedor" aberto. */
+    var providerRefund by mutableStateOf<ProviderRefundState?>(null)
+        private set
+
+    /** Os ids dos pagamentos que entraram por um pedido de recebimento Pix `RECORDED` desta conta. */
+    private var providerPixPayments by mutableStateOf<Set<String>>(emptySet())
+
     /** O diálogo "Reembolsar" aberto. */
     var refund by mutableStateOf<RefundState?>(null)
         private set
@@ -332,6 +342,22 @@ class FolioState(
             )
         }
 
+    /**
+     * A seção "Pedidos de devolução", com `billing.folios.read` e a porta dos pedidos: relida junto da conta; "Alocar"
+     * pede `billing.payments.refund`. Um pedido que passa a `RECORDED` relê a conta.
+     */
+    val refundRequests: RefundRequestsState? =
+        wiring.refunds?.takeIf { READ in wiring.permissions }?.let { refunds ->
+            RefundRequestsState(
+                refunds,
+                ownScope,
+                folioId,
+                REFUND in wiring.permissions,
+                wiring.openShift,
+                ::rereadFolio,
+            )
+        }
+
     /** As correções da conta, com a porta delas: fechadas com a conta e com os diálogos contados no [dialogOpen]. */
     val corrections: FolioCorrectionsState? =
         if (wiring.corrections == null) {
@@ -355,7 +381,8 @@ class FolioState(
     /** Um dos diálogos que o próprio estado abre está aberto. */
     private val ownDialogOpen: Boolean
         get() =
-            posting != null || reversal != null || payment != null || refund != null || account != null ||
+            posting != null || reversal != null || payment != null || refund != null || providerRefund != null ||
+                account != null ||
                 reopen != null || routing != null || pix != null || card != null || tef != null
 
     private val dialogOpen: Boolean
@@ -385,6 +412,15 @@ class FolioState(
 
     /** "Reembolsar" na linha: um recebimento com reembolsável, com uma das duas permissões e a conta aberta. */
     fun canRefund(row: PaymentRow): Boolean = !closed && canRefundAny && view?.closed == false && row.refundable != null
+
+    /**
+     * "Devolver pelo provedor" na linha: a mesma visibilidade do "Reembolsar" (sem exigir a permissão de reembolso: o
+     * servidor pede aprovação), com a porta dos pedidos de devolução, reembolsável positivo e um pagamento Pix que é o
+     * `paymentId` de um pedido de recebimento Pix `RECORDED` da conta; a leitura que falha não dá a ação a ninguém.
+     */
+    fun canProviderRefund(row: PaymentRow): Boolean =
+        canRefund(row) && wiring.refunds != null && row.methodCode == PaymentMethod.PIX &&
+            row.refundable?.amount?.signum() == 1 && row.id in providerPixPayments
 
     /** "Pagador e limite": com a porta dele, `billing.folios.manage` e a conta aberta. */
     val canEditAccount: Boolean
@@ -437,6 +473,7 @@ class FolioState(
         readFolio()
         preAuthorizations?.reload()
         receiptRequests?.reload()
+        refundRequests?.reload()
     }
 
     /** A conta, os lançamentos e os pagamentos. */
@@ -455,6 +492,7 @@ class FolioState(
                 balance = moneyOrNull(folio.balance)
                 postings = rowsOf(rows)
                 readPayments(mine)
+                readProviderPayments(mine)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -484,6 +522,34 @@ class FolioState(
         payments = read.orEmpty()
         paymentsError = if (read == null) FolioText.PAYMENTS_FAILED else null
         paymentsLoaded = true
+    }
+
+    /** Os pagamentos de pedidos Pix `RECORDED` (todas as páginas); a falha deixa o conjunto vazio, sem erro. */
+    private suspend fun readProviderPayments(mine: Int) {
+        val receipts = wiring.receipts
+        if (receipts == null || wiring.refunds == null) return
+        val ids =
+            try {
+                providerPixIds(receipts)
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                currentCoroutineContext().ensureActive()
+                emptySet()
+            }
+        currentCoroutineContext().ensureActive()
+        if (mine == generation) providerPixPayments = ids
+    }
+
+    private suspend fun providerPixIds(receipts: ReceiptRequestSource): Set<String> {
+        val ids = mutableSetOf<String>()
+        var cursor: String? = null
+        repeat(MAX_RECEIPT_PAGES) { _ ->
+            val page = receipts.page(folioId, ReceiptRequestStatus.RECORDED, cursor)
+            page.items.filter { it.method == PIX }.mapNotNullTo(ids) { it.paymentId }
+            cursor = page.nextCursor ?: return ids
+        }
+        return ids
     }
 
     /** Lê o extrato da [audience] escolhida; o pedido anterior em voo é descartado. */
@@ -681,6 +747,42 @@ class FolioState(
             RefundState(source, ownScope, folioId, row, wiring.approveRefund, shortcut, ::refunded, ::rereadAfterWrite)
     }
 
+    /** Abre "Devolver pelo provedor" para o pagamento Pix [row]; com outro diálogo aberto, nada. */
+    fun startProviderRefund(row: PaymentRow) {
+        val source = wiring.refunds
+        if (!canProviderRefund(row) || dialogOpen || source == null) return
+        notice = null
+        val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishProviderRefund, open) } }
+        providerRefund =
+            ProviderRefundState(
+                source,
+                ownScope,
+                folioId,
+                row,
+                wiring.approveProviderRefund,
+                shortcut,
+                ::providerRefundSettled,
+                ::rereadAfterWrite,
+                { refundRequests?.reload() },
+            )
+    }
+
+    /** O pedido do diálogo chegou a `RECORDED` ou `FAILED`: a conta é relida uma vez, e a seção não a relê de novo. */
+    private fun providerRefundSettled() {
+        if (closed) return
+        refundRequests?.skipNextFolioNotice()
+        rereadAfterWrite()
+    }
+
+    /** "Voltar" ou "Fechar" da devolução pelo provedor (e o atalho do turno); sem resultado conhecido, relê a conta. */
+    fun finishProviderRefund() {
+        val form = providerRefund ?: return
+        if (form.busy) return
+        form.close()
+        providerRefund = null
+        if (form.unconfirmed || form.closeOnly) rereadAfterWrite()
+    }
+
     /** "Voltar" ou "Fechar" do reembolso (e o atalho do turno); sem resultado conhecido, a conta é relida. */
     fun finishRefund() {
         val form = refund ?: return
@@ -764,11 +866,13 @@ class FolioState(
         reversal?.close()
         payment?.close()
         refund?.close()
+        providerRefund?.close()
         pix?.close()
         card?.close()
         tef?.close()
         preAuthorizations?.close()
         receiptRequests?.close()
+        refundRequests?.close()
         corrections?.close()
         closePdf()
     }

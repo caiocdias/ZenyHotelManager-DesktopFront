@@ -92,7 +92,7 @@ A recepção recebe e devolve pagamentos pelos meios integrados do servidor: car
 |---|---|---|---|
 | H1 | O protocolo do `FAKE_PSP` (`FakePspWire` e `FakePspTerminalWire` no servidor fixado) é reproduzível com WireMock por stubs e cenários, sem extensão própria, e o mock aprova ou recusa por uma ação documentada | A E01 cresce (extensão ou mock próprio) ou fica `#bloqueada` à espera do mock do servidor (PF-13) | E01 |
 | H2 | Os terminais Smart POS de demonstração entram no `zeny-front` por `SPRING_APPLICATION_JSON` ou por arquivo montado, porque por variável de ambiente o Spring minuscula o apelido e derruba o boot (comentário de `zeny.payments.smart-pos.terminals` no `application.yaml` do servidor) | A E01 escolhe outro meio de configurar os terminais | E01 |
-| H3 | A resposta de um pagamento permite saber se ele entrou por um provedor integrado: `PaymentResponse.paymentIntentId` é "a intenção de pagamento confirmada que originou o recebimento", e com `method` Pix indicaria o Pix integrado (leitura do contrato, não verificada ao vivo) | Sem isso, a ação "Devolver pelo provedor" aparece em todo pagamento Pix, e a recusa `422 REFUND_REQUEST_NOT_INTEGRATED` manda para o reembolso manual | E04 |
+| H3 | **Caiu (E04, 2026-12-01):** todo recebimento manual tem intenção `MANUAL`, então `paymentIntentId` vem sempre preenchido; a ação liga ao pedido de recebimento Pix `RECORDED` e o `PF-14` pede o campo. Hipótese original: a resposta de um pagamento permite saber se ele entrou por um provedor integrado: `PaymentResponse.paymentIntentId` é "a intenção de pagamento confirmada que originou o recebimento", e com `method` Pix indicaria o Pix integrado (leitura do contrato, não verificada ao vivo) | Sem isso, a ação "Devolver pelo provedor" aparece em todo pagamento Pix, e a recusa `422 REFUND_REQUEST_NOT_INTEGRATED` manda para o reembolso manual | E04 |
 | H4 | Não há evento de tempo real dos pedidos de recebimento e de devolução no pin (como na M7 E15) | As telas releem a cada 5 s com o diálogo aberto, como o "Pedir Pix" | E02, E03, E04 |
 | D1 | Fornecedor do cartão, do TEF e da tokenização (Q-05 do servidor, sem decisão) | Sem ele, o TEF real e o registro do token pelo componente não existem. A E03 entrega o simulador, e a E06 fica `#bloqueada` | E03, E06 (bloqueada até decidir) |
 | D2 | [ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md), tomados pelo arquiteto pela opção recomendada, sem o usuário (rodada automática). **Revisáveis** | Se o usuário mudar, as etapas E01 a E06 mudam antes de executar | E01 a E06 |
@@ -201,7 +201,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #concluida | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
 | E03 | Cartão no terminal TEF | #concluida | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
-| E04 | Devolução Pix pelo provedor | #pendente | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
+| E04 | Devolução Pix pelo provedor | #concluida | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
 | E05 | Garantia com cartão na reserva: lista e remoção | #pendente | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
 | E06 | Registro do token pelo componente do provedor | #bloqueada | E05 | Registro do token de garantia sem número de cartão no desktop, pelo componente do provedor escolhido |
 
@@ -519,7 +519,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E04 — Devolução Pix pelo provedor — #pendente
+## E04 — Devolução Pix pelo provedor — #concluida
 
 **Objetivo:** num pagamento Pix que entrou pelo provedor, a recepção pede a devolução de parte ou de todo o valor, com motivo, e passa pela aprovação de superior quando o servidor pede. A tela acompanha a situação até o provedor confirmar, quando o servidor registra o reembolso na conta, e quem tem turno aberto aloca um pedido "a alocar". As devoluções "a alocar" aparecem nas pendências do fechamento.
 
@@ -571,12 +571,41 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-01 (`claude --agent orquestrador`, lote automático). **Revisão humana: não.** Pré-voo aditivo (código 11, servidor em `e611b1c130fa`, pin `db424c51c752` mantido).
+- **Plano:** `docs/superpowers/plans/2026-12-01-m8-pagamentos-fiscal-restaurante-e04.md`, 3 fatias. Revisão de arquitetura dispensada (operações do pin pelo `core`, aprovação pelo ajudante existente; sem ADR novo ou contrário, contrato quebrado, migração, fronteira ou runtime novo); a `revisor-seguranca` confirmou a dispensa contra o diff. `Riscos:` autorização, dado pessoal ou segredo e, depois da revisão final (I1), concorrência.
+- **Commits** (`fe3a4017..470b7cde` na branch `roadmap/m8-pagamentos-fiscal-restaurante`, MERGE_BASE `fe3a4017`):
+  - **Task 1** (`41c031f..356e912`), `core`: `RefundRequestsFacade` (`request` como `ApprovableAction`, com a chave da `Intent` sem token e chave nova com o `X-Approval-Token`; `list` de todas as páginas, `get`, `allocate`), `ProviderRefundInput` com `problems()` e `toString()` sem motivo, `RefundRequestStatuses`; `EndOfDayPending.refunds` (`PendingRefund`), que antes era lido e descartado.
+  - **Task 2** (`356e912..a8b601d`), `app`: porta `RefundRequestSource`, seção "Pedidos de devolução" na conta (situação, recusa em pt-BR, "Alocar" nos `UNALLOCATED` com `billing.payments.refund`) e a seção "Devoluções a alocar" na aba "Pendências" do fechamento, só com itens.
+  - **Task 3** (`a8b601d..4f78979`, mais `13f8854` do gate): diálogo "Devolver pelo provedor" (`ProviderRefundState`: valor sugerido do reembolsável, motivo, aprovação pelo diálogo do M1, releitura de 5 s com o diálogo aberto), o botão só no pagamento Pix que é o `paymentId` de um pedido de recebimento Pix `RECORDED` da conta, a `LiveProviderRefundCheck` (opt-in `ZENY_LIVE_PROVIDER_REFUND`) e a linha no `tools/server-env/LEIA-ME.md` §6. O gate da construção ficou vermelho uma vez pelo texto do catálogo com duas frases (`ApiErrorAttackTest`), corrigido em `13f8854`.
+  - **Testador de etapa** (`f5ebc4d`, opus high): 12 testes de ataque verdes (aprovação de ponta a ponta pela porta real do `core` contra servidor HTTP local, visibilidade do botão, concorrência da releitura e do "Alocar"); 1 defeito, D1 (= M4 da revisão).
+  - **Correção da revisão final** (`f2d5a2d..470b7cd`): D1/M4, M1, M2, M5, M6, M7 e M8(b) (`261dcb2`); o teste do D1 do testador entrou sem mudança de asserção (`470b7cd`, só formatação e nome).
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, **0 Críticos**.
+  - **I1:** o `Riscos:` não citava concorrência; o plano foi corrigido (`f2d5a2d`) e o testador, ainda em execução, recebeu o eixo.
+  - **Menores:** M1 o texto de `PAYMENT_REFUND_PROVIDER_NOT_CONFIGURED` não fala mais em "cartão"; M2 o teste do `REFUND_EXCEEDS_REFUNDABLE` prende o valor digitado e uma chamada só; M3 coberto pelo `ProviderRefundApprovalKeyAttackTest` do testador; M4 a conta é relida uma vez quando o pedido do diálogo vira `RECORDED` (`skipNextFolioNotice`); M5 parâmetros novos do `FolioWiring` no fim; M6 KDoc do "Alocar"; M7 o opt-in nas entradas do `tasks.test`; M8(b) `PROVIDER_NOT_DONE` (recusa do provedor no pin) traduzido no catálogo.
+  - Sem Crítico, por isso sem re-revisão; a correção foi conferida no diff pelo orquestrador.
+  - **Integridade** (`check_test_integrity.py --base fe3a4017`): exit 1, na construção e depois da correção. `ASSERCAO_REMOVIDA` em `EndOfDayFacadeTest` (a asserção prendia o descarte de `refundRequests`; trocada por asserções mais fortes, prevista no plano) e dois `SEM_SOUL` (`41c031f`, `5e78629`, commits só de documento do orquestrador com o trailer separado do `Co-Authored-By` por linha em branco); a revisora julgou os três justificados.
+  - **Scanner:** `osv-scanner` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou.
+- **Critérios:**
+  - [x] Ao vivo, Pix pago pela ação do mock e devolvido em parte: o pedido fica `AWAITING_REFUND` com o saldo igual, a ação confirma, e a conta tem o reembolso `RECORDED` 37 s depois, com o saldo subindo o valor devolvido (`LiveProviderRefundCheck`, em `4f78979`: 1 teste, 0 pulados, 0 falhas, 2 min 14 s; o pedido exigiu aprovação, porque a Recepcionista não tem `billing.payments.refund`, e a verificação aprovou com o aprovador do ambiente).
+  - [x] Ao vivo, devolução recusada pela ação do mock → `FAILED`, com o texto em pt-BR e o reembolsável de volta ao de antes (mesma verificação; o código `PROVIDER_NOT_DONE` passou a ter texto próprio na correção).
+  - [x] Com `APPROVAL_REQUIRED`, o diálogo do M1 abre, e a repetição leva o token e outra `Idempotency-Key`; repetir depois de erro de rede, sem aprovação, reaproveita a chave (`RefundRequestsFacadeTest`, `ProviderRefundStateTest`, `ProviderRefundApprovalKeyAttackTest`).
+  - [x] O pedido não muda o saldo até `RECORDED`, nem o "a alocar" (`ProviderRefundStateTest`, `RefundRequestsStateTest`).
+  - [x] As pendências do fechamento mostram as devoluções "a alocar" com itens; com a lista vazia, a aba fica como antes (`EndOfDayPendingRefunds*Test`).
+  - [x] O motivo e o token não vão para log, `toString` nem preferências (`ProviderRefundLeakTest`, servidor HTTP real). Na VPS sem provedor, nenhum pagamento ganha ação nova: o botão exige um pedido de recebimento Pix `RECORDED` ligado ao pagamento (`ProviderRefundScreenTest`, `ProviderRefundVisibilityAttackTest`).
+  - [x] Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `13f8854` e de novo em `470b7cd` (BUILD SUCCESSFUL; 92 arquivos, 0 falhas); lint dentro do `build`.
+- **Dívida:**
+  - O `ProviderRefundDoubleRereadTest` repete os 4 testes de visibilidade do `ProviderRefundVisibilityAttackTest` (a cópia levou o arquivo inteiro).
+  - `RefundRequestsState.skipNextFolioNotice()`: se a leitura silenciada for descartada por uma leitura mais nova, o silêncio passa para a seguinte, e um `RECORDED` visto só nela não relê a conta (custo: a conta relida no próximo evento ou ao reabrir).
+  - Um pedido por abertura do diálogo: depois de enviado, um novo pedido exige fechar e reabrir.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **H3 caiu:** a ação "Devolver pelo provedor" fica só no pagamento ligado a um pedido de recebimento Pix `RECORDED` da conta, e não em todo Pix (como a nota da etapa sugeria). Evita um botão que sempre falha com `REFUND_REQUEST_NOT_INTEGRATED` na VPS. Custo: um Pix integrado que chegue à conta por outro caminho fica sem o botão (resta o "Reembolsar"); uma leitura a mais de pedidos de recebimento por leitura da conta. Pedido ao servidor: `PF-14` (`docs/pedidos-servidor.md`; captura no brain em 2026-12-01).
+  2. **O motivo continua visível no campo travado do diálogo aberto** depois de enviado; a regra "a tela não o mostra depois" vale para a lista, a resposta e as reaberturas.
+  3. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela. A E04 entrou na `main`; sem pedido de recebimento Pix `RECORDED`, a conta do hotel fica igual (teste), e o fechamento sem devoluções também.
+- **Notas para a próxima etapa:**
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_PROVIDER_REFUND=1 timeout 900 ./gradlew :app:test --tests '*LiveProviderRefundCheck*' --rerun)`, com o `zeny-front` semeado. Cada execução grava 1 Pix, 1 devolução `RECORDED` e 1 `FAILED` na última conta aberta de reserva, e usa o aprovador `ZENY_LIVE_APPROVER_*`.
+  - E08 (roteiro do M8): a devolução se aprova ou recusa com `fake-psp-acao aprovar|recusar devolucao <id>` (`LEIA-ME` §6); como a Recepcionista não tem `billing.payments.refund`, o roteiro passa pela aprovação do Gerente.
+  - O testador não atacou a queda de conexão real de ponta a ponta, o `ApprovalCoordinator` real de ponta a ponta, a releitura dupla quando é a releitura de 5 s que vê o `RECORDED`, nem o "Alocar" com conta encerrada ou sem turno de ponta a ponta.
+  - Processo: o `sleep` em segundo plano sem `timeout` explícito para em 10 min; e o trailer `Soul:` precisa estar no mesmo parágrafo do `Co-Authored-By`.
 
 ---
 
@@ -789,3 +818,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - 2026-12-01 — lote automático da E02 (`claude --agent orquestrador`): cartão no terminal Smart POS e o cartão nos pagamentos construídos, testados, revisados (0 Críticos) e corrigidos, com o gate verde em `99b67b6`; a etapa fica `#bloqueada` só pela evidência ao vivo (login da Recepcionista do `zeny-front` com senha fora dos arquivos de segredo, e recriação negada pelo classificador). Sem merge na `main`.
 - 2026-12-01 — retomada da E02 (`claude --agent orquestrador`, lote automático): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). O `zeny-front` foi recriado e semeado pelos arquivos de segredo, a `LiveSmartPosCheck` passou (2 testes, 0 pulados), e a E02 fecha `#concluida` e entra na `main`. A próxima elegível é a E03.
 - 2026-12-01 — lote automático da E03 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). Cartão no terminal TEF construído em 3 fatias (porta `TefTerminal` com o simulador, tabela de decisão do `card-result`, venda interrompida), com a revisão de arquitetura aprovada com notas, o testador de etapa (2 defeitos), a revisão final (0 Críticos; I1 e I2 corrigidos) e a `LiveTefCheck` verde. Integrada na `main`; o lote parou pela revisão humana da etapa.
+- 2026-12-01 — lote automático da E04 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `e611b1c130fa`, pin mantido). Devolução Pix pelo provedor em 3 fatias (fachada no `core`, seção "Pedidos de devolução" e pendências do fechamento, diálogo com aprovação e `LiveProviderRefundCheck` verde), testador de etapa, revisão final com 0 Críticos e correção, gate verde em `470b7cd`. A H3 caiu e virou o `PF-14`. Fecha `#concluida`; a próxima elegível é a E05.

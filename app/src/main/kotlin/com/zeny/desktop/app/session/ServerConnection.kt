@@ -11,6 +11,7 @@ import com.zeny.desktop.app.folio.FolioCorrectionSource
 import com.zeny.desktop.app.folio.FolioSource
 import com.zeny.desktop.app.folio.PaymentSource
 import com.zeny.desktop.app.folio.ReceiptRequestSource
+import com.zeny.desktop.app.folio.RefundRequestSource
 import com.zeny.desktop.app.folio.RoutingSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
@@ -166,6 +167,7 @@ import com.zeny.desktop.core.facade.PreferenceChange
 import com.zeny.desktop.core.facade.PriceValuesInput
 import com.zeny.desktop.core.facade.PrintJobStatus
 import com.zeny.desktop.core.facade.PrinterKind
+import com.zeny.desktop.core.facade.ProviderRefundInput
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RateSelectionInput
 import com.zeny.desktop.core.facade.ReceiptRequest
@@ -174,6 +176,7 @@ import com.zeny.desktop.core.facade.ReceiptRequestPage
 import com.zeny.desktop.core.facade.ReceiptRequestStatus
 import com.zeny.desktop.core.facade.RecordEntriesInput
 import com.zeny.desktop.core.facade.RefundInput
+import com.zeny.desktop.core.facade.RefundRequest
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ReportPeriod
 import com.zeny.desktop.core.facade.ReservationChangeInput
@@ -430,6 +433,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os pedidos de recebimento (Pix e cartão) da conta; `null` quando a conexão não os oferece. */
     fun receiptRequestSource(): ReceiptRequestSource? = null
+
+    /** Os pedidos de devolução pelo provedor da conta; `null` quando a conexão não os oferece. */
+    fun refundRequestSource(): RefundRequestSource? = null
 
     /** A busca, o perfil e a edição de hóspedes; `null` quando a conexão não os oferece. */
     fun guestSource(): GuestSource? = null
@@ -1355,6 +1361,32 @@ class CoreConnection(
 
     /** Os pedidos de recebimento (Pix e cartão) da conta sobre `core.receiptRequests`. */
     override fun receiptRequestSource(): ReceiptRequestSource = receiptRequests
+
+    private val refundRequests =
+        object : RefundRequestSource {
+            override fun request(
+                folioId: String,
+                paymentId: String,
+                input: ProviderRefundInput,
+                intent: Intent,
+            ): ApprovableAction<RefundRequest> = core.refundRequests.request(folioId, paymentId, input, intent)
+
+            override suspend fun list(folioId: String): List<RefundRequest> = core.refundRequests.list(folioId)
+
+            override suspend fun get(
+                folioId: String,
+                refundRequestId: String,
+            ): RefundRequest = core.refundRequests.get(folioId, refundRequestId)
+
+            override suspend fun allocate(
+                folioId: String,
+                refundRequestId: String,
+                intent: Intent,
+            ): RefundRequest = core.refundRequests.allocate(folioId, refundRequestId, intent)
+        }
+
+    /** Os pedidos de devolução pelo provedor da conta sobre `core.refundRequests`. */
+    override fun refundRequestSource(): RefundRequestSource = refundRequests
 
     private val guests =
         object : GuestSource {

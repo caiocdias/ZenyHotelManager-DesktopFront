@@ -6,6 +6,7 @@ import com.zeny.desktop.app.reception.RegistrationCards
 import com.zeny.desktop.app.tef.TefDesk
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.PdfDocument
+import com.zeny.desktop.core.facade.RefundRequest
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.sdk.model.FolioResponse
@@ -42,6 +43,8 @@ class FolioWiring(
     val routing: RoutingSource? = null,
     val receipts: ReceiptRequestSource? = null,
     val tef: TefDesk? = null,
+    val refunds: RefundRequestSource? = null,
+    val approveProviderRefund: suspend (ApprovableAction<RefundRequest>) -> ApiResponse<RefundRequest>? = { null },
 )
 
 /**
