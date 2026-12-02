@@ -71,6 +71,9 @@ internal class ReservationDialogs(
     private var folio by mutableStateOf<Opened<String>?>(null)
     private val card = RegistrationCardUi(detail) { actions()?.confirmation }
 
+    /** Quem tem a permissão de gestão remove cartões de garantia no detalhe. */
+    fun canManageCards(): Boolean = actions()?.let { MANAGE in it.permissions } == true
+
     /** Os botões da reserva aberta no detalhe; nenhum sem ações, sem reserva carregada ou sem a permissão. */
     fun detailActions(): DetailActions {
         val current = actions()

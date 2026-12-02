@@ -50,6 +50,7 @@ private const val EMPTY_LIST = "Nenhuma reserva nesta lista."
 private const val TRACES_READ = "frontdesk.traces.read"
 private const val TRACES_TAB = "TRACES"
 private const val CHECK_OUT = "frontdesk.stays.checkout"
+private const val RESERVATIONS_MANAGE = "reservations.reservations.manage"
 
 /** A situação da reserva hospedada no contrato. */
 private const val IN_HOUSE = "IN_HOUSE"
@@ -79,7 +80,7 @@ class ReceptionTraces(
  * Dado pessoal (titular, documento mascarado, alertas) só aparece no detalhe, como o estado o entrega: nenhum id.
  */
 @Composable
-@Suppress("LongParameterList") // as fábricas de diálogo são opcionais, com padrão nulo
+@Suppress("LongParameterList", "LongMethod") // fábricas de diálogo opcionais (padrão nulo) e a fiação do painel
 fun ReceptionScreen(
     panel: DayPanelState,
     detail: ReservationDetailState,
@@ -135,6 +136,7 @@ fun ReceptionScreen(
                         onCheckOut = checkOutUi.action(checkOut, folio),
                     ),
                     traces = { tracesUi.Section(detail) },
+                    canManageCards = RESERVATIONS_MANAGE in panel.permissions,
                 )
             }
         }

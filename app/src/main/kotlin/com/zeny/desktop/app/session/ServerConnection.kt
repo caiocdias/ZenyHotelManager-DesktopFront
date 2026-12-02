@@ -179,6 +179,7 @@ import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.RefundRequest
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ReportPeriod
+import com.zeny.desktop.core.facade.ReservationCardToken
 import com.zeny.desktop.core.facade.ReservationChangeInput
 import com.zeny.desktop.core.facade.ReservationFilter
 import com.zeny.desktop.core.facade.ReservationVersion
@@ -785,6 +786,14 @@ class CoreConnection(
 
             override suspend fun roomAssignments(id: String): List<RoomAssignmentResponse> =
                 core.reservations.roomAssignments(id)
+
+            override suspend fun cardTokens(id: String): List<ReservationCardToken> = core.reservations.cardTokens(id)
+
+            override suspend fun removeCardToken(
+                id: String,
+                tokenId: String,
+                intent: Intent,
+            ): ReservationCardToken = core.reservations.removeCardToken(id, tokenId, intent)
 
             override suspend fun holder(guestId: String): HolderSummary = core.guests.guest(guestId).toHolderSummary()
 

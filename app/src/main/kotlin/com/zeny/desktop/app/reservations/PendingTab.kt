@@ -32,7 +32,11 @@ internal fun PendingTab(
     Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         PendingPanel(pending, onOpen = { detail?.open(it) }, modifier = Modifier.weight(1f).fillMaxHeight())
         if (detail?.openId != null) {
-            ReservationDetailPanel(detail, dialogs?.detailActions() ?: DetailActions())
+            ReservationDetailPanel(
+                detail,
+                dialogs?.detailActions() ?: DetailActions(),
+                canManageCards = dialogs?.canManageCards() == true,
+            )
         }
     }
     dialogs?.Show()

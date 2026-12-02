@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.ReservationCardToken
 import com.zeny.desktop.core.types.parseApiInstant
 import com.zeny.desktop.design.feedback.ChipModel
 import com.zeny.desktop.sdk.model.ReservationDetailResponse
@@ -72,6 +73,8 @@ data class ReservationDetailView(
     val historyError: ApiError?,
     val stayGuests: List<GuestLine> = emptyList(),
     val stayGuestsError: ApiError? = null,
+    val cardTokens: List<CardTokenLine> = emptyList(),
+    val cardTokensError: ApiError? = null,
 ) {
     // Titular, documento e alertas são dados pessoais: nunca em log nem em `toString`.
     override fun toString(): String =
@@ -80,7 +83,8 @@ data class ReservationDetailView(
             "guests=$guests, plan=$plan, total=$total, assignments=${assignments.size}, " +
             "assignmentsError=${assignmentsError != null}, history=${history.size}, " +
             "historyError=${historyError != null}, stayGuests=${stayGuests.size}, " +
-            "stayGuestsError=${stayGuestsError != null})"
+            "stayGuestsError=${stayGuestsError != null}, cardTokens=${cardTokens.size}, " +
+            "cardTokensError=${cardTokensError != null})"
 }
 
 /** O que uma carga completa entrega: a reserva crua (para as ações) e o detalhe em texto. */
@@ -94,6 +98,7 @@ private class FirstReads(
     val reservation: ReservationDetailResponse,
     val history: Result<List<ReservationHistoryResponse>>,
     val assignments: Result<List<RoomAssignmentResponse>>,
+    val cardTokens: Result<List<ReservationCardToken>>,
     val zone: ZoneId?,
     val roomTypes: Map<String, String>,
 )
@@ -105,6 +110,7 @@ private class FirstReads(
  *
  * Como o `DayPanelState`: as mutações correm no escopo da UI (uma thread só). [close] cancela só a carga daqui.
  */
+@Suppress("TooManyFunctions") // abrir, reler, fechar e a remoção de cartão do detalhe
 class ReservationDetailState(
     private val source: ReceptionSource,
     private val scope: CoroutineScope,
@@ -124,14 +130,49 @@ class ReservationDetailState(
     var reservation by mutableStateOf<ReservationDetailResponse?>(null)
         private set
 
+    /** A remoção de cartão à espera da confirmação; nula sem remoção aberta. */
+    var removal by mutableStateOf<CardTokenRemoval?>(null)
+        private set
+
+    /** A falha definitiva da última remoção de cartão (a lista é relida); some ao abrir outra reserva. */
+    var cardTokenFailure by mutableStateOf<ApiError?>(null)
+        private set
+
     private var job: Job? = null
     private var generation = 0
 
     fun open(id: String) {
+        dropRemoval()
         openId = id
         view = null
         reservation = null
         start(id)
+    }
+
+    /** Abre a confirmação de remover o cartão ativo [token] da reserva aberta. */
+    fun askRemoval(token: CardTokenLine) {
+        val id = openId
+        if (id == null || !token.active || removal != null) return
+        cardTokenFailure = null
+        removal = CardTokenRemoval(source, scope, id, token, ::removalSettled)
+    }
+
+    fun cancelRemoval() = dropRemoval()
+
+    private fun removalSettled(
+        settled: CardTokenRemoval,
+        failure: ApiError?,
+    ) {
+        if (removal !== settled) return
+        removal = null
+        cardTokenFailure = failure
+        reload()
+    }
+
+    private fun dropRemoval() {
+        removal?.cancel()
+        removal = null
+        cardTokenFailure = null
     }
 
     /** Relê a reserva aberta, mantendo o que já está na tela; sem nada aberto, nada faz. */
@@ -140,6 +181,7 @@ class ReservationDetailState(
     }
 
     fun close() {
+        dropRemoval()
         generation++
         job?.cancel()
         job = null
@@ -212,9 +254,17 @@ class ReservationDetailState(
             val reservation = async { source.reservation(id) }
             val history = async { attempt { source.history(id) } }
             val assignments = async { attempt { source.roomAssignments(id) } }
+            val tokens = async { attempt { source.cardTokens(id) } }
             val zone = async { attempt { source.businessDay() }.getOrNull()?.zone }
             val types = async { roomTypeNames() }
-            FirstReads(reservation.await(), history.await(), assignments.await(), zone.await(), types.await())
+            FirstReads(
+                reservation.await(),
+                history.await(),
+                assignments.await(),
+                tokens.await(),
+                zone.await(),
+                types.await(),
+            )
         }
 
     private suspend fun roomTypeNames(): Map<String, String> =
@@ -274,6 +324,12 @@ class ReservationDetailState(
             historyError = first.history.exceptionOrNull()?.let(::apiErrorOf),
             stayGuests = stay.getOrDefault(emptyList()),
             stayGuestsError = stay.exceptionOrNull()?.let(::apiErrorOf),
+            cardTokens = first.cardTokens.getOrDefault(emptyList()).map { CardTokenText.line(it, first.zone) },
+            cardTokensError =
+                first.cardTokens
+                    .exceptionOrNull()
+                    ?.let(::apiErrorOf)
+                    ?.takeUnless(::isForbidden),
         )
     }
 }
@@ -288,6 +344,9 @@ private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
         currentCoroutineContext().ensureActive()
         Result.failure(e)
     }
+
+/** Sem a permissão de leitura (`403`), a seção de cartões some em vez de mostrar erro. */
+private fun isForbidden(e: ApiError): Boolean = e is ApiError.Problem && e.status == HTTP_FORBIDDEN
 
 private fun apiErrorOf(e: Throwable): ApiError = e as? ApiError ?: ApiError.Network(e)
 

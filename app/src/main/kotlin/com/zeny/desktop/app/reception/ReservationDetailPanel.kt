@@ -75,6 +75,7 @@ internal fun ReservationDetailPanel(
     detail: ReservationDetailState,
     actions: DetailActions = DetailActions(),
     traces: (@Composable () -> Unit)? = null,
+    canManageCards: Boolean = false,
 ) {
     val error = detail.error
     val view = detail.view
@@ -88,11 +89,12 @@ internal fun ReservationDetailPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         OutlinedButton(onClick = detail::close) { Text("Fechar") }
+        detail.removal?.let { CardTokenRemovalDialog(it, detail::cancelRemoval) }
         DetailActionButtons(actions)
         if (view != null && error != null) ErrorBand(error, detail::reload, "detail-error")
         Box(Modifier.weight(1f)) {
             when {
-                view != null -> DetailBody(view, detail::reload) { traces?.invoke() }
+                view != null -> DetailBody(view, detail, canManageCards) { traces?.invoke() }
                 error != null -> ErrorState(error, onRetry = detail::reload)
                 else -> LoadingState()
             }
@@ -156,7 +158,8 @@ private fun DetailActionButtons(actions: DetailActions) {
 @Composable
 private fun DetailBody(
     view: ReservationDetailView,
-    onRetry: () -> Unit,
+    detail: ReservationDetailState,
+    canManageCards: Boolean,
     traces: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
@@ -173,25 +176,26 @@ private fun DetailBody(
         Field("Total", view.total)
         view.alerts.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         if (view.stayGuests.isNotEmpty() || view.stayGuestsError != null) {
-            Section("Hóspedes da estadia", view.stayGuestsError, onRetry) {
+            Section("Hóspedes da estadia", view.stayGuestsError, detail::reload) {
                 view.stayGuests.forEach {
                     val primary = if (it.primary) " (principal)" else ""
                     Text(listOfNotNull(it.name, it.document).joinToString(" · ") + primary)
                 }
             }
         }
-        Section("Alocações", view.assignmentsError, onRetry) {
+        Section("Alocações", view.assignmentsError, detail::reload) {
             view.assignments.forEach {
                 val moved = if (it.doNotMove) " · Não mover" else ""
                 Text("${it.room} · ${it.period} · ${it.reason} · ${it.state}$moved")
             }
         }
-        Section("Histórico", view.historyError, onRetry) {
+        Section("Histórico", view.historyError, detail::reload) {
             view.history.forEach {
                 Text("${it.at} · ${it.title}", style = MaterialTheme.typography.labelLarge)
                 if (it.detail.isNotBlank()) Text(it.detail)
             }
         }
+        CardTokensSection(view, detail.cardTokenFailure, canManageCards, detail::askRemoval, detail::reload)
         traces()
     }
 }

@@ -109,7 +109,11 @@ private fun Content(
                 )
             }
             if (detail?.openId != null) {
-                ReservationDetailPanel(detail, dialogs?.detailActions() ?: DetailActions())
+                ReservationDetailPanel(
+                    detail,
+                    dialogs?.detailActions() ?: DetailActions(),
+                    canManageCards = dialogs?.canManageCards() == true,
+                )
             }
         }
     }
