@@ -157,7 +157,12 @@ class ReservationDetailState(
         removal = CardTokenRemoval(source, scope, id, token, ::removalSettled)
     }
 
-    fun cancelRemoval() = dropRemoval()
+    /** Cancelar depois de um resultado desconhecido relê os cartões: o servidor pode já ter removido o token. */
+    fun cancelRemoval() {
+        val unknown = removal?.error != null
+        dropRemoval()
+        if (unknown) reload()
+    }
 
     private fun removalSettled(
         settled: CardTokenRemoval,

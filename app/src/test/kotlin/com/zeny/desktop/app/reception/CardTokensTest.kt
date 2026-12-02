@@ -310,6 +310,38 @@ class CardTokensStateTest {
         }
 
     @Test
+    fun cancelAfterUnknownOutcomeReloadsTheList() =
+        runTest {
+            val source = source(token()).apply { removeOutcomes += ApiError.Network(RuntimeException("x")) }
+            val state = opened(source)
+            state.askRemoval(assertNotNull(state.view).cardTokens.single())
+            assertNotNull(state.removal).confirm()
+            runCurrent()
+            val reads = source.readCalls
+
+            state.cancelRemoval()
+            runCurrent()
+
+            assertNull(state.removal)
+            assertEquals(reads + 1, source.readCalls)
+        }
+
+    @Test
+    fun cancelWithoutErrorDoesNotReload() =
+        runTest {
+            val source = source(token())
+            val state = opened(source)
+            state.askRemoval(assertNotNull(state.view).cardTokens.single())
+            val reads = source.readCalls
+
+            state.cancelRemoval()
+            runCurrent()
+
+            assertEquals(reads, source.readCalls)
+            assertTrue(source.removeKeys.isEmpty())
+        }
+
+    @Test
     fun conflictShowsCatalogTextReloadsAndNextRemovalUsesNewKey() =
         runTest {
             val source = source(token())
