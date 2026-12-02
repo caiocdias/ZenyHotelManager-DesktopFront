@@ -26,6 +26,7 @@ tasks.test {
     inputs.property("zenySeedLiveReservations", providers.environmentVariable("ZENY_SEED_LIVE_RESERVATIONS").orElse(""))
     inputs.property("zenySeedServer", providers.environmentVariable("ZENY_SEED_SERVER").orElse(""))
     inputs.property("zenyLivePayments", providers.environmentVariable("ZENY_LIVE_PAYMENTS").orElse(""))
+    inputs.property("zenyLiveCardToken", providers.environmentVariable("ZENY_LIVE_CARD_TOKEN").orElse(""))
     inputs.property("zenyLoadLive", providers.environmentVariable("ZENY_LOAD_LIVE").orElse(""))
     inputs.property("zenyLoadServer", providers.environmentVariable("ZENY_LOAD_SERVER").orElse(""))
 }
