@@ -508,6 +508,52 @@ class ReservationsFacade internal constructor(
         )
     }
 
+    /** Os tokens de cartão da reserva, do mais novo ao mais antigo; nunca traz o token do provedor. */
+    suspend fun cardTokens(reservationId: String): List<ReservationCardToken> {
+        val id = idOf(reservationId, "reserva")
+        return executor.execute { reservations.listReservationCardTokens(id, it.headers) }.value.items.map {
+            ReservationCardToken(
+                id = it.id.toString(),
+                brand = it.brand,
+                last4 = it.last4,
+                expiryMonth = it.expiryMonth,
+                expiryYear = it.expiryYear,
+                status = it.status,
+                holderName = it.holderName.valueOrNull(),
+                createdAt = it.createdAt,
+                endedAt = it.endedAt.valueOrNull(),
+                purgeAfter = it.purgeAfter.valueOrNull(),
+            ).onlyActiveHolder()
+        }
+    }
+
+    /** Remove um token ativo; a [intent] dá a `Idempotency-Key`. A resposta não tem titular. */
+    suspend fun removeCardToken(
+        reservationId: String,
+        tokenId: String,
+        intent: Intent,
+    ): ReservationCardToken {
+        val reservation = idOf(reservationId, "reserva")
+        val token = idOf(tokenId, "token")
+        val response =
+            executor
+                .execute(intent) {
+                    reservations.removeReservationCardToken(reservation, token, it.requireIdempotencyKey(), it.headers)
+                }.value
+        return ReservationCardToken(
+            id = response.id.toString(),
+            brand = response.brand,
+            last4 = response.last4,
+            expiryMonth = response.expiryMonth,
+            expiryYear = response.expiryYear,
+            status = response.status,
+            holderName = null,
+            createdAt = response.createdAt,
+            endedAt = response.endedAt.valueOrNull(),
+            purgeAfter = response.purgeAfter.valueOrNull(),
+        )
+    }
+
     private fun idOf(
         id: String,
         what: String,
