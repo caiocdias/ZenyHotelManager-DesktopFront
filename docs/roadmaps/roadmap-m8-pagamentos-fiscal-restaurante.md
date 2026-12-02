@@ -209,7 +209,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E07 | Simulação do expurgo dos dados sensíveis | #pendente | — | Tela da simulação do expurgo da FNRH, só leitura, para quem tem `guests.purge.simulate` |
+| E07 | Simulação do expurgo dos dados sensíveis | #em-andamento | — | Tela da simulação do expurgo da FNRH, só leitura, para quem tem `guests.purge.simulate` |
 
 **Fechamento da leva da rodada 6**
 
@@ -728,7 +728,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E07 — Simulação do expurgo dos dados sensíveis — #pendente
+## E07 — Simulação do expurgo dos dados sensíveis — #em-andamento
 
 **Objetivo:** quem tem `guests.purge.simulate` abre, na gestão, a simulação do expurgo dos dados sensíveis da FNRH: o modo do job, o prazo, o instante de corte e as contagens (no prazo, a expurgar, retidos por estadia e pela FNRH), cada uma explicada em pt-BR. A tela só lê e avisa que a consulta fica na trilha de auditoria.
 
