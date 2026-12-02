@@ -21,7 +21,7 @@ class PaymentProviderSeeder(
     private val report: SeedReport,
     private val random: SecureRandom = SecureRandom(),
 ) {
-    suspend fun seed() {
+    suspend fun seed(): ProviderSeedResult {
         val clientId = "zeny-demo-" + randomBytes(ID_BYTES).toHexString()
         val clientSecret = Secret(Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes(SECRET_BYTES)))
         val result =
@@ -31,6 +31,7 @@ class PaymentProviderSeeder(
                 if (e.status == NOT_FOUND && e.code == NOT_FOUND_CODE) ProviderSeedResult.SKIPPED else throw e
             }
         report.paymentProvider(enabled = result == ProviderSeedResult.ENABLED)
+        return result
     }
 
     private fun randomBytes(size: Int) = ByteArray(size).also(random::nextBytes)

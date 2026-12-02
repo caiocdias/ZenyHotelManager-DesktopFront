@@ -34,8 +34,11 @@ import com.zeny.desktop.seed.housekeeping.HousekeepingGateway
 import com.zeny.desktop.seed.housekeeping.HousekeepingSeeder
 import com.zeny.desktop.seed.housekeeping.OccurrenceGateway
 import com.zeny.desktop.seed.housekeeping.OccurrenceSeeder
+import com.zeny.desktop.seed.payments.CardTokenGateway
+import com.zeny.desktop.seed.payments.CardTokenSeeder
 import com.zeny.desktop.seed.payments.PaymentProviderGateway
 import com.zeny.desktop.seed.payments.PaymentProviderSeeder
+import com.zeny.desktop.seed.payments.ProviderSeedResult
 import com.zeny.desktop.seed.pending.FutureGateway
 import com.zeny.desktop.seed.pending.FutureSeeder
 import com.zeny.desktop.seed.pending.PendingGateway
@@ -47,6 +50,7 @@ import com.zeny.desktop.seed.people.UserGateway
 import com.zeny.desktop.seed.people.UserSeeder
 import com.zeny.desktop.seed.people.shutDown
 import com.zeny.desktop.seed.sdk.SdkBookingGateway
+import com.zeny.desktop.seed.sdk.SdkCardTokenGateway
 import com.zeny.desktop.seed.sdk.SdkChecklistGateway
 import com.zeny.desktop.seed.sdk.SdkConfigGateway
 import com.zeny.desktop.seed.sdk.SdkFolioGateway
@@ -106,6 +110,9 @@ data class AdminContext(
 
     /** A porta do provedor de pagamento, no corpo pelo mesmo motivo; sem ela, o `FAKE_PSP` não é ligado. */
     var paymentProvider: PaymentProviderGateway? = null
+
+    /** A porta do token de cartão de garantia, no corpo pelo mesmo motivo; sem ela, o token da demo não é semeado. */
+    var cardTokens: CardTokenGateway? = null
 }
 
 /** O achado e o dano do seed sobre `seed.core.lostAndFound` e `seed.core.damages`; lê todas as páginas. */
@@ -203,6 +210,7 @@ object DemoSeed {
             it.housekeeping = CoreHousekeepingGateway(seed.core)
             it.occurrences = CoreOccurrenceGateway(seed.core)
             it.paymentProvider = SdkPaymentProviderGateway(seed.core)
+            it.cardTokens = SdkCardTokenGateway(seed)
         }
     }
 
@@ -282,7 +290,9 @@ object DemoSeed {
             // Depois das reservas e das hospedagens: o dano nasce vinculado à reserva hospedada na UH.
             admin.occurrences?.let { OccurrenceSeeder(it, report).seed(data, seeded) }
             // Por último: um servidor sem o provedor falso só pula, e o resto já foi semeado.
-            admin.paymentProvider?.let { PaymentProviderSeeder(it, report).seed() }
+            val provider = admin.paymentProvider?.let { PaymentProviderSeeder(it, report).seed() }
+            // Depois do provedor, nas reservas futuras: sem o provedor ligado o servidor recusa o token.
+            admin.cardTokens?.let { CardTokenSeeder(it, report).seed(provider ?: ProviderSeedResult.SKIPPED) }
             return report
         } finally {
             admin.session.shutDown()
