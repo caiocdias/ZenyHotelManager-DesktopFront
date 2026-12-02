@@ -202,7 +202,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E02 | Cartão no terminal Smart POS e o cartão nos pagamentos | #concluida | E01 | Recebimento por cartão no terminal do adquirente, com a situação ao vivo, e os dados do cartão nos pagamentos e na captura da caução |
 | E03 | Cartão no terminal TEF | #concluida | E02 | Porta local do terminal TEF com o simulador e o reporte em duas fases pela tabela do contrato |
 | E04 | Devolução Pix pelo provedor | #concluida | E01 | Pedido de devolução com aprovação, situação, alocação do "a alocar" e as devoluções nas pendências do fechamento |
-| E05 | Garantia com cartão na reserva: lista e remoção | #em-andamento | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
+| E05 | Garantia com cartão na reserva: lista e remoção | #concluida | E01 | Tokens da reserva com bandeira, 4 últimos, validade e situação, e a remoção |
 | E06 | Registro do token pelo componente do provedor | #bloqueada | E05 | Registro do token de garantia sem número de cartão no desktop, pelo componente do provedor escolhido |
 
 **Bloco C — O resto (prioridade 3; rodada 6 do M0)**
@@ -609,7 +609,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E05 — Garantia com cartão na reserva: lista e remoção — #em-andamento
+## E05 — Garantia com cartão na reserva: lista e remoção — #concluida
 
 **Objetivo:** no detalhe da reserva, a recepção vê os cartões de garantia (bandeira, 4 últimos, validade, situação e prazo do expurgo; o titular só no ativo) e remove um token ativo, com confirmação. O registro pelo desktop fica para a E06.
 
@@ -630,10 +630,10 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Critérios de aceite:**
 
-- [ ] Ao vivo no `zeny-front`, a reserva semeada mostra o token ativo com bandeira, 4 últimos e validade. Remover pede confirmação, e depois a linha mostra "removido", sem o titular.
-- [ ] Teste: o token do provedor nunca aparece na tela nem no log; o titular aparece só no token ativo; uma situação desconhecida não derruba a tela.
-- [ ] Teste: sem `reservations.reservations.manage`, a remoção não aparece; com a lista vazia, a seção não aparece, e o detalhe da reserva fica como antes.
-- [ ] Repetir a remoção depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
+- [x] Ao vivo no `zeny-front`, a reserva semeada mostra o token ativo com bandeira, 4 últimos e validade. Remover pede confirmação, e depois a linha mostra "removido", sem o titular.
+- [x] Teste: o token do provedor nunca aparece na tela nem no log; o titular aparece só no token ativo; uma situação desconhecida não derruba a tela.
+- [x] Teste: sem `reservations.reservations.manage`, a remoção não aparece; com a lista vazia, a seção não aparece, e o detalhe da reserva fica como antes.
+- [x] Repetir a remoção depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
 
 **Validação obrigatória:**
 
@@ -655,12 +655,28 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-01 (`claude --agent orquestrador`, lote automático). Revisão humana: não.
+- **Plano:** `docs/superpowers/plans/2026-12-01-m8-pagamentos-fiscal-restaurante-e05.md`, 2 fatias. Revisão de arquitetura dispensada (operações do pin pelo `core`, ADR 0017 seguido sem mudança; sem ADR novo ou contrário, contrato quebrado, migração, fronteira ou runtime novo); a `revisor-seguranca` confirmou a dispensa contra o diff. `Riscos:` autorização e dado pessoal ou segredo.
+- **Commits** (`372277db..` na branch `roadmap/m8-pagamentos-fiscal-restaurante`):
+  - **Task 1** (`372277d..802fe1a`): `core` com `ReservationsFacade.cardTokens` e `removeCardToken` (`Idempotency-Key` da `Intent`), `ReservationCardToken` sem campo de token e com o titular só no `ACTIVE` (descartado em `REMOVED`/`PURGED` mesmo que o servidor o mande), `CardTokenStatuses`; `demo-seed` com `CardTokenSeeder`, que registra na reserva `DEMO-FUT-F1` (`CardTokenSeeder.RESERVATION_EXTERNAL_ID`) um token fictício `VISA` `4242` `12/2030` (token aleatório de `SecureRandom`, nunca 13 dígitos seguidos) depois de ligar o `FAKE_PSP`; provedor ausente ou `422 PAYMENT_CARD_PROVIDER_NOT_CONFIGURED` → "pulado".
+  - **Task 2** (`802fe1a..bd19a23`, mais `053721a` do gate): seção "Garantia com cartão" no `ReservationDetailPanel` (`CardTokensSection.kt`), lida pela `ReceptionSource`; "Remover" só no `ACTIVE`, com confirmação, nos donos com gestão (Recepção, Reservas, Pendências) e só com `reservations.reservations.manage`; FNRH e fechamento sem remoção; `LiveCardTokenCheck` (opt-in `ZENY_LIVE_CARD_TOKEN`) e a linha no `tools/server-env/LEIA-ME.md` §6. O gate da construção ficou vermelho uma vez (`ZENY_LIVE_CARD_TOKEN` sem `inputs.property` da tarefa `test`), corrigido em `053721a`.
+  - **Testador de etapa** (`9a073b7`, opus high): 19 testes de ataque verdes (permissão nos três donos, idempotência da remoção com 403/500/502/`IDEMPOTENCY_KEY_IN_USE`/duplo clique, respostas atrasadas de outra reserva, leitura 503/403, situações sem titular); 0 defeitos de produção.
+  - **Correção da revisão final** (`053721a..547c479`): M2 no código (`1b1f65b`: cancelar depois de resultado desconhecido relê a lista); I1, M1, M3 e M4 nos testes (`547c479`: chave nova no mesmo estado depois de 200 e de 409, erro de leitura com "Tentar de novo" de ponta a ponta, lista vazia com a árvore igual à de antes, limpeza do token extra no `finally` da verificação ao vivo).
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, 0 Críticos, 1 Importante (I1, lacuna de teste da chave nova) e 4 Menores, todos tratados na rodada de correção (conferido no diff; sem Crítico, sem re-revisão). Scanner: `osv-scanner` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou. Integridade (`--base 372277db`, também depois da correção): nenhum apontamento.
+- **Critérios verificados:**
+  - [x] Ao vivo no `zeny-front` semeado: `DEMO-FUT-F1` tem o token `ACTIVE` `VISA` `4242` `12/2030` com titular; um token extra registrado é removido pelo `core` e fica `REMOVED` sem titular, com o semeado ainda `ACTIVE` (`LiveCardTokenCheck`, 1 teste, 0 pulados, 0 falhas, de novo em `547c479`). A confirmação e a linha "Removido" na tela: `CardTokensTest`.
+  - [x] Token nunca na tela nem no log, titular só no ativo, situação desconhecida como "Outro (FROZEN)": `ReservationCardToken*Test` (`core`), `CardTokensTest`, `CardTokensAtaqueTest`, `DemoSeedCardTokenAtaqueTest`.
+  - [x] Sem `reservations.reservations.manage`, sem "Remover"; lista vazia sem seção e com o detalhe igual ao de antes: `CardTokensTest`, `CardTokensOwnersAtaqueTest`.
+  - [x] Repetir a remoção depois de erro de rede usa a mesma `Idempotency-Key`; resposta definitiva gera outra: testes do `core` e `CardTokensTest`/`CardTokensAtaqueTest`.
+  - [x] Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `053721a` (BUILD SUCCESSFUL; 92 arquivos, 0 falhas) e no HEAD do fechamento (relatório do lote); lint dentro do `build`.
+  - Produção: sem token na reserva (a VPS sem provedor de cartão), a seção não aparece e o detalhe fica igual (teste).
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela. A E05 entrou na `main`; sem token de cartão na reserva, o detalhe do hotel fica igual (teste).
+  2. **5xx com `Problem` na remoção fecha o diálogo e relê** (resultado guardado sob a chave; repetir só devolveria o mesmo 5xx); só falha de rede, `IDEMPOTENCY_KEY_IN_USE` ou 5xx de proxy mantêm "Tentar de novo" com a mesma chave. Regra única do resultado desconhecido do M4.
+- **Dívida:** nenhuma da revisão. Fora da etapa, apontado pelo testador: o `app` mostra o `detail` do servidor quando o `code` não está no catálogo (comportamento preexistente do `ErrorCatalog`; todos os códigos da E05 estão no catálogo).
+- **Notas para a próxima etapa:**
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/seed-secrets.env; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_CARD_TOKEN=1 timeout 900 ./gradlew :demo-seed:test --tests '*LiveCardTokenCheck*' --rerun)`, com o `zeny-front` semeado pelo seed desta etapa; cada execução deixa um token `REMOVED` a mais na `DEMO-FUT-F1`.
+  - E06 (ainda `#bloqueada` pelo fornecedor, D1): o registro pelo desktop usa a porta do `core` a criar no molde de `removeCardToken`; o seed já tem a porta `CardTokenGateway.register`. E08: o roteiro mostra a seção na `DEMO-FUT-F1` e a remoção.
 
 ---
 
@@ -819,3 +835,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - 2026-12-01 — retomada da E02 (`claude --agent orquestrador`, lote automático): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). O `zeny-front` foi recriado e semeado pelos arquivos de segredo, a `LiveSmartPosCheck` passou (2 testes, 0 pulados), e a E02 fecha `#concluida` e entra na `main`. A próxima elegível é a E03.
 - 2026-12-01 — lote automático da E03 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). Cartão no terminal TEF construído em 3 fatias (porta `TefTerminal` com o simulador, tabela de decisão do `card-result`, venda interrompida), com a revisão de arquitetura aprovada com notas, o testador de etapa (2 defeitos), a revisão final (0 Críticos; I1 e I2 corrigidos) e a `LiveTefCheck` verde. Integrada na `main`; o lote parou pela revisão humana da etapa.
 - 2026-12-01 — lote automático da E04 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `e611b1c130fa`, pin mantido). Devolução Pix pelo provedor em 3 fatias (fachada no `core`, seção "Pedidos de devolução" e pendências do fechamento, diálogo com aprovação e `LiveProviderRefundCheck` verde), testador de etapa, revisão final com 0 Críticos e correção, gate verde em `470b7cd`. A H3 caiu e virou o `PF-14`. Fecha `#concluida`; a próxima elegível é a E05.
+- 2026-12-01 — lote automático da E05 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `d0ca6edbeb99`, pin mantido). Garantia com cartão na reserva em 2 fatias (tokens no `core` e no seed, seção "Garantia com cartão" com a remoção e a `LiveCardTokenCheck`); testador de etapa, revisão final (0 Críticos) e correção limpos; `#concluida` e integrada na `main`.
