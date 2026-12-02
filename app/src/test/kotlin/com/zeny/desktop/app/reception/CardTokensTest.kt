@@ -4,9 +4,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.zeny.desktop.app.rooms.roomType
 import com.zeny.desktop.app.rooms.typeId
@@ -136,18 +138,19 @@ private class TokenSource(
     }
 }
 
-private fun source(vararg tokens: ReservationCardToken): TokenSource {
-    val base =
-        FakeReceptionSource().apply {
-            businessDay = BusinessDay(BusinessDate.parse("2027-03-13"), ZoneId.of("America/Sao_Paulo"))
-            types += roomType(typeId(1), "Standard")
-            reservations[resA.toString()] = detailOf(resA)
-            reservations[resB.toString()] = detailOf(resB)
-            holders[holder.toString()] = HolderSummary("Maria Souza", null)
-            ratePlans[plan.toString()] = "Tarifa"
-        }
-    return TokenSource(base).also { it.tokens[resA.toString()] = tokens.toMutableList() }
-}
+/** A recepção falsa das reservas A e B sem nada de cartão: a porta como era antes da seção (leitura padrão vazia). */
+private fun baseSource() =
+    FakeReceptionSource().apply {
+        businessDay = BusinessDay(BusinessDate.parse("2027-03-13"), ZoneId.of("America/Sao_Paulo"))
+        types += roomType(typeId(1), "Standard")
+        reservations[resA.toString()] = detailOf(resA)
+        reservations[resB.toString()] = detailOf(resB)
+        holders[holder.toString()] = HolderSummary("Maria Souza", null)
+        ratePlans[plan.toString()] = "Tarifa"
+    }
+
+private fun source(vararg tokens: ReservationCardToken): TokenSource =
+    TokenSource(baseSource()).also { it.tokens[resA.toString()] = tokens.toMutableList() }
 
 private fun problem(
     status: Int,
@@ -284,9 +287,10 @@ class CardTokensStateTest {
     @Test
     fun networkErrorKeepsDialogAndRetriesWithSameKey() =
         runTest {
-            val source = source(token()).apply { removeOutcomes += ApiError.Network(RuntimeException("x")) }
+            val source =
+                source(token(), token("t-2")).apply { removeOutcomes += ApiError.Network(RuntimeException("x")) }
             val state = opened(source)
-            state.askRemoval(assertNotNull(state.view).cardTokens.single())
+            state.askRemoval(assertNotNull(state.view).cardTokens.first { it.id == "t-1" })
             val removal = assertNotNull(state.removal)
 
             removal.confirm()
@@ -300,13 +304,13 @@ class CardTokensStateTest {
             assertEquals(2, source.removeKeys.size)
             assertEquals(source.removeKeys[0], source.removeKeys[1])
 
-            // A próxima intenção usa outra chave.
-            val other = source(token("t-2"))
-            val second = opened(other)
-            second.askRemoval(assertNotNull(second.view).cardTokens.single())
-            assertNotNull(second.removal).confirm()
+            // Depois do 200, a próxima intenção, no mesmo estado, usa outra chave.
+            state.askRemoval(assertNotNull(state.view).cardTokens.first { it.id == "t-2" })
+            assertNotNull(state.removal).confirm()
             runCurrent()
-            assertNotEquals(source.removeKeys[0], other.removeKeys.single())
+            assertEquals(3, source.removeKeys.size)
+            assertNotEquals(source.removeKeys[1], source.removeKeys[2])
+            assertEquals(listOf("Removido", "Removido"), assertNotNull(state.view).cardTokens.map { it.statusLabel })
         }
 
     @Test
@@ -344,18 +348,27 @@ class CardTokensStateTest {
     @Test
     fun conflictShowsCatalogTextReloadsAndNextRemovalUsesNewKey() =
         runTest {
-            val source = source(token())
+            val source = source(token(), token("t-2"))
             source.removeOutcomes += problem(409, "CARD_TOKEN_NOT_ACTIVE")
             val state = opened(source)
             source.tokens.getValue(resA.toString())[0] = token(status = "REMOVED", holderName = null)
-            state.askRemoval(assertNotNull(state.view).cardTokens.single())
+            state.askRemoval(assertNotNull(state.view).cardTokens.first { it.id == "t-1" })
 
             assertNotNull(state.removal).confirm()
             runCurrent()
 
             assertNull(state.removal)
             assertEquals("CARD_TOKEN_NOT_ACTIVE", (state.cardTokenFailure as ApiError.Problem).code)
-            assertEquals("Removido", assertNotNull(state.view).cardTokens.single().statusLabel)
+            assertEquals("Removido", assertNotNull(state.view).cardTokens.first { it.id == "t-1" }.statusLabel)
+
+            // A recusa definitiva encerra a intenção: a próxima remoção, no mesmo estado, usa outra chave.
+            state.askRemoval(assertNotNull(state.view).cardTokens.first { it.id == "t-2" })
+            assertNotNull(state.removal).confirm()
+            runCurrent()
+            assertEquals(2, source.removeKeys.size)
+            assertNotEquals(source.removeKeys[0], source.removeKeys[1])
+            assertNull(state.cardTokenFailure)
+            assertEquals("Removido", assertNotNull(state.view).cardTokens.first { it.id == "t-2" }.statusLabel)
         }
 
     @Test
@@ -371,7 +384,7 @@ class CardTokensStateTest {
 @OptIn(ExperimentalTestApi::class)
 class CardTokensScreenTest {
     private fun ComposeUiTest.panel(
-        source: TokenSource,
+        source: ReceptionSource,
         manage: Boolean,
     ) {
         setContent {
@@ -405,14 +418,31 @@ class CardTokensScreenTest {
         }
 
     @Test
-    fun emptyListHidesSection() =
+    fun emptyListHidesSection() {
+        // "Antes": a porta sem a leitura de cartões (o padrão da interface), como o detalhe era antes da seção.
+        val before = tree(baseSource())
+        var after = ""
         runComposeUiTest {
             panel(source(), manage = true)
 
             onNodeWithTag("reservation-detail").assertExists()
             onNodeWithText("Garantia com cartão").assertDoesNotExist()
             onNodeWithTag("card-tokens").assertDoesNotExist()
+            after = onAllNodes(isRoot()).printToString(Int.MAX_VALUE)
         }
+
+        assertTrue("Maria Souza" in before, "controle: o dump tem o detalhe")
+        assertEquals(before.withoutNodeIds(), after.withoutNodeIds())
+    }
+
+    private fun tree(source: ReceptionSource): String {
+        var dump = ""
+        runComposeUiTest {
+            panel(source, manage = true)
+            dump = onAllNodes(isRoot()).printToString(Int.MAX_VALUE)
+        }
+        return dump
+    }
 
     @Test
     fun cancelDoesNotCallAndConfirmRemovesAndHidesHolder() =
@@ -448,7 +478,20 @@ class CardTokensScreenTest {
             panel(source, manage = true)
 
             onNodeWithText("Garantia com cartão").assertExists()
+            onNodeWithText(problem(503).userMessage).assertExists()
+            onNodeWithText("VISA •••• 4242 · 12/2030 · Ativo").assertDoesNotExist()
+            val readsBefore = source.readCalls
             source.readError = null
+            onNodeWithText("Tentar de novo").performClick()
+            waitForIdle()
+
+            assertTrue(source.readCalls > readsBefore, "\"Tentar de novo\" relê a lista")
             onNodeWithTag("card-tokens").assertExists()
+            onNodeWithText("VISA •••• 4242 · 12/2030 · Ativo").assertExists()
+            onNodeWithText(problem(503).userMessage).assertDoesNotExist()
+            onNodeWithText("Tentar de novo").assertDoesNotExist()
         }
 }
+
+/** O dump da árvore traz ids internos de nó, que mudam entre composições: compara só o conteúdo. */
+private fun String.withoutNodeIds(): String = replace(Regex("#\\d+"), "#")
