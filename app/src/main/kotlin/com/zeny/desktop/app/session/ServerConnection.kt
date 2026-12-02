@@ -31,6 +31,7 @@ import com.zeny.desktop.app.management.HotelSettingsSource
 import com.zeny.desktop.app.management.HousekeepingConfigSource
 import com.zeny.desktop.app.management.PaymentProvidersSource
 import com.zeny.desktop.app.management.PrintingSource
+import com.zeny.desktop.app.management.PurgeSimulationSource
 import com.zeny.desktop.app.management.RateCatalogSource
 import com.zeny.desktop.app.management.RatePricingSource
 import com.zeny.desktop.app.management.RateRegistrySource
@@ -168,6 +169,7 @@ import com.zeny.desktop.core.facade.PriceValuesInput
 import com.zeny.desktop.core.facade.PrintJobStatus
 import com.zeny.desktop.core.facade.PrinterKind
 import com.zeny.desktop.core.facade.ProviderRefundInput
+import com.zeny.desktop.core.facade.PurgeSimulation
 import com.zeny.desktop.core.facade.RatePlanInput
 import com.zeny.desktop.core.facade.RateSelectionInput
 import com.zeny.desktop.core.facade.ReceiptRequest
@@ -488,6 +490,9 @@ interface ServerConnection : AutoCloseable {
 
     /** A trilha de auditoria; `null` quando a conexão não a oferece (sem a seção "Auditoria"). */
     fun auditSource(): AuditSource? = null
+
+    /** A simulação do expurgo dos dados sensíveis; `null` quando a conexão não a oferece (sem a seção). */
+    fun purgeSimulationSource(): PurgeSimulationSource? = null
 
     /** A fila de envio e o status da FNRH; `null` quando a conexão não os oferece (sem a seção "FNRH"). */
     fun fnrhSource(): FnrhSource? = null
@@ -1668,6 +1673,16 @@ class CoreConnection(
 
     /** A trilha de auditoria sobre `core.audit`, com `core.access`, `core.account` e `core.hotel` (usuários e fuso). */
     override fun auditSource(): AuditSource = audit
+
+    private val purgeSimulation =
+        object : PurgeSimulationSource {
+            override suspend fun simulation(): PurgeSimulation = core.guestPurge.simulation()
+
+            override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
+        }
+
+    /** A simulação do expurgo sobre `core.guestPurge`, com `core.hotel` (fuso). */
+    override fun purgeSimulationSource(): PurgeSimulationSource = purgeSimulation
 
     private val fnrh =
         object : FnrhSource {

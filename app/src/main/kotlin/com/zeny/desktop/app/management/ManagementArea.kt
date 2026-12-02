@@ -58,6 +58,7 @@ private enum class ManagementSection(
     PRINTING(PrintingText.SECTION),
     PAYMENTS(PaymentProvidersText.SECTION),
     AUDIT(AuditText.SECTION_AUDIT),
+    PURGE_SIMULATION(PurgeSimulationText.SECTION),
 }
 
 /**
@@ -70,8 +71,8 @@ private enum class ManagementSection(
  * `fnrh.settings.manage` ou `fnrh.domains.read` (abas "Fila de envio", "Configuração", "Solicitantes" e
  * "Domínios"), e a seção "Impressão", com `printing.agents.manage` ou `printing.jobs.read` (aba "Agentes", com o
  * primeiro), e a seção "Pagamentos", com `payments.settings.manage` ou `payments.integration.manage` (aba
- * "Configuração", com o primeiro), e a seção "Auditoria", com `audit.read`, e a seção "Governança", com
- * `housekeeping.config.read`
+ * "Configuração", com o primeiro), e a seção "Auditoria", com `audit.read`, e a seção "Expurgo de dados sensíveis", com
+ * `guests.purge.simulate`, e a seção "Governança", com `housekeeping.config.read`
  * (abas "Tipos de limpeza" e "Faxinas programadas"), e a seção "Checklists", com `checklists.templates.read` ou
  * `checklists.routines.read` (abas "Modelos", com o primeiro, e "Rotinas", com o segundo), e a seção "Pessoal", com
  * `staff.employees.read` ou `staff.schedule.read` (abas "Setores" e "Turnos", com o primeiro); a escolha da seção
@@ -107,6 +108,7 @@ fun ManagementArea(
             ManagementSection.PRINTING.takeIf { sources.printing != null },
             ManagementSection.PAYMENTS.takeIf { sources.payments != null },
             ManagementSection.AUDIT.takeIf { sources.audit != null },
+            ManagementSection.PURGE_SIMULATION.takeIf { sources.purgeSimulation != null },
         )
     when {
         sources.none -> {
@@ -162,6 +164,7 @@ private fun rememberSources(
     val groupsSource = remember(connection, readsGroups) { if (readsGroups) connection.groupsSource() else null }
     val readsAudit = AUDIT_READ in permissions
     val auditSource = remember(connection, readsAudit) { if (readsAudit) connection.auditSource() else null }
+    val purgeSource = rememberPurgeSimulation(connection, permissions)
     val (fnrhSource, fnrhDetail) = rememberFnrh(connection, permissions)
     val readsPrinting = readsPrinting(permissions)
     val printingSource =
@@ -184,7 +187,18 @@ private fun rememberSources(
         fnrhDetail,
         printingSource,
         paymentsSource,
+        purgeSource,
     )
+}
+
+/** A porta do "Expurgo de dados sensíveis"; sem `guests.purge.simulate`, nem se pede. */
+@Composable
+private fun rememberPurgeSimulation(
+    connection: ServerConnection,
+    permissions: Set<String>,
+): PurgeSimulationSource? {
+    val reads = GUESTS_PURGE_SIMULATE in permissions
+    return remember(connection, reads) { if (reads) connection.purgeSimulationSource() else null }
 }
 
 /** A porta dos "Pagamentos"; sem `payments.settings.manage` nem `payments.integration.manage`, nem se pede. */
@@ -234,12 +248,13 @@ private class Sources(
     val fnrhDetail: ReservationDetailState?,
     val printing: PrintingSource?,
     val payments: PaymentProvidersSource?,
+    val purgeSimulation: PurgeSimulationSource?,
 ) {
     /** Nenhuma seção tem porta. */
     val none: Boolean get() =
         hotel == null && rooms == null && rates == null && access == null && finance == null &&
             housekeepingConfig == null && checklistConfig == null && staffConfig == null && groups == null &&
-            audit == null && fnrh == null && printing == null && payments == null
+            audit == null && fnrh == null && printing == null && payments == null && purgeSimulation == null
 }
 
 @Composable
@@ -336,6 +351,10 @@ private fun SectionBody(
 
         section == ManagementSection.AUDIT && sources.audit != null -> {
             AuditSection(sources.audit, sessionId)
+        }
+
+        section == ManagementSection.PURGE_SIMULATION && sources.purgeSimulation != null -> {
+            PurgeSimulationSection(sources.purgeSimulation, sessionId)
         }
     }
 }

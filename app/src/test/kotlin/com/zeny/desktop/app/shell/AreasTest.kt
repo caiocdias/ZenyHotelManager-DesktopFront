@@ -188,6 +188,24 @@ class AreasTest {
     }
 
     @Test
+    fun purgeSimulateAloneOpensManagementAndOldRolesSeeTheSameAreas() {
+        assertEquals(
+            listOf(Area.MANAGEMENT),
+            ids(visibleAreas(setOf("guests.purge.simulate"), IMPLEMENTED_AREAS, devMode = false)),
+        )
+        assertTrue("guests.purge.simulate" in Area.MANAGEMENT.permissions)
+        val receptionist = setOf("frontdesk.stays.checkin", "reservations.reservations.read")
+        assertEquals(
+            ids(visibleAreas(receptionist, IMPLEMENTED_AREAS, devMode = false)),
+            ids(visibleAreas(receptionist + "unknown.permission", IMPLEMENTED_AREAS, devMode = false)),
+        )
+        assertEquals(
+            listOf(Area.MANAGEMENT),
+            ids(visibleAreas(setOf("audit.read"), IMPLEMENTED_AREAS, devMode = false)),
+        )
+    }
+
+    @Test
     fun eachStaffManagePermissionAloneOpensManagement() {
         listOf("staff.employees.manage", "staff.schedule.manage").forEach {
             assertEquals(listOf(Area.MANAGEMENT), ids(visibleAreas(setOf(it), IMPLEMENTED_AREAS, devMode = false)), it)
