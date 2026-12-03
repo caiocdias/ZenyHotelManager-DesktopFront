@@ -250,7 +250,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E10 | Caução integrada no Smart POS, na conta | #concluida | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
-| E11 | Caução integrada no TEF, na conta | #pendente | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
+| E11 | Caução integrada no TEF, na conta | #em-andamento | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
 | E12 | Caução integrada por cartão no check-in e no walk-in | #pendente | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
 | E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #pendente | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
@@ -1079,7 +1079,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E11 — Caução integrada no TEF, na conta — #pendente
+## E11 — Caução integrada no TEF, na conta — #em-andamento
 
 **Objetivo:** na conta, a recepção pede a caução por cartão no terminal TEF da estação. O desktop cria o pedido no servidor, passa a pré-autorização pela porta TEF, reporta em `card-result` e confirma ou desfaz no terminal conforme a resposta. A captura e a liberação também passam pelo terminal: o desktop pede a captura no servidor, captura no terminal e reporta pelo pedido de recebimento; a liberação é feita no terminal e reportada em `release-result`. Até a escolha do fornecedor, a porta tem só o simulador ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 1).
 
