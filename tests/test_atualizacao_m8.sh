@@ -80,6 +80,23 @@ if grep -qE 'ZENY_[A-Z_]+=[^[:space:]]' "$doc"; then _assert_fail "o documento n
 if grep -qE '(ghp_|sk-[A-Za-z0-9]{8}|eyJ[A-Za-z0-9]{10})' "$doc"; then _assert_fail "o documento não traz token"; fi
 if grep -q '\.superpowers' "$doc"; then _assert_fail "o documento não cita o workspace .superpowers"; fi
 
+# Leva da rodada 7 (M8 E16): as duas levas, as etapas E09 a E15, a permissão da aba "Pré-autorizações", a tag do
+# servidor ainda sem o pin e o que só aparece com fornecedor.
+assert_contains "$(head -1 "$doc")" "rodadas 6 e 7" "título: as duas levas (rodadas 6 e 7)"
+for e in E09 E10 E11 E12 E13 E14 E15; do
+  assert_contains "$text" "**$e" "o documento diz o que a $e muda sem fornecedor"
+done
+assert_contains "$text" "\`payments.integration.manage\`" "a tabela cita payments.integration.manage (aba Pré-autorizações)"
+assert_contains "$(grep -F '`payments.integration.manage`' "$doc" | grep -E '^\|' | head -1)" "Já existia" "payments.integration.manage já existia"
+assert_contains "$(grep -F '`billing.payments.receive`' "$doc" | grep -E '^\|' | head -1)" "caução" "billing.payments.receive serve também à caução no terminal"
+for w in "Cauções integradas" "Caução no terminal" "Acerto da caução" "Pré-autorizações" "Devolver pelo provedor" "2026-12-03"; do
+  assert_contains "$text" "$w" "o documento cita $w"
+done
+assert_contains "$text" "Reembolsar" "o documento diz que o Reembolsar manual sai das vendas integradas"
+if ! grep -qiE 'sem caução integrada[^.]*check-out[^.]*(igual|como antes)|check-out[^.]*(igual|como antes)[^.]*sem caução integrada' "$doc"; then
+  _assert_fail "o documento diz que, sem caução integrada nem Pix integrado, o check-out fica igual"
+fi
+
 # Remissões: o fim do roteiro-m8.md e o README apontam o documento.
 # Sem a extensão: o roteiro só pode citar LEIA-ME.md e roteiro-mN.md (roteiro_check_md_refs).
 assert_contains "$(tail -n 12 "$rot")" "docs/implantacao/atualizacao-m8\`" "o fim do roteiro-m8.md remete à atualização do hotel"
