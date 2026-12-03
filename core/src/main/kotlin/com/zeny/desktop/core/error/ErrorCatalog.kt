@@ -518,6 +518,23 @@ object ErrorCatalog {
             "REFUND_REQUEST_NOT_UNALLOCATED" to "Este pedido de devolução já foi lançado em uma conta.",
             "RESERVATION_CARD_TOKEN_NOT_ALLOWED" to "Esta reserva não aceita guardar cartão na situação atual.",
             "UNKNOWN_PAYMENT" to "O pagamento informado não existe ou não foi feito por um provedor.",
+            // Caução integrada, estorno pela maquininha integrada e saída tardia (contrato 28e69a9fb17e).
+            "CARD_AUTHORIZATION_EXPIRED" to "A pré-autorização do cartão venceu e não pode mais ser capturada.",
+            "CARD_AUTHORIZATION_MODE_NOT_SUPPORTED" to "Esta pré-autorização é da maquininha e não é liberada aqui.",
+            "CARD_AUTHORIZATION_NOT_ACTIVE" to "Esta pré-autorização do cartão não está mais ativa.",
+            "CARD_AUTHORIZATION_REQUEST_NOT_FOUND" to "O pedido de pré-autorização não foi encontrado nesta conta.",
+            "CARD_AUTHORIZATION_REQUEST_NOT_TEF" to "Este pedido de pré-autorização não é da maquininha integrada.",
+            "CARD_CAPTURE_EXCEEDS_AUTHORIZED" to "O valor a capturar é maior que o valor pré-autorizado.",
+            "CARD_CAPTURE_IN_PROGRESS" to "Há uma captura da pré-autorização em andamento. Aguarde a conclusão.",
+            "CARD_RELEASE_IN_PROGRESS" to "Há uma liberação da pré-autorização em andamento. Aguarde a conclusão.",
+            "DEPOSIT_SETTLEMENT_IN_PROGRESS" to "A caução tem cobrança ou devolução em andamento. Aguarde e repita.",
+            "LATE_CHECK_OUT_ALREADY_POSTED" to "A saída tardia já foi lançada pelo acerto da caução com outro valor.",
+            "REFUND_PARTIAL_NOT_SUPPORTED" to "A devolução no cartão só pode ser do valor total do recebimento.",
+            "REFUND_REQUEST_NOT_TEF" to "Este pedido de devolução não é da maquininha integrada.",
+            "REFUND_REQUIRES_PROVIDER" to
+                "Este recebimento entrou por um provedor integrado; a devolução é feita pelo provedor " +
+                "(“Devolver pelo provedor”).",
+            "TEF_REFUND_EXPIRED" to "O prazo do estorno na maquininha acabou, e o valor voltou ao reembolsável.",
         )
 
     fun message(code: String): String? = messages[code]

@@ -238,4 +238,43 @@ class WalkInFacadeTest {
                 assertTrue(requests.isEmpty())
             }
         }
+
+    @Test
+    fun bodyIsTheSameAsBeforeTheContractChangeAndHasNoDeposit() =
+        runTest {
+            core { json(walkedIn(), HttpStatusCode.Created) }.use { core ->
+                core.reservations.walkIn(input(), Intent()).run(null)
+                val body = bodyOf(requests.single())
+                assertTrue("deposit" !in body.keys, body.keys.toString())
+                // Corpo fixado a partir de antes da troca do pin (db424c51c752), derivado de walkInSendsKeyAndBody.
+                val beforeText =
+                    """{"departure":"2026-11-15","adults":2,"childAges":[5,8],"ratePlanId":"$PLAN",
+                        "roomTypeId":"$TYPE","roomId":"$ROOM","segment":"LEISURE","guestCount":2,
+                        "guests":[{"guestId":"$GUEST_A","primary":true},{"guestId":"$GUEST_B","primary":false}]}"""
+                val before = Json.parseToJsonElement(beforeText).jsonObject
+                assertEquals(before, body)
+            }
+        }
+
+    @Test
+    fun responseWithDepositIsReadAndTheOtherFieldsStayTheSame() =
+        runTest {
+            val withDeposit =
+                walkedIn().replaceFirst(
+                    "{\"bookingCode\":\"B-1\",",
+                    """{"deposit":{"folioId":"$ANY_ID","method":"PIX","cardAuthorizationRequestId":null,
+                    "receiptRequestId":"$ANY_ID"},"bookingCode":"B-1",""",
+                )
+            core { json(withDeposit, HttpStatusCode.Created) }.use { core ->
+                val plain =
+                    core { json(walkedIn(), HttpStatusCode.Created) }
+                        .use { it.reservations.walkIn(input(), Intent()).run(null) }
+                val response = core.reservations.walkIn(input(), Intent()).run(null)
+                assertEquals("B-1", response.value.bookingCode)
+                assertEquals(plain.value.reservation, response.value.reservation)
+                assertEquals(plain.value.room, response.value.room)
+                assertEquals(plain.value.total, response.value.total)
+                assertEquals(plain.value.holderGuestId, response.value.holderGuestId)
+            }
+        }
 }
