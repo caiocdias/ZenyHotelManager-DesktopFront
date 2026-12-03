@@ -4,14 +4,14 @@ Este documento diz a quem implanta o que conferir e conceder antes de levar ao h
 
 ## 1. Condições
 
-- **Servidor antes do front.** O servidor da VPS precisa estar em `db424c51c752` ou depois. Esse é o `commit` de `api/server-pin.properties`, e a build da inauguração já o exige: a VPS já roda a tag do servidor que o contém (resultado abaixo). O front desta leva usa operações que só existem desde esse commit (o pin anterior do front era `c942a356df5f`, só como histórico).
+- **Servidor antes do front.** O servidor da VPS precisa estar em `28e69a9fb17e` ou depois. Esse é o `commit` de `api/server-pin.properties`. A tag `inauguracao-2026-12-03` do servidor ainda não o contém (resultado abaixo): atualize o servidor da VPS antes de instalar o front. O front desta leva usa operações que só existem desde esse commit (o pin anterior do front era `c942a356df5f`, só como histórico).
 - **O commit já está na tag do servidor?** Conferido só com leitura, no checkout do servidor:
 
   ```
-  git -C <checkout do servidor> merge-base --is-ancestor db424c51c752 inauguracao-2026-12-03
+  git -C <checkout do servidor> merge-base --is-ancestor 28e69a9fb17e inauguracao-2026-12-03
   ```
 
-  Resultado em 2026-12-02: saída 0, ou seja, `db424c51c752` já está dentro da tag `inauguracao-2026-12-03` do servidor. Repita a conferência no dia da atualização: se a tag mudar, o resultado pode mudar. Se a saída for 1, o servidor da VPS ainda não tem o commit e precisa ser atualizado primeiro.
+  Resultado em 2026-12-03: saída 1, ou seja, `28e69a9fb17e` ainda não está dentro da tag `inauguracao-2026-12-03` do servidor, e o servidor da VPS precisa ser atualizado antes do front. Em 2026-12-02, na conferência anterior, o pin da rodada 6 do M0 já estava dentro da tag. Repita a conferência no dia da atualização: se a tag mudar, o resultado pode mudar. Se a saída for 1, o servidor da VPS ainda não tem o commit e precisa ser atualizado primeiro.
 - O `VERSAO.txt` do pacote de produção diz o servidor fixado da build. Confira-o contra o servidor da VPS antes de instalar o front.
 
 ## 2. Permissões a conceder por papel
@@ -26,7 +26,7 @@ Os papéis do hotel são criados pela carga inicial ou pela tela, contra o servi
 | `reservations.reservations.manage` | remover o cartão de garantia | Recepcionista | Já existia |
 | `guests.purge.simulate` | abrir "Expurgo de dados sensíveis" na "Gestão" | Gerente | Nova desde `c942a356df5f` |
 
-Como foi conferido (só leitura, no servidor): as quatro primeiras já constam no código do servidor em `c942a356df5f` (`BillingPermissions.kt` e `ReservationsPermissions.kt`); `guests.purge.simulate` não aparece em nenhum arquivo dele nesse commit e aparece em `db424c51c752`, na documentação de implantação e no contrato. Todas as cinco constam em `api/openapi.yaml` deste repositório. O Administrador recebe `guests.purge.simulate` sozinho quando o servidor sobe; os demais papéis a recebem só se forem criados do modelo Gerente sem edição. Os papéis do hotel precisam dela por concessão.
+Como foi conferido (só leitura, no servidor): as quatro primeiras já constam no código do servidor em `c942a356df5f` (`BillingPermissions.kt` e `ReservationsPermissions.kt`); `guests.purge.simulate` não aparece em nenhum arquivo dele nesse commit e aparece no servidor desde o pin da rodada 6 do M0 e continua no pin atual, na documentação de implantação e no contrato. Todas as cinco constam em `api/openapi.yaml` deste repositório. O Administrador recebe `guests.purge.simulate` sozinho quando o servidor sobe; os demais papéis a recebem só se forem criados do modelo Gerente sem edição. Os papéis do hotel precisam dela por concessão.
 
 ## 3. Sem fornecedor
 
