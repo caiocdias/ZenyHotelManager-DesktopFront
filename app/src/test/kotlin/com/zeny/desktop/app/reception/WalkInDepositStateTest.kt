@@ -366,6 +366,60 @@ class WalkInDepositStateTest {
             val text = listOf(state, state.done, state.followUp, option).joinToString("|")
             listOf("POS-1", "1234", "VISA", "4242").forEach { assertFalse(it in text, it) }
         }
+
+    // Ataque do testador: duplo clique, diálogo fechado com o envio em voo e terminal único removido.
+
+    @Test
+    fun aDoubleClickOnConfirmSendsOneWalkInWithOneDeposit() =
+        runTest {
+            val source = source().apply { holdWalkIn = true }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            state.confirm()
+            state.confirm()
+            runCurrent()
+            state.confirm()
+            runCurrent()
+            assertEquals(1, source.walkInCalls.size)
+        }
+
+    @Test
+    fun closingWhileTheWalkInIsInFlightNeverStartsTheFollowUp() =
+        runTest {
+            val source =
+                source().apply {
+                    holdWalkIn = true
+                    walkInResponse = withDeposit()
+                }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            authorizations.get = { cardAuthorizationOf(id = it, status = "PENDING") }
+            confirm(state)
+            state.close()
+            source.heldWalkIns.forEach { it.complete(Unit) }
+            runCurrent()
+            advanceTimeBy(20_000)
+            runCurrent()
+            assertNull(state.followUp)
+            assertEquals(0, followUpsAsked)
+            assertTrue(authorizations.getCalls.isEmpty())
+        }
+
+    @Test
+    fun theOnlyTerminalRemovedDoesNotLeaveTheWalkInStuck() =
+        runTest {
+            val source = source().apply { walkInOutcomes += wdepProblem("CARD_TERMINAL_UNKNOWN") }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            receipts.terminals = { emptyList() }
+            confirm(state)
+            assertNull(state.done)
+            // Sem terminal e sem TEF a opção some da tela; o "Confirmar" travado sem erro visível não tem saída.
+            assertTrue(
+                option.available || state.canConfirm,
+                "opção invisível (available=${option.available}) e Confirmar travado (canConfirm=${state.canConfirm})",
+            )
+        }
 }
 
 internal fun wdepBaseResponse() =
