@@ -64,6 +64,7 @@ object PaymentProvidersText {
     const val NO_CALLS = "Nenhuma chamada registrada"
     const val IN_FLIGHT = "Em envio"
     const val TAB_REQUESTS = "Pedidos ao provedor"
+    const val TAB_AUTHORIZATION_REQUESTS = "Pré-autorizações"
     const val ALL_STATUSES = "Todos"
     const val LOAD_MORE = "Carregar mais"
     const val RETRY = "Reenviar"
@@ -99,6 +100,8 @@ object PaymentProvidersText {
                 "START_TERMINAL_OPERATION" to "Operação no terminal",
                 "CANCEL_TERMINAL_OPERATION" to "Cancelamento no terminal",
                 "CAPTURE_TERMINAL_AUTHORIZATION" to "Captura da pré-autorização",
+                "START_TERMINAL_AUTHORIZATION" to "Pré-autorização no terminal",
+                "CANCEL_TERMINAL_AUTHORIZATION" to "Cancelamento da pré-autorização",
             ),
         )
 
