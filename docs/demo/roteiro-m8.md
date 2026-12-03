@@ -1,14 +1,14 @@
-# Roteiro de demonstração do M8 — pagamentos e fiscal (leva da rodada 6)
+# Roteiro de demonstração do M8 — pagamentos e fiscal (levas das rodadas 6 e 7)
 
-Este roteiro mostra o que a leva da rodada 6 do M8 entrega na recepção, no app desktop, contra o servidor da demo: o Pix pedido pelo app e aprovado pelo provedor falso, o cartão na maquininha Smart POS (um aprovado e um recusado), o cartão no terminal TEF simulado (aprovado e recusado, com o pagamento "não verificado"), a devolução de um Pix pelo provedor com a aprovação do Gerente, a garantia com cartão numa reserva futura (com a remoção) e a simulação do expurgo dos dados sensíveis, que o Gerente lê na "Gestão". Ele **não** acumula os roteiros anteriores: a demo acumulada do M1 ao M5 (a hospedagem de ponta a ponta, do mapa de UHs aos hóspedes e empresas) está em `roteiro-m5.md`, neste pacote.
+Este roteiro mostra o que as levas das rodadas 6 e 7 do M8 entregam na recepção, no app desktop, contra o servidor da demo: o Pix pedido pelo app e aprovado pelo provedor falso, o cartão na maquininha Smart POS (um aprovado e um recusado), o cartão no terminal TEF simulado (aprovado e recusado, com o pagamento "não verificado"), a devolução de um Pix pelo provedor com a aprovação do Gerente, a garantia com cartão numa reserva futura (com a remoção) e a simulação do expurgo dos dados sensíveis, que o Gerente lê na "Gestão". Da leva da rodada 7: a caução por cartão no terminal (a pré-autorização) na conta, na maquininha Smart POS e no TEF, com a captura, a recusa e a liberação; o estorno das vendas de cartão pelo provedor; a caução no check-in e no walk-in; o acerto da caução antes do check-out; e os pedidos ao provedor das pré-autorizações, que o Gerente trata na aba "Pré-autorizações" da "Gestão". Ele **não** acumula os roteiros anteriores: a demo acumulada do M1 ao M5 (a hospedagem de ponta a ponta, do mapa de UHs aos hóspedes e empresas) está em `roteiro-m5.md`, neste pacote.
 
-Ele vai do zero até o fim da demo, num arquivo só: começa sem nenhum container do Zeny, numa pasta nova, e termina com a demo rodando. Siga os passos na ordem. Cada passo diz o que fazer e o **Resultado esperado**. Nos passos que mexem nos dados da demo (8 a 13 e 15), cada passo diz também o que conta como **Reprovação**: se acontecer, anote o passo e o que apareceu na tela. Se o resultado não bater, pare e veja "Erros comuns", no passo 17.
+Ele vai do zero até o fim da demo, num arquivo só: começa sem nenhum container do Zeny, numa pasta nova, e termina com a demo rodando. Siga os passos na ordem. Cada passo diz o que fazer e o **Resultado esperado**. Nos passos que mexem nos dados da demo (8 a 18, 20 e 21), cada passo diz também o que conta como **Reprovação**: se acontecer, anote o passo e o que apareceu na tela. Se o resultado não bater, pare e veja "Erros comuns", no passo 23.
 
 **O provedor e o terminal são de mentira.** O servidor desta demo cobra Pix, devolução e cartão por um provedor falso (o "banco" é um mock, `fake-psp`, que roda junto do servidor), e o terminal TEF é um simulador do app. Ninguém paga nada de verdade: **quem decide** se a cobrança, a devolução ou a venda da maquininha foi aprovada ou recusada é você, por um comando no PowerShell (as ações do mock) ou pelos botões do simulador. O pacote de produção não leva o mock nem os comandos, e nunca liga o simulador do TEF. Depois de cada ação do mock, a tela muda em **até cerca de 40 segundos**: o servidor consulta o mock a cada 10 segundos e cada pedido só é reconsultado a cada 30. Não repita o comando por causa da espera.
 
-Os passos 8 a 13 e 15 mudam os dados da demo (abrem um turno de caixa, lançam um Pix, dois cartões na maquininha e dois no TEF na conta, devolvem parte de um Pix, removem o token de cartão de uma reserva e gravam a consulta do expurgo na trilha de auditoria), e rodar o seed de novo não os desfaz (o passo 17 diz as duas exceções). Se você parar e voltar depois, o passo 7 pode ser repetido; os passos 8 a 15 rodam uma vez por servidor: para repeti-los, ou se você parou no meio deles, faça o "Recomeçar do zero", no passo 17, e siga do passo 3.
+Os passos 8 a 18, 20 e 21 mudam os dados da demo (abrem um turno de caixa, lançam um Pix, dois cartões na maquininha e dois no TEF na conta, devolvem parte de um Pix, removem o token de cartão de uma reserva, pedem, capturam e liberam cauções no terminal, estornam vendas de cartão, fazem um check-in, um walk-in e um check-out, gravam a consulta do expurgo na trilha de auditoria e reenviam e encerram pedidos ao provedor), e rodar o seed de novo não os desfaz (o passo 23 diz as duas exceções). Se você parar e voltar depois, o passo 7 pode ser repetido; os passos 8 a 21 rodam uma vez por servidor: para repeti-los, ou se você parou no meio deles, faça o "Recomeçar do zero", no passo 23, e siga do passo 3.
 
-Os passos 8 a 13 contam com o que o seed cria: os hospedados da demo (cada um com a conta aberta e os consumos de exemplo), o provedor falso ligado, os terminais `RECEPCAO_01` e `RECEPCAO_02` e, para o passo 13, a reserva futura confirmada do `Hóspede Demonstração Doze` com um token de cartão de garantia fictício. O passo 13 também conta com a demo recriada no mesmo dia, como diz o passo 0.
+Os passos 8 a 18 contam com o que o seed cria: os hospedados da demo (cada um com a conta aberta e os consumos de exemplo), a chegada do `Hóspede Demonstração Três` e a saída do `Hóspede Demonstração Dez` no dia, o provedor falso ligado, os terminais `RECEPCAO_01` e `RECEPCAO_02` e, para o passo 13, a reserva futura confirmada do `Hóspede Demonstração Doze` com um token de cartão de garantia fictício. O passo 13 também conta com a demo recriada no mesmo dia, como diz o passo 0.
 
 Como rodar os comandos:
 
@@ -25,7 +25,7 @@ Você precisa de:
 - Windows com o **Docker Desktop** instalado e aberto (o ícone da baleia na bandeja diz "Engine running").
 - **JDK 25** instalado. Com um Java mais antigo, o app e o seed não abrem.
 - Internet, na primeira vez, só para o passo 2 baixar a imagem Alpine que gera o `.env`.
-- As imagens do servidor e do provedor falso, num arquivo só: `images\zeny-server-images.tar`, que vem pronto na pasta `images` do pacote (gerado no notebook, depois do `package.sh`, pelo `save-images.sh`). O passo 3 as carrega com `docker load` e sobe o servidor sem baixar nada. Sem esse arquivo, veja "Erros comuns", no passo 17.
+- As imagens do servidor e do provedor falso, num arquivo só: `images\zeny-server-images.tar`, que vem pronto na pasta `images` do pacote (gerado no notebook, depois do `package.sh`, pelo `save-images.sh`). O passo 3 as carrega com `docker load` e sobe o servidor sem baixar nada. Sem esse arquivo, veja "Erros comuns", no passo 23.
 - A pasta do pacote da demo (`demo-package`), copiada do notebook. Ela tem as pastas `app`, `fake-psp`, `images` e `server` e os arquivos `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md`, `roteiro-m5.md` (a demo acumulada do M1 ao M5), `roteiro-m8.md` (este), `LEIA-ME.md`, `gen-env.sh`, `.env.example`, `compose.override.yaml`, `server-pin.properties` e `VERSAO.txt`. Você não precisa abrir o `LEIA-ME.md` para seguir este roteiro.
 
 Abra o Windows PowerShell (menu Iniciar, digite `PowerShell`, clique em "Windows PowerShell") e confira as versões. Primeiro, o Docker Compose:
@@ -48,7 +48,7 @@ java -version
 
 ### Folha de senhas
 
-Antes de qualquer outro passo, escolha os valores abaixo e **anote** cada um fora da pasta do pacote: num gerenciador de senhas ou no papel. Não os grave num arquivo dentro da pasta. Você vai precisar deles nos passos 5, 7, 12 e 14, e de novo se rodar o seed outra vez.
+Antes de qualquer outro passo, escolha os valores abaixo e **anote** cada um fora da pasta do pacote: num gerenciador de senhas ou no papel. Não os grave num arquivo dentro da pasta. Você vai precisar deles nos passos 5, 7, 12, 16 e 19, e de novo se rodar o seed outra vez.
 
 | Item | Para quê | Regra |
 |---|---|---|
@@ -129,7 +129,7 @@ docker run --rm -v "${PWD}:/w" -w /w alpine:3.22@sha256:49340b346798875b5592e5d4
 
 Guarde uma cópia do `.env` fora da pasta (num pendrive ou no gerenciador de senhas). A chave de cifragem e as senhas internas valem enquanto os volumes existirem; perder o `.env` inutiliza os dados da demo.
 
-Para acessar o servidor de outra máquina da rede (não é preciso nesta demo): abra o `.env` no Bloco de Notas, troque só a linha `ZENY_STORAGE_PUBLIC_ENDPOINT` para o IP desta máquina (`http://<IP do Windows>:8088`), salve, rode de novo o `up -d` do passo 3 e libere a porta 8088 no firewall do Windows. **Nunca** gere o `.env` de novo com `--force` com os volumes existentes: as chaves novas não abrem os dados antigos. O `--force` só vale depois do `down -v` (o "Recomeçar do zero", no passo 17, diz como).
+Para acessar o servidor de outra máquina da rede (não é preciso nesta demo): abra o `.env` no Bloco de Notas, troque só a linha `ZENY_STORAGE_PUBLIC_ENDPOINT` para o IP desta máquina (`http://<IP do Windows>:8088`), salve, rode de novo o `up -d` do passo 3 e libere a porta 8088 no firewall do Windows. **Nunca** gere o `.env` de novo com `--force` com os volumes existentes: as chaves novas não abrem os dados antigos. O `--force` só vale depois do `down -v` (o "Recomeçar do zero", no passo 23, diz como).
 
 ## 3. Carregar as imagens e subir o servidor
 
@@ -262,9 +262,9 @@ java -jar app\demo-seed.jar --server http://localhost:8088 --admin-login admin
 
   A primeira diz que o provedor falso está ligado no servidor (a credencial e o segredo fictícios nunca são impressos); a segunda, que a reserva futura do `Hóspede Demonstração Doze` ganhou o token de cartão fictício do passo 13.
 - Avisos que começam com `SLF4J` antes dessas linhas não são erro.
-- Se a linha for `provedor falso indisponível no servidor: pulado` (e o token, `pulado`), o servidor não tem o provedor falso: os passos 9 a 13 não funcionam. Veja "Erros comuns", no passo 17.
-- Rodar o seed de novo é seguro: nada é criado de novo e as linhas passam a dizer `0 criados, N já existiam` (`token de cartão de garantia: já existia`). Depois da demo, o passo 17 diz o que muda.
-- Se a saída for uma linha só, com uma mensagem de falha, veja "Erros comuns" no passo 17 antes de repetir.
+- Se a linha for `provedor falso indisponível no servidor: pulado` (e o token, `pulado`), o servidor não tem o provedor falso: os passos 9 a 18 e 21 não funcionam. Veja "Erros comuns", no passo 23.
+- Rodar o seed de novo é seguro: nada é criado de novo e as linhas passam a dizer `0 criados, N já existiam` (`token de cartão de garantia: já existia`). Depois da demo, o passo 23 diz o que muda.
+- Se a saída for uma linha só, com uma mensagem de falha, veja "Erros comuns" no passo 23 antes de repetir.
 
 **5.9. Conferir o código de saída.** Logo depois do seed:
 
@@ -316,7 +316,7 @@ Em **Login**, digite `recepcao`; em **Senha**, a senha da Recepção (item 3 da 
 - No menu lateral, exatamente estas áreas, nesta ordem: "Recepção", "Reservas", "Contas e caixa", "Hóspedes" e "Governança". Não aparece "Gestão".
 - No centro: "Selecione uma área no menu."
 
-Continue como Recepcionista até o passo 13.
+Continue como Recepcionista até o passo 18.
 
 ## 8. Abrir o turno de caixa
 
@@ -350,7 +350,7 @@ Clique no ponto `Recepção`. Em **Fundo de troco**, digite `100,00` e clique em
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao listar
 ```
 
-**Resultado esperado:** três listas (`Cobranças Pix pendentes`, `Devoluções pendentes` e `Orders do terminal pendentes`); a primeira traz o pedido de R$ 20,00. Se ela vier vazia logo depois do passo 9.2, espere cerca de 10 segundos (o pedido leva esse tempo para chegar ao mock) e rode de novo. Aprove o Pix:
+**Resultado esperado:** sete listas (`Cobranças Pix pendentes`, `Devoluções pendentes`, `Orders do terminal pendentes`, `Pré-autorizações pendentes`, `Capturas pendentes`, `Estornos pendentes` e `Liberações pendentes`); a primeira traz o pedido de R$ 20,00. Se ela vier vazia logo depois do passo 9.2, espere cerca de 10 segundos (o pedido leva esse tempo para chegar ao mock) e rode de novo. Aprove o Pix:
 
 ```powershell
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar pix
@@ -362,7 +362,7 @@ Depois da espera, o diálogo do Pix mostra "Pagamento confirmado pelo provedor; 
 
 **Resultado esperado:** na conta, a seção "Pagamentos" ganha o Pix de R$ 20,00 e o "Saldo" cai R$ 20,00. Em "Pedidos de recebimento", o pedido aparece com a "Forma:" `Pix` e a "Situação:" "Registrado na conta". Deixe a conta aberta.
 
-**Reprovação:** o Pix entra na conta antes de você aprová-lo no mock; passados 2 minutos da aprovação, nada mudou na tela (veja `Erros comuns`, no passo 17); um clique duplo em **Pedir Pix** cria dois pedidos; o "Saldo" não cai; o copia e cola, o token do provedor ou uma credencial aparecem na tela fora do campo "Copia e cola"; uma mensagem com código técnico.
+**Reprovação:** o Pix entra na conta antes de você aprová-lo no mock; passados 2 minutos da aprovação, nada mudou na tela (veja `Erros comuns`, no passo 23); um clique duplo em **Pedir Pix** cria dois pedidos; o "Saldo" não cai; o copia e cola, o token do provedor ou uma credencial aparecem na tela fora do campo "Copia e cola"; uma mensagem com código técnico.
 
 ## 10. Cartão na maquininha Smart POS (E02)
 
@@ -426,7 +426,7 @@ Em **Valor**, digite `25,00`; escolha **Crédito**. Clique em **Pedir**.
 
 **Perfil: Recepcionista, com a aprovação do Gerente.** A devolução parcial do Pix do passo 9: o app pede ao provedor, o Gerente aprova no diálogo e você decide pelo mock. A Recepcionista não devolve sozinha.
 
-**12.1. Pedir a devolução.** Na conta aberta, na seção "Pagamentos", na linha do Pix de R$ 20,00, clique em **Devolver pelo provedor**. O botão só existe no Pix que entrou pelo provedor: nas linhas dos cartões ele não aparece.
+**12.1. Pedir a devolução.** Na conta aberta, na seção "Pagamentos", na linha do Pix de R$ 20,00, clique em **Devolver pelo provedor**. O botão só existe nos pagamentos que entraram pelo provedor: o Pix e as vendas de cartão integradas (o passo 16 estorna as vendas); nos pagamentos manuais, não.
 
 **Resultado esperado:** abre o diálogo "Devolver pelo provedor", com o pagamento, "Reembolsável:" com R$ 20,00, o "Valor" já com o reembolsável e o "Motivo".
 
@@ -452,7 +452,7 @@ docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.y
 
 **Resultado esperado:** uma linha dizendo que a devolução foi recusada e o valor, R$ 3,00. **Quanto esperar:** a tela muda em até cerca de 40 segundos depois do comando. Depois da espera, o pedido aparece como "Recusada pelo provedor", o "Saldo" é o mesmo de antes do pedido e o reembolsável do Pix volta ao que era (R$ 15,00). Clique em **Fechar**, e feche a conta.
 
-**Reprovação:** a devolução é pedida sem a aprovação do Gerente; o "Saldo" sobe antes da decisão do mock; o botão aparece nas linhas dos cartões; a recusada mexe no "Saldo"; o PIN ou o motivo aparecem na tela depois de enviados, fora do diálogo aberto; uma mensagem com código técnico.
+**Reprovação:** a devolução é pedida sem a aprovação do Gerente; o "Saldo" sobe antes da decisão do mock; a recusada mexe no "Saldo"; o PIN ou o motivo aparecem na tela depois de enviados, fora do diálogo aberto; uma mensagem com código técnico.
 
 ## 13. Garantia com cartão na reserva (E05)
 
@@ -470,9 +470,181 @@ Clique em **Remover**.
 
 **Resultado esperado:** a linha passa a `VISA •••• 4242 · 12/2030 · Removido`, sem o nome do titular e sem o botão "Remover". Se o token tem data de expurgo, a linha mostra também `Expurgo em` seguido da data; isso é esperado. Clique em **Fechar**, no detalhe.
 
-**Reprovação:** a seção "Garantia com cartão" não aparece nessa reserva (veja `Erros comuns`, no passo 17); a remoção acontece sem a confirmação; depois de removido, o nome do titular continua na tela; um número de cartão completo, um token ou um código de segurança aparece; uma mensagem com código técnico.
+**Reprovação:** a seção "Garantia com cartão" não aparece nessa reserva (veja `Erros comuns`, no passo 23); a remoção acontece sem a confirmação; depois de removido, o nome do titular continua na tela; um número de cartão completo, um token ou um código de segurança aparece; uma mensagem com código técnico.
 
-## 14. Entrar como Gerente
+## 14. Caução no terminal Smart POS na conta (E10)
+
+**Perfil: Recepcionista.** A caução integrada é uma pré-autorização no cartão: o valor fica retido no cartão do hóspede, sem entrar na conta, até a recepção capturar (cobrar) ou liberar. Na maquininha Smart POS, quem confirma cada operação é o provedor, e quem decide é você, pelo mock. A seção "Cauções integradas" fica ao lado das cauções manuais, que não mudam.
+
+**14.1. Pedir e aprovar.** No menu, clique em **Recepção** e na aba **Hospedados**. Abra a conta do `Hóspede Demonstração Sete` (UH 205), como no 9.1.
+
+**Resultado esperado:** além das seções dos passos 9 a 12, a conta mostra a seção "Cauções integradas", com "Nenhuma caução integrada nesta conta." e o botão "Caução no terminal" (e "Caução TEF", porque a estação tem o terminal do passo 11.1). Anote o "Saldo".
+
+Clique em **Caução no terminal**. Em **Valor**, digite `100,00`; escolha o terminal `RECEPCAO_01`. Clique em **Pedir**.
+
+**Resultado esperado:** o diálogo mostra "Aguardando o terminal". O único campo de texto é o valor: não há campo de número de cartão, de validade nem de código de segurança. Aprove a pré-autorização no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar preautorizacao
+```
+
+**Resultado esperado:** uma linha dizendo que a pré-autorização foi aprovada e o valor, R$ 100,00. **Quanto esperar:** a tela muda em até cerca de 40 segundos depois do comando. Depois da espera, o diálogo mostra "Autorizada". Clique em **Fechar**. Na seção "Cauções integradas", a linha da caução mostra a situação "Autorizada", o valor de R$ 100,00, a validade, o cartão (só a bandeira e o final), o terminal `RECEPCAO_01` e "Valor retido no cartão até a validade; capture ou libere.", com os botões "Capturar" e "Liberar". O "Saldo" **não muda**: a caução não é pagamento.
+
+**14.2. Capturar parte.** Na linha da caução de R$ 100,00, clique em **Capturar**.
+
+**Resultado esperado:** abre o diálogo "Capturar a caução", com o "Valor a capturar" já preenchido com o valor da caução. Troque-o por `40,00` e clique em **Capturar**, no pé do diálogo. O diálogo diz que espera a captura. Aprove no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar captura
+```
+
+**Resultado esperado:** uma linha dizendo que a captura foi aprovada, com o capturado (R$ 40,00) e o liberado (R$ 60,00). **Quanto esperar:** até cerca de 40 segundos. Depois da espera, o diálogo diz "Pagamento registrado na conta.". Clique em **Fechar**. A caução passa à situação "Capturada", com "Capturado:" com R$ 40,00, "Liberado:" com R$ 60,00 e "O valor capturado entrou na conta; a sobra foi liberada.". Em "Pagamentos", entra o cartão de R$ 40,00, e o "Saldo" cai R$ 40,00.
+
+**14.3. Uma caução recusada.** Clique em **Caução no terminal** de novo. Em **Valor**, digite `50,00`; escolha `RECEPCAO_01` e clique em **Pedir**. Recuse no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar preautorizacao
+```
+
+**Resultado esperado:** uma linha dizendo que a pré-autorização foi recusada e o valor, R$ 50,00. Até cerca de 40 segundos depois, o diálogo mostra "Recusada". Clique em **Fechar**: a linha nova mostra a situação "Recusada" e "O cartão recusou a caução; peça outra se quiser.", sem "Capturar" nem "Liberar". O "Saldo" não mudou, e "Caução no terminal" continua disponível.
+
+**14.4. Liberar uma caução.** Clique em **Caução no terminal**. Em **Valor**, digite `60,00`; escolha `RECEPCAO_02` e clique em **Pedir**. Aprove com o mesmo comando do 14.1 (`aprovar preautorizacao`) e espere "Autorizada" (até cerca de 40 segundos). Clique em **Fechar**. Na linha da caução de R$ 60,00, clique em **Liberar**.
+
+**Resultado esperado:** abre o diálogo "Liberar a caução", com a pergunta se libera a caução de R$ 60,00, o aviso "O valor deixa de ficar retido no cartão." e os botões "Voltar" e "Liberar". Clique em **Liberar**. A linha mostra "Liberação sendo enviada ao terminal." ou "Liberação enviada; aguardando a confirmação do provedor.". Aprove no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar liberacao
+```
+
+**Resultado esperado:** uma linha dizendo que a liberação foi aprovada e o valor, R$ 60,00. Até cerca de 40 segundos depois, a caução passa à situação "Liberada", com "Nada foi cobrado.". O "Saldo" não mudou e nenhum pagamento novo entrou.
+
+**14.5. Duas cauções que não chegam ao provedor (para o passo 21).** O passo 21 mostra ao Gerente os pedidos ao provedor que falharam. Para isso, arme no mock duas falhas: cada comando faz a **próxima** caução Smart POS pedida ser recusada pelo provedor uma vez. Rode no segundo PowerShell, **duas vezes** (uma por caução):
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao falhar preautorizacao
+```
+
+**Resultado esperado:** cada execução responde que a falha foi armada. A falha armada não aparece no `listar`. Logo depois, na conta, peça duas cauções: **Caução no terminal**, **Valor** `10,00`, `RECEPCAO_01`, **Pedir**, **Fechar**; e de novo com **Valor** `11,00`. Não peça outra caução Smart POS entre o comando e esses dois pedidos.
+
+**Resultado esperado:** as duas linhas novas mostram a situação "Aguardando o terminal" e, em alguns segundos, "O envio ao terminal falhou; peça outra caução.". O "Saldo" não mudou. Deixe-as assim: o passo 21 volta a elas.
+
+**Reprovação:** o "Saldo" muda com a caução autorizada ou com a recusada ou a liberada; a caução fica "Autorizada" antes da ação do mock; a captura não registra o pagamento do valor capturado, ou registra o valor inteiro da caução; a liberada gera pagamento; o diálogo pede número de cartão, validade ou código de segurança; o número do cartão ou o token aparecem na tela; uma mensagem com código técnico.
+
+## 15. Caução TEF na conta (E11)
+
+**Perfil: Recepcionista.** A mesma caução, no terminal TEF da estação: o simulador do app faz o papel do terminal, e você decide por "Aprovar" ou "Recusar", sem ação do mock e sem esperar os 40 segundos. A captura e a liberação também passam pelo terminal.
+
+**15.1. Pedir e aprovar.** Na conta aberta do `Hóspede Demonstração Sete`, na seção "Cauções integradas", clique em **Caução TEF**. Em **Valor**, digite `80,00` e clique em **Pedir**.
+
+**Resultado esperado:** o diálogo "Caução TEF" mostra "Aguardando o terminal…" e, em seguida, o "Simulador do terminal TEF", com a caução de R$ 80,00 e os botões "Aprovar" e "Recusar". Clique em **Aprovar**.
+
+**Resultado esperado:** o diálogo mostra "Registrando a caução na conta…" e, logo depois, "Caução aprovada e registrada. Confirmada no terminal.". Clique em **Fechar**. A linha nova mostra a situação "Autorizada", o modo TEF e "A captura e a liberação desta caução são feitas no terminal TEF de uma estação configurada.". O "Saldo" não mudou.
+
+**15.2. Capturar no terminal.** Na linha da caução TEF de R$ 80,00, clique em **Capturar**. No diálogo "Capturar a caução", troque o "Valor a capturar" por `30,00` e clique em **Capturar**. No simulador, com a captura de R$ 30,00, clique em **Aprovar**.
+
+**Resultado esperado:** "Registrando a captura na conta…" e, logo depois, "Captura aprovada e registrada. Confirmada no terminal.". Clique em **Fechar**. A caução passa a "Capturada", com "Capturado:" com R$ 30,00; em "Pagamentos", entra o cartão de R$ 30,00 no modo `TEF`, e o "Saldo" cai R$ 30,00.
+
+**15.3. Liberar no terminal.** Clique em **Caução TEF**, digite `40,00` em **Valor**, clique em **Pedir** e **Aprovar** no simulador; clique em **Fechar**. Na linha dessa caução, clique em **Liberar**.
+
+**Resultado esperado:** o diálogo "Liberar a caução" pergunta se libera a caução de R$ 40,00 "no terminal TEF?". Clique em **Liberar** e, no simulador, em **Aprovar**. O diálogo mostra "Registrando a liberação na conta…" e "Liberação registrada. Confirmada no terminal.". Clique em **Fechar**: a caução fica "Liberada", sem pagamento novo, e o "Saldo" não muda.
+
+**Reprovação:** "Caução TEF" aparece sem o simulador do passo 6 ou sem o terminal do passo 11.1; o "Saldo" muda com a caução autorizada ou liberada; um clique duplo em **Aprovar** registra duas operações; a captura não registra o valor capturado; o diálogo pede número de cartão, validade ou código de segurança; uma mensagem com código técnico.
+
+## 16. Devolver uma venda de cartão pelo provedor (E14)
+
+**Perfil: Recepcionista, com a aprovação do Gerente.** As vendas de cartão integradas dos passos 10 e 11 são estornadas pelo provedor, sempre pelo valor inteiro. Nelas, "Devolver pelo provedor" toma o lugar do "Reembolsar" manual. Na Smart POS, o provedor confirma o estorno (você decide pelo mock); no TEF, o estorno é feito no terminal da estação, antes de um prazo.
+
+**16.1. Estorno Smart POS recusado.** Na conta aberta, na seção "Pagamentos", na linha do cartão de R$ 30,00 da maquininha (`Smart POS · RECEPCAO_01 · confirmado pelo provedor`, do passo 10.1), clique em **Devolver pelo provedor**.
+
+**Resultado esperado:** abre o diálogo "Devolver pelo provedor", com o pagamento e "Reembolsável:" com R$ 30,00. Em **Motivo**, digite `Roteiro: estorno recusado` e clique em **Pedir devolução**. Abre a "Aprovação de superior": em **Login de quem aprova**, `gerente`; em **PIN**, o item 5 da folha; em **Motivo**, `Estorno combinado`. Clique em **Aprovar**.
+
+**Resultado esperado:** o diálogo diz "Aguardando o provedor confirmar a devolução. A situação é relida a cada 5 segundos.". Recuse no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar estorno
+```
+
+**Resultado esperado:** uma linha dizendo que o estorno foi recusado e o valor, R$ 30,00. **Quanto esperar:** até cerca de 40 segundos. Depois da espera, o diálogo diz "O provedor recusou a devolução.". Clique em **Fechar**. Em "Pedidos de devolução", o pedido aparece "Recusada pelo provedor", e o "Saldo" é o mesmo de antes.
+
+**16.2. Estorno Smart POS aprovado.** Na mesma linha, clique em **Devolver pelo provedor** de novo, com o **Motivo** `Roteiro: estorno aprovado`, e aprove com o `gerente`, como no 16.1. Aprove no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar estorno
+```
+
+**Resultado esperado:** uma linha dizendo que o estorno foi aprovado e o valor, R$ 30,00. Até cerca de 40 segundos depois, o diálogo diz "Devolução registrada na conta.". Clique em **Fechar**: o pedido aparece "Devolvida" e o "Saldo" sobe R$ 30,00.
+
+**16.3. Estorno no terminal TEF.** Na linha do cartão TEF de R$ 25,00 (do passo 11.2), clique em **Devolver pelo provedor**. Em **Motivo**, digite `Roteiro: estorno TEF`, clique em **Pedir devolução** e aprove com o `gerente`, como no 16.1.
+
+**Resultado esperado:** o diálogo mostra "Prazo do estorno no terminal:" com a data e a hora e, em seguida, o "Simulador do terminal TEF" com o estorno de R$ 25,00. Clique em **Aprovar**. O diálogo mostra "Estorno aprovado e registrado. Confirmado no terminal." e, depois, "Devolução registrada na conta.". Clique em **Fechar**: o "Saldo" sobe R$ 25,00. Feche a conta.
+
+**Reprovação:** "Reembolsar" aparece numa venda de cartão integrada; o estorno é pedido sem a aprovação do Gerente; o "Saldo" sobe antes da decisão do mock ou do simulador; o recusado mexe no "Saldo"; o diálogo deixa escolher outro valor que não o inteiro da venda; o NSU, a autorização ou o PIN aparecem na tela; uma mensagem com código técnico.
+
+## 17. Caução no terminal no check-in e no walk-in (E12)
+
+**Perfil: Recepcionista.** No check-in e no walk-in, a caução por cartão no terminal pode ser pedida junto com a entrada, no lugar da caução manual. Sem terminal, o diálogo fica igual ao de antes.
+
+**17.1. Check-in com caução Smart POS.** Na Recepção, na aba **Chegadas**, clique na linha do `Hóspede Demonstração Três` (tipo Luxo, "Confirmada", sem UH) e, no detalhe, em **Fazer check-in**.
+
+**Resultado esperado:** o diálogo "Check-in", com as seções "UH", "Early check-in" e "Hóspede principal" e, no fim, o bloco "Caução no terminal", com a caixa "Caução no terminal" desmarcada.
+
+Clique em **Alocar** numa UH marcada "Pronta" (num servidor recém-criado, a 208). Se o early check-in aparecer, deixe "Cobrar early check-in" desmarcado. Marque a caixa **Caução no terminal**: aparecem a escolha "Smart POS" ou "TEF", os terminais e o "Valor da caução". Escolha **Smart POS** e o terminal `RECEPCAO_01`; em **Valor da caução**, digite `200,00`. Clique em **Fazer check-in**, no pé do diálogo.
+
+**Resultado esperado:** o diálogo mostra "Check-in feito na UH" seguido da UH escolhida (num servidor recém-criado, 208) e, embaixo, "Caução no terminal" com a situação "Aguardando o terminal". Aprove no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar preautorizacao
+```
+
+**Resultado esperado:** uma linha dizendo que a pré-autorização foi aprovada e o valor, R$ 200,00. **Quanto esperar:** até cerca de 40 segundos depois do comando, a situação no diálogo passa a "Autorizada". Clique em **Fechar**. A reserva fica "Hospedada", e a conta dela (botão **Conta**, no detalhe) mostra a caução em "Cauções integradas", "Autorizada".
+
+**17.2. Walk-in com caução TEF.** Na Recepção, clique em **Walk-in**. Em **Saída (dd/mm/aaaa)**, digite a data operacional mais 2 dias e clique em **Cotar**. Clique em **Escolher** na oferta Standard e, na seção "UH", em **Escolher** na primeira UH. Em "Hóspede principal", clique em **Escolher hóspede**, busque `Doze` em **Nome**, clique em **Buscar** e em **Escolher**. Marque **Caução no terminal**, escolha **TEF** e digite `150,00` em **Valor da caução**. Clique em **Concluir walk-in**.
+
+**Resultado esperado:** o diálogo mostra "Walk-in concluído: reserva" com o código, a UH, o período e o total e, embaixo, "Caução no terminal" com o "Simulador do terminal TEF" e a caução de R$ 150,00. Clique em **Aprovar**. Aparece "Caução aprovada e registrada. Confirmada no terminal.". Clique em **Fechar**: a reserva nova aparece "Hospedada" e a conta dela mostra a caução TEF "Autorizada".
+
+**Reprovação:** o bloco "Caução no terminal" falta no check-in ou no walk-in com os terminais da demo; o check-in é feito sem a caução pedida, ou a caução fica "Autorizada" antes da ação do mock; um check-in recusado deixa a reserva "Hospedada"; o diálogo ganha outro campo de texto além do valor; uma mensagem com código técnico.
+
+## 18. Acerto da caução antes do check-out (E13)
+
+**Perfil: Recepcionista.** Com caução integrada na conta, o check-out passa antes pelo acerto: o servidor captura o que o hóspede deve e libera o resto. Sem caução integrada nem Pix integrado, o check-out fica igual ao de antes.
+
+**18.1. A caução do hóspede que sai hoje.** Na aba **Saídas**, clique na linha do `Hóspede Demonstração Dez` (UH 105) e, no detalhe, em **Conta**. Em "Cauções integradas", clique em **Caução no terminal**; em **Valor**, digite `2000,00`; escolha `RECEPCAO_02` e clique em **Pedir**. Aprove no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar preautorizacao
+```
+
+**Resultado esperado:** até cerca de 40 segundos depois, o diálogo mostra "Autorizada". Clique em **Fechar** e feche a conta. Anote o "Saldo" da conta: é menor que a caução.
+
+**18.2. Acertar a caução.** No detalhe do `Hóspede Demonstração Dez`, clique em **Check-out**.
+
+**Resultado esperado:** o diálogo "Check-out" mostra a seção "Acerto da caução", com "Acerte a caução antes de concluir." e o botão "Acertar a caução"; "Concluir check-out" ainda não conclui. Clique em **Acertar a caução**.
+
+**Resultado esperado:** a seção mostra uma linha da captura Smart POS, com o valor do saldo da conta e "captura enviada; aguardando a confirmação.", e uma da liberação do resto ("liberação pedida; aguardando a confirmação."), e "Aguarde a confirmação das capturas e das liberações antes de concluir.". Liste o que espera decisão no segundo PowerShell:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao listar
+```
+
+**Resultado esperado:** a captura aparece em `Capturas pendentes` e a liberação, em `Liberações pendentes`. Aprove as duas:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar captura
+```
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar liberacao
+```
+
+**Resultado esperado:** cada comando diz o que aprovou. **Quanto esperar:** até cerca de 40 segundos depois do último comando, a linha da captura passa a "capturada e registrada na conta.", e o saldo devido fica zero. Se o `aprovar liberacao` disser que não achou o pedido, espere cerca de 10 segundos e rode o `listar` e o comando de novo.
+
+**18.3. Concluir.** Clique em **Concluir check-out**.
+
+**Resultado esperado:** o diálogo mostra "Check-out concluído.". Clique em **Fechar**: a reserva sai da aba **Hospedados**.
+
+**Reprovação:** o check-out conclui sem o acerto, com a caução ainda "Autorizada"; o acerto captura mais que o saldo; o check-out conclui com a captura ou a liberação ainda aguardando; o pagamento entra em dobro; uma mensagem com código técnico.
+
+## 19. Entrar como Gerente
 
 Clique em **Sair**, no topo. A tela volta ao login. Em **Login**, digite `gerente`; em **Senha**, a senha do Gerente (item 2 da folha). Clique em **Entrar**.
 
@@ -481,7 +653,7 @@ Clique em **Sair**, no topo. A tela volta ao login. Em **Login**, digite `gerent
 - No topo: `Pousada Zeny Demonstração`, a mesma data operacional, o usuário `Gerente da Demo` e "Sair".
 - No menu lateral, as mesmas cinco áreas da Recepcionista e, por último, "Gestão". A diferença para a Recepcionista é a área "Gestão", que só o Gerente vê.
 
-## 15. Expurgo dos dados sensíveis (E07)
+## 20. Expurgo dos dados sensíveis (E07)
 
 **Perfil: Gerente.** O servidor da demo sobe o expurgo em simulação: ele só conta o que seria apagado, sem apagar nada. O Gerente lê a simulação na "Gestão".
 
@@ -502,13 +674,39 @@ Cada leitura grava uma entrada na trilha de auditoria. O Gerente da demo não te
 
 **Reprovação:** a seção não aparece para o Gerente da demo; o modo aparece como "Expurgo — o job apaga os dados vencidos" (a demo sobe em simulação); algum botão apaga dados; o quadro mostra nomes de campos técnicos, o modo cru em inglês ou uma mensagem com código técnico; a Recepcionista (passo 7) vê a "Gestão".
 
-## 16. Sair
+## 21. Pré-autorizações na Gestão (E15)
+
+**Perfil: Gerente.** Quem acompanha a integração com o provedor vê os pedidos ao provedor das cauções no terminal (o início da pré-autorização e o cancelamento dela) e trata à mão o que falhou. Os dois pedidos que falharam são os das cauções do passo 14.5.
+
+No menu, clique em **Gestão** e, entre as seções, em **Pagamentos**. Clique na aba **Pré-autorizações**.
+
+**Resultado esperado:** a lista dos pedidos ao provedor das pré-autorizações, com o filtro de situação ("Todos") e o botão "Atualizar". Entre as linhas, as duas "Pré-autorização no terminal" das cauções de R$ 10,00 e R$ 11,00 aparecem "Falhou", cada uma com as tentativas e a última falha, e com os botões "Reenviar" e "Encerrar". As linhas que deram certo não têm botão. A aba "Pedidos ao provedor" continua com os pedidos do Pix e das vendas, como antes.
+
+**21.1. Reenviar.** Numa das duas linhas "Falhou", clique em **Reenviar**.
+
+**Resultado esperado:** a linha passa a "Pendente" (ou já "Enviado", se a lista for relida depois do envio), sem os botões. O pedido sai de novo e agora é aceito: a caução volta a esperar o terminal.
+
+**21.2. Encerrar.** Na outra linha "Falhou", clique em **Encerrar**.
+
+**Resultado esperado:** abre a confirmação "Encerrar", com "O pedido não será mais enviado ao provedor.". Clique em **Encerrar**. A linha passa a "Encerrado", sem os botões. A caução dela fica aguardando até vencer.
+
+**21.3. Arrumar a caução reenviada.** A caução reenviada no 21.1 chegou ao mock e espera decisão. Recuse-a no segundo PowerShell, para não deixar valor retido:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar preautorizacao
+```
+
+**Resultado esperado:** uma linha dizendo que a pré-autorização foi recusada e o valor. Se o comando disser que não achou o pedido, espere cerca de 10 segundos e rode de novo.
+
+**Reprovação:** a aba "Pré-autorizações" não aparece para o Gerente; as duas cauções do passo 14.5 não aparecem "Falhou"; "Reenviar" ou "Encerrar" aparecem numa linha que não falhou; o encerramento acontece sem a confirmação; a tela mostra o identificador da order, a referência enviada ao provedor ou uma mensagem com código técnico.
+
+## 22. Sair
 
 Clique em **Sair**, no topo.
 
-**Resultado esperado:** a tela volta a "Entrar no Zeny Hotel Manager", com o servidor `http://localhost:8088` já preenchido e a senha em branco. Feche a janela do app: o primeiro PowerShell volta ao prompt. A demo terminou; o passo 17 diz como parar o servidor, como recomeçar e o que o seed faz se rodar de novo depois da demo.
+**Resultado esperado:** a tela volta a "Entrar no Zeny Hotel Manager", com o servidor `http://localhost:8088` já preenchido e a senha em branco. Feche a janela do app: o primeiro PowerShell volta ao prompt. A demo terminou; o passo 23 diz como parar o servidor, como recomeçar e o que o seed faz se rodar de novo depois da demo.
 
-## 17. No fim
+## 23. No fim
 
 Os comandos deste passo rodam no PowerShell, na pasta `C:\zeny-demo` (`Set-Location C:\zeny-demo`, se abrir um novo).
 
@@ -520,7 +718,7 @@ Para o servidor e mantém os dados da demo nos volumes:
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env down
 ```
 
-**Resultado esperado:** linhas `Container zeny-front-…  Removed` e `Network zeny-front_default  Removed`, sem nenhuma linha `Volume`. Para voltar depois, rode o `up -d --pull never` e o `curl.exe` do passo 3 (as imagens continuam carregadas) e siga do passo 6; as senhas são as da folha. **O mock guarda tudo na memória:** parar o servidor com `down` e subi-lo de novo faz o mock esquecer os pedidos que esperavam decisão, e o servidor passa a recusar a devolução pendente e a deixar o Pix e a order do terminal sem decisão possível. Ao voltar, o passo 7 pode ser repetido; os passos 8 a 15 rodam uma vez por servidor: para repeti-los, ou se você parou no meio deles, faça o "Recomeçar do zero", abaixo.
+**Resultado esperado:** linhas `Container zeny-front-…  Removed` e `Network zeny-front_default  Removed`, sem nenhuma linha `Volume`. Para voltar depois, rode o `up -d --pull never` e o `curl.exe` do passo 3 (as imagens continuam carregadas) e siga do passo 6; as senhas são as da folha. **O mock guarda tudo na memória:** parar o servidor com `down` e subi-lo de novo faz o mock esquecer os pedidos que esperavam decisão, e o servidor passa a recusar a devolução pendente e a deixar o Pix e a order do terminal sem decisão possível. Ao voltar, o passo 7 pode ser repetido; os passos 8 a 21 rodam uma vez por servidor: para repeti-los, ou se você parou no meio deles, faça o "Recomeçar do zero", abaixo.
 
 ### Recomeçar do zero
 
@@ -538,7 +736,7 @@ Depois, siga do passo 3 em diante, na mesma pasta e com o mesmo `.env` (não rod
 
 Rodar o seed de novo é seguro também depois da demo. Rode o passo 5 de novo, num PowerShell na pasta `C:\zeny-demo`, como em "Esqueci uma senha", abaixo: na janela "Senha atual do administrador" (5.1), a senha atual do administrador, que é o item 1 da folha; **pule** o 5.2; nas outras janelas e no PIN, os valores da folha.
 
-**Resultado esperado:** o seed **não desfaz** o que a demo fez: o turno do passo 8, o Pix, os cartões da maquininha e do TEF e as devoluções dos passos 9 a 12 continuam na conta do `Hóspede Demonstração Sete`, com o mesmo "Saldo", e o que o Gerente leu no passo 15 não muda. A saída traz `0 criados, N já existiam` nas linhas de sempre, mais `FAKE_PSP ligado (homologação)`. Há uma exceção: `token de cartão de garantia: criado`. A reserva do `Hóspede Demonstração Doze` ficou sem token ativo depois da remoção do passo 13, e o seed registra outro token fictício nela (o passo 13 pode ser repetido; se você não removeu o token, a linha diz `já existia`).
+**Resultado esperado:** o seed **não desfaz** o que a demo fez: o turno do passo 8, o Pix, os cartões da maquininha e do TEF e as devoluções dos passos 9 a 12 continuam na conta do `Hóspede Demonstração Sete`, com o mesmo "Saldo", junto com as cauções e os estornos dos passos 14 a 16; o check-in, o walk-in e o check-out dos passos 17 e 18 continuam como ficaram; e o que o Gerente leu e tratou nos passos 20 e 21 não muda. A saída traz `0 criados, N já existiam` nas linhas de sempre, mais `FAKE_PSP ligado (homologação)`. Há uma exceção: `token de cartão de garantia: criado`. A reserva do `Hóspede Demonstração Doze` ficou sem token ativo depois da remoção do passo 13, e o seed registra outro token fictício nela (o passo 13 pode ser repetido; se você não removeu o token, a linha diz `já existia`).
 
 ### O que a demo deixa na máquina
 
@@ -569,7 +767,7 @@ Nas janelas dos usuários e no PIN, use os valores da folha, com o novo no lugar
 | No seed: `Valor inválido em --…: a senha deve ter de 12 a 128 caracteres.` (ou o PIN, de 4 a 8 dígitos) | Um valor da folha não segue a regra. | Ajuste o valor na folha, rode de novo a linha dele e depois o 5.8. |
 | No seed: `Login ou senha do administrador recusados.` | A "Senha atual do administrador" (5.1) está errada: na primeira vez é a do `.env` (passo 4); depois, o item 1 da folha. | Confira com calma antes de repetir o 5.1 e o 5.8: cada execução com a senha atual do admin errada gasta até duas tentativas, e o servidor bloqueia a conta a partir da 5ª falha seguida. Sem a senha, "Recomeçar do zero". |
 | No seed: `A conta do administrador está bloqueada por tentativas; espere e tente de novo.` | Senhas erradas seguidas. | Espere alguns minutos (o bloqueio vai de 1 minuto até 1 hora) e repita com a senha certa, ou "Recomeçar do zero". |
-| No seed: `provedor falso indisponível no servidor: pulado` | O servidor não tem o provedor falso (o servidor subiu sem o `compose.override.yaml` do pacote, ou é outro servidor). | Os passos 9 a 13 não funcionam sem ele: faça o "Recomeçar do zero" com os arquivos do pacote. |
+| No seed: `provedor falso indisponível no servidor: pulado` | O servidor não tem o provedor falso (o servidor subiu sem o `compose.override.yaml` do pacote, ou é outro servidor). | Os passos 9 a 18 e 21 não funcionam sem ele: faça o "Recomeçar do zero" com os arquivos do pacote. |
 | No app, o login recusa a senha | A senha não é a da folha para aquele login. | Confira o item da folha; erros seguidos bloqueiam o usuário. Se esqueceu, veja "Esqueci uma senha". |
 | No app, ao aprovar: `A conta do aprovador está bloqueada. Aguarde e tente de novo.` | O PIN do `gerente` foi errado 3 vezes seguidas. | Espere alguns minutos (o bloqueio vai de 1 minuto até 1 hora) e aprove com o PIN da folha. |
 | O comando do mock diz que não achou o pedido, logo depois de pedi-lo no app | O pedido da cobrança leva até cerca de 10 segundos para chegar ao mock. | Espere um pouco e rode o `listar` e o comando de novo. |
@@ -578,8 +776,13 @@ Nas janelas dos usuários e no PIN, use os valores da folha, com o novo no lugar
 | Não aparece "Pedir Pix" na conta | A conta não está aberta, ou o perfil não tem a permissão de receber pagamentos. | Abra a conta da hospedagem certa (passo 9) e entre como Recepcionista (passo 7). Sem o turno de caixa (passo 8), o pedido é recusado com mensagem. |
 | Não aparece "Cartão no terminal" na conta | O servidor não devolveu nenhum terminal na lista (o seed pulou o provedor falso, a linha do seed acima, ou o servidor subiu sem o `compose.override.yaml` do pacote). | Faça o "Recomeçar do zero" com os arquivos do pacote. |
 | Não aparece "Cartão TEF" | O app abriu sem `"-Dzeny.tef.simulator=true"`, ou a estação não tem o terminal do passo 11.1. | Feche o app, abra com o comando do passo 6 e configure o terminal no passo 11.1. |
-| Não aparece "Devolver pelo provedor" | O pagamento não é o Pix do passo 9 (o botão só existe no Pix que entrou pelo provedor), ou a conta é outra. | Use a linha do Pix de R$ 20,00 da conta do `Hóspede Demonstração Sete`. |
+| Não aparece "Devolver pelo provedor" | O pagamento não entrou pelo provedor (o botão só existe no Pix do passo 9 e nas vendas de cartão dos passos 10 e 11), ou a conta é outra. | Use as linhas do Pix de R$ 20,00 e dos cartões da conta do `Hóspede Demonstração Sete`. |
+| Não aparece "Caução no terminal" na conta ou no check-in | O servidor não devolveu nenhum terminal na lista (o seed pulou o provedor falso) ou o perfil não tem a permissão de receber pagamentos. | Entre como Recepcionista (passo 7); sem terminal, faça o "Recomeçar do zero" com os arquivos do pacote. |
+| Não aparece "Caução TEF" | O app abriu sem `"-Dzeny.tef.simulator=true"`, ou a estação não tem o terminal do passo 11.1. | Feche o app, abra com o comando do passo 6 e configure o terminal no passo 11.1. |
+| A caução Smart POS fica "Aguardando o terminal" com "O envio ao terminal falhou; peça outra caução." fora do 14.5 | Uma falha armada pelo `falhar preautorizacao` sobrou e pegou esta caução (cada comando arma uma falha para a próxima caução Smart POS). | Peça outra caução. No passo 21, o pedido dela aparece "Falhou" junto com os do 14.5. |
+| A aba "Pré-autorizações" não mostra nenhum "Falhou" | As falhas não foram armadas antes dos dois pedidos do 14.5, ou outra caução as consumiu. | Como Recepcionista, arme a falha e peça uma caução de novo, como no 14.5; depois volte ao passo 21. |
+| O check-out não conclui depois de "Acertar a caução" | A captura ou a liberação ainda esperam a decisão do mock (aparece "Aguarde a confirmação das capturas e das liberações antes de concluir."). | Rode o `listar` e aprove o que estiver em `Capturas pendentes` e `Liberações pendentes`; espere até cerca de 40 segundos. |
 | Não aparece "Garantia com cartão" na reserva | A reserva não é a "Confirmada" de tipo Standard com a chegada na data operacional mais 14 dias (a demo recriada na véspera tem outras datas), o seed pulou o token (a linha do provedor acima) ou o token já foi removido. | Confira a reserva; sem o token, rode o seed de novo (ele registra outro) ou faça o "Recomeçar do zero". |
-| Não aparece "Expurgo de dados sensíveis" na "Gestão" | O usuário não é o Gerente da demo, ou o perfil dele não tem a permissão da simulação. | Entre como `gerente` (passo 14). |
+| Não aparece "Expurgo de dados sensíveis" na "Gestão" | O usuário não é o Gerente da demo, ou o perfil dele não tem a permissão da simulação. | Entre como `gerente` (passo 19). |
 
-**Atualização do hotel.** O que conferir e conceder para levar esta leva ao hotel em produção (condições, permissões, o que muda sem e com fornecedor) está no documento `docs/implantacao/atualizacao-m8`, no repositório do front (ele não vai no pacote da demonstração). A decisão e a implantação ficam com o usuário.
+**Atualização do hotel.** O que conferir e conceder para levar as levas ao hotel em produção (condições, permissões, o que muda sem e com fornecedor) está no documento `docs/implantacao/atualizacao-m8`, no repositório do front (ele não vai no pacote da demonstração). A decisão e a implantação ficam com o usuário.
