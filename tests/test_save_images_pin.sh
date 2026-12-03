@@ -6,6 +6,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tests/lib/assert.sh"
 source "$ROOT/tests/lib/fixtures.sh"
 
+# A M8 E08 acrescentou o roteiro-m8.md ao pacote (o package.sh o exige); o fixtures.sh é congelado, então o roteiro
+# falso da M8 entra aqui, depois do make_fake_jars.
+make_fake_jars_m8() {
+  make_fake_jars "$1" && printf '# Roteiro falso da M8\n\nTexto de teste.\n' >"$1/docs/demo/roteiro-m8.md"
+}
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -68,7 +74,7 @@ make_fake_front "$front"
 write_fake_pin "$front" "$srv" "$commit"
 _fgit "$front" add -A >/dev/null
 _fgit "$front" commit -q --allow-empty -m "pin"
-make_fake_jars "$front"
+make_fake_jars_m8 "$front"
 
 # --- save-images: só os serviços que sobem ---
 : >"$dlog"

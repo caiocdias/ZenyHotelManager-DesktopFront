@@ -4,6 +4,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tests/lib/assert.sh"
 source "$ROOT/tests/lib/fixtures.sh"
 
+# A M8 E08 acrescentou o roteiro-m8.md ao pacote (o package.sh o exige); o fixtures.sh é congelado, então o roteiro
+# falso da M8 entra aqui, depois do make_fake_jars.
+make_fake_jars_m8() {
+  make_fake_jars "$1" && printf '# Roteiro falso da M8\n\nTexto de teste.\n' >"$1/docs/demo/roteiro-m8.md"
+}
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -21,7 +27,7 @@ make_fake_front "$front"
 write_fake_pin "$front" "$srv" "$FAKE_C1"
 _fgit "$front" add -A >/dev/null
 _fgit "$front" commit -q --allow-empty -m "pin"
-make_fake_jars "$front"
+make_fake_jars_m8 "$front"
 
 # Segredos de máquina que jamais podem entrar no pacote.
 mkdir -p "$front/.server"
@@ -107,7 +113,7 @@ jar_front() {
   write_fake_pin "$1" "$srv" "$FAKE_C1"
   _fgit "$1" add -A >/dev/null
   _fgit "$1" commit -q --allow-empty -m pin
-  make_fake_jars "$1"
+  make_fake_jars_m8 "$1"
 }
 
 assert_eq "1" "$(same_file "$front/app/build/libs/zeny-desktop.jar" "$pkg/app/zeny-desktop.jar")" "app/zeny-desktop.jar igual ao do checkout"
@@ -161,7 +167,7 @@ falha_preserva() {
   assert_contains "$ASSERT_OUT" "$2" "$1: mensagem cita $2"
   assert_file "$fa/build/demo-package/marcador.txt" "$1: pacote anterior intacto"
   rm -rf -- "$app_jar" "$seed_jar" "$roteiro" "$roteiro2" "$roteiro3"
-  make_fake_jars "$fa"
+  make_fake_jars_m8 "$fa"
 }
 # troca ARQUIVO TIPO : substitui ARQUIVO por ausente, symlink (para um ZIP válido), vazio, não-ZIP, diretório
 # ou arquivo sem permissão de leitura.
@@ -272,7 +278,7 @@ fw="$tmp/front-wt"
 jar_front "$fw"
 _fgit "$fw" worktree add -q "$tmp/front-wt-arvore" -b wt >/dev/null 2>&1
 wt="$tmp/front-wt-arvore"
-make_fake_jars "$wt"
+make_fake_jars_m8 "$wt"
 printf '# Roteiro do worktree\n' >"$wt/docs/demo/roteiro-m1.md"
 printf '# Roteiro do M2 do worktree\n' >"$wt/docs/demo/roteiro-m2.md"
 printf '# Roteiro do M3 do worktree\n' >"$wt/docs/demo/roteiro-m3.md"
@@ -354,7 +360,7 @@ make_fake_front "$fg"
 write_fake_pin "$fg" "$srvg" "$cg"
 _fgit "$fg" add -A >/dev/null
 _fgit "$fg" commit -q --allow-empty -m "pin"
-make_fake_jars "$fg"
+make_fake_jars_m8 "$fg"
 
 : >"$dlog"
 assert_exit 0 "save-images com docker/gate no servidor" -- \
