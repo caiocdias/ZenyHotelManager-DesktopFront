@@ -235,10 +235,13 @@ fun FolioPanel(
                             state::openCardAuthorizationRequest.takeIf {
                                 state.canRequestCardAuthorization
                             },
-                        canCapture = state::canCaptureCardAuthorization,
-                        canRelease = state::canReleaseCardAuthorization,
-                        onCapture = state::openCardAuthorizationCapture,
-                        onRelease = state::releaseCardAuthorization,
+                        rowActions =
+                            CardAuthorizationRowActions(
+                                state::canCaptureCardAuthorization,
+                                state::canReleaseCardAuthorization,
+                                state::openCardAuthorizationCapture,
+                                state::releaseCardAuthorization,
+                            ),
                     )
                 }
                 state.receiptRequests?.let { ReceiptRequestSection(it) }

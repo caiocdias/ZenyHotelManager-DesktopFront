@@ -59,7 +59,7 @@ class CardAuthorizationCaptureState(
     private val openShift: (() -> Unit)?,
     private val onCaptured: () -> Unit,
     private val onRecorded: () -> Unit,
-    private val onRefused: () -> Unit,
+    onRefused: () -> Unit,
     onFolioClosed: () -> Unit,
 ) : FolioWriteForm {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])

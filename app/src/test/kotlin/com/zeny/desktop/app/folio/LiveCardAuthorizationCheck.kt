@@ -14,7 +14,6 @@ import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.FolioOwnerDto
 import com.zeny.desktop.sdk.model.FolioResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -190,7 +189,7 @@ class LiveCardAuthorizationCheck {
     ) {
         assertEquals("DECLINED", declined.status)
         assertEquals("Recusada", CardAuthorizationText.situation(declined))
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         try {
             val wiring =
                 FolioWiring(

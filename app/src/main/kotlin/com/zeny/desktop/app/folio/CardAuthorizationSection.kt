@@ -19,21 +19,31 @@ import com.zeny.desktop.core.facade.CardAuthorization
 
 private const val DASH = "—"
 
+/** O que a linha da caução pode fazer: onde "Capturar" e "Liberar" valem e o que cada um chama com o id. */
+internal class CardAuthorizationRowActions(
+    val canCapture: (CardAuthorization) -> Boolean,
+    val canRelease: (CardAuthorization) -> Boolean,
+    val onCapture: (String) -> Unit,
+    val onRelease: (String) -> Unit,
+) {
+    companion object {
+        /** Sem ação nenhuma na linha. */
+        val NONE = CardAuthorizationRowActions({ false }, { false }, {}, {})
+    }
+}
+
 /**
  * A seção "Cauções integradas" do painel da conta: só aparece com caução na lista ou com a ação de pedir disponível.
  * Cada linha mostra modo, situação, valor, capturado, liberado, validade, bandeira e 4 últimos, terminal e o que
  * fazer (no Smart POS, o envio ao terminal, a conciliação e a liberação). Nunca NSU nem código de autorização.
  * [onRequest] é o "Caução no terminal"; sem ele (ação indisponível), o botão não aparece. "Capturar" e "Liberar"
- * aparecem na linha onde [canCapture] e [canRelease] dizem que valem, e chamam [onCapture] e [onRelease] com o id.
+ * aparecem na linha onde [rowActions] diz que valem, e chamam os avisos dele com o id da caução.
  */
 @Composable
 internal fun CardAuthorizationSection(
     state: CardAuthorizationsState,
     onRequest: (() -> Unit)?,
-    canCapture: (CardAuthorization) -> Boolean = { false },
-    canRelease: (CardAuthorization) -> Boolean = { false },
-    onCapture: (String) -> Unit = {},
-    onRelease: (String) -> Unit = {},
+    rowActions: CardAuthorizationRowActions = CardAuthorizationRowActions.NONE,
 ) {
     if (!state.visible) return
     Text(
@@ -61,8 +71,8 @@ internal fun CardAuthorizationSection(
                 index,
                 item,
                 state.validUntil(item),
-                onCapture = { onCapture(item.id) }.takeIf { canCapture(item) },
-                onRelease = { onRelease(item.id) }.takeIf { canRelease(item) },
+                onCapture = { rowActions.onCapture(item.id) }.takeIf { rowActions.canCapture(item) },
+                onRelease = { rowActions.onRelease(item.id) }.takeIf { rowActions.canRelease(item) },
             )
         }
     }

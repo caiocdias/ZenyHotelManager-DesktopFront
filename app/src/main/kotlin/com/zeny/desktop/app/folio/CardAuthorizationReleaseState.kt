@@ -16,7 +16,7 @@ class CardAuthorizationReleaseState(
     private val folioId: String,
     private val authorization: CardAuthorization,
     private val onReleased: (CardAuthorization) -> Unit,
-    private val onRefused: () -> Unit,
+    onRefused: () -> Unit,
 ) : FolioWriteForm {
     private val write =
         FolioWrite(scope, CardText.UNCONFIRMED, CardText.SERVER_UNCONFIRMED, openShift = null) { onRefused() }
