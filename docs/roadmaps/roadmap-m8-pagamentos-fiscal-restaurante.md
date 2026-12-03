@@ -254,7 +254,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E12 | Caução integrada por cartão no check-in e no walk-in | #concluida | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #concluida | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
 | E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #concluida | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
-| E15 | Pedidos ao provedor das pré-autorizações | #em-andamento | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
+| E15 | Pedidos ao provedor das pré-autorizações | #concluida | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
 
 **Fechamento da leva da rodada 7**
 
@@ -1397,7 +1397,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E15 — Pedidos ao provedor das pré-autorizações — #em-andamento
+## E15 — Pedidos ao provedor das pré-autorizações — #concluida
 
 **Objetivo:** na Gestão, quem tem `payments.integration.manage` vê os pedidos ao provedor de cartão das pré-autorizações (o início da order e o cancelamento dela), com a situação, as tentativas e a última falha, e reenvia ou encerra à mão um pedido `FAILED`, como já faz com os pedidos ao provedor da M7 E14.
 
@@ -1446,11 +1446,17 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   6. `LiveAuthorizationProviderRequestsCheck` (`ZENY_LIVE_AUTH_REQUESTS=1`, declarado no `app/build.gradle.kts`): arma a falha duas vezes, pede duas cauções Smart POS, espera os dois `START_TERMINAL_AUTHORIZATION` `FAILED`; Reenviar → `PENDING`, Encerrar o outro → `DISMISSED`; a repetição do encerramento dá a recusa em pt-BR.
   7. Docs: `docs/modules/app.md` (aba), `docs/modules/core.md` (fachada).
   - Riscos: o `400` do mock pegar a order de outra demo em curso (mitigado: uso único, só order manual); a pré-autorização falha seguir `PENDING` até vencer (fica na demo; registrar).
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Commits** (`1dfeb993..b362002e`): fachada (`7eab882d`), aba "Pré-autorizações" (`17fce46d`), ação `falhar preautorizacao` do mock (`fdaaa785`), `LiveAuthorizationProviderRequestsCheck` (`a75f2ddc`), doc do `app` (`b2903192`), detekt do teste ao vivo (`b362002e`).
+- **Revisão final** (`dev:revisor`): aprovado com notas, 0 Críticos, 0 Importantes, 3 Menores registrados sem correção: (1) ao vivo, "Reenviar" e "Encerrar" com sucesso chamam a fonte direto, e só a recusa passa pelo estado; a escolha da fila no estado é provada por `PaymentAuthorizationRequestsStateTest`. (2) A falha armada no mock não aparece no `listar` nem se desarma; ela é consumida na próxima caução Smart POS. (3) A verificação ao vivo deixa duas cauções na última conta de reserva, e a `PENDING` abre o acerto no check-out até vencer: recrie o `zeny-front` antes do roteiro, como já diz a nota da E08. `checa_testes.py`: limpo.
+- **Critérios verificados:**
+  - [x] Ao vivo, contra o `zeny-front` (servidor `28e69a9fb17e`): `LiveAuthorizationProviderRequestsCheck` com 1 teste, 0 pulados e 0 falhas, em 7,2 s. Os dois `START_TERMINAL_AUTHORIZATION` ficam `FAILED` (`VALIDATION`), "Reenviar" leva um a `PENDING` e "Encerrar" leva o outro a `DISMISSED`. Encerrar de novo dá a recusa em pt-BR.
+  - [x] A aba só aparece com `payments.integration.manage`, e a aba antiga chama só a fila de pagamentos (`ManagementAreaPaymentsTest`).
+  - [x] Cursor e filtro: `PaymentAuthorizationRequestsStateTest` e `PaymentProvidersFacadeTest`.
+  - [x] Ações só em `FAILED` e recusas `…_INVALID_TRANSITION`/`…_NOT_FOUND` em pt-BR: `PaymentAuthorizationRequestsStateTest`.
+  - [x] Gate verde em `b362002e`. A primeira rodada caiu no `detektTest` do teste ao vivo e foi corrigida. Na segunda, `./gradlew build` passou em 8 min 58 s, mas o limite de 10 min da ferramenta cortou o `tests/run.sh`. Os 22 arquivos restantes rodaram à parte: 0 falhas.
+- **Decisões para o usuário:** nenhuma nova. A aba reaproveita a tela das intenções, e o `authorizationId` não é mostrado, como diz a nota do plano.
+- **Dívida:** nenhuma Importante. Os Menores 2 e 3 podem entrar na E16 (roteiro: recriar a demo; `listar` mostrar a falha armada).
+- **Notas para a próxima etapa:** a verificação ao vivo leu a senha do administrador da `ZENY_ADMIN_PASSWORD` de `.server/zeny-front.env`, num subshell; `.server/live-secrets.env` segue desalinhado (nota da E08). A E16 já pode começar: E12 a E15 estão concluídas, e a E08, "Aguardando o Windows", conta como concluída pela regra 7.
 
 ---
 
