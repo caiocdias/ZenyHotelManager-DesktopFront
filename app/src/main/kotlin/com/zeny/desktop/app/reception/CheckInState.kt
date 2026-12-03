@@ -9,12 +9,14 @@ import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.CheckInGuest
 import com.zeny.desktop.core.facade.CheckInInput
+import com.zeny.desktop.core.facade.StayDepositInput
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.core.types.parseApiInstant
 import com.zeny.desktop.sdk.model.CheckInResponse
 import com.zeny.desktop.sdk.model.EarlyLateQuoteResponse
+import com.zeny.desktop.sdk.model.StayDepositResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -47,6 +49,7 @@ private data class IntentInputs(
     val roomId: String?,
     val guestId: String?,
     val chargeEarly: Boolean,
+    val deposit: StayDepositInput?,
 )
 
 /**
@@ -65,6 +68,8 @@ class CheckInState(
     permissions: Set<String>,
     private val approve: suspend (ApprovableAction<CheckInResponse>) -> ApiResponse<CheckInResponse>?,
     private val now: () -> Instant,
+    val deposit: StayDepositOptionState? = null,
+    private val followUps: ((StayDepositResponse, StayDepositInput) -> StayDepositFollowUpState?)? = null,
     private val onChanged: () -> Unit,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
@@ -112,6 +117,14 @@ class CheckInState(
     var done by mutableStateOf<CheckInDone?>(null)
         private set
 
+    /** O acompanhamento da caução integrada, depois do check-in; `null` sem caução ou sem como acompanhá-la. */
+    var followUp by mutableStateOf<StayDepositFollowUpState?>(null)
+        private set
+
+    /** "Caução pedida; confira na conta.": a caução foi pedida e a resposta não deu como acompanhá-la. */
+    var depositNote by mutableStateOf<String?>(null)
+        private set
+
     /** Com uma alocação ou um cadastro em andamento, a UH ou o hóspede ainda vão mudar: não confirma. */
     val canConfirm: Boolean
         get() =
@@ -120,7 +133,8 @@ class CheckInState(
                 !busy &&
                 done == null &&
                 !allocation.busy &&
-                !picker.creating
+                !picker.creating &&
+                (deposit?.valid ?: true)
 
     private var intent: Intent? = null
     private var intentInputs: IntentInputs? = null
@@ -147,10 +161,12 @@ class CheckInState(
         val count = (seed.adults + seed.children).coerceIn(MIN_GUESTS, MAX_GUESTS)
         val fee = if (chargeEarly) (quote?.earlyCheckIn?.fee as? Option.Some)?.value else null
         val current = currentIntent()
+        val sentDeposit = depositInput()
         ownScope.launch {
             try {
-                val input = CheckInInput(listOf(CheckInGuest(guest.id, true)), count, null, fee?.let(Money::parse))
-                approve(source.checkIn(seed.reservationId, input, current))?.let { finish(it.value) }
+                val input =
+                    CheckInInput(listOf(CheckInGuest(guest.id, true)), count, null, fee?.let(Money::parse), sentDeposit)
+                approve(source.checkIn(seed.reservationId, input, current))?.let { finish(it.value, sentDeposit) }
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -166,6 +182,7 @@ class CheckInState(
         closed = true
         allocation.close()
         picker.close()
+        followUp?.close()
         jobs.cancel()
     }
 
@@ -226,8 +243,17 @@ class CheckInState(
         error = EARLY_WINDOW_ENDED
     }
 
-    private fun finish(response: CheckInResponse) {
+    private fun finish(
+        response: CheckInResponse,
+        sent: StayDepositInput?,
+    ) {
         dropIntent()
+        if (sent != null) {
+            val requested = (response.deposit as? Option.Some)?.value
+            followUp = requested?.let { followUps?.invoke(it, sent) }
+            if (followUp == null) depositNote = DEPOSIT_REQUESTED_TEXT
+            followUp?.start()
+        }
         done = CheckInDone(response.room.number, response.restrictionAlerts.map { RESTRICTION_PREFIX + it.reason })
         onChanged()
     }
@@ -236,6 +262,7 @@ class CheckInState(
     private suspend fun fail(failure: ApiError) {
         val outcome = classifyWriteFailure(failure)
         if (outcome == WriteFailure.DEFINITIVE) dropIntent()
+        if (outcome == WriteFailure.DEFINITIVE && depositRefused(failure)) return
         error = if (outcome == WriteFailure.UNKNOWN_STORED) SERVER_UNCONFIRMED_TEXT else ActionText.error(failure)
         // Só a recusa definitiva mexe nas escolhas: um 5xx com esses códigos é desconhecido, e a intenção fica.
         if (outcome != WriteFailure.DEFINITIVE) return
@@ -251,7 +278,17 @@ class CheckInState(
         }
     }
 
-    private fun currentInputs() = IntentInputs(allocation.currentRoomId, primary?.id, chargeEarly)
+    /** A recusa de `deposit.…` vai ao campo da opção, sem erro geral; a reserva segue como estava. */
+    private fun depositRefused(failure: ApiError): Boolean {
+        val refused = (failure as? ApiError.Problem)?.let { deposit?.applyRejection(it) } == true
+        if (refused) error = null
+        return refused
+    }
+
+    /** A caução a enviar; só com a opção ligada e disponível. */
+    private fun depositInput(): StayDepositInput? = deposit?.takeIf { it.available }?.input()
+
+    private fun currentInputs() = IntentInputs(allocation.currentRoomId, primary?.id, chargeEarly, depositInput())
 
     private fun currentIntent(): Intent {
         dropIntentIfInputsChanged()

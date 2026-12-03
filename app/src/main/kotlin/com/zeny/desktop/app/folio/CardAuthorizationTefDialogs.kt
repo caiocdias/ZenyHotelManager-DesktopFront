@@ -119,7 +119,7 @@ internal fun CardAuthorizationTefReleaseDialog(
 
 /** O simulador à espera da escolha, o reporte em curso ou o resultado da operação. */
 @Composable
-private fun TefCautionBody(
+internal fun TefCautionBody(
     run: TefCautionRun,
     kind: TefOperationKind,
 ) {

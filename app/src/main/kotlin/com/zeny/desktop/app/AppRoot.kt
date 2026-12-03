@@ -44,6 +44,7 @@ import com.zeny.desktop.app.checklists.photoPortOf
 import com.zeny.desktop.app.endofday.EndOfDayArea
 import com.zeny.desktop.app.endofday.EndOfDaySession
 import com.zeny.desktop.app.endofday.LocalEndOfDaySession
+import com.zeny.desktop.app.folio.CardAuthorizationSource
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsScreen
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationsState
 import com.zeny.desktop.app.folio.FolioAccounts
@@ -94,6 +95,8 @@ import com.zeny.desktop.app.reception.RegistrationCardState
 import com.zeny.desktop.app.reception.RegistrationCards
 import com.zeny.desktop.app.reception.ReservationDetailState
 import com.zeny.desktop.app.reception.RoomMoveState
+import com.zeny.desktop.app.reception.StayDepositFollowUpState
+import com.zeny.desktop.app.reception.StayDepositOptionState
 import com.zeny.desktop.app.reception.UndoCheckInState
 import com.zeny.desktop.app.reception.WalkInState
 import com.zeny.desktop.app.reports.ReportsArea
@@ -139,6 +142,8 @@ import com.zeny.desktop.app.traces.TracesListState
 import com.zeny.desktop.app.traces.TracesSource
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.StatementAudience
+import com.zeny.desktop.core.facade.StayDepositInput
+import com.zeny.desktop.core.facade.StayDepositMode
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.session.SessionState
 import com.zeny.desktop.design.approval.ApprovalDialog
@@ -148,6 +153,8 @@ import com.zeny.desktop.design.pdf.PdfActions
 import com.zeny.desktop.design.pdf.PdfDocumentState
 import com.zeny.desktop.design.pdf.SystemPrintDialog
 import com.zeny.desktop.sdk.model.QuoteOfferResponse
+import com.zeny.desktop.sdk.model.StayDepositResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -595,16 +602,17 @@ private fun ReceptionArea(
             }
             // Fora da casca (sem coordenador) o check-in segue sem aprovação: o servidor decide se pede.
             val approval = LocalApprovalCoordinatorOrNull.current
+            val folioWiring = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift)
             ReceptionScreen(
                 panel,
                 detail,
-                checkIn = checkInFactory(source, scope, approval, panel, detail),
+                checkIn = checkInFactory(source, scope, approval, panel, detail, folioWiring),
                 walkIn = walkInFactory(source, scope, approval, panel),
                 roomMove = roomMoveFactory(source, scope, approval, panel, detail),
-                undoCheckIn = undoCheckInFactory(source, scope, approval, panel, detail),
+                undoCheckIn = undoCheckInFactory(source, scope, approval, panel, detail, folioWiring),
                 traces = traces,
                 registrationCard = registrationCardFactory(connection, permissions, scope, LocalWindowFrame.current),
-                folio = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift),
+                folio = folioWiring,
                 checkOut = remember(connection) { connection.checkOutSource() },
                 guestProfile = rememberGuestProfileOpener(connection, permissions),
             )
@@ -1135,8 +1143,11 @@ private fun checkInFactory(
     approval: ApprovalCoordinator?,
     panel: DayPanelState,
     detail: ReservationDetailState,
+    folio: FolioWiring?,
 ): (CheckInSeed) -> CheckInState =
     { seed ->
+        val authorizations = folio?.cardAuthorizations
+        val option = stayDepositOption(folio, panel.permissions, scope)?.also { it.load() }
         CheckInState(
             source,
             scope,
@@ -1144,9 +1155,45 @@ private fun checkInFactory(
             panel.permissions,
             { approveAction(approval, it) },
             Clock.systemUTC()::instant,
+            option,
+            authorizations?.let { stayDepositFollowUps(it, folio?.tef, scope) },
         ) {
             panel.refresh()
             detail.reload()
+        }
+    }
+
+/** A opção "Caução no terminal" da recepção; só com as portas (terminais e cauções) no [FolioWiring]. */
+private fun stayDepositOption(
+    folio: FolioWiring?,
+    permissions: Set<String>,
+    scope: CoroutineScope,
+): StayDepositOptionState? =
+    folio
+        ?.takeIf { it.cardAuthorizations != null && it.receipts != null }
+        ?.let { StayDepositOptionState(permissions, it.receipts, it.tef?.station?.available == true, scope) {} }
+
+/** O acompanhamento da caução pedida com o check-in: Smart POS pela releitura, TEF pela estação. */
+private fun stayDepositFollowUps(
+    authorizations: CardAuthorizationSource,
+    tef: TefDesk?,
+    scope: CoroutineScope,
+): (StayDepositResponse, StayDepositInput) -> StayDepositFollowUpState? =
+    { response, input ->
+        val id = (response.cardAuthorizationRequestId as? Option.Some)?.value
+        val usable = response.method == "CARD" && id != null && (input.mode != StayDepositMode.TEF || tef != null)
+        if (usable && id != null) {
+            StayDepositFollowUpState(
+                response.folioId.toString(),
+                id.toString(),
+                input.mode,
+                authorizations,
+                tef,
+                scope,
+                input.amount,
+            )
+        } else {
+            null
         }
     }
 
@@ -1181,9 +1228,11 @@ private fun undoCheckInFactory(
     approval: ApprovalCoordinator?,
     panel: DayPanelState,
     detail: ReservationDetailState,
+    folio: FolioWiring?,
 ): (String) -> UndoCheckInState =
     { id ->
-        UndoCheckInState(source, scope, id, { approveAction(approval, it) }) {
+        val option = stayDepositOption(folio, panel.permissions, scope)?.also { it.load() }
+        UndoCheckInState(source, scope, id, { approveAction(approval, it) }, option) {
             panel.refresh()
             detail.reload()
         }

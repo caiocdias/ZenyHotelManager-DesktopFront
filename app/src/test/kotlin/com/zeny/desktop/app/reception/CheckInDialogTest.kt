@@ -2,6 +2,7 @@ package com.zeny.desktop.app.reception
 
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.window.Dialog
+import com.zeny.desktop.app.folio.FakeReceiptRequestSource
 import com.zeny.desktop.app.rooms.roomStatus
 import com.zeny.desktop.app.rooms.roomType
 import com.zeny.desktop.app.rooms.typeId
@@ -32,6 +35,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.DayList
+import com.zeny.desktop.core.facade.StayDepositMode
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
@@ -701,5 +705,120 @@ class CheckInDialogTest {
             val texts = allTexts()
             assertFalse(texts.any { it.contains("SOME_UNMAPPED_CODE") || it.contains("urn:zeny") }, "$texts")
             assertFalse(texts.any { Regex("\\b[A-Z]+(_[A-Z]+)+\\b").containsMatchIn(it) }, "$texts")
+        }
+}
+
+private const val DLG_RECEIVE = "billing.payments.receive"
+
+/** A opção "Caução no terminal" no diálogo de check-in. */
+@OptIn(ExperimentalTestApi::class)
+class CheckInDepositDialogTest {
+    private val receipts = FakeReceiptRequestSource().apply { terminals = { listOf("POS-1") } }
+    private var option: StayDepositOptionState? = null
+    private lateinit var state: CheckInState
+
+    private fun source() =
+        FakeReceptionSource().apply {
+            permissions = setOf("frontdesk.stays.checkin", "guests.profiles.read")
+            holders[dlgHolderId.toString()] = HolderSummary("Ana Titular", "CPF ***.111.222-**")
+            quotes[dlgResId.toString()] = dlgQuote()
+            reservations[dlgResId.toString()] = dlgDetail()
+            checkInResponse = dlgCheckInResponse()
+        }
+
+    private fun ComposeUiTest.dialog(
+        permissions: Set<String> = setOf(DLG_RECEIVE),
+        tef: Boolean = true,
+        withOption: Boolean = true,
+    ) {
+        val source = source()
+        setContent {
+            val scope = rememberCoroutineScope()
+            val seed =
+                CheckInSeed(
+                    dlgResId.toString(),
+                    dlgHolderId.toString(),
+                    "CONFIRMED",
+                    2,
+                    0,
+                    dlgRoomA.toString(),
+                    "101",
+                    false,
+                )
+            val deposit =
+                remember {
+                    StayDepositOptionState(permissions, receipts, tef, scope) {}.takeIf { withOption }.also {
+                        option =
+                            it
+                    }
+                }
+            state =
+                remember {
+                    CheckInState(
+                        source,
+                        scope,
+                        seed,
+                        source.permissions,
+                        { it.run(null) },
+                        { Instant.EPOCH },
+                        deposit,
+                    ) {}
+                }
+            LaunchedEffect(Unit) { deposit?.load() }
+            ZenyTheme { CheckInDialog(state, onClose = {}) }
+        }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.inputs() = onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size
+
+    @Test
+    fun withoutTheOptionTheDialogIsTheOneOfToday() =
+        runComposeUiTest {
+            dialog(withOption = false)
+            onNodeWithText("Caução no terminal").assertDoesNotExist()
+            val baseline = inputs()
+            assertEquals(baseline, inputs())
+        }
+
+    @Test
+    fun unavailableOptionAddsNothing() =
+        runComposeUiTest {
+            dialog(permissions = emptySet())
+            assertEquals(0, onAllNodes(hasText("Caução", substring = true)).fetchSemanticsNodes().size)
+        }
+
+    @Test
+    fun checkingTheBoxAddsOnlyTheAmountField() =
+        runComposeUiTest {
+            dialog()
+            val before = inputs()
+            onNodeWithTag("stay-deposit-enabled").assertExists()
+            assertEquals(before, inputs())
+
+            onNodeWithTag("stay-deposit-enabled").performClick()
+            waitForIdle()
+
+            assertEquals(before + 1, inputs())
+            onNodeWithTag("stay-deposit-amount").assertExists()
+        }
+
+    @Test
+    fun confirmNeedsAValidAmountAndAMode() =
+        runComposeUiTest {
+            dialog()
+            onNodeWithTag("check-in-confirm").assertIsEnabled()
+            onNodeWithTag("stay-deposit-enabled").performClick()
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsNotEnabled()
+            onNodeWithTag("stay-deposit-amount").performTextInput("150,00")
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsNotEnabled() // sem modo escolhido
+            onNodeWithTag("stay-deposit-mode-${StayDepositMode.TEF}").performClick()
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsEnabled()
+            onNodeWithTag("stay-deposit-amount").performTextInput("0")
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsNotEnabled() // valor inválido
         }
 }
