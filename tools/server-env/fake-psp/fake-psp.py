@@ -3,6 +3,7 @@
 Uso: fake-psp.py listar
      fake-psp.py aprovar <pix|devolucao|terminal|preautorizacao|captura|estorno|liberacao> [id]
      fake-psp.py recusar <pix|devolucao|terminal|preautorizacao|captura|estorno|liberacao> [id]
+     fake-psp.py falhar preautorizacao
 
 Lê o diário do WireMock (`/__admin/requests/find`) para achar o que o servidor pediu, e registra
 (`/__admin/mappings`) um stub de prioridade 1 para aquele id com o estado final do protocolo do FAKE_PSP do pin
@@ -26,6 +27,11 @@ que o mock responde na hora com o reembolso em andamento (`in_process`) e deixa 
 o reembolso `processed` do valor inteiro; recusar, a order `processed` com o reembolso `rejected`, e o estorno pode ser
 pedido de novo. O id do estorno é `EST` mais o final do id da order; o pedido seguinte à mesma order (depois da recusa)
 leva `-2`, `-3`… no fim, e cada pedido tem o próprio reembolso (`REF…`).
+
+Falha da pré-autorização (M8 E15): `falhar preautorizacao` arma um stub de prioridade 1 e uso único (um cenário do
+WireMock só dele, que muda de estado no primeiro uso) que responde 400 à próxima order de captura manual. O servidor
+trata o 400 como falha permanente do provedor (`VALIDATION`) e deixa o pedido ao provedor da pré-autorização `FAILED`
+na hora, para a aba "Pré-autorizações" da Gestão reenviar ou encerrar. Cada chamada arma uma falha a mais.
 
 Só biblioteca padrão. A URL do /__admin vem de ZENY_FAKE_PSP_ADMIN (padrão http://fake-psp:8080). O diário guarda os
 cabeçalhos dos pedidos (inclusive o Authorization): este script nunca os lê nem os imprime.
@@ -577,14 +583,49 @@ def decide(kind, wanted, approve):
     print("O servidor vê a decisão na próxima verificação (até cerca de 40 segundos).")
 
 
+FAILURE_SCENARIO_STATE = "Started"
+
+
+def arm_preauthorization_failure():
+    """Arma a resposta 400 de uso único à próxima order de captura manual (o cenário muda de estado ao ser usado)."""
+    tag = "FAL" + random_id(12)
+    admin(
+        "POST",
+        "/__admin/mappings",
+        {
+            "name": f"fake-psp falhar preautorizacao {tag}",
+            "priority": 1,
+            "scenarioName": f"{MARK}-falha-{tag}",
+            "requiredScenarioState": FAILURE_SCENARIO_STATE,
+            "newScenarioState": "usada",
+            "metadata": {MARK: {"tipo": "falha-preautorizacao", "id": tag, "decisao": "falhar"}},
+            "request": {
+                "method": "POST",
+                "urlPath": "/v1/orders",
+                "bodyPatterns": [{"matchesJsonPath": "$[?(@.capture_mode == 'manual')]"}],
+            },
+            "response": {
+                "status": 400,
+                "headers": JSON_HEADERS,
+                "jsonBody": {"message": "falha simulada pelo operador da demonstração"},
+            },
+        },
+    )
+    print(f"Falha {tag} armada: a próxima pré-autorização no terminal recebe 400 do provedor (uma vez só).")
+    print("O pedido ao provedor dela fica \"Falhou\" na aba \"Pré-autorizações\" da Gestão.")
+
+
 def usage():
     kinds = "|".join(KINDS)
-    return f"Uso: fake-psp.py listar | aprovar <{kinds}> [id] | recusar <{kinds}> [id]"
+    return f"Uso: fake-psp.py listar | aprovar <{kinds}> [id] | recusar <{kinds}> [id] | falhar preautorizacao"
 
 
 def main(argv):
     if argv == ["listar"]:
         list_pending()
+        return 0
+    if argv == ["falhar", "preautorizacao"]:
+        arm_preauthorization_failure()
         return 0
     if len(argv) in (2, 3) and argv[0] in ("aprovar", "recusar") and argv[1] in KINDS:
         wanted = argv[2] if len(argv) == 3 else None
