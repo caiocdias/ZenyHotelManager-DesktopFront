@@ -215,7 +215,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E08 | Roteiro do M8 e atualização do hotel (leva da rodada 6) | #pendente | E02, E03, E04, E05, E07 | `roteiro-m8.md`, pacote de demonstração, condições da atualização de produção e validação no Windows |
+| E08 | Roteiro do M8 e atualização do hotel (leva da rodada 6) | #em-andamento | E02, E03, E04, E05, E07 | `roteiro-m8.md`, pacote de demonstração, condições da atualização de produção e validação no Windows |
 
 ---
 
@@ -792,7 +792,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E08 — Roteiro do M8 e atualização do hotel (leva da rodada 6) — #pendente
+## E08 — Roteiro do M8 e atualização do hotel (leva da rodada 6) — #em-andamento
 
 **Objetivo:** existe o `docs/demo/roteiro-m8.md` (a criar), que o usuário executa no Windows com o pacote de demonstração, mostrando o Smart POS, o TEF simulado, a devolução Pix, a garantia com cartão e a simulação do expurgo, com as ações do mock. Existe também a seção de atualização do hotel: o que muda para a recepção, as condições (servidor da VPS, permissões a conceder) e o que só aparece com fornecedor.
 
@@ -826,16 +826,39 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Riscos e mitigação:**
 
-- **O seed fica lento com o provedor e os tokens.** Meça e registre.
+- **O seed fica lento com o provedor e os tokens.** Meça e registre. **Medido (2026-12-02):** 13,3 s contra o `zeny-front` recriado (20 s com o Gradle), com o provedor e o token de garantia.
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-12-02, 23:50): `#em-andamento`, "Aguardando o Windows e a decisão da atualização do hotel"** (`claude --agent orquestrador`, lote automático). **Revisão humana: sim, pendente.** A construção, o testador de etapa, a revisão final, a correção, o gate, o `smokeTest`, as verificações ao vivo da leva e o pacote estão limpos, e a etapa foi integrada na `main`. Faltam só o usuário executar o `roteiro-m8.md` no Windows com o pacote desta etapa (regra 7 do README; entrada 14 da lista "Validações acumuladas no Windows") e decidir a atualização do hotel pelo `docs/implantacao/atualizacao-m8.md`. A aprovação fecha a etapa `#concluida`; uma reprovação a reabre com uma rodada de correção. Pré-voo aditivo (código 11, servidor em `28e69a9fb17e`, pin `db424c51c752` mantido).
+- **Plano:** `docs/superpowers/plans/2026-12-02-m8-pagamentos-fiscal-restaurante-e08.md`, 2 fatias. Revisão de arquitetura dispensada (só documentos e o `package.sh` da demonstração copiando mais um arquivo; sem ADR, contrato, migração, fronteira ou runtime novo); a `revisor-seguranca` confirmou a dispensa contra o diff. `Riscos:` dado pessoal ou segredo.
+- **Commits** (`7cff228..8a56710` na branch `roadmap/m8-pagamentos-fiscal-restaurante`):
+  - **Task 1** (`f2ac226..29a4d25`): `docs/demo/roteiro-m8.md` (do zero, sem acumular os roteiros do M1 ao M5: preparação, recriação no dia, E01 Pix pelo provedor, E02 Smart POS, E03 TEF simulado, E04 devolução Pix com aprovação, E05 garantia com cartão, E07 expurgo, "Erros comuns" e "Recomeçar do zero"); o `tools/server-env/package.sh` exige e leva o `roteiro-m8.md`; LEIA-ME e README apontam o M8 como a leva atual e o `roteiro-m5.md` como a demo acumulada do M1 ao M5; `tests/test_roteiro_m8.sh`.
+  - **Travas do testador** (`8bb7e45..cdb6b5f`, despacho escopado): fixtures e travas do pacote com o `roteiro-m8.md` e `tests/test_package_roteiro_m8_ataque.sh`; `cdb6b5f` tira do índice um relatório de workspace versionado por engano em `ae381ec`.
+  - **Task 2** (`cdb6b5f..db3a7ed`): os roteiros do M1 ao M5 listam o `roteiro-m8.md` no conteúdo do pacote; `docs/implantacao/atualizacao-m8.md` (condições, permissões por papel, o que muda sem fornecedor, o que só aparece com fornecedor, pacote de produção); `tests/test_atualizacao_m8.sh`.
+  - **Testador de etapa** (`265142c`, sonnet): `tests/test_etapa_m8_ataque.sh` (ação do mock no passo certo e igual ao LEIA-ME §6, rótulos em negrito no app, nenhum dado pessoal, cartão, senha em linha do PowerShell ou permissão inexistente, pacote de produção sem o provedor falso), com mutantes detectados; 0 defeitos de produto.
+  - **Correção da revisão final** (`8a56710`): I1 e M1 a M7.
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, 0 Críticos, 1 Importante e 7 Menores, todos corrigidos: I1 (o documento tratava `c942a356df5f` como o servidor do hotel; a build da inauguração já exige `db424c51c752`), M1 (o TEF nunca aparece na produção), M2 ("nunca liga o simulador": o código está no JAR), M3 (causas do "Pedir Pix" e do "Cartão no terminal"), M4 (wrappers redundantes nos testes), M5 (trava das aspas com os rótulos em negrito), M6 (linha "Expurgo em" na garantia), M7 (regerar o pacote de produção da `main`). Conferido no diff; sem Crítico, sem re-revisão. Scanner: `osv-scanner` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou. Integridade (`--base 7cff228`, também depois da correção): exit 1, 3 `ASSERCAO_REMOVIDA` (o ponteiro do roteiro atual em `tests/test_docs.sh` e a marca "(gate atual)" → "(leva atual" em `tests/test_package_roteiro_m3_ataque.sh`), julgadas justificadas pela revisora (a trava ficou mais forte).
+- **Critérios verificados:**
+  - [x] O roteiro começa pela recriação (regra 5) e cobre E01, E02, E03, E04, E05 e E07, com o resultado esperado de cada passo: `tests/test_roteiro_m8.sh`, `tests/test_etapa_m8_ataque.sh`.
+  - [x] Todas as verificações ao vivo da leva passaram juntas, na ordem do roteiro, contra o `zeny-front` recriado do zero (`down.sh -v` e `up.sh` em 38 s, servidor `db424c51c752`) e semeado, em `db3a7ed`: `LivePaymentProvidersCheck` 1/0/0, `LiveFakePspCheck` 2/0/0, `LiveReceiptRequestsCheck` 1/0/0, `LiveFakePspCardCheck` 3/0/0, `LiveSmartPosCheck` 2/0/0, `LiveTefCheck` 3/0/0, `LiveProviderRefundCheck` 1/0/0, `LiveCardTokenCheck` 1/0/0, `LivePurgeSimulationCheck` 1/0/0 (15 testes, 0 pulados, 0 falhas). `smokeTest`: 1 teste, 0 pulados. A correção depois disso só mudou documentos e testes de shell.
+  - [x] A seção de atualização do hotel (`docs/implantacao/atualizacao-m8.md`) lista as condições (servidor da VPS em `db424c51c752` ou depois; `merge-base --is-ancestor db424c51c752 inauguracao-2026-12-03` no servidor → 0, conferido também pelo orquestrador), as permissões a conceder (`guests.purge.simulate` é a única nova desde `c942a356df5f`), o que muda sem fornecedor e o que só aparece com fornecedor: `tests/test_atualizacao_m8.sh`.
+  - [x] O pacote de produção gerado da branch não leva o mock nem liga o simulador: gerado num clone temporário em `265142c` (`front_dirty=false`; arquivos `LEIA-ME.md`, `VERSAO.txt`, `Zeny.cmd`, `app/zeny-desktop.jar`, `roteiro-inauguracao.md`; nenhum texto do provedor falso; o JAR sem entradas `fakepsp` nem `wiremock`), mais `tests/test_prod_package_fake_psp.sh` e `tests/test_prod_package_tef.sh` no gate. O `build/prod-package/` do checkout principal (o da inauguração) não foi tocado.
+  - [ ] O usuário executou o roteiro no Windows com o pacote desta etapa e aprovou: pendente (regra 7).
+  - Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `db3a7ed` (95 arquivos, 0 falhas) e em `8a56710` (96 arquivos, 0 falhas); lint dentro do `build`.
+  - Pacote de demonstração regenerado em `build/demo-package/` do checkout principal: `VERSAO.txt` com `front_commit=8a567101…`, `front_dirty=false`, servidor `db424c51c752`, `roteiro-m1.md` a `roteiro-m5.md` e `roteiro-m8.md`, e `images/zeny-server-images.tar` regravado por `save-images.sh`.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela. A E08 só traz documentos e o pacote de demonstração; a build da inauguração não muda.
+  2. **O `roteiro-m8.md` não acumula os roteiros anteriores:** vai do zero só até a leva da rodada 6; os roteiros do M6 e do M7 não existem, e o acumulado do M1 ao M5 segue no `roteiro-m5.md`. Alternativa: juntar os passos do `roteiro-m5.md`.
+  3. **A atualização do hotel vive em `docs/implantacao/atualizacao-m8.md`** e não entra no pacote de produção (o pacote é o da inauguração). A remissão no fim do roteiro cita o caminho sem ".md", porque a trava `roteiro_check_md_refs` do testador recusa `.md` citado que não vai no pacote. Alternativa: copiar o documento no `prod-package.sh`.
+  4. **A coluna "papel sugerido" das permissões é sugestão da demonstração:** só `guests.purge.simulate` → Gerente está confirmado no servidor; `billing.payments.refund` vai sugerido ao Gerente (a Recepcionista pede aprovação), os demais à Recepcionista. Quem decide é o hotel.
+  5. **O pacote de produção do critério 4 foi gerado num clone temporário**, para não sobrescrever o `build/prod-package/` do checkout principal, que é o da inauguração de 03/12. Para levar a leva ao hotel, regere o pacote da `main` (`./gradlew :app:desktopJar` e `bash tools/prod-package/package.sh`).
+- **Dívida:** nenhuma em aberto da revisão final.
+- **Notas para a próxima etapa:**
+  - **`.server/seed-secrets.env` continua desalinhado** com a senha do administrador do `zeny-front` (nota 3 da M0 E06): o seed e as verificações ao vivo rodaram exportando `ZENY_SEED_ADMIN_PASSWORD` e `ZENY_LIVE_ADMIN_PASSWORD` a partir da `ZENY_ADMIN_PASSWORD` de `.server/zeny-front.env`, num subshell. **Ação do usuário:** copiar essa senha para `ZENY_SEED_ADMIN_PASSWORD` em `.server/seed-secrets.env` (e para `ZENY_LIVE_ADMIN_PASSWORD` em `.server/live-secrets.env`).
+  - As verificações ao vivo deixam dados na demo (Pix, venda Smart POS e TEF, devolução, token removido, entrada na trilha): recrie o `zeny-front` antes de executar o roteiro.
+  - O roteiro não foi executado na tela: o saldo citado do hóspede vem do roteiro do M5, e a posição do botão "Terminal TEF desta estação" e a linha do pagamento TEF foram descritas pelo código; o roteiro manda anotar o saldo e comparar.
+  - A próxima rodada do M0 pode acrescentar etapas a este roadmap; esta etapa fecha só a leva da rodada 6.
 
 ---
 
@@ -854,3 +877,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - 2026-12-01 — lote automático da E04 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `e611b1c130fa`, pin mantido). Devolução Pix pelo provedor em 3 fatias (fachada no `core`, seção "Pedidos de devolução" e pendências do fechamento, diálogo com aprovação e `LiveProviderRefundCheck` verde), testador de etapa, revisão final com 0 Críticos e correção, gate verde em `470b7cd`. A H3 caiu e virou o `PF-14`. Fecha `#concluida`; a próxima elegível é a E05.
 - 2026-12-01 — lote automático da E05 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `d0ca6edbeb99`, pin mantido). Garantia com cartão na reserva em 2 fatias (tokens no `core` e no seed, seção "Garantia com cartão" com a remoção e a `LiveCardTokenCheck`); testador de etapa, revisão final (0 Críticos) e correção limpos; `#concluida` e integrada na `main`.
 - 2026-12-02 — lote automático da E07 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `d0ca6edbeb99`, pin mantido). Simulação do expurgo dos dados sensíveis em 2 fatias (fachada no `core` com a `LivePurgeSimulationCheck`; seção na "Gestão" com `guests.purge.simulate`), testador de etapa (1 defeito), revisão final com 0 Críticos e correção, gate verde em `bdc744a`. Fecha `#concluida`; a próxima elegível é a E08.
+- 2026-12-02 — lote automático da E08 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `28e69a9fb17e`, pin mantido). Roteiro do M8 (`docs/demo/roteiro-m8.md`, do zero) e atualização do hotel (`docs/implantacao/atualizacao-m8.md`) em 2 fatias, travas do testador estendidas, testador de etapa (0 defeitos), revisão final com 0 Críticos (I1 e 7 Menores corrigidos), gate verde em `8a56710`. O `zeny-front` foi recriado e semeado (13,3 s), e o `smokeTest` e as 9 verificações ao vivo da leva passaram juntas. Pacote de demonstração regenerado. Integrada na `main`; fica `#em-andamento`, "Aguardando o Windows e a decisão da atualização do hotel" (entrada 14 da lista do README). A tag de inauguração não foi movida (o prompt do lote proíbe). Nenhuma etapa elegível restante nesta leva (a E06 segue `#bloqueada` pela D1).

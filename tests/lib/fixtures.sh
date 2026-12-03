@@ -3,6 +3,7 @@
 # Para `source`; não executa nada ao ser carregado.
 # Congelado após a Task 1: tasks seguintes só consomem.
 # Exceção: a M5 E05 acrescentou o roteiro-m5.md falso ao make_fake_jars (o package.sh o exige).
+# Exceção: a M8 E08 acrescentou o roteiro-m8.md falso ao make_fake_jars (o package.sh o exige).
 # Exceção: a M1 E07 (Task 1) acrescentou make_fake_jars, sem mudar os helpers existentes.
 
 _FIXTURES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -137,6 +138,7 @@ for path in sys.argv[1:]:
   printf '# Roteiro falso da M3\n\nTexto de teste.\n' >"$dir/docs/demo/roteiro-m3.md"
   printf '# Roteiro falso da M4\n\nTexto de teste.\n' >"$dir/docs/demo/roteiro-m4.md"
   printf '# Roteiro falso da M5\n\nTexto de teste.\n' >"$dir/docs/demo/roteiro-m5.md"
+  printf '# Roteiro falso da M8\n\nTexto de teste.\n' >"$dir/docs/demo/roteiro-m8.md"
   common="$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)" || return 1
   mkdir -p "$common/info"
   # Um exclude sem quebra de linha final colaria o primeiro padrão na última linha.
