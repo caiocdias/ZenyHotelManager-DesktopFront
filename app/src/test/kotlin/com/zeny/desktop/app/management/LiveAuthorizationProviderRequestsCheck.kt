@@ -16,7 +16,6 @@ import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.FolioOwnerDto
 import com.zeny.desktop.sdk.model.FolioResponse
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -86,7 +85,7 @@ class LiveAuthorizationProviderRequestsCheck {
             val payments = checkNotNull(admin.paymentProvidersSource()) { "a conexão não tem os pagamentos" }
             val before = failedStarts(payments).map { it.id }.toSet()
 
-            repeat(2) {
+            repeat(2) { _ ->
                 val (code, output) = FakePspAction.run("falhar", "preautorizacao")
                 assertEquals(0, code, "a ação falhar preautorizacao devia sair com 0: $output")
                 println("FakePspAction: ${output.lines().last { it.isNotBlank() }}")
@@ -193,7 +192,7 @@ class LiveAuthorizationProviderRequestsCheck {
         permissions: Set<String>,
         body: (PaymentProviderRequestsState) -> T,
     ): T {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         val state =
             PaymentProviderRequestsState(payments, scope, permissions, ProviderRequestQueue.CARD_AUTHORIZATIONS)
         try {
