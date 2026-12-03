@@ -249,7 +249,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E10 | Caução integrada no Smart POS, na conta | #pendente | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
+| E10 | Caução integrada no Smart POS, na conta | #em-andamento | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
 | E11 | Caução integrada no TEF, na conta | #pendente | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
 | E12 | Caução integrada por cartão no check-in e no walk-in | #pendente | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
@@ -987,7 +987,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E10 — Caução integrada no Smart POS, na conta — #pendente
+## E10 — Caução integrada no Smart POS, na conta — #em-andamento
 
 **Objetivo:** na conta da hospedagem, a recepção pede uma caução por cartão no terminal Smart POS do adquirente, acompanha a situação até a pré-autorização ficar `AUTHORIZED` ou ser recusada, e depois captura (total ou parcialmente) ou libera a caução. A conta mostra as cauções integradas numa seção própria, ao lado das cauções manuais, que não mudam.
 
