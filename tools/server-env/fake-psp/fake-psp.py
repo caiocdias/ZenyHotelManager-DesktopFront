@@ -1,8 +1,8 @@
 """Ação do operador do provedor falso (FAKE_PSP) do zeny-front.
 
 Uso: fake-psp.py listar
-     fake-psp.py aprovar <pix|devolucao|terminal|preautorizacao|captura> [id]
-     fake-psp.py recusar <pix|devolucao|terminal|preautorizacao|captura> [id]
+     fake-psp.py aprovar <pix|devolucao|terminal|preautorizacao|captura|estorno> [id]
+     fake-psp.py recusar <pix|devolucao|terminal|preautorizacao|captura|estorno> [id]
 
 Lê o diário do WireMock (`/__admin/requests/find`) para achar o que o servidor pediu, e registra
 (`/__admin/mappings`) um stub de prioridade 1 para aquele id com o estado final do protocolo do FAKE_PSP do pin
@@ -14,6 +14,12 @@ order, que o servidor confirma na resposta e o mock responde na hora (a liberaç
 decide o pedido de captura que o servidor enviou à order aprovada: aprovar registra a order `processed` com o valor
 capturado do corpo do pedido (a sobra, o pré-autorizado menos o capturado, é a liberada), recusar registra `failed`.
 O id da captura é `CAP` mais o final do id da order.
+
+Estorno da venda Smart POS (`POST /v1/orders/{id}/refund`): ao aprovar a venda (`terminal`), registra também o estorno,
+que o mock responde na hora com o reembolso em andamento (`in_process`) e deixa a consulta da order com ele pendente.
+`estorno` decide o pedido de estorno que o servidor enviou à venda aprovada: aprovar registra a order `refunded` com
+o reembolso `processed` do valor inteiro; recusar, a order `processed` com o reembolso `rejected`. O id do estorno é
+`EST` mais o final do id da order.
 
 Só biblioteca padrão. A URL do /__admin vem de ZENY_FAKE_PSP_ADMIN (padrão http://fake-psp:8080). O diário guarda os
 cabeçalhos dos pedidos (inclusive o Authorization): este script nunca os lê nem os imprime.
@@ -36,13 +42,14 @@ from decimal import Decimal
 ADMIN = os.environ.get("ZENY_FAKE_PSP_ADMIN", "http://fake-psp:8080").rstrip("/")
 TIMEOUT = 10
 MARK = "zeny-fake-psp"
-KINDS = ("pix", "devolucao", "terminal", "preautorizacao", "captura")
+KINDS = ("pix", "devolucao", "terminal", "preautorizacao", "captura", "estorno")
 KIND_NAME = {
     "pix": "cobrança Pix",
     "devolucao": "devolução",
     "terminal": "order do terminal",
     "preautorizacao": "pré-autorização",
     "captura": "captura",
+    "estorno": "estorno",
 }
 KIND_PLURAL = {
     "pix": "Cobranças Pix",
@@ -50,6 +57,7 @@ KIND_PLURAL = {
     "terminal": "Orders do terminal",
     "preautorizacao": "Pré-autorizações",
     "captura": "Capturas",
+    "estorno": "Estornos",
 }
 JSON_HEADERS = {"Content-Type": "application/json"}
 # O rtrId das devoluções (D + ISPB + data e hora + 11 letras ou dígitos) é o mesmo dos stubs de mappings.json.
@@ -197,12 +205,38 @@ def capture_items():
     return items
 
 
+def refund_order_id(order_id):
+    return "EST" + order_id[3:]
+
+
+def refund_request_items():
+    """Os pedidos de estorno das vendas aprovadas: o mais recente por order, com o valor inteiro da venda."""
+    orders = order_items()
+    done = decided()
+    items = {}
+    for entry in find("POST", "/v1/orders/[A-Za-z0-9_-]{1,83}/refund"):
+        order = orders.get(url_of(entry).split("/")[3])
+        if order is None or done.get(("terminal", order["id"])) != "aprovar":
+            continue
+        item = {
+            "tipo": "estorno",
+            "id": refund_order_id(order["id"]),
+            "valor": order["valor"],
+            "quando": logged_at(entry),
+            "order": order,
+        }
+        if item["id"] not in items or items[item["id"]]["quando"] <= item["quando"]:
+            items[item["id"]] = item
+    return items
+
+
 COLLECTORS = {
     "pix": pix_items,
     "devolucao": refund_items,
     "terminal": order_items,
     "preautorizacao": lambda: order_items(manual=True),
     "captura": capture_items,
+    "estorno": refund_request_items,
 }
 
 
@@ -281,7 +315,7 @@ def pix_stubs(item, approve):
     return [("", {"method": "GET", "urlPath": "/cob/" + item["id"]}, body)]
 
 
-def refund_stubs(item, approve):
+def pix_refund_stubs(item, approve):
     body = {
         "id": item["id"],
         "rtrId": RETURN_ID,
@@ -314,6 +348,52 @@ def order_body(item, approve):
     }
 
 
+def refund_order(order, order_status, payment_status, refund_status):
+    """A venda comum com o único reembolso do valor inteiro (`transactions.refunds[]` do fio do pin)."""
+    body = order_body(order, True)
+    body["status"] = order_status
+    body["transactions"]["payments"][0]["status"] = payment_status
+    body["transactions"]["refunds"] = [
+        {
+            "id": "REF" + order["id"][3:],
+            "transaction_id": "PAY" + order["id"][3:],
+            "amount": order["valor"],
+            "status": refund_status,
+        }
+    ]
+    return body
+
+
+def refund_request_stub(item):
+    """O estorno pedido à venda aprovada: respondido na hora com o reembolso em andamento, e a consulta fica igual."""
+    pending = refund_order(item, "processed", "processed", "in_process")
+    lookups = []
+    for _, request, response in order_lookups(pending):
+        pending_lookup = stub("estorno", item, "pedir", request, response, "pendente")
+        pending_lookup.pop("metadata")
+        lookups.append(
+            {
+                "name": "webhook",
+                "parameters": {
+                    "method": "POST",
+                    "url": "http://localhost:8080/__admin/mappings",
+                    "headers": JSON_HEADERS,
+                    "body": compact(pending_lookup),
+                },
+            }
+        )
+    reply = Raw(status=201, headers=JSON_HEADERS, body=compact(pending))
+    request = {"method": "POST", "urlPath": f"/v1/orders/{item['id']}/refund"}
+    return ("estorno", request, reply, {"serveEventListeners": lookups})
+
+
+def estorno_stubs(item, approve):
+    order = item["order"]
+    if approve:
+        return order_lookups(refund_order(order, "refunded", "refunded", "processed"))
+    return order_lookups(refund_order(order, "processed", "processed", "rejected"))
+
+
 def order_stubs(item, approve):
     body = order_body(item, approve)
     by_reference = {
@@ -321,10 +401,12 @@ def order_stubs(item, approve):
         "urlPath": "/v1/orders",
         "queryParameters": {"external_reference": {"equalTo": item["referencia"]}},
     }
-    return [
+    stubs = [
         ("", {"method": "GET", "urlPath": "/v1/orders/" + item["id"]}, body),
         ("busca", by_reference, {"data": [body]}),
     ]
+    # A venda aprovada pode ser estornada: o pedido de estorno é respondido na hora, com a decisão depois.
+    return stubs + [refund_request_stub(item)] if approve else stubs
 
 
 def manual_order(item, status, payments, detail=None):
@@ -421,10 +503,11 @@ def capture_stubs(item, approve):
 
 STUBS = {
     "pix": pix_stubs,
-    "devolucao": refund_stubs,
+    "devolucao": pix_refund_stubs,
     "terminal": order_stubs,
     "preautorizacao": preauthorization_stubs,
     "captura": capture_stubs,
+    "estorno": estorno_stubs,
 }
 
 
