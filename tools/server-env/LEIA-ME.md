@@ -2,7 +2,7 @@
 
 Este pacote sobe o servidor do Zeny (commit `@SERVER_COMMIT@`, imagem `zeny-hotel-manager:@SERVER_TAG@`) no Docker Desktop, como o projeto compose `zeny-front`. Todos os comandos são PowerShell, a partir da pasta deste pacote.
 
-Para a demo atual (M5), siga `roteiro-m5.md` do início ao fim; este arquivo é a referência de operação.
+Para a demo atual (M8, leva da rodada 6), siga `roteiro-m8.md` do início ao fim; a demo acumulada do M1 ao M5 está em `roteiro-m5.md`; este arquivo é a referência de operação.
 
 O compose do servidor tem serviços de operação (backup, espelho dos anexos, monitoramento). Este pacote sobe só o que o app precisa: banco (`db`), `migrate`, `storage`, `storage-init`, `api` e `proxy`. `migrate` e `storage-init` são de uso único: aplicam as migrações e criam o espaço dos arquivos e terminam com `Exited`, o que não é erro. As imagens são `zeny-hotel-manager:@SERVER_TAG@` (api e migrate), `zeny-postgres:@SERVER_TAG@` (banco), mais `pgsty/minio` e `caddy`.
 
@@ -146,7 +146,7 @@ java "-Dzeny.devShell=true" -jar app\zeny-desktop.jar
 
 Para a demo do cartão no terminal TEF, abra com o simulador, que aprova ou recusa a venda por dois botões, e informe o terminal da estação no app (o pacote de produção nunca liga o simulador): `java "-Dzeny.devShell=true" "-Dzeny.tef.simulator=true" -jar app\zeny-desktop.jar`.
 
-O PowerShell fica ocupado enquanto a janela do app estiver aberta; fechar a janela devolve o prompt. Na tela inicial, informe o servidor (`http://localhost:8088` nesta máquina) e entre com um usuário da demo. Os roteiros da demo estão nesta pasta: `roteiro-m5.md` (o atual, do M5), `roteiro-m4.md`, `roteiro-m3.md`, `roteiro-m2.md` e `roteiro-m1.md`.
+O PowerShell fica ocupado enquanto a janela do app estiver aberta; fechar a janela devolve o prompt. Na tela inicial, informe o servidor (`http://localhost:8088` nesta máquina) e entre com um usuário da demo. Os roteiros da demo estão nesta pasta: `roteiro-m8.md` (o atual, do M8), `roteiro-m5.md` (a demo acumulada do M1 ao M5), `roteiro-m4.md`, `roteiro-m3.md`, `roteiro-m2.md` e `roteiro-m1.md`.
 
 ## 5. Firewall
 
