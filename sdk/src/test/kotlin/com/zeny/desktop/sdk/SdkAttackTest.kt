@@ -606,7 +606,7 @@ class SdkAttackTest {
                 .flatMap { it.declaredMethods.toList() }
                 .filter { it.name.startsWith("prepare") && it.name.contains('$').not() }
 
-        assertEquals(426, contract)
+        assertEquals(438, contract)
         assertEquals(contract, methods.size)
         assertEquals(contract, prepares.size)
     }
