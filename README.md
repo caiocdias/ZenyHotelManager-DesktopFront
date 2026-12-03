@@ -11,6 +11,7 @@ Cliente desktop do Zeny Hotel Manager, em Compose Multiplatform (ADR 0001). O re
 - Pacote do Windows (demo): [`tools/server-env/LEIA-ME.md`](tools/server-env/LEIA-ME.md), a referência de operação do servidor no Windows.
 - Pacote de produção (inauguração, contra a VPS por HTTPS): [`tools/prod-package/LEIA-ME.md`](tools/prod-package/LEIA-ME.md), a instalação no Windows. Monte com `tools/prod-package/package.sh` (gere antes o JAR com `./gradlew :app:desktopJar`); o destino é `build/prod-package/`, só com o JAR do app, o `LEIA-ME.md`, o `Zeny.cmd`, o `roteiro-inauguracao.md` e o `VERSAO.txt`, sem seed nem servidor.
 - Carga inicial de implantação (configuração sem tela no recorte, contra a VPS): [`docs/implantacao/carga-inicial.md`](docs/implantacao/carga-inicial.md). Roda do notebook com o `zeny-load.jar` e não vai no pacote de produção.
+- Atualização do hotel com a leva da rodada 6 do M8 (condições, permissões a conceder, o que muda sem e com fornecedor): [`docs/implantacao/atualizacao-m8.md`](docs/implantacao/atualizacao-m8.md). Quem decide e implanta é o usuário.
 - Roteiro da demo do M1 no Windows: [`docs/demo/roteiro-m1.md`](docs/demo/roteiro-m1.md) (vai no pacote como `roteiro-m1.md`). É o passo a passo da demo, do zero, numa pasta nova, num arquivo só.
 - Roteiro da demo do M2: [`docs/demo/roteiro-m2.md`](docs/demo/roteiro-m2.md) (vai no pacote como `roteiro-m2.md`). Um dia na recepção.
 - Roteiro da demo do M3: [`docs/demo/roteiro-m3.md`](docs/demo/roteiro-m3.md) (vai no pacote como `roteiro-m3.md`). Reservas.
