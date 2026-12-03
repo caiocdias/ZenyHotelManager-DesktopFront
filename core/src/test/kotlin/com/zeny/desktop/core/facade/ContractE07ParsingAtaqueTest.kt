@@ -42,10 +42,10 @@ class ContractE07ParsingAtaqueTest {
         "roomId":"$ID","version":4}$prefix"""
 
     private fun checkedIn(deposit: String?) =
-        "{" + (deposit?.let { "\"deposit\":$it," } ?: "") + "\"restrictionAlerts\":[]," + room("") + "}"
+        "{" + deposit?.let { "\"deposit\":$it," }.orEmpty() + "\"restrictionAlerts\":[]," + room("") + "}"
 
     private fun walkedIn(deposit: String?) =
-        "{" + (deposit?.let { "\"deposit\":$it," } ?: "") +
+        "{" + deposit?.let { "\"deposit\":$it," }.orEmpty() +
             """"bookingCode":"B-1","bookingId":"$ID","holderGuestId":"$GUEST","restrictionAlerts":[],""" +
             room(",\"total\":\"300.00\"") + "}"
 
