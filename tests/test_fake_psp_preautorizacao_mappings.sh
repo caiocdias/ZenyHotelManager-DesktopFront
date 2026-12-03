@@ -48,10 +48,12 @@ if grep -Eo '[0-9]{13,19}' <<<"$tudo" | grep -Evq '^0+$'; then _assert_fail "map
 
 # O LEIA-ME §6 descreve os tipos e as ações novas, com o comando PowerShell (docker compose run).
 leia="$(<"$ROOT/tools/server-env/LEIA-ME.md")"
-for acao in "aprovar preautorizacao" "recusar preautorizacao" "aprovar captura" "recusar captura"; do
+for acao in "aprovar preautorizacao" "recusar preautorizacao" "aprovar captura" "recusar captura" "aprovar liberacao" "recusar liberacao"; do
   assert_contains "$leia" "--profile zeny-front-acoes run --rm fake-psp-acao $acao" "LEIA-ME traz o comando '$acao'"
 done
 assert_contains "$leia" "Capturas pendentes" "LEIA-ME descreve a lista das capturas pendentes"
+assert_contains "$leia" "Liberações pendentes" "LEIA-ME descreve a lista das liberações pendentes"
+assert_not_contains "$leia" "A liberação sem captura não tem comando" "LEIA-ME não diz mais que a liberação não tem comando"
 
 # O fio do pin: o corpo manual, a captura e o cancelamento.
 real_srv="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && server_repo' _ "$ROOT" 2>/dev/null)"

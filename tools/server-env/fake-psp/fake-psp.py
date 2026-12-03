@@ -1,8 +1,8 @@
 """Ação do operador do provedor falso (FAKE_PSP) do zeny-front.
 
 Uso: fake-psp.py listar
-     fake-psp.py aprovar <pix|devolucao|terminal|preautorizacao|captura|estorno> [id]
-     fake-psp.py recusar <pix|devolucao|terminal|preautorizacao|captura|estorno> [id]
+     fake-psp.py aprovar <pix|devolucao|terminal|preautorizacao|captura|estorno|liberacao> [id]
+     fake-psp.py recusar <pix|devolucao|terminal|preautorizacao|captura|estorno|liberacao> [id]
 
 Lê o diário do WireMock (`/__admin/requests/find`) para achar o que o servidor pediu, e registra
 (`/__admin/mappings`) um stub de prioridade 1 para aquele id com o estado final do protocolo do FAKE_PSP do pin
@@ -10,16 +10,22 @@ Lê o diário do WireMock (`/__admin/requests/find`) para achar o que o servidor
 
 Pré-autorização Smart POS (order de captura manual, `capture_mode: manual`): `preautorizacao` aprova (a order fica
 `action_required`/`waiting_capture`) ou recusa (`failed`); ao aprovar, registra também a captura e o cancelamento da
-order, que o servidor confirma na resposta e o mock responde na hora (a liberação não tem ação do operador). `captura`
+order, que o mock responde na hora (a decisão vale pela consulta: `captura` e `liberacao`). `captura`
 decide o pedido de captura que o servidor enviou à order aprovada: aprovar registra a order `processed` com o valor
 capturado do corpo do pedido (a sobra, o pré-autorizado menos o capturado, é a liberada), recusar registra `failed`.
 O id da captura é `CAP` mais o final do id da order.
 
+Liberação da pré-autorização (`POST /v1/orders/{id}/cancel` da order manual aprovada): o mock responde 200 na hora, mas o
+servidor só dá a caução por liberada quando a consulta mostra a order `canceled`. `liberacao` decide: aprovar registra a
+consulta `canceled` (caução `RELEASED`); recusar a mantém autorizada (o servidor a segura depois). O id da liberação é
+`LIB` mais o final do id da order.
+
 Estorno da venda Smart POS (`POST /v1/orders/{id}/refund`): ao aprovar a venda (`terminal`), registra também o estorno,
 que o mock responde na hora com o reembolso em andamento (`in_process`) e deixa a consulta da order com ele pendente.
 `estorno` decide o pedido de estorno que o servidor enviou à venda aprovada: aprovar registra a order `refunded` com
-o reembolso `processed` do valor inteiro; recusar, a order `processed` com o reembolso `rejected`. O id do estorno é
-`EST` mais o final do id da order.
+o reembolso `processed` do valor inteiro; recusar, a order `processed` com o reembolso `rejected`, e o estorno pode ser
+pedido de novo. O id do estorno é `EST` mais o final do id da order; o pedido seguinte à mesma order (depois da recusa)
+leva `-2`, `-3`… no fim, e cada pedido tem o próprio reembolso (`REF…`).
 
 Só biblioteca padrão. A URL do /__admin vem de ZENY_FAKE_PSP_ADMIN (padrão http://fake-psp:8080). O diário guarda os
 cabeçalhos dos pedidos (inclusive o Authorization): este script nunca os lê nem os imprime.
@@ -42,7 +48,7 @@ from decimal import Decimal
 ADMIN = os.environ.get("ZENY_FAKE_PSP_ADMIN", "http://fake-psp:8080").rstrip("/")
 TIMEOUT = 10
 MARK = "zeny-fake-psp"
-KINDS = ("pix", "devolucao", "terminal", "preautorizacao", "captura", "estorno")
+KINDS = ("pix", "devolucao", "terminal", "preautorizacao", "captura", "estorno", "liberacao")
 KIND_NAME = {
     "pix": "cobrança Pix",
     "devolucao": "devolução",
@@ -50,6 +56,7 @@ KIND_NAME = {
     "preautorizacao": "pré-autorização",
     "captura": "captura",
     "estorno": "estorno",
+    "liberacao": "liberação",
 }
 KIND_PLURAL = {
     "pix": "Cobranças Pix",
@@ -58,11 +65,15 @@ KIND_PLURAL = {
     "preautorizacao": "Pré-autorizações",
     "captura": "Capturas",
     "estorno": "Estornos",
+    "liberacao": "Liberações",
 }
 JSON_HEADERS = {"Content-Type": "application/json"}
 # O rtrId das devoluções (D + ISPB + data e hora + 11 letras ou dígitos) é o mesmo dos stubs de mappings.json.
 RETURN_ID = "D" + "00000000" + "000000000000" + "FAKEPSP0000"
 REFERENCE = re.compile(r"[A-Za-z0-9_-]{1,80}")
+TERMINAL_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# ORD, CAP, EST ou LIB mais a referência (80) e, no estorno, o ordinal (`-NN`).
+OPERATOR_ID = re.compile(r"[A-Za-z0-9_.-]{1,90}")
 AMOUNT = re.compile(r"[0-9]{1,12}(\.[0-9]{1,2})?")
 
 
@@ -163,7 +174,15 @@ def order_items(manual=False):
         payments = (body.get("transactions") or {}).get("payments") or [{}]
         amount = payments[0].get("amount")
         terminal = ((body.get("config") or {}).get("point") or {}).get("terminal_id")
-        if isinstance(reference, str) and REFERENCE.fullmatch(reference) and amount and terminal:
+        # Referência, valor e terminal entram em corpos com template: só o formato esperado (nunca `{{`).
+        if (
+            isinstance(reference, str)
+            and REFERENCE.fullmatch(reference)
+            and isinstance(amount, str)
+            and AMOUNT.fullmatch(amount)
+            and isinstance(terminal, str)
+            and TERMINAL_ID.fullmatch(terminal)
+        ):
             order_id = "ORD" + reference.upper()
             items[order_id] = {
                 "tipo": "preautorizacao" if manual else "terminal",
@@ -205,22 +224,59 @@ def capture_items():
     return items
 
 
-def refund_order_id(order_id):
-    return "EST" + order_id[3:]
+def refund_order_id(order_id, ordinal=1):
+    """O id do estorno: `EST` mais o final da order; o pedido seguinte da mesma order leva `-ordinal` no fim."""
+    return "EST" + order_id[3:] + (f"-{ordinal}" if ordinal > 1 else "")
+
+
+def reimbursement_id(order_id, ordinal=1):
+    """O id do reembolso no fio (até 35 caracteres), distinto a cada pedido de estorno da mesma order."""
+    if ordinal == 1:
+        return "REF" + order_id[3:]
+    tail = f"-{ordinal}"
+    return ("REF" + order_id[3:])[: 35 - len(tail)] + tail
 
 
 def refund_request_items():
-    """Os pedidos de estorno das vendas aprovadas: o mais recente por order, com o valor inteiro da venda."""
+    """Os pedidos de estorno das vendas aprovadas: cada pedido do diário (o n-ésimo da order) é um estorno."""
     orders = order_items()
     done = decided()
-    items = {}
+    requests = {}
     for entry in find("POST", "/v1/orders/[A-Za-z0-9_-]{1,83}/refund"):
         order = orders.get(url_of(entry).split("/")[3])
-        if order is None or done.get(("terminal", order["id"])) != "aprovar":
+        if order is not None and done.get(("terminal", order["id"])) == "aprovar":
+            requests.setdefault(order["id"], []).append(logged_at(entry))
+    items = {}
+    for order_id, times in requests.items():
+        for ordinal, quando in enumerate(sorted(times), start=1):
+            item = {
+                "tipo": "estorno",
+                "id": refund_order_id(order_id, ordinal),
+                "valor": orders[order_id]["valor"],
+                "quando": quando,
+                "order": orders[order_id],
+                "ordinal": ordinal,
+            }
+            items[item["id"]] = item
+    return items
+
+
+def release_id(order_id):
+    return "LIB" + order_id[3:]
+
+
+def release_items():
+    """Os pedidos de cancelamento (liberação) das pré-autorizações aprovadas: o mais recente por order."""
+    orders = order_items(manual=True)
+    done = decided()
+    items = {}
+    for entry in find("POST", "/v1/orders/[A-Za-z0-9_-]{1,83}/cancel"):
+        order = orders.get(url_of(entry).split("/")[3])
+        if order is None or done.get(("preautorizacao", order["id"])) != "aprovar":
             continue
         item = {
-            "tipo": "estorno",
-            "id": refund_order_id(order["id"]),
+            "tipo": "liberacao",
+            "id": release_id(order["id"]),
             "valor": order["valor"],
             "quando": logged_at(entry),
             "order": order,
@@ -237,6 +293,7 @@ COLLECTORS = {
     "preautorizacao": lambda: order_items(manual=True),
     "captura": capture_items,
     "estorno": refund_request_items,
+    "liberacao": release_items,
 }
 
 
@@ -348,14 +405,14 @@ def order_body(item, approve):
     }
 
 
-def refund_order(order, order_status, payment_status, refund_status):
+def refund_order(order, order_status, payment_status, refund_status, ordinal=1):
     """A venda comum com o único reembolso do valor inteiro (`transactions.refunds[]` do fio do pin)."""
     body = order_body(order, True)
     body["status"] = order_status
     body["transactions"]["payments"][0]["status"] = payment_status
     body["transactions"]["refunds"] = [
         {
-            "id": "REF" + order["id"][3:],
+            "id": reimbursement_id(order["id"], ordinal),
             "transaction_id": "PAY" + order["id"][3:],
             "amount": order["valor"],
             "status": refund_status,
@@ -364,9 +421,9 @@ def refund_order(order, order_status, payment_status, refund_status):
     return body
 
 
-def refund_request_stub(item):
+def refund_request_stub(item, ordinal=1):
     """O estorno pedido à venda aprovada: respondido na hora com o reembolso em andamento, e a consulta fica igual."""
-    pending = refund_order(item, "processed", "processed", "in_process")
+    pending = refund_order(item, "processed", "processed", "in_process", ordinal)
     lookups = []
     for _, request, response in order_lookups(pending):
         pending_lookup = stub("estorno", item, "pedir", request, response, "pendente")
@@ -388,10 +445,12 @@ def refund_request_stub(item):
 
 
 def estorno_stubs(item, approve):
-    order = item["order"]
+    order, ordinal = item["order"], item["ordinal"]
     if approve:
-        return order_lookups(refund_order(order, "refunded", "refunded", "processed"))
-    return order_lookups(refund_order(order, "processed", "processed", "rejected"))
+        return order_lookups(refund_order(order, "refunded", "refunded", "processed", ordinal))
+    # Recusado, o estorno pode ser pedido de novo: o próximo pedido tem o reembolso e o id do ordinal seguinte.
+    stubs = order_lookups(refund_order(order, "processed", "processed", "rejected", ordinal))
+    return stubs + [refund_request_stub(order, ordinal + 1)]
 
 
 def order_stubs(item, approve):
@@ -457,8 +516,8 @@ def preauthorization_stubs(item, approve):
     held = card_payment(item, "action_required", item["valor"], "waiting_capture")
     stubs = order_lookups(manual_order(item, "action_required", [held], "waiting_capture"))
     # A captura e o cancelamento o servidor confirma na resposta (e depois pela consulta): o mock responde na hora.
-    # O valor capturado vem do corpo do pedido. A consulta fica autorizada até o operador decidir a captura; o
-    # cancelamento (a liberação) registra a consulta cancelada, sem ação do operador.
+    # O valor capturado vem do corpo do pedido. A consulta fica autorizada até o operador decidir a captura ou a
+    # liberação (o servidor ignora a resposta do cancelamento e só confia na consulta).
     amount = "{{jsonPath request.body '$.transactions.payments[0].amount'}}"
     processed = card_payment(item, "processed", amount, "accredited")
     capture = Raw(
@@ -468,26 +527,8 @@ def preauthorization_stubs(item, approve):
         body=compact(manual_order(item, "processed", [processed], "accredited")),
     )
     canceled = manual_order(item, "canceled", [])
-    lookup = {"method": "GET", "urlPath": "/v1/orders/" + item["id"]}
-    canceled_lookup = stub("preautorizacao", item, "aprovar", lookup, canceled, "liberada")
-    canceled_lookup.pop("metadata")
-    registration = {
-        "serveEventListeners": [
-            {
-                "name": "webhook",
-                "parameters": {
-                    "method": "POST",
-                    "url": "http://localhost:8080/__admin/mappings",
-                    "headers": JSON_HEADERS,
-                    "body": compact(canceled_lookup),
-                },
-            }
-        ]
-    }
     stubs.append(("captura", {"method": "POST", "urlPath": f"/v1/orders/{item['id']}/capture"}, capture))
-    stubs.append(
-        ("cancelamento", {"method": "POST", "urlPath": f"/v1/orders/{item['id']}/cancel"}, canceled, registration)
-    )
+    stubs.append(("cancelamento", {"method": "POST", "urlPath": f"/v1/orders/{item['id']}/cancel"}, canceled))
     return stubs
 
 
@@ -501,6 +542,14 @@ def capture_stubs(item, approve):
     return order_lookups(manual_order(order, "failed", [card_payment(order, "rejected", order["valor"])]))
 
 
+def liberacao_stubs(item, approve):
+    order = item["order"]
+    if approve:
+        return order_lookups(manual_order(order, "canceled", []))
+    held = card_payment(order, "action_required", order["valor"], "waiting_capture")
+    return order_lookups(manual_order(order, "action_required", [held], "waiting_capture"))
+
+
 STUBS = {
     "pix": pix_stubs,
     "devolucao": pix_refund_stubs,
@@ -508,6 +557,7 @@ STUBS = {
     "preautorizacao": preauthorization_stubs,
     "captura": capture_stubs,
     "estorno": estorno_stubs,
+    "liberacao": liberacao_stubs,
 }
 
 
@@ -538,7 +588,7 @@ def main(argv):
         return 0
     if len(argv) in (2, 3) and argv[0] in ("aprovar", "recusar") and argv[1] in KINDS:
         wanted = argv[2] if len(argv) == 3 else None
-        if wanted is not None and not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", wanted):
+        if wanted is not None and not OPERATOR_ID.fullmatch(wanted):
             raise Failure("Id fora do formato esperado.")
         decide(argv[1], wanted, argv[0] == "aprovar")
         return 0

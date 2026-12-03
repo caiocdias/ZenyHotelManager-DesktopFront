@@ -20,6 +20,7 @@ REF_A="abcdefghijklmnopqrstuvwxyzabcdef"
 REF_B="bbcdefghijklmnopqrstuvwxyzabcdef"
 REF_C="cbcdefghijklmnopqrstuvwxyzabcdef"
 REF_S="sbcdefghijklmnopqrstuvwxyzabcdef"
+LIB_A="LIB${REF_A^^}"
 ORD_A="ORD${REF_A^^}"
 ORD_B="ORD${REF_B^^}"
 ORD_C="ORD${REF_C^^}"
@@ -48,6 +49,8 @@ jq -s '.' <(
   entry POST "/v1/orders" "$(order_body "$REF_S" 33.00)" 1796000300000
   entry POST "/v1/orders/$ORD_A/capture" "$(capture_body 300.00)" 1796000400000
   entry POST "/v1/orders/$ORD_B/capture" "$(capture_body 50.00)" 1796000500000
+  entry POST "/v1/orders/$ORD_A/cancel" "" 1796000600000
+  entry POST "/v1/orders/$ORD_B/cancel" "" 1796000650000
 ) >"$tmp/journal.json"
 
 decided_c="$(jq -n --arg id "$ORD_C" '{priority: 1, metadata: {"zeny-fake-psp": {tipo: "preautorizacao", id: $id, decisao: "aprovar"}},
@@ -117,10 +120,7 @@ assert_eq "200" "$(jq .response.status <<<"$rel")" "o cancelamento é respondido
 assert_eq "canceled" "$(jq -r .response.jsonBody.status <<<"$rel")" "o cancelamento devolve canceled"
 assert_eq "manual" "$(jq -r .response.jsonBody.capture_mode <<<"$rel")" "o cancelamento ecoa capture_mode manual"
 assert_eq "500.00" "$(jq -r .response.jsonBody.total_amount <<<"$rel")" "o cancelamento devolve o pré-autorizado"
-listener="$(jq -c '.serveEventListeners[0].parameters.body | fromjson' <<<"$rel")"
-assert_eq "canceled" "$(jq -r .response.jsonBody.status <<<"$listener")" "o cancelamento registra a consulta canceled"
-assert_eq "/v1/orders/$ORD_A" "$(jq -r .request.urlPath <<<"$listener")" "a consulta canceled é a da order"
-assert_eq "1" "$(jq .priority <<<"$listener")" "a consulta canceled vence a autorizada (a mais nova)"
+assert_eq "null" "$(jq -c '.serveEventListeners' <<<"$rel")" "o cancelamento não registra a consulta canceled (é a ação liberacao)"
 
 # decidida: some da lista e não decide de novo
 before="$(registered_count)"
@@ -132,6 +132,28 @@ assert_contains "$ASSERT_OUT" "Pré-autorizações pendentes: 1" "a decidida sai
 assert_contains "$ASSERT_OUT" "Capturas pendentes: 1" "a captura da aprovada segue pendente"
 assert_contains "$ASSERT_OUT" "$CAP_A" "a lista mostra a captura pendente"
 assert_contains "$ASSERT_OUT" "300.00" "a lista mostra o capturado pedido"
+
+# a liberação (cancelamento da pré-autorização aprovada): só a consulta decide; o cancelamento já foi respondido
+assert_contains "$ASSERT_OUT" "Liberações pendentes: 1" "a liberação da aprovada está pendente (a da não aprovada não entra)"
+assert_contains "$ASSERT_OUT" "$LIB_A" "a lista mostra a liberação pendente"
+assert_not_contains "$ASSERT_OUT" "LIB${REF_B^^}" "a liberação da pré-autorização não aprovada não aparece"
+assert_exit 0 "aprovar liberacao com id" -- act aprovar liberacao "$LIB_A"
+get="$(stub GET "/v1/orders/$ORD_A")"
+assert_eq "canceled" "$(jq -r .response.jsonBody.status <<<"$get")" "liberação aprovada: a consulta mostra canceled"
+assert_eq "manual" "$(jq -r .response.jsonBody.capture_mode <<<"$get")" "liberação aprovada: capture_mode manual"
+assert_eq "liberacao" "$(jq -r '.metadata["zeny-fake-psp"].tipo' <<<"$get")" "a decisão da liberação é marcada liberacao"
+before="$(registered_count)"
+assert_exit 1 "decidir de novo a liberação" -- act recusar liberacao "$LIB_A"
+assert_contains "$ASSERT_OUT" "decidid" "liberação decidida diz isso"
+assert_eq "$before" "$(registered_count)" "liberação decidida não registra stub"
+reset_registered
+assert_exit 0 "aprovar a pré-autorização (estado limpo)" -- act aprovar preautorizacao "$ORD_A"
+assert_exit 0 "recusar liberacao" -- act recusar liberacao "$LIB_A"
+get="$(stub GET "/v1/orders/$ORD_A")"
+assert_eq "action_required" "$(jq -r .response.jsonBody.status <<<"$get")" "liberação recusada: a consulta segue autorizada"
+assert_eq "waiting_capture" "$(jq -r .response.jsonBody.status_detail <<<"$get")" "liberação recusada: waiting_capture"
+assert_exit 1 "liberação de pré-autorização não aprovada" -- act aprovar liberacao "LIB${REF_B^^}"
+assert_exit 1 "liberação pedida como captura (outro tipo)" -- act aprovar captura "$LIB_A"
 
 # a pré-autorização recusada: a order failed, sem captura nem cancelamento
 reset_registered
@@ -201,6 +223,22 @@ assert_exit 1 "capturar acima do pré-autorizado" -- act aprovar captura "$CAP_A
 assert_contains "$ASSERT_OUT" "pré-autorizado" "mensagem diz o limite do pré-autorizado"
 assert_eq "$before" "$(registered_count)" "captura acima do pré-autorizado não registra stub"
 
+# terminal e valor do pedido entram em corpos com template: formato fora do esperado nunca é listado nem decidível
+jq -s '.' <(
+  entry POST "/v1/orders" "$(order_body "$REF_A" 500.00 manual)" 1796000100000
+  entry POST "/v1/orders" "$(order_body "$REF_B" '{{request.body}}' manual)" 1796000200000
+  entry POST "/v1/orders" "$(order_body "$REF_C" 80.00 manual | sed "s/$TERMINAL/{{now}}/")" 1796000250000
+) >"$tmp/journal.json"
+reset_registered
+assert_exit 0 "listar com valor e terminal hostis" -- act listar
+assert_contains "$ASSERT_OUT" "$ORD_A" "a pré-autorização boa segue listada"
+assert_not_contains "$ASSERT_OUT" "$ORD_B" "valor fora do formato não é listado"
+assert_not_contains "$ASSERT_OUT" "$ORD_C" "terminal fora do formato não é listado"
+before="$(registered_count)"
+assert_exit 1 "aprovar pré-autorização de valor hostil" -- act aprovar preautorizacao "$ORD_B"
+assert_exit 1 "aprovar pré-autorização de terminal hostil" -- act aprovar preautorizacao "$ORD_C"
+assert_eq "$before" "$(registered_count)" "pedido de valor ou terminal hostil não registra stub"
+
 # respostas hostis do /__admin (com o segredo e o Authorization): os tipos novos não os imprimem nem soltam rastreio
 kill "$server_pid" 2>/dev/null
 server_pid=""
@@ -210,7 +248,7 @@ for modo in erro500 naojson corpolista lista semurl datatexto; do
   server_pid=$!
   for _ in $(seq 1 50); do [[ -s "$tmp/port" ]] && break; sleep 0.1; done
   export ZENY_FAKE_PSP_ADMIN="http://127.0.0.1:$(<"$tmp/port")"
-  for args in "listar" "aprovar preautorizacao" "recusar preautorizacao $ORD_A" "aprovar captura" "recusar captura $CAP_A"; do
+  for args in "listar" "aprovar preautorizacao" "recusar preautorizacao $ORD_A" "aprovar captura" "recusar captura $CAP_A" "aprovar liberacao" "recusar liberacao $LIB_A"; do
     # shellcheck disable=SC2086
     ASSERT_OUT="$(timeout 30 python3 -I "$action" $args 2>&1)"
     code=$?

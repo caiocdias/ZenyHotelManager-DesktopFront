@@ -172,6 +172,33 @@ echo '[]' >"$tmp/registered.json"
 assert_exit 0 "recusar a venda comum" -- act recusar terminal "$ORD_A"
 assert_eq "null" "$(stub POST "/v1/orders/$ORD_A/refund")" "venda recusada não registra estorno"
 
+# o estorno recusado pode ser pedido de novo: o segundo pedido tem id e reembolso próprios e reabre a decisão
+reset_registered
+jq -s '.' <(
+  entry POST "/v1/orders" "$(order_body "$REF_A" 150.00)" 1796000100000
+  entry POST "/v1/orders/$ORD_A/refund" "" 1796000400000
+) >"$tmp/journal.json"
+assert_exit 0 "recusar o primeiro estorno" -- act recusar estorno "$EST_A"
+again="$(stub POST "/v1/orders/$ORD_A/refund")"
+assert_eq "201" "$(jq .response.status <<<"$again")" "a recusa re-registra o pedido de estorno (201)"
+abody="$(jq -c '.response.body | fromjson' <<<"$again")"
+second="$(jq -r '.transactions.refunds[0].id' <<<"$abody")"
+assert_eq "in_process" "$(jq -r '.transactions.refunds[0].status' <<<"$abody")" "o novo pedido responde o reembolso em andamento"
+[[ "$second" != "$REF_ID_A" && "$second" =~ ^[A-Za-z0-9_-]{1,35}$ ]] || _assert_fail "o reembolso do segundo pedido é distinto e no formato do pin" "$second"
+assert_eq "$second" "$(jq -r '.serveEventListeners[0].parameters.body | fromjson | .response.jsonBody.transactions.refunds[0].id' <<<"$again")" "a consulta pendente traz o mesmo reembolso"
+jq -s '.' <(
+  entry POST "/v1/orders" "$(order_body "$REF_A" 150.00)" 1796000100000
+  entry POST "/v1/orders/$ORD_A/refund" "" 1796000400000
+  entry POST "/v1/orders/$ORD_A/refund" "" 1796000900000
+) >"$tmp/journal.json"
+assert_exit 0 "listar com o segundo pedido" -- act listar
+assert_contains "$ASSERT_OUT" "Estornos pendentes: 1" "só o segundo pedido está pendente"
+assert_contains "$ASSERT_OUT" "${EST_A}-2" "o segundo pedido tem o id com o ordinal"
+assert_exit 0 "aprovar o segundo estorno" -- act aprovar estorno "${EST_A}-2"
+get="$(stub GET "/v1/orders/$ORD_A")"
+assert_eq "refunded" "$(jq -r .response.jsonBody.status <<<"$get")" "o segundo estorno aprovado: order refunded"
+assert_eq "$second" "$(jq -r '.response.jsonBody.transactions.refunds[0].id' <<<"$get")" "o reembolso aprovado é o do segundo pedido"
+
 # respostas hostis do /__admin (com o segredo e o Authorization): o tipo novo não os imprime nem solta rastreio
 kill "$server_pid" 2>/dev/null
 server_pid=""
