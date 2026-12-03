@@ -162,13 +162,14 @@ class FolioTefAuthorizationAttackTest {
     fun aFailedNsuReadOnReleaseNeverTouchesTheTerminal() =
         runTest {
             val rig = rig()
-            authorizations.authorizationNsu = { throw ApiError.Network(IOException("rede")) }
+            val network = ApiError.Network(IOException("rede"))
+            authorizations.authorizationNsu = { throw network }
             rig.state.releaseCardAuthorization(AUTHORIZATION_ID)
             val release = assertNotNull(rig.state.tefAuthorizationRelease)
             release.confirm()
             runCurrent()
 
-            assertEquals(ATTACK_NO_NSU_TEXT, release.message)
+            assertEquals(network.userMessage, release.message, "a rede fora não é o NSU ausente")
             assertNull(rig.simulator.prompt)
             assertTrue(rig.terminal.calls.isEmpty())
             assertTrue(authorizations.releaseReportCalls.isEmpty())
