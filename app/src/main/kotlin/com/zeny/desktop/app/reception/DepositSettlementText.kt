@@ -28,6 +28,11 @@ object DepositSettlementText {
     const val CAPTURE_RECORDED = "capturada e registrada na conta."
     const val CAPTURE_FAILED = "a captura foi recusada ou venceu; acerte de novo."
     const val RELEASE_SENT = "liberação pedida; aguardando a confirmação."
+    const val TEF_ONLY = "A captura (ou liberação) é feita no terminal TEF de uma estação configurada."
+    const val PAYMENT_NOT_FOUND = "Recebimento não encontrado; confira a conta."
+    const val CAPTURE_ON_TERMINAL = "Capturar no terminal"
+    const val RELEASE_ON_TERMINAL = "Liberar no terminal"
+    const val REFUND_BY_PROVIDER = "Devolver pelo provedor"
     const val RELEASE_TERMINAL = "a liberação é feita no terminal TEF de uma estação configurada."
 
     private val modes = ExtensibleEnumLabels(mapOf("SMART_POS" to "Smart POS", "TEF" to "TEF"))

@@ -12,6 +12,7 @@ import com.zeny.desktop.core.facade.RefundRequestStatuses
 import com.zeny.desktop.core.facade.problems
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Intent
+import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.design.input.InputResult
 import com.zeny.desktop.design.input.MoneyInput
 import kotlinx.coroutines.CoroutineScope
@@ -26,9 +27,9 @@ private const val FOLIO_CLOSED = "FOLIO_CLOSED"
 private const val REASON_MAX = 200
 
 /**
- * O diálogo "Devolver pelo provedor" do pagamento Pix [payment] da conta [folioId]: o valor (sugerido com o
- * reembolsável do servidor), o motivo (obrigatório, até 200 caracteres) e a situação do pedido depois de feito. As
- * regras de formato são as de `ProviderRefundInput.problems()`; com problema, nada vai à rede.
+ * O diálogo "Devolver pelo provedor" do pagamento Pix [payment] da conta [folioId]: o valor (sugerido com [suggested]
+ * ou, sem ele, o reembolsável do servidor), o motivo (obrigatório, até 200 caracteres) e a situação do pedido
+ * depois de feito. As regras de formato são as de `ProviderRefundInput.problems()`; com problema, nada vai à rede.
  *
  * O pedido passa pelo [approve] (o coordenador da sessão): a aprovação cancelada deixa "Aprovação cancelada. A
  * devolução não foi pedida." e destrava com a mesma intenção. A `Idempotency-Key` é por intenção (o `FolioWrite`):
@@ -51,6 +52,7 @@ class ProviderRefundState(
     private val onChanged: () -> Unit,
     onFolioClosed: () -> Unit,
     private val onListChanged: () -> Unit = {},
+    suggested: Money? = null,
 ) : FolioWriteForm {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -62,8 +64,8 @@ class ProviderRefundState(
             openShift,
         ) { code -> if (code == FOLIO_CLOSED) onFolioClosed() }
 
-    private val suggested = payment.refundable?.let(MoneyInput::format)
-    private var amountText by mutableStateOf(suggested.orEmpty())
+    private val suggestedText = (suggested ?: payment.refundable)?.let(MoneyInput::format)
+    private var amountText by mutableStateOf(suggestedText.orEmpty())
     private var reasonText by mutableStateOf("")
     private var current by mutableStateOf<RefundRequest?>(null)
     private var closed = false
@@ -99,7 +101,7 @@ class ProviderRefundState(
     override val closesOnEscape: Boolean get() = write.closesOnEscape
 
     /** "Reembolsável: <valor>", como o servidor o devolveu; nulo sem o reembolsável na linha. */
-    val refundable: String? = suggested?.let(FolioText::refundable)
+    val refundable: String? = suggestedText?.let(FolioText::refundable)
 
     /** O valor digitado (`MoneyField`, `1.234,56`). */
     var amount: String

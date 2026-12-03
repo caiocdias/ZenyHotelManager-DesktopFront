@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.zeny.desktop.app.folio.ProviderRefundDialog
+import com.zeny.desktop.app.folio.TefCautionBody
+import com.zeny.desktop.app.tef.TefOperationKind
 
 /**
  * O passo do acerto da caução no assistente de check-out: o aviso, o "aguardando", as contas com as capturas, as
@@ -34,10 +37,15 @@ fun DepositSettlementSection(state: DepositSettlementState) {
             Text("Conta ${line.number}")
             line.items.forEachIndexed { position, item ->
                 Text(item.text, modifier = Modifier.testTag("settlement-item-$index-$position"))
+                ItemActions(state, item, "$index-$position")
             }
             line.remaining?.let { Text(it, modifier = Modifier.testTag("settlement-remaining-$index")) }
         }
     }
+    state.note?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("settlement-note"))
+    }
+    state.refundDialog?.let { ProviderRefundDialog(it, onLeave = state::closeRefund) }
     state.postedFee?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("settlement-late-posted"))
     }
@@ -68,5 +76,51 @@ fun DepositSettlementSection(state: DepositSettlementState) {
                 modifier = Modifier.testTag("settlement-settle"),
             ) { Text(state.settleLabel) }
         }
+    }
+}
+
+/** A ação do item: capturar ou liberar no terminal TEF (com o simulador e o resultado) ou devolver pelo provedor. */
+@Composable
+private fun ItemActions(
+    state: DepositSettlementState,
+    item: SettlementItem,
+    tag: String,
+) {
+    when (item) {
+        is SettlementItem.Capture -> {
+            TerminalAction(state, item, DepositSettlementText.CAPTURE_ON_TERMINAL, "settlement-capture-$tag") {
+                state.captureOnTerminal(item)
+            }
+        }
+
+        is SettlementItem.Release -> {
+            TerminalAction(state, item, DepositSettlementText.RELEASE_ON_TERMINAL, "settlement-release-$tag") {
+                state.releaseOnTerminal(item)
+            }
+        }
+
+        is SettlementItem.Suggestion -> {
+            OutlinedButton(
+                onClick = { state.refund(item) },
+                enabled = state.refundDialog == null && !state.busy,
+                modifier = Modifier.testTag("settlement-refund-$tag"),
+            ) { Text(DepositSettlementText.REFUND_BY_PROVIDER) }
+        }
+    }
+}
+
+/** A operação do terminal do item (o simulador, o reporte e o resultado) e, quando cabe, o botão que a inicia. */
+@Composable
+private fun TerminalAction(
+    state: DepositSettlementState,
+    item: SettlementItem,
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val kind = if (item is SettlementItem.Capture) TefOperationKind.CAPTURE else TefOperationKind.RELEASE
+    state.terminalRun(item)?.let { TefCautionBody(it, kind) }
+    if (state.canActOnTerminal(item)) {
+        OutlinedButton(onClick = onClick, modifier = Modifier.testTag(tag)) { Text(label) }
     }
 }

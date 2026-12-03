@@ -1370,7 +1370,7 @@ private fun rowOf(
 
 private fun PostingResponse.isReversed() = (reversedBy as? Option.Some)?.value != null
 
-private fun paymentRowOf(payment: PaymentResponse): PaymentRow {
+internal fun paymentRowOf(payment: PaymentResponse): PaymentRow {
     val brand = (payment.cardBrand as? Option.Some)?.value?.takeIf { it.isNotBlank() }
     val last4 = (payment.cardLast4 as? Option.Some)?.value?.takeIf { it.isNotBlank() }
     val refunded =

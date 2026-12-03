@@ -7,7 +7,11 @@ import com.zeny.desktop.app.folio.CardAuthorizationText
 import com.zeny.desktop.app.folio.FolioWiring
 import com.zeny.desktop.app.folio.FolioWrite
 import com.zeny.desktop.app.folio.PIX_POLL_MILLIS
+import com.zeny.desktop.app.folio.PaymentRow
+import com.zeny.desktop.app.folio.ProviderRefundState
+import com.zeny.desktop.app.folio.TefCautionRun
 import com.zeny.desktop.app.folio.WriteOutcome
+import com.zeny.desktop.app.folio.paymentRowOf
 import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.facade.DepositSettlementResult
 import com.zeny.desktop.core.facade.SettlementCapture
@@ -132,6 +136,13 @@ class DepositSettlementState internal constructor(
     private var posted by mutableStateOf<Money?>(null)
     private var settled by mutableStateOf(false)
 
+    /** Uma devolução pedida ou feita depois do acerto: o acerto relido vale ("Acertar de novo"). */
+    private var stale by mutableStateOf(false)
+
+    /** Os recebimentos das contas com sugestão, lidos depois do acerto, por `<conta>/<pagamento>`. */
+    private var payments: Map<String, PaymentRow> = emptyMap()
+    private val terminal = DepositSettlementTerminal(wiring, ownScope, { closed }, ::notify)
+
     private val canReceive = RECEIVE in wiring.permissions
 
     /** O aviso fixo antes do acerto. */
@@ -144,6 +155,17 @@ class DepositSettlementState internal constructor(
     /** Uma linha por tipo de pedido citado no `DEPOSIT_SETTLEMENT_IN_PROGRESS`; nulo fora dele. */
     var waiting by mutableStateOf<List<String>?>(null)
         private set
+
+    /** O aviso da última ação TEF ou da devolução que não pôde seguir; nulo sem ele. */
+    var note by mutableStateOf<String?>(null)
+        private set
+
+    /** O diálogo "Devolver pelo provedor" aberto por uma sugestão; nulo sem ele. */
+    var refundDialog by mutableStateOf<ProviderRefundState?>(null)
+        private set
+
+    /** O TEF está disponível nesta estação: a captura e a liberação do terminal têm ação. */
+    val tefAvailable: Boolean get() = terminal.available
 
     val busy: Boolean get() = write.busy
 
@@ -172,10 +194,26 @@ class DepositSettlementState internal constructor(
     val blockedReason: String?
         get() =
             when {
-                done -> null
-                !canReceive -> DepositSettlementText.ASK_RECEIVER
-                settled && waiting == null && !failed() -> DepositSettlementText.WAIT_CONFIRMATION
-                else -> DepositSettlementText.SETTLE_FIRST
+                done -> {
+                    null
+                }
+
+                !canReceive -> {
+                    DepositSettlementText.ASK_RECEIVER
+                }
+
+                settled && !tefAvailable &&
+                    lines.any { line -> line.items.any { it.pending && terminal.isTerminalItem(it) } } -> {
+                    DepositSettlementText.TEF_ONLY
+                }
+
+                settled && waiting == null && !failed() -> {
+                    DepositSettlementText.WAIT_CONFIRMATION
+                }
+
+                else -> {
+                    DepositSettlementText.SETTLE_FIRST
+                }
             }
 
     /** O botão do acerto: o primeiro, a repetição do resultado desconhecido ou "Acertar de novo". */
@@ -189,7 +227,7 @@ class DepositSettlementState internal constructor(
 
     /** O acerto pode ser enviado: ainda não feito, aguardando, com captura recusada ou com o resultado desconhecido. */
     val canSettle: Boolean
-        get() = writable() && posted == null && (write.unconfirmed || !settled || waiting != null || failed())
+        get() = writable() && posted == null && (write.unconfirmed || !settled || waiting != null || failed() || stale)
 
     /** Envia o acerto com o late do assistente (ou repete a intenção em curso, com o late guardado nela). */
     fun settle() {
@@ -210,8 +248,57 @@ class DepositSettlementState internal constructor(
         if (offersOpenShift) hooks.openShift?.invoke()
     }
 
+    /** A captura TEF do [item] no terminal da estação (ADR 0017); sem o TEF, nada é chamado. */
+    fun captureOnTerminal(item: SettlementItem.Capture) = terminal.capture(item)
+
+    /** O botão do terminal vale para o [item]: o TEF da estação, o item pendente e sem operação em curso. */
+    fun canActOnTerminal(item: SettlementItem): Boolean = terminal.canStart(item)
+
+    /** A liberação `TERMINAL_RELEASE` do [item] no terminal da estação; sem o TEF, nada é chamado. */
+    fun releaseOnTerminal(item: SettlementItem.Release) = terminal.release(item)
+
+    /** A operação do [item] no terminal (o simulador, o reporte e o resultado); nula antes dela. */
+    fun terminalRun(item: SettlementItem): TefCautionRun? = terminal.run(item)
+
+    /**
+     * "Devolver pelo provedor" para a sugestão [item]: abre o diálogo da E04 com o recebimento e o valor dela. Sem a
+     * porta, com outro diálogo aberto ou com o recebimento fora da lista da conta, nada abre (o último diz por quê).
+     */
+    fun refund(item: SettlementItem.Suggestion): ProviderRefundState? {
+        val port = wiring.refunds
+        if (port == null || closed || refundDialog != null) return null
+        val row = payments["${item.folioId}/${item.paymentId}"]
+        note = if (row == null) DepositSettlementText.PAYMENT_NOT_FOUND else null
+        return row?.let {
+            ProviderRefundState(
+                port,
+                ownScope,
+                item.folioId,
+                it,
+                wiring.approveProviderRefund,
+                hooks.openShift,
+                ::refundSettled,
+                ::closeRefund,
+                suggested = item.amount,
+            ).also { dialog -> refundDialog = dialog }
+        }
+    }
+
+    /** "Voltar" ou "Fechar" do diálogo da devolução; o pedido feito (ou incerto) deixa "Acertar de novo". */
+    fun closeRefund() {
+        val form = refundDialog ?: return
+        if (form.busy) return
+        val moved = form.requested || form.unconfirmed || form.closeOnly
+        form.close()
+        refundDialog = null
+        if (moved) stale = true
+    }
+
     internal fun close() {
         closed = true
+        terminal.close()
+        refundDialog?.close()
+        refundDialog = null
         write.close()
         jobs.cancel()
     }
@@ -220,9 +307,20 @@ class DepositSettlementState internal constructor(
 
     private fun failed(): Boolean = lines.any { line -> line.items.any { it is SettlementItem.Capture && it.failed } }
 
+    private fun notify(text: String?) {
+        note = text
+    }
+
+    /** A devolução chegou a `RECORDED` ou `FAILED`: o acerto é relido, com chave nova e o mesmo late. */
+    private fun refundSettled() {
+        stale = true
+        settle()
+    }
+
     private fun send(fee: Money?) {
         sentFee = fee
         posted = null
+        stale = false
         write.send({ WriteOutcome.Done(source.settleDeposit(reservationId, fee, it)) }, ::answered)
     }
 
@@ -234,6 +332,7 @@ class DepositSettlementState internal constructor(
                 waiting = null
                 settled = true
                 lines = result.folios.map(::lineOf)
+                loadPayments(result)
                 hooks.settled(sentFee)
                 poll()
             }
@@ -254,6 +353,26 @@ class DepositSettlementState internal constructor(
                     posted = result.postedFee
                 }
             }
+        }
+    }
+
+    /** Lê os recebimentos das contas com sugestão, para o diálogo da devolução; a falha deixa a linha dizendo. */
+    private fun loadPayments(result: DepositSettlementResult.Settled) {
+        val port = wiring.payments ?: return
+        val folios = result.folios.filter { it.refundSuggestions.isNotEmpty() }.map { it.folioId }
+        if (folios.isEmpty() || wiring.refunds == null) return
+        ownScope.launch {
+            val read = mutableMapOf<String, PaymentRow>()
+            for (folioId in folios) {
+                try {
+                    port.payments(folioId).forEach { read["$folioId/${it.id}"] = paymentRowOf(it) }
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+            if (!closed) payments = read
         }
     }
 
