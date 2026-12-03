@@ -146,6 +146,9 @@ internal object CardAuthorizationText {
         tefCharge: String? = null,
     ): Boolean = captureText(item, tefCharge) != null
 
+    /** O `chargeStatus` do pedido de captura diz que ela não valeu (recusada ou vencida). */
+    fun captureFailed(charge: String?): Boolean = charge in RETRYABLE_CHARGES
+
     /** A linha TEF `AUTHORIZED` com captura pedida cujo `chargeStatus` pede leitura do pedido de recebimento. */
     fun needsChargeRead(item: CardAuthorization): Boolean =
         item.mode == TEF && item.status == AUTHORIZED && item.captureReceiptRequestId != null &&
@@ -158,7 +161,7 @@ internal object CardAuthorizationText {
         when {
             item.status != AUTHORIZED || item.captureReceiptRequestId == null -> null
             item.mode != TEF -> CAPTURE_IN_FLIGHT
-            tefCharge in RETRYABLE_CHARGES -> null
+            captureFailed(tefCharge) -> null
             tefCharge == PENDING -> TEF_CAPTURE_PENDING
             else -> CAPTURE_IN_FLIGHT
         }

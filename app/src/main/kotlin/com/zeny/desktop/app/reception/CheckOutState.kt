@@ -18,6 +18,7 @@ import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.facade.CheckOutResult
 import com.zeny.desktop.core.facade.FolioDue
 import com.zeny.desktop.core.facade.LateCheckOutQuote
+import com.zeny.desktop.core.facade.ReceiptRequestStatus
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.design.input.MoneyInput
 import com.zeny.desktop.sdk.model.CardPreAuthorizationResponse
@@ -34,6 +35,10 @@ private const val RECEIVE = "billing.payments.receive"
 private const val LATE_NOT_OFFERED = "EARLY_LATE_NOT_OFFERED"
 private const val CONFLICT = 409
 private const val LATE_ALREADY_POSTED = "LATE_CHECK_OUT_ALREADY_POSTED"
+private const val PIX = "PIX"
+
+/** As cauções integradas que pedem o acerto antes do check-out (ADR 0019). */
+private val SETTLEABLE_AUTHORIZATIONS = setOf("PENDING", "AUTHORIZED")
 
 /** A reserva já saiu (outra recepção fez o check-out) ou sumiu: o assistente fecha e o painel é relido. */
 private val RESERVATION_GONE = setOf("RESERVATION_TRANSITION_NOT_ALLOWED", "RESERVATION_NOT_FOUND")
@@ -70,10 +75,11 @@ data class CheckOutDueLine(
     val receive: String?,
 )
 
-/** A última conferência: o saldo de cada conta e uma pendência por caução capturável. */
+/** A última conferência: o saldo de cada conta, uma pendência por caução capturável e se há o que acertar. */
 private class PendingRead(
     val balances: List<FolioDue>,
     val preAuthorizations: List<CheckOutPending.PreAuthorization>,
+    val settle: Boolean,
 )
 
 /**
@@ -90,6 +96,10 @@ private class PendingRead(
  * "Recebido. Conclua o check-out." ([dueReceived]) e, se o devido incluía o late, a caixa trava ligada, até a próxima
  * resposta do check-out. [onClosed] é a única saída para o painel: o aviso e se o painel e o detalhe são relidos.
  * Depois dela (ou de [close]), nenhuma resposta tardia muda o estado.
+ *
+ * Com a porta das cauções integradas ou a dos pedidos de recebimento, a conferência também lê (todas as páginas, por
+ * conta) se há caução `PENDING`/`AUTHORIZED` ou Pix `RECORDED`; havendo, nasce uma vez o [settlement], e "Concluir"
+ * espera o acerto feito. O late do acerto feito trava a caixa e é o que o check-out envia.
  */
 @Suppress("TooManyFunctions") // leitura, late, check-out, recebimento do devido e as saídas
 class CheckOutState(
@@ -120,8 +130,11 @@ class CheckOutState(
     /** O late que o devido recebido incluía: a caixa fica ligada com ele até a próxima resposta do check-out. */
     private var heldFee by mutableStateOf<Money?>(null)
 
-    /** O late que o acerto lançou (nulo até haver acerto): vale até o assistente fechar e só o check-out o envia. */
+    /** O late que o acerto lançou (nulo sem late): vale, com [settled], até o assistente fechar. */
     private var settledFee by mutableStateOf<Money?>(null)
+
+    /** Houve um acerto feito nesta abertura: o check-out envia exatamente o [settledFee]. */
+    private var settled by mutableStateOf(false)
 
     /** O late que o servidor já lançou (`LATE_CHECK_OUT_ALREADY_POSTED`), enquanto "Repetir" é oferecido. */
     private var postedFee by mutableStateOf<Money?>(null)
@@ -131,6 +144,13 @@ class CheckOutState(
 
     private val payments: PaymentSource? = folios?.payments
     private val canReceive = folios != null && RECEIVE in folios.permissions && payments != null
+
+    /** Com a porta das cauções integradas ou a dos pedidos de recebimento, a conferência detecta o que acertar. */
+    private val detects = folios != null && (folios.cardAuthorizations != null || folios.receipts != null)
+
+    /** O passo do acerto: criado uma vez por abertura, quando a conferência detecta o que acertar; nunca trocado. */
+    var settlement by mutableStateOf<DepositSettlementState?>(null)
+        private set
 
     /** Sem o [folios] ou sem a porta dos pagamentos, o assistente não lê as pendências e diz isso. */
     val unreadable: String? = CheckOutText.UNREADABLE.takeIf { payments == null }
@@ -179,7 +199,8 @@ class CheckOutState(
         get() = CheckOutText.CAPTURE_FIRST.takeIf { read?.preAuthorizations?.isNotEmpty() == true }
 
     /** A caixa do late está travada: em voo, resultado desconhecido, fechado, com o late do devido ou do acerto. */
-    val lateLocked: Boolean get() = write.locked || heldFee != null || settledFee != null
+    val lateLocked: Boolean
+        get() = write.locked || heldFee != null || settled || settlement?.sending == true
 
     /** "A saída tardia já foi lançada: <valor>."; nulo sem late já lançado a repetir. */
     val latePosted: String? get() = postedFee?.let(CheckOutText::latePosted)
@@ -220,11 +241,13 @@ class CheckOutState(
     /** O total devido que o servidor mandou. */
     val dueTotal: String? get() = due?.total?.let(CheckOutText::total)
 
-    /** "Concluir check-out": conferido sem falha, sem caução capturável, sem leitura nem diálogo em curso. */
+    /** "Concluir check-out": conferido sem falha, sem caução capturável, sem leitura nem diálogo, acerto feito. */
     val canConclude: Boolean
-        get() =
-            !closed && write.canSend && payment == null && loaded && !readingPending && !readingQuote &&
-                error == null && blocked == null
+        get() = idle() && write.canSend && blocked == null && settlement?.done != false
+
+    /** Conferido sem falha, sem leitura nem diálogo em curso. */
+    private fun idle(): Boolean =
+        !closed && payment == null && loaded && !readingPending && !readingQuote && error == null
 
     override val busy: Boolean get() = write.busy
 
@@ -338,7 +361,7 @@ class CheckOutState(
     private fun lateFee(): Money? =
         when {
             write.unconfirmed -> sentFee
-            settledFee != null -> settledFee
+            settled -> settledFee
             heldFee != null -> heldFee
             charge -> quote?.fee
             else -> null
@@ -394,6 +417,7 @@ class CheckOutState(
             currentCoroutineContext().ensureActive()
             if (mine != generation) return@launch
             read = fresh
+            if (fresh?.settle == true && settlement == null) settlement = newSettlement(wiring)
             error = if (fresh == null) CheckOutText.CHECK_FAILED else null
             loaded = true
             readingPending = false
@@ -416,7 +440,66 @@ class CheckOutState(
                     .filter { pendingCapture(it) }
                     .map { CheckOutPending.PreAuthorization(folio.number, text, id) }
             }
-        return PendingRead(balances, preAuthorizations)
+        // Todas as contas, todas as páginas: o `map` lê cada uma antes do `any`.
+        val settle = detects && reservationFolios.map { needsSettlement(it.id.toString()) }.any { it }
+        return PendingRead(balances, preAuthorizations, settle)
+    }
+
+    /** A conta tem caução integrada `PENDING`/`AUTHORIZED` ou Pix `RECORDED` (todas as páginas das duas listas). */
+    private suspend fun needsSettlement(folioId: String): Boolean {
+        var found = false
+        folios?.cardAuthorizations?.let { port ->
+            var cursor: String? = null
+            do {
+                val page = port.page(folioId, cursor)
+                found = found || page.items.any { it.status in SETTLEABLE_AUTHORIZATIONS }
+                cursor = page.nextCursor
+            } while (cursor != null)
+        }
+        folios?.receipts?.let { port ->
+            var cursor: String? = null
+            do {
+                val page = port.page(folioId, ReceiptRequestStatus.RECORDED, cursor)
+                found = found || page.items.any { it.method == PIX && it.status == ReceiptRequestStatus.RECORDED.name }
+                cursor = page.nextCursor
+            } while (cursor != null)
+        }
+        return found
+    }
+
+    private fun newSettlement(wiring: FolioWiring) =
+        DepositSettlementState(
+            source,
+            wiring,
+            ownScope,
+            reservationId,
+            SettlementHooks(
+                ready = { idle() && !write.locked },
+                fee = ::lateFee,
+                settled = ::settledWith,
+                refused = ::settlementRefused,
+                openShift = wiring.openShift?.let { open -> { closeThenOpenShift(open) } },
+            ),
+        )
+
+    /** O acerto foi feito com [fee]: a caixa trava com ele, e o check-out o envia. */
+    private fun settledWith(fee: Money?) {
+        settled = true
+        settledFee = fee
+        charge = fee != null
+    }
+
+    /** A recusa definitiva do acerto: a reserva que saiu fecha o assistente; as outras o relêem. */
+    private fun settlementRefused(
+        code: String,
+        message: String?,
+    ) {
+        if (code in RESERVATION_GONE) {
+            finish(message, true)
+            return
+        }
+        if (code == LATE_NOT_OFFERED) charge = false
+        reload()
     }
 
     /**
@@ -510,6 +593,7 @@ class CheckOutState(
         closed = true
         payment?.close()
         payment = null
+        settlement?.close()
         write.close()
         jobs.cancel()
         onClosed(text, reloadPanel)
