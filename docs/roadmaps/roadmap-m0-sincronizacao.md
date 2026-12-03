@@ -1,6 +1,6 @@
 # Roadmap — M0 Sincronização com o servidor
 
-> Arquivo: `docs/roadmaps/roadmap-m0-sincronizacao.md` · branch de execução: `roadmap/m0-sincronizacao` · criado em 2026-11-10 · última revisão 2026-11-30
+> Arquivo: `docs/roadmaps/roadmap-m0-sincronizacao.md` · branch de execução: `roadmap/m0-sincronizacao` · criado em 2026-11-10 · última revisão 2026-12-03
 
 ## Como usar
 
@@ -168,6 +168,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E04 | Sincronizar com o servidor em `8c563cda0575` (rodada 4) | #em-andamento | E03 | Pin e contrato em `8c563cda0575`, SDK com 376 operações, campos com padrão enviados explícitos (ADR 0014), catálogo de erros com os códigos novos, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 | E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #em-andamento | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 | E06 | Sincronizar com o servidor em `db424c51c752` (rodada 6) | #em-andamento | E05 | Pin e contrato em `db424c51c752`, SDK com 426 operações (o webhook do terminal caracterizado), catálogo de erros com os códigos novos, `tools/server-env/` refeito para o compose novo pelo ADR 0018, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
+| E07 | Sincronizar com o servidor em `28e69a9fb17e` (rodada 7) | #pendente | E06 | Pin e contrato em `28e69a9fb17e`, SDK com 438 operações (caução integrada, acerto da caução e estorno de cartão), catálogo de erros com os códigos novos, corpos do check-in e do walk-in iguais, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 
 ---
 
@@ -1261,6 +1262,128 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
+## E07 — Sincronizar com o servidor em `28e69a9fb17e` (rodada 7) — #pendente
+
+**Objetivo:** o front passa a apontar para a `main` do servidor em `28e69a9fb17e196a23a6db0b2b5633f674b619b3`. O pin e a cópia do contrato são trocados, e o SDK é regenerado com as 438 operações. O catálogo de erros cobre os códigos novos, e as telas existentes toleram os valores novos de enum e os campos opcionais novos sem mudar o que enviam. Ao fim, o `smokeTest` e as verificações ao vivo passam contra o servidor novo, o pacote de demonstração é regenerado, e as etapas da leva da rodada 7 do M8 (E09 a E16) podem começar.
+
+**Por que agora:** a regra 3 de `docs/roadmaps/README.md` manda sincronizar antes das telas novas, e o M8 ([roadmap](roadmap-m8-pagamentos-fiscal-restaurante.md)) tem a etapa mecânica mais recente como pré-requisito (regra 10). O servidor novo traz a caução por cartão integrada (na conta, no check-in e no acerto antes do check-out) e o estorno de cartão, que a recepção usa no dia a dia (prioridade 1 do M8).
+
+**Dependências:** E06. A E06 está `#em-andamento`, "Aguardando o Windows", e conta como concluída pela regra 7 do README (complemento da regra 10), como nas rodadas 4 a 6. O handoff registra que a base ainda não foi validada no Windows.
+
+**Contexto (análise de 2026-12-03, `claude --agent arquiteto`, rodada automática):**
+
+- **Pré-voo:** `tools/server-drift.sh` deu **aditivo (código 11)** em 2026-12-03, com o Docker ligado: "Ambiente do servidor sem mudanças" e "No breaking changes to report, but the specs are different". O pin `db424c51c752` está 93 commits atrás da `main` (`git log --oneline db424c51c752..main | wc -l`). O `oasdiff changelog --level INFO` deu 20 mudanças: 0 `error`, 0 `warning` e 20 `info`.
+- **Servidor**, de `db424c51c752` a `28e69a9fb17e` (merges `64ed501`, `f63bf43`, `2f1b8bf`, `e611b1c`, `d0ca6ed` e `28e69a9` da M7 dele):
+  - **M7 do servidor, concluídas no intervalo:**
+    - E24 (cancelamento da order vencida e estorno Smart POS com aprovação) e E25 (estorno TEF em duas fases);
+    - E23 (pré-autorização no Smart POS) e E26 (captura e liberação dela);
+    - E04 (caução por cartão integrada na conta, TEF e Smart POS) e E27 (caução no check-in e no walk-in, caução Pix e acerto da caução antes do check-out).
+  - **Fora deste pin:** do M7 dele, a E28 (renovação da caução no fechamento do dia), a E05 (conciliação), o fiscal (E06 a E08), a E12 e os adaptadores reais (E09 a E11, `#bloqueada`); do M8 dele, o PDV e o restaurante (E01 a E06) e o channel manager (E07 a E09). Ficam para as próximas rodadas.
+- **Contrato**, pelo diff de `git show <commit>:api/openapi.yaml` entre os dois commits e pelo oasdiff:
+  - **Operações:** de 426 para 438 (`grep -c '^      operationId:'`). Nenhuma saiu. As 12 novas:
+    - **`billing`** (8): `/folios/{folioId}/card-authorization-requests` (lista e pedido), `…/{id}` (leitura), `…/{id}/capture`, `…/{id}/card-result`, `…/{id}/release`, `…/{id}/release-result` e `/folios/{folioId}/refund-requests/{refundRequestId}/card-result`;
+    - **`frontdesk`** (1): `POST /reservations/{id}/deposit-settlement`;
+    - **`payments`** (3): `GET /card-authorization-provider-requests`, `POST …/{id}/retry` e `POST …/{id}/dismiss`, com `payments.integration.manage`.
+  - **Operações existentes que mudaram** (todas compatíveis):
+    - `POST /reservations/{id}/check-in` e `POST /walk-ins` ganharam o campo opcional `deposit` na requisição e na resposta. É anulável e sem valor padrão, então fica `Option.Undefined` pela regra do [ADR 0014](../adr/0014-campos-com-padrao-sempre-explicitos.md), item 2: o corpo enviado hoje não muda;
+    - as respostas de `refund-requests` (lista, pedido, leitura e `allocate`) ganharam o campo opcional `provider.expiresAt`, e `provider.sending` ganhou o valor `CLIENT_REPORT` (`x-extensible-enum`);
+    - `PaymentProviderRequestResponse.operation`, lido pela tela "Pedidos ao provedor" da M7 E14, ganhou `CANCEL_TERMINAL_OPERATION` e `CAPTURE_TERMINAL_AUTHORIZATION` (`x-extensible-enum`). Hoje o `PaymentProvidersText` traduz só os três valores antigos;
+    - **só no texto:** o reembolso manual (`refundPayment`) de recebimento com devolução integrada (Pix, cartão Smart POS e cartão TEF com o TEF ligado) dá `422 REFUND_REQUIRES_PROVIDER`; o encerramento da conta (`closeFolio`) também é impedido pela caução integrada ativa, com os ids em `cardAuthorizationRequestIds`; o check-out recusa o late já lançado pelo acerto com outro valor (`409 LATE_CHECK_OUT_ALREADY_POSTED`); o `card-result` dos pedidos de recebimento reporta também a captura TEF de uma caução.
+  - **Schemas:** de 499 para 514, com 15 novos e nenhum removido. Nenhum campo entrou nos schemas dos `PUT` que o `core` usa (ADR 0016, item 6), e nenhum campo saiu do `required` nem entrou nele num schema existente (ADR 0014, item 4).
+  - **Segurança e formas:** nenhum esquema de segurança novo, nenhum `oneOf` e nenhum `PATCH` novos.
+  - **Códigos de erro novos:** cerca de 14, nas descrições: `CARD_AUTHORIZATION_EXPIRED`, `CARD_AUTHORIZATION_MODE_NOT_SUPPORTED`, `CARD_AUTHORIZATION_NOT_ACTIVE`, `CARD_AUTHORIZATION_REQUEST_NOT_FOUND`, `CARD_AUTHORIZATION_REQUEST_NOT_TEF`, `CARD_CAPTURE_EXCEEDS_AUTHORIZED`, `CARD_CAPTURE_IN_PROGRESS`, `CARD_RELEASE_IN_PROGRESS`, `DEPOSIT_SETTLEMENT_IN_PROGRESS`, `LATE_CHECK_OUT_ALREADY_POSTED`, `REFUND_PARTIAL_NOT_SUPPORTED`, `REFUND_REQUEST_NOT_TEF`, `REFUND_REQUIRES_PROVIDER` e o código de falha `TEF_REFUND_EXPIRED`. Nenhum saiu. Quem dá o número exato é o `ContractErrorCodes` do `core`.
+- **Comportamento novo, sem mudança no contrato** (capturas do brain `ZenyHotelManager - atualização m7-pagamentos-fiscal` E24, E25, E23, E26, E04 e E27):
+  - **Reembolso manual de recebimento integrado recusado:** no `zeny-front`, o "Reembolsar" de um Pix pelo provedor (M8 E04), de uma venda Smart POS (M8 E02) ou de uma venda TEF (M8 E03, com o TEF ligado) passa a dar `REFUND_REQUIRES_PROVIDER`. A mensagem tem de apontar o caminho: "Devolver pelo provedor" no Pix; no cartão, a M8 E14 traz a ação. No hotel, sem provedor, nenhum recebimento é integrado, e nada muda.
+  - **Ordem das recusas da devolução:** as recusas do provedor (`PAYMENT_REFUND_PROVIDER_NOT_CONFIGURED` e afins) passam a vir antes da aprovação, também no Pix da M8 E04.
+  - **Smart POS vencido:** quando uma intenção Smart POS vence com a order já enviada, o servidor pede o cancelamento da order ao provedor (`CANCEL_TERMINAL_OPERATION`). O mock do `zeny-front` (M8 E01) não tem essa rota, e o pedido falharia na fila de pedidos ao provedor.
+  - **Provedor falso:** o fio do `FAKE_PSP` (`FakePspTerminalWire` e `FakePspPaymentProvider`) ganhou a pré-autorização, a captura (`POST /v1/orders/{id}/capture`), o cancelamento e o estorno no terminal. O mock do `zeny-front` não os atende ainda: isso é a M8 E09.
+  - **Configuração:** duas chaves novas no `application.yaml`, com padrão (`zeny.payments.smart-pos.pre-authorization-validity: P7D` e o horizonte de aviso das cauções no fechamento, `P1D`). Nenhuma variável de ambiente nova e nenhuma mudança em `docker/`.
+- **Pedidos ao servidor:** de PF-01 a PF-14, nenhum foi atendido. Nenhuma captura do brain cita "atende PF-NN", e nenhum commit do intervalo nem arquivo mudado no servidor cita um `PF-NN`. O PF-12 ganha mais uma etapa que o espera (a caução Pix no check-in, [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 3). Nenhum pedido novo ([`docs/pedidos-servidor.md`](../pedidos-servidor.md), rodada 7).
+- **Uso pelo front:**
+  - **Telas existentes:** nada muda além das mensagens dos códigos novos e dos textos dos dois valores novos de `operation` na tela "Pedidos ao provedor".
+  - **M8 ([roadmap](roadmap-m8-pagamentos-fiscal-restaurante.md), leva da rodada 7):** E09 (o provedor falso com a pré-autorização, a captura, o cancelamento e o estorno), E10 e E11 (caução integrada na conta, Smart POS e TEF), E12 (caução no check-in e no walk-in), E13 (acerto da caução antes do check-out), E14 (estorno de cartão), E15 (pedidos ao provedor das pré-autorizações) e E16 (roteiro e atualização do hotel), pelo [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md).
+
+**Escopo:**
+
+- **Pin e contrato:** `api/server-pin.properties` e `api/openapi.yaml` em `28e69a9fb17e`, pelo mecanismo da E01.
+- **SDK:** regenerar e compilar o contrato inteiro (ADR 0007, item 1). O teste de cobertura passa a amarrar as 438 operações.
+- **Corpos que não mudam:** por teste, o corpo do check-in e o do walk-in que o `core` envia hoje continuam os mesmos, sem `deposit` (ADR 0014, item 2).
+- **Valores novos de enum:** a leitura dos pedidos de devolução tolera `sending` `CLIENT_REPORT` e `expiresAt` (teste), e a tela "Pedidos ao provedor" ganha os textos pt-BR de `CANCEL_TERMINAL_OPERATION` e `CAPTURE_TERMINAL_AUTHORIZATION`.
+- **ADR 0016:** rodar o `PutBodyCompletenessTest` contra o contrato novo e registrar o resultado.
+- **Catálogo de erros:** mensagens pt-BR para os códigos novos. A de `REFUND_REQUIRES_PROVIDER` diz que o recebimento entrou por um provedor integrado e que a devolução é pelo provedor ("Devolver pelo provedor"), sem prometer uma ação que a tela ainda não tem para o cartão.
+- **Ambiente:** confirmar que o `tools/server-env/` serve ao pin novo sem mudança (o `docker/` do servidor não mudou; o teste do `command` do `db` em `tests/test_server_env_lib.sh` continua verde), subir o `zeny-front` do zero em `28e69a9fb17e` (`down.sh -v` antes) e regenerar `build/demo-package/`, com as imagens.
+- **Verificação:** o `smokeTest` e todas as verificações ao vivo existentes (`Live*Check` do `app`, do `core` e do `demo-seed`, do M1 ao M8), contra o `zeny-front` recriado e semeado, com o provedor falso ligado.
+- **Pedidos:** `docs/pedidos-servidor.md` sem mudança de estado.
+
+**Fora de escopo:**
+
+- todas as telas novas (M8 E09 a E16);
+- as rotas novas do mock do provedor falso (M8 E09). Exceção: se uma verificação ao vivo existente quebrar porque o mock não responde ao cancelamento da order vencida, a etapa acrescenta só essa rota e registra no handoff;
+- o pacote de produção (`tools/prod-package/`), salvo se a troca do pin o quebrar. Ele só muda o servidor fixado no `VERSAO.txt`;
+- disparar um fechamento manual no ambiente da etapa;
+- qualquer escrita no repositório do servidor.
+
+**Critérios de aceite:**
+
+- [ ] `api/server-pin.properties` tem `commit=28e69a9fb17e196a23a6db0b2b5633f674b619b3`. O `sha256sum api/openapi.yaml` é igual ao `contract_sha256` e ao hash de `git -C /home/caio/repos/ZenyHotelManager show 28e69a9fb17e:api/openapi.yaml`. A análise mediu `32fdf7b7dc69ac82709aa826a21b74dc0ceaea2f2a098a0881ca85dcb60ff070`.
+- [ ] `tools/server-drift.sh` sai com "igual" (código 0) logo após a troca, se a `main` do servidor ainda estiver em `28e69a9fb17e`. Se ela tiver andado, a saída vai para o handoff, e o pin fica em `28e69a9fb17e`.
+- [ ] O SDK compila as 438 operações sem código à mão, e o teste de cobertura amarra os 438 `operationId` a métodos gerados.
+- [ ] Um teste da fachada prova que o corpo do check-in e o do walk-in não trazem `deposit` e são iguais aos de antes da troca.
+- [ ] Um teste lê um pedido de devolução com `sending` `CLIENT_REPORT` e `expiresAt` sem erro, e a tela "Pedidos ao provedor" mostra texto pt-BR para `CANCEL_TERMINAL_OPERATION` e `CAPTURE_TERMINAL_AUTHORIZATION` (teste).
+- [ ] O `PutBodyCompletenessTest` passa contra o contrato novo, e o handoff diz se algum `PUT` do `core` ganhou campo.
+- [ ] O teste do catálogo de erros cobre todos os códigos do contrato novo, com mensagem pt-BR.
+- [ ] `./gradlew build` e `bash tests/run.sh` verdes, e `./gradlew ktlintCheck detekt` verde.
+- [ ] `zeny-front` sobe do zero em `28e69a9fb17e` com readiness `UP`, sem tocar em outro projeto compose, e o `smokeTest` passa contra ele.
+- [ ] Todas as verificações ao vivo existentes passam contra o `zeny-front` recriado e semeado. O handoff lista cada uma, com o resultado e o que foi corrigido, se algo foi. Com uma intenção Smart POS vencida no ambiente, a fila "Pedidos ao provedor" não ganha pedido `FAILED` por rota ausente no mock, ou o handoff registra a rota mínima acrescentada.
+- [ ] O pacote de `build/demo-package/` sobe seguindo só o `LEIA-ME` (no notebook, num diretório limpo), com as imagens salvas.
+- [ ] Nenhuma tela que o hotel já usa muda de comportamento, salvo as mensagens dos códigos novos. O handoff lista as mensagens que podem aparecer em telas existentes: `REFUND_REQUIRES_PROVIDER` no "Reembolsar" (só com recebimento integrado, que o hotel não tem), `LATE_CHECK_OUT_ALREADY_POSTED` no check-out (só depois de um acerto) e o encerramento da conta impedido pela caução integrada.
+- [ ] O handoff registra a condição para a produção: a atualização do hotel que levar esta etapa exige o servidor da VPS em `28e69a9fb17e` ou depois. A tag `inauguracao-2026-12-03` do servidor está em `2f1b8bf`, anterior a este pin (conferido em 2026-12-03 com `merge-base --is-ancestor`).
+- [ ] O usuário executou o roteiro acumulado no Windows com o pacote desta etapa, ou um mais recente, e aprovou. Pela regra 7 do README (complemento da regra 10), essa validação entra na lista "Validações acumuladas no Windows" e não para o lote.
+- [ ] O repositório do servidor fica igual antes e depois (`status --porcelain` e `worktree list`).
+
+**Validação obrigatória:**
+
+- `tools/server-drift.sh` → "igual" (ou o registro da defasagem nova).
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- `./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088` contra `zeny-front` em `28e69a9fb17e` → verde.
+- As verificações ao vivo `Live*Check` contra o mesmo ambiente → verdes.
+- Roteiro acumulado executado pelo usuário no Windows (regra 7).
+
+**Revisão humana:** sim. A etapa troca o servidor da build de demonstração, e só o usuário executa o roteiro acumulado no Windows. A parada no Windows não segura o lote: a etapa fica "Aguardando o Windows" e entra na lista acumulada (complemento da regra 10).
+
+**Notas para o plano:**
+
+- **Duas fatias naturais:** pin, SDK, catálogo e tolerâncias; a subida, as verificações ao vivo e o pacote. O ambiente não muda, ao contrário da E06.
+- **Revisão de arquitetura:** dispensável pelas regras do `orquestrador` (nenhum ADR novo ou contrário, nenhum contrato público quebrado, nenhuma peça nova de runtime). O orquestrador decide e registra.
+- **Seed:** confira se o seed continua verde com o provedor ligado e se os papéis semeados mudaram de permissão. Nenhuma permissão nova entrou no contrato (`payments.integration.manage` já existia).
+- **Ordem das verificações ao vivo:** valem as notas das E04 a E06. Rode as do `demo-seed` logo depois do seed. As do M8 (`LiveFakePspCheck`, `LiveSmartPosCheck`, `LiveTefCheck`, `LiveProviderRefundCheck`, `LiveCardTokenCheck` e as outras da leva da rodada 6) usam o mock.
+- **Segredos:** a nota 3 da E06 continua valendo: alinhe `ZENY_SEED_ADMIN_PASSWORD` à `ZENY_ADMIN_PASSWORD` de `.server/zeny-front.env` num subshell, se o usuário ainda não tiver copiado a senha.
+- **Lista do README:** esta etapa entra na lista "Validações acumuladas no Windows" como a próxima entrada, com o pacote dela, que roda neste servidor.
+- **Produção:** depois da linha de corte (noite de 02/12), a tag `inauguracao-2026-12-03` não anda mais (regra 9). Esta etapa vai ao hotel numa atualização posterior, com o servidor da VPS atualizado antes do front.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Uma verificação ao vivo do M8 quebra porque o servidor novo manda ao mock uma rota que ele não conhece** (o cancelamento da order vencida). Acrescente só a rota mínima, com teste, e registre. O resto do mock é da M8 E09.
+- **Uma mensagem existente muda de sentido:** o "Reembolsar" de um Pix integrado no `zeny-front` passa a ser recusado. A verificação ao vivo que o usar é ajustada, e o handoff registra.
+- **A `main` do servidor anda de novo durante a etapa.** O pin fica em `28e69a9fb17e`, o analisado, e a próxima rodada trata o resto.
+
+**Rollback / migração:** a troca do pin é revertida pelo commit dela. O hotel não é afetado: a build dele sai da tag `inauguracao-2026-12-03`, e esta etapa só vai à produção numa atualização posterior, depois do servidor da VPS.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário (tomadas pela análise pela opção recomendada; revisáveis):
+  1. **A E07 depende da E06 "Aguardando o Windows"**, como nas rodadas 4 a 6, e não espera a validação dela no Windows (complemento da regra 10).
+  2. **As rotas novas do mock ficam na M8 E09**, e não aqui, para esta etapa continuar mecânica. A exceção é a rota mínima de cancelamento, se uma verificação existente quebrar sem ela.
+- Notas para a próxima etapa: —
+
+---
+
 ## Histórico de revisões
 
 - 2026-11-10 — roadmap criado (`claude --agent arquiteto`), com a rodada 1. As rodadas seguintes entram como etapas novas, pelo `development-roadmap` em modo atualização.
@@ -1318,3 +1441,8 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - Nenhuma tag mudou.
 - 2026-11-30 — regra 9 do README revista pelo usuário (`development-roadmap` em modo atualização): a E06 começa já, sem esperar 2026-12-04, e entra na tag de inauguração móvel se o pin novo estiver dentro da tag do servidor. Nenhuma tag de etapa mudou. **O próximo orquestrador começa pela E06.**
 - 2026-12-01 — E06 executada pelo `claude --agent orquestrador` (lote automático): pin e contrato em `db424c51c752` (426 operações), 18 mensagens de erro novas, webhook do terminal caracterizado, `refundRequests` lido, `tools/server-env/` refeito para o compose novo pelo ADR 0018 (seis serviços, WAL sem arquivamento, expurgo `SIMULATE`), seed, `smokeTest` e verificações ao vivo verdes, pacote regenerado. Revisão final aprovada com ressalvas (0 Críticos; I1 e I2 corrigidos), integrada na `main`. Fica `#em-andamento`, "Aguardando o Windows" (item 12 da lista acumulada); o M8 pode começar.
+- 2026-12-03 — análise da rodada 7 (`claude --agent arquiteto`, rodada automática da regra 10, sem usuário; `development-roadmap` em modo atualização) contra a `main` do servidor em `28e69a9fb17e`: 93 commits à frente, pré-voo aditivo (código 11, com o Docker ligado; `docker/` sem mudança), oasdiff com 20 mudanças, todas `info`.
+  - Entra a E07 (sincronização), `#pendente`, que depende da E06 ("Aguardando o Windows", conta como concluída). Contrato de 426 para 438 operações: caução por cartão integrada, acerto da caução antes do check-out, estorno de cartão e pedidos ao provedor das pré-autorizações (M7 E23 a E27 e E04 do servidor).
+  - As telas novas foram para o M8, nas etapas E09 a E16 (leva da rodada 7), pelo [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), tomado pela opção recomendada e revisável.
+  - Nenhum pedido atendido e nenhum novo; o PF-12 ganha a caução Pix no check-in.
+  - Condição para a produção: o servidor da VPS em `28e69a9fb17e` ou depois (a tag de inauguração do servidor está em `2f1b8bf`, anterior). Nenhuma tag mudou. **O próximo orquestrador começa pela E07.**

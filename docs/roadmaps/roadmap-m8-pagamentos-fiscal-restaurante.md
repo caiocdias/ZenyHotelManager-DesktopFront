@@ -1,14 +1,15 @@
 # Roadmap — M8 Pagamentos integrados, fiscal e restaurante
 
-> Arquivo: `docs/roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md` · branch de execução: `roadmap/m8-pagamentos-fiscal-restaurante` · criado em 2026-11-30 · última revisão 2026-12-01
+> Arquivo: `docs/roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md` · branch de execução: `roadmap/m8-pagamentos-fiscal-restaurante` · criado em 2026-11-30 · última revisão 2026-12-03
 
-> **Pré-requisito:** a etapa mecânica mais recente do M0 (`docs/roadmaps/roadmap-m0-sincronizacao.md`; hoje a **E06**, rodada 6) precisa estar `#concluida`, ou `#em-andamento` só "Aguardando o Windows", que conta como concluída pela regra 7 do `docs/roadmaps/README.md`. Este marco **não** espera o gate do M7: é a exceção à regra 1 da regra 10 do README (decisão do usuário em 2026-11-28). Se a `main` do servidor avançou além do pin, a rodada seguinte do M0 escreve as próximas etapas deste roadmap.
+> **Pré-requisito:** a etapa mecânica mais recente do M0 (`docs/roadmaps/roadmap-m0-sincronizacao.md`; hoje a **E07**, rodada 7; as etapas E01 a E08 dependiam da E06, rodada 6) precisa estar `#concluida`, ou `#em-andamento` só "Aguardando o Windows", que conta como concluída pela regra 7 do `docs/roadmaps/README.md`. Este marco **não** espera o gate do M7: é a exceção à regra 1 da regra 10 do README (decisão do usuário em 2026-11-28). Se a `main` do servidor avançou além do pin, a rodada seguinte do M0 escreve as próximas etapas deste roadmap.
 
 ## Produção
 
 Desde 03/12/2026 o hotel usa a build da tag `inauguracao-2026-12-03`. Até a linha de corte (noite de qua 02/12), a tag acompanha a `main` verde (regra 9 do `docs/roadmaps/README.md`, "Tag de inauguração móvel", decisão do usuário em 2026-11-30), então uma etapa deste marco integrada antes disso pode entrar na build de 03/12. Depois da linha de corte, o que este marco entrega vai à produção numa atualização posterior, nunca pela branch `hotfix/inauguracao`. Regras para a build que leva este marco:
 
 - **Servidor antes do front.** A build que leva a M0 E06 exige o servidor da VPS em `db424c51c752` ou depois. Antes da linha de corte, a condição 3 da tag móvel garante isso: a tag do front só alcança o pin novo quando ele está dentro da tag do servidor. O `VERSAO.txt` do pacote de produção diz o servidor fixado.
+- **Leva da rodada 7 (E09 a E16).** A build que leva a M0 E07 exige o servidor da VPS em `28e69a9fb17e` ou depois. Em 2026-12-03, a tag `inauguracao-2026-12-03` do servidor está em `2f1b8bf`, anterior a esse pin. Por isso, essa leva só vai ao hotel numa atualização posterior, com o servidor atualizado antes do front. A E16 escreve as condições.
 - **Sem fornecedor, nada muda na tela.** Na VPS, as integrações não homologadas ficam desligadas (M8 E11 do servidor). As ações integradas deste marco só aparecem quando o servidor tem terminal, provedor ou permissão que as habilite. Cada etapa que muda uma tela que o hotel já usa diz isso nos critérios.
 - **O provedor falso nunca vai à produção** ([ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md)), nem o simulador do TEF ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md)).
 
@@ -54,19 +55,36 @@ A recepção recebe e devolve pagamentos pelos meios integrados do servidor: car
   - **Token de cartão:** o token vem do componente do provedor; o servidor nunca recebe número de cartão nem CVV, e o token e o titular nunca voltam na resposta do registro. Remover apaga o token e o titular na hora.
   - **Guarda de PAN:** texto que pareça número de cartão nos corpos de pagamento e de conta dá `400 CARD_NUMBER_NOT_ACCEPTED`, sem eco.
   - **Expurgo:** a simulação conta sem escrever e grava a consulta na trilha. A produção nasce em `SIMULATE`.
+- **Servidor da rodada 7:** `28e69a9fb17e`, depois da M0 E07. As operações das etapas E09 a E16 existem desde esse pin (análise de 2026-12-03, na seção da M0 E07):
+
+  | Área | Operações | Permissão |
+  |---|---|---|
+  | Caução por cartão integrada na conta | `GET`/`POST /api/v1/folios/{folioId}/card-authorization-requests`, `GET …/{id}`, `POST …/{id}/capture`, `POST …/{id}/release`; no TEF, `POST …/{id}/card-result` (pré-autorização) e `POST …/{id}/release-result` (liberação), e a captura TEF reportada em `POST …/receipt-requests/{receiptRequestId}/card-result` | ler com `billing.folios.read`; pedir, capturar, liberar e reportar com `billing.payments.receive` |
+  | Caução no check-in e no walk-in | o campo opcional `deposit` (`CARD` com `card.mode` e `terminal`, ou `PIX`) em `POST /api/v1/reservations/{id}/check-in` e `POST /api/v1/walk-ins`, e os ids dela na resposta | as do check-in e do walk-in, mais `billing.payments.receive` |
+  | Acerto da caução | `POST /api/v1/reservations/{id}/deposit-settlement` (corpo opcional `lateCheckOutFee`) | `frontdesk.stays.checkout` e `billing.payments.receive` |
+  | Estorno de cartão | `POST /api/v1/folios/{folioId}/refund-requests` com recebimento Smart POS ou TEF (só total); no TEF, `provider.sending` `CLIENT_REPORT`, `provider.expiresAt` e `POST …/refund-requests/{refundRequestId}/card-result` | pedir com `billing.payments.refund` ou aprovação; reportar com `billing.payments.refund` ou ser quem pediu |
+  | Pedidos ao provedor das pré-autorizações | `GET /api/v1/card-authorization-provider-requests`, `POST …/{id}/retry`, `POST …/{id}/dismiss` | `payments.integration.manage` |
+
+- **Regras do servidor da rodada 7** (capturas do brain `ZenyHotelManager - atualização m7-pagamentos-fiscal` E23, E24, E25, E26, E04 e E27; texto das operações em `api/openapi.yaml` do pin):
+  - **A caução integrada não muda o saldo** até ser capturada e não exige turno de caixa; a captura exige.
+  - **Smart POS:** a captura e a liberação são confirmadas só pela consulta ao provedor. A liberação com envio `FAILED` ou `DISMISSED` segura o acerto e o encerramento da conta até o `retry` ou a conciliação.
+  - **TEF:** a pré-autorização, a captura, a liberação e o estorno seguem o contrato de duas fases, cada um com a sua tabela de `outcome` e `code`.
+  - **Estorno de cartão:** só total, uma devolução por venda. O "Reembolsar" manual de um recebimento integrado dá `422 REFUND_REQUIRES_PROVIDER`. No TEF, sem reporte até `expiresAt`, o estorno fica `FAILED` (`TEF_REFUND_EXPIRED`), e o valor volta ao reembolsável. O `nsu` do reporte é o do estorno, não o da venda.
+  - **Acerto da caução:** é um passo explícito antes do check-out e responde `409 DEPOSIT_SETTLEMENT_IN_PROGRESS` com os ids enquanto algo está pendente. Ele não pede devolução, só a sugere (`refundSuggestions`). O late lançado por ele tem chave, e o check-out com outro valor dá `409 LATE_CHECK_OUT_ALREADY_POSTED`.
+  - **Desfazer o check-in** não libera a caução integrada nem o Pix pedidos no check-in.
 - **Ambiente:** `zeny-front` pelo ADR 0003 e pelo ADR 0018. O provedor falso entra na E01.
-- **Design:** [`docs/superpowers/specs/2026-11-10-front-desktop-design.md`](../superpowers/specs/2026-11-10-front-desktop-design.md), §6.2; ADRs [0008](../adr/0008-fronteira-core-sdk.md), [0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), [0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md).
+- **Design:** [`docs/superpowers/specs/2026-11-10-front-desktop-design.md`](../superpowers/specs/2026-11-10-front-desktop-design.md), §6.2; ADRs [0008](../adr/0008-fronteira-core-sdk.md), [0014](../adr/0014-campos-com-padrao-sempre-explicitos.md), [0016](../adr/0016-alteracao-reenvia-o-valor-lido.md), [0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md), [0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md) e [0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md).
 - **Comandos:** os do `CLAUDE.md` (build, testes, lint, verificação rápida, `smokeTest`, pacote de demonstração e de produção).
 
 ## Escopo
 
-**Incluído:** as operações novas da rodada 6 do M0, nas etapas E01 a E08, e as que as próximas rodadas trouxerem para pagamentos, fiscal e restaurante.
+**Incluído:** as operações novas da rodada 6 do M0, nas etapas E01 a E08; as da rodada 7 (caução por cartão integrada, acerto da caução, estorno de cartão e pedidos ao provedor das pré-autorizações), nas etapas E09 a E16; e as que as próximas rodadas trouxerem para pagamentos, fiscal e restaurante.
 
 **Fora de escopo** (até o servidor entregar; cada item entra por uma rodada do M0):
 
-- a caução integrada no check-in, a renovação e o reembolso dela (M7 E04 do servidor) e a pré-autorização TEF exposta por ela (M7 E19 dele, ainda sem endpoint);
-- o estorno e o cancelamento de cartão com aprovação (M7 E24 dele) e a pré-autorização no Smart POS (M7 E23 dele);
-- a conciliação de pagamentos (M7 E05 dele);
+- a renovação da caução integrada no fechamento do dia (M7 E28 do servidor, fora do pin `28e69a9fb17e`);
+- a caução Pix no check-in e no walk-in, que espera o `PF-12` ([ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 3). Até lá, a caução Pix se faz pelo "Pedir Pix" da conta;
+- a conciliação de pagamentos e das pré-autorizações seguras (M7 E05 dele);
 - o fiscal: NFS-e da hospedagem no check-out e NFC-e (M7 E06 a E08 dele);
 - os adaptadores reais de Pix, adquirente e middleware fiscal (M7 E09 a E11 dele, `#bloqueada` pela Q-05);
 - o restaurante: pontos de venda, cardápio, comandas, produção, fechamento de comanda, lançamento no quarto, café da manhã e relatórios (M8 E01 a E06 dele);
@@ -96,14 +114,18 @@ A recepção recebe e devolve pagamentos pelos meios integrados do servidor: car
 | H4 | Não há evento de tempo real dos pedidos de recebimento e de devolução no pin (como na M7 E15) | As telas releem a cada 5 s com o diálogo aberto, como o "Pedir Pix" | E02, E03, E04 |
 | D1 | Fornecedor do cartão, do TEF e da tokenização (Q-05 do servidor, sem decisão) | Sem ele, o TEF real e o registro do token pelo componente não existem. A E03 entrega o simulador, e a E06 fica `#bloqueada` | E03, E06 (bloqueada até decidir) |
 | D2 | [ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [ADR 0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md), tomados pelo arquiteto pela opção recomendada, sem o usuário (rodada automática). **Revisáveis** | Se o usuário mudar, as etapas E01 a E06 mudam antes de executar | E01 a E06 |
-| D3 | Leitura do pré-requisito: a etapa mecânica "Aguardando o Windows" conta como concluída (regra 7), como nos marcos anteriores. Tomada pela opção recomendada; **revisável** | Se o usuário exigir `#concluida`, o M8 espera a validação no Windows da M0 E06 | todas |
+| D3 | Leitura do pré-requisito: a etapa mecânica "Aguardando o Windows" conta como concluída (regra 7), como nos marcos anteriores. Tomada pela opção recomendada; **revisável** | Se o usuário exigir `#concluida`, o M8 espera a validação no Windows da M0 E06 (e a E09 em diante, a da M0 E07) | todas |
+| H5 | O protocolo novo do `FAKE_PSP` (a pré-autorização com captura manual, `POST /v1/orders/{id}/capture`, o cancelamento e o estorno da order em `FakePspTerminalWire` do pin `28e69a9fb17e`) cabe no mock WireMock da E01, por stubs e cenários, com uma ação do operador por operação | A E09 cresce (extensão ou mock próprio) ou fica `#bloqueada` à espera do mock do servidor (PF-13) | E09 |
+| H6 | Não há evento de tempo real dos pedidos de caução integrada nem do acerto no pin, como na H4 | As telas releem a cada 5 s com o diálogo aberto ou com pedido pendente na conta | E10, E11, E13 |
+| H7 | O TEF ligado no servidor do `zeny-front` (`tef.enabled`, ligado na E01) vale também para a pré-autorização, a captura, a liberação e o estorno TEF, sem chave nova (o `application.yaml` do pin só ganhou `pre-authorization-validity` e o horizonte de aviso, com padrão) | A E11 e a E14 ligam outra chave no override do `zeny-front` e registram | E11, E14 |
+| D4 | [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md): a porta TEF ganha as operações da caução e do estorno, o acerto só é chamado com caução integrada ou Pix integrado, e a caução do check-in é só por cartão até o `PF-12`. Tomado pelo arquiteto pela opção recomendada, sem o usuário (rodada automática). **Revisável** | Se o usuário mudar, as etapas E10 a E14 mudam antes de executar | E10 a E14 |
 
 ## Definição global de pronto
 
 - [ ] Comandos oficiais de build, teste e lint verdes.
 - [ ] O `smokeTest` passa contra o `zeny-front` recriado, com o provedor falso ligado.
 - [ ] Toda operação nova do pin tem tela no app, está numa etapa `#bloqueada` com o motivo, ou está listada como fora do desktop.
-- [ ] Roteiro `docs/demo/roteiro-m8.md` (a criar) executado pelo usuário no Windows.
+- [ ] Roteiro `docs/demo/roteiro-m8.md` (criado na E08 e estendido a cada leva) executado pelo usuário no Windows.
 - [ ] O pacote de produção não leva o provedor falso nem o simulador do TEF, e a atualização do hotel tem as condições escritas.
 
 ## Protocolo de execução
@@ -216,6 +238,29 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E08 | Roteiro do M8 e atualização do hotel (leva da rodada 6) | #em-andamento | E02, E03, E04, E05, E07 | `roteiro-m8.md`, pacote de demonstração, condições da atualização de produção e validação no Windows |
+
+**Bloco D — Base da rodada 7** (pré-requisito: M0 E07)
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E09 | Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS | #pendente | E01 | O mock do `zeny-front` atende as rotas novas do `FAKE_PSP` do pin, com uma ação do operador para aprovar ou recusar cada operação |
+
+**Bloco E — Recepção: caução integrada e estorno de cartão (prioridade 1; rodada 7)**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E10 | Caução integrada no Smart POS, na conta | #pendente | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
+| E11 | Caução integrada no TEF, na conta | #pendente | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
+| E12 | Caução integrada por cartão no check-in e no walk-in | #pendente | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
+| E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
+| E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #pendente | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
+| E15 | Pedidos ao provedor das pré-autorizações | #pendente | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
+
+**Fechamento da leva da rodada 7**
+
+| ID | Etapa | Estado | Dependências | Entrega principal |
+|---|---|---|---|---|
+| E16 | Roteiro do M8 e atualização do hotel (leva da rodada 7) | #pendente | E08, E12, E13, E14, E15 | `roteiro-m8.md` estendido, pacote de demonstração, condições da atualização de produção da leva e validação no Windows |
 
 ---
 
@@ -862,6 +907,478 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
+## E09 — Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS — #pendente
+
+**Objetivo:** o mock do provedor falso no `zeny-front` (E01) atende as rotas novas do protocolo do `FAKE_PSP` no pin `28e69a9fb17e`: a order de pré-autorização (captura manual), a captura total ou parcial da order autorizada, o cancelamento da order (a liberação e a order vencida) e o estorno da venda. Uma ação do operador aprova ou recusa cada uma, como as da E01. Com isso, as etapas E10, E14 e E15 são demonstráveis ao vivo.
+
+**Por que agora:** a caução Smart POS e o estorno Smart POS só são confirmados pela consulta ao provedor. Sem o mock, nada disso aparece na demo.
+
+**Dependências:** E01. Pré-requisito do bloco: a M0 E07 (o servidor em `28e69a9fb17e`).
+
+**Escopo:**
+
+- **Stubs** das rotas novas que o servidor fixado chama, lidas em `FakePspTerminalWire` e `FakePspPaymentProvider` do pin (só leitura) e nos testes `FakePspTerminal*WireTest` do servidor: a order com captura manual, a captura (`POST /v1/orders/{id}/capture`, com `X-Idempotency-Key`), o cancelamento e o estorno, com o estado por order.
+- **Ação do operador** (`fake-psp-acao`): aprovar ou recusar a pré-autorização, a captura, o cancelamento e o estorno, e listar o que está pendente, como as ações da E01 (`LEIA-ME` §6).
+- **Verificação ao vivo nova**, que exercita pelo servidor do `zeny-front` cada operação nova com aprovação e com recusa.
+- `tools/server-env/LEIA-ME.md` §6 com as ações novas.
+
+**Fora de escopo:**
+
+- as telas (E10, E14 e E15);
+- o TEF, que não passa pelo provedor (o simulador da estação é do `app`, na E11 e na E14);
+- o pacote de produção, que continua sem o mock (teste da E01).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo, uma pré-autorização Smart POS pedida pela API (`POST …/card-authorization-requests` com `SMART_POS`) fica `AUTHORIZED` depois da ação de aprovar, e outra fica `DECLINED` depois da ação de recusar.
+- [ ] Ao vivo, a captura parcial de uma pré-autorização aprovada fica `CAPTURED`, com o capturado e o liberado somando o pré-autorizado, e a liberação de outra fica `RELEASED`.
+- [ ] Ao vivo, o estorno de uma venda Smart POS aprovada pela E02 (`POST …/refund-requests`) fica com o reembolso `RECORDED` depois da ação de aprovar, e outro fica `FAILED` depois da ação de recusar.
+- [ ] Uma intenção Smart POS que vence com a order enviada não deixa pedido `FAILED` na fila "Pedidos ao provedor" por rota ausente (verificação ao vivo ou leitura da fila).
+- [ ] As verificações ao vivo da leva da rodada 6 (as nove da E08) continuam verdes.
+- [ ] O pacote de produção continua sem o mock (`tests/test_prod_package_fake_psp.sh`), e nenhum dado de cartão real aparece nos stubs.
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` recriado e semeado → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- **H5:** confira cedo se o WireMock da E01 basta (cenários e o `serveEventListeners` `webhook` por order). Se não bastar, pare e registre antes de inventar um mock próprio: o ADR 0018 só admite o mínimo, e o `PF-13` pede o mock do servidor.
+- A captura do Smart POS não está documentada na API Orders do adquirente real (captura M7 E26 do servidor). O mock segue o fio do `FAKE_PSP`, que é a fonte aqui.
+- A revisão de arquitetura do plano é decisão do orquestrador: o mock já é peça de runtime do `zeny-front` (ADR 0018), e a etapa só o estende.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **O protocolo do provedor falso tem estado demais para stubs** (captura parcial, sobra liberada). Use cenários por order e meça. Se não couber, aplique a H5.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E10 — Caução integrada no Smart POS, na conta — #pendente
+
+**Objetivo:** na conta da hospedagem, a recepção pede uma caução por cartão no terminal Smart POS do adquirente, acompanha a situação até a pré-autorização ficar `AUTHORIZED` ou ser recusada, e depois captura (total ou parcialmente) ou libera a caução. A conta mostra as cauções integradas numa seção própria, ao lado das cauções manuais, que não mudam.
+
+**Por que agora:** a caução é o que a recepção mais usa depois do recebimento (prioridade 1), e o Smart POS não depende de integração local.
+
+**Dependências:** E09.
+
+**Escopo:**
+
+- **Lista e leitura:** `GET …/card-authorization-requests` e `GET …/{id}`, numa seção "Cauções integradas" da conta. Cada linha mostra o modo, a situação, o valor, o capturado, o liberado, a validade, a bandeira e os 4 últimos, o terminal e, no Smart POS, `requestStatus`, `held` e `releaseStatus` com um texto pt-BR que diz o que fazer. A seção só aparece quando a lista tem itens ou quando a ação de pedir está disponível.
+- **Pedido:** "Caução no terminal", com o valor e o terminal da lista de `GET /card-terminals`, por `POST …/card-authorization-requests` (`Idempotency-Key`), sem turno de caixa. A ação aparece nas mesmas condições do "Cartão no terminal" da E02.
+- **Captura:** total ou parcial (`POST …/{id}/capture`), no turno aberto. A resposta é um pedido de recebimento `AWAITING_PAYMENT`, acompanhado pela situação de cartão da E02 até o pagamento ser registrado.
+- **Liberação:** `POST …/{id}/release`, sem turno, também com a conta encerrada.
+- **Encerramento da conta:** o `409 FOLIO_HAS_ACTIVE_PRE_AUTHORIZATION` com `cardAuthorizationRequestIds` aponta as cauções integradas da seção.
+- **Recusas em pt-BR:** `CARD_AUTHORIZATION_EXPIRED`, `CARD_AUTHORIZATION_NOT_ACTIVE`, `CARD_CAPTURE_EXCEEDS_AUTHORIZED`, `CARD_CAPTURE_IN_PROGRESS`, `CARD_RELEASE_IN_PROGRESS`, `CARD_TERMINAL_UNKNOWN`, `PAYMENT_CARD_PROVIDER_NOT_CONFIGURED`, `CASHIER_SHIFT_REQUIRED` e `FOLIO_CLOSED` (as mensagens vêm da M0 E07; a etapa liga cada uma ao passo certo).
+
+**Fora de escopo:**
+
+- o TEF (E11);
+- a caução pedida no check-in (E12) e o acerto antes do check-out (E13);
+- a renovação da caução (M7 E28 do servidor, fora do pin);
+- a conciliação das pré-autorizações seguras (`held`), que fica com a M7 E05 do servidor.
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, uma caução Smart POS aprovada pela ação do mock (E09) aparece `AUTHORIZED` na seção, com a validade, a bandeira e os 4 últimos, e o saldo da conta não muda.
+- [ ] Ao vivo, a captura parcial dela registra o pagamento do valor capturado na conta e mostra a caução `CAPTURED`, com a sobra liberada; a liberação de outra caução a deixa `RELEASED`, sem pagamento.
+- [ ] Ao vivo, uma caução recusada pelo mock aparece `DECLINED`, com o texto pt-BR, e a conta permite pedir outra.
+- [ ] Teste do *state holder*, um caso por situação e por combinação de `requestStatus`, `held` e `releaseStatus` do contrato, com valor desconhecido de cada enum sem derrubar a tela.
+- [ ] Um duplo clique no pedido, na captura ou na liberação faz uma chamada só, e a repetição depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
+- [ ] Sem terminal na lista e sem caução integrada na conta (como na VPS sem fornecedor), a conta fica igual à de antes: nem a seção nem a ação aparecem (teste). A seção das cauções manuais não muda.
+- [ ] O diálogo não tem campo de texto além do valor, e nenhum dado do cartão (NSU, autorização, 4 últimos) vai para log, preferências ou `toString` (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` com o provedor falso → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- Reaproveite da E02 a lista de terminais, a situação de cartão (`CardText.situation`) e a releitura de 5 s (H6). O pedido de recebimento da captura é um pedido de recebimento comum, já listado em "Pedidos de recebimento".
+- A captura exige turno, e o pedido e a liberação não: os botões seguem a mesma regra.
+- A leitura da conta faz mais uma chamada (a lista de cauções integradas). Meça no teste da conta que, sem itens e sem terminal, nenhuma ação nova aparece.
+- Partes independentes, para as ondas do plano: a lista e a leitura no `core` não dependem do diálogo.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Muitas combinações de situação.** A tabela de textos vem do contrato e é testada caso a caso, como na E02.
+- **Valor monetário:** a captura parcial e a sobra são do servidor; a tela só mostra. O valor digitado passa pela validação do contrato (até 2 casas) antes de enviar.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E11 — Caução integrada no TEF, na conta — #pendente
+
+**Objetivo:** na conta, a recepção pede a caução por cartão no terminal TEF da estação. O desktop cria o pedido no servidor, passa a pré-autorização pela porta TEF, reporta em `card-result` e confirma ou desfaz no terminal conforme a resposta. A captura e a liberação também passam pelo terminal: o desktop pede a captura no servidor, captura no terminal e reporta pelo pedido de recebimento; a liberação é feita no terminal e reportada em `release-result`. Até a escolha do fornecedor, a porta tem só o simulador ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 1).
+
+**Por que agora:** completa a caução integrada da E10 no outro modo de cartão e estende a porta TEF que a E14 também usa.
+
+**Dependências:** E10. Usa a porta TEF e o simulador da E03.
+
+**Escopo:**
+
+- **Porta TEF:** as operações de pré-autorizar, capturar uma pré-autorização (pelo NSU dela) e liberar uma pré-autorização, cada uma com confirmar e desfazer, no simulador.
+- **Pré-autorização:** `POST …/card-authorization-requests` com `card: {mode: TEF}`, a operação no terminal e o reporte em `…/{id}/card-result`, pela tabela de `outcome` e `code` desse endpoint.
+- **Captura:** `POST …/{id}/capture`, a captura no terminal e o reporte em `…/receipt-requests/{receiptRequestId}/card-result`, pela tabela da E03.
+- **Liberação:** a liberação no terminal e o reporte em `…/{id}/release-result`, pela tabela própria (`DISCREPANCY` é "nada a desfazer, escale"; as recusas de formato são "refaça a liberação").
+- **Operação interrompida:** a regra da E03 (o simulador desfaz a pendente na abertura seguinte), salvo onde a tabela manda não desfazer.
+- **Recusas em pt-BR** novas no TEF: `CARD_AUTHORIZATION_MODE_NOT_SUPPORTED`, `CARD_AUTHORIZATION_REQUEST_NOT_TEF`, `PAYMENT_TEF_NOT_ENABLED`, `CARD_REPORT_CONFLICT` e `CARD_AMOUNT_MISMATCH`.
+
+**Fora de escopo:**
+
+- o estorno TEF (E14);
+- a caução no check-in (E12) e o acerto (E13);
+- um TEF real (ADR 0017, "Consequências").
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, com o simulador, uma caução TEF aprovada no simulador fica `AUTHORIZED` depois do reporte `RECORDED`, e o simulador recebe a confirmação.
+- [ ] Ao vivo, a captura parcial dela termina com o pagamento do capturado registrado e a caução `CAPTURED`, e a liberação de outra termina `RELEASED`.
+- [ ] Teste de cada tabela (pré-autorização, captura e liberação), caso a caso contra o texto do contrato do pin: confirmar, desfazer, repetir com a mesma chave, repetir com chave nova e escalar, e `outcome` ou `code` desconhecido sempre como "não confirmar".
+- [ ] Teste: uma liberação com `DISCREPANCY` nunca chama "desfazer" no terminal, e um `409 CARD_REPORT_CONFLICT` nunca desfaz em nenhuma das três operações.
+- [ ] Teste: o app fechado entre a aprovação no simulador e o reporte desfaz a operação pendente na abertura seguinte, salvo onde a tabela manda não desfazer.
+- [ ] Sem o TEF configurado na estação (como no hotel), nada muda na conta (teste). O pacote de produção continua sem ligar o simulador (`tests/test_prod_package_tef.sh`).
+- [ ] Nenhum dado do cartão (NSU, autorização, 4 últimos) vai para log, preferências ou `toString` (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` com o simulador → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- **Revisão de arquitetura obrigatória:** é a primeira etapa que estende a porta TEF pelo ADR 0019.
+- As tabelas ficam juntas no lugar da tabela da E03, uma por endpoint (ADR 0019, item 1). Não junte numa só: a liberação e o estorno diferem da venda justamente nos casos perigosos.
+- **H7:** confira se o TEF ligado da E01 vale para a pré-autorização TEF. Se o servidor recusar com `PAYMENT_TEF_NOT_ENABLED`, a chave nova vai para o override do `zeny-front` e para o handoff.
+- A captura TEF usa o NSU da pré-autorização, que vem na leitura do pedido de caução (`nsu`). Ele nunca é mostrado nem logado.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Tabela errada num caso perigoso** (desfazer o que o servidor gravou). Os testes caso a caso e o ataque do testador cobrem; `Riscos:` do plano inclui valor monetário.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E12 — Caução integrada por cartão no check-in e no walk-in — #pendente
+
+**Objetivo:** no check-in de uma reserva e no walk-in, a recepção escolhe, no lugar da caução manual, a caução por cartão no terminal (Smart POS ou TEF da estação), pedida na mesma transação do check-in pelo campo `deposit`. Depois do check-in, o desktop acompanha a caução como na conta: no Smart POS, pela leitura; no TEF, passando a pré-autorização no terminal e reportando (E11).
+
+**Por que agora:** é o momento em que a recepção pede a caução no dia a dia (prioridade 1), e as E10 e E11 já têm o acompanhamento na conta.
+
+**Dependências:** E11.
+
+**Escopo:**
+
+- **Check-in e walk-in:** a opção "Caução no terminal" ao lado da caução manual (uma ou outra, nunca as duas), com o valor e o terminal, enviada em `deposit` (`method` `CARD`, `card.mode` e, no Smart POS, `terminal`).
+- **Visibilidade:** a opção aparece só com terminal Smart POS na lista do servidor ou com o TEF configurado na estação, e com `billing.payments.receive` ([ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 3).
+- **Depois do check-in:** com os ids de `deposit` da resposta, o desktop abre o acompanhamento da caução da E10 (Smart POS) ou passa a pré-autorização no terminal da E11 (TEF).
+- **Recusas:** `400 VALIDATION_FAILED` e `CARD_TERMINAL_UNKNOWN` no campo `deposit.…`, o `403` sem `billing.payments.receive` antes de qualquer escrita, e as recusas do `billing` com o campo em `deposit.…`, ligadas ao campo certo do diálogo.
+- **Desfazer o check-in:** o aviso do diálogo diz que a caução integrada não é liberada sozinha e aponta a seção da conta.
+
+**Fora de escopo:**
+
+- a caução Pix no check-in, que espera o `PF-12` (ADR 0019, item 3). A caução Pix continua possível pelo "Pedir Pix" da conta;
+- o acerto antes do check-out (E13).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, um check-in com caução Smart POS deixa a reserva hospedada e a caução `PENDING` na conta, e a ação do mock a leva a `AUTHORIZED`.
+- [ ] Ao vivo, um walk-in com caução TEF, com o simulador, deixa a caução `AUTHORIZED` depois do reporte `RECORDED`.
+- [ ] Teste: o corpo do check-in e o do walk-in sem a opção são iguais aos de antes (sem `deposit`, ADR 0014, item 2), e com a opção não levam `preAuthorization`.
+- [ ] Teste: sem terminal Smart POS e sem TEF na estação (como no hotel), o diálogo de check-in e o de walk-in ficam iguais aos de antes.
+- [ ] Teste: cada recusa de `deposit.…` aparece no campo do diálogo, e o check-in recusado não deixa nada gravado na tela (a reserva continua como estava).
+- [ ] O diálogo não ganha campo de texto além do valor, e nenhum dado do cartão vai para log ou preferências (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- **Muda uma tela que o hotel usa** (o check-in e o walk-in), mas só com terminal ou TEF: o critério da tela igual sem eles é o que protege a produção.
+- A resposta do check-in traz só os ids. A situação vem da leitura da conta (E10).
+- O check-in com `deposit` exige `billing.payments.receive` além das permissões de hoje; sem ela, a opção não aparece, e o servidor recusaria com `403`.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **A Recepcionista do seed pode não ter `billing.payments.receive`** em algum perfil. Confira no seed e registre.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E13 — Acerto da caução antes do check-out — #pendente
+
+**Objetivo:** quando a reserva tem caução integrada ou Pix integrado, o check-out passa antes pelo acerto da caução (`POST /reservations/{id}/deposit-settlement`). O diálogo mostra as capturas e as liberações pedidas, com a situação ao vivo; no TEF, faz a captura e a liberação no terminal da estação. Ele oferece as devoluções sugeridas do excedente Pix, uma a uma, pelo diálogo "Devolver pelo provedor", e mostra o que resta a receber. Depois de tudo confirmado, o check-out encontra saldo zero e segue como hoje. Sem caução integrada nem Pix integrado, o check-out não muda ([ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 2).
+
+**Por que agora:** sem o acerto, a caução integrada pedida nas E10 a E12 segura o check-out (`FOLIO_HAS_ACTIVE_PRE_AUTHORIZATION` ou saldo credor), e a recepção não teria como sair.
+
+**Dependências:** E11. Usa o diálogo "Devolver pelo provedor" da E04.
+
+**Escopo:**
+
+- **Quando acertar:** o check-out chama o acerto como primeiro passo só se alguma conta da reserva tem pedido de caução por cartão `PENDING` ou `AUTHORIZED`, ou pedido de recebimento Pix `RECORDED`.
+- **Acerto:** `POST …/deposit-settlement` com o late cotado, se houver (`lateCheckOutFee`), e a `Idempotency-Key`. A resposta é mostrada por conta: capturas, liberações (`SERVER_RELEASE` ou `TERMINAL_RELEASE`), sugestões de devolução e `remaining`.
+- **TEF:** as capturas TEF passam pelo terminal e são reportadas pelo pedido de recebimento, e as liberações `TERMINAL_RELEASE` são feitas no terminal e reportadas em `release-result`, pelas tabelas da E11.
+- **Devoluções sugeridas:** cada uma abre o diálogo "Devolver pelo provedor" com o recebimento e o valor da sugestão, com a aprovação quando o servidor pede.
+- **Pendente:** `409 DEPOSIT_SETTLEMENT_IN_PROGRESS` vira "aguardando", com os pedidos citados (`cardAuthorizationRequestIds`, `receiptRequestIds`, `refundRequestIds`), e a repetição usa outra `Idempotency-Key`.
+- **Check-out:** o mesmo late do acerto, e `409 LATE_CHECK_OUT_ALREADY_POSTED` (com `postedFee`) tratado com o valor lançado.
+- **Recusas em pt-BR:** `CASHIER_SHIFT_REQUIRED` (com caução a capturar), `EARLY_LATE_NOT_OFFERED`, `EARLY_LATE_FEE_CHANGED`, `RESERVATION_TRANSITION_NOT_ALLOWED`.
+
+**Fora de escopo:**
+
+- devolver o excedente sem passar pelo pedido de cada sugestão (o servidor não o faz; decisão em aberto dele);
+- a conciliação das capturas seguras (M7 E05 do servidor);
+- o check-out com contas a receber (M10 do servidor).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, uma hospedagem com caução Smart POS `AUTHORIZED` e consumo menor que ela passa pelo acerto: a captura do consumo é aprovada pelo mock, a sobra é liberada, e o check-out conclui com saldo zero.
+- [ ] Ao vivo, uma hospedagem com caução TEF passa pelo acerto com a captura e a liberação no simulador, e o check-out conclui.
+- [ ] Ao vivo, uma hospedagem com Pix pago acima do consumo recebe a sugestão de devolução; a devolução pedida pelo diálogo (com aprovação) e confirmada pelo mock leva o check-out a concluir.
+- [ ] Teste: sem caução integrada e sem Pix integrado, o check-out faz exatamente as chamadas de antes, na mesma ordem, e o diálogo fica igual.
+- [ ] Teste: `DEPOSIT_SETTLEMENT_IN_PROGRESS` mostra os pedidos pendentes e não conclui; a repetição usa chave nova, e a repetição depois de erro de rede reaproveita a chave.
+- [ ] Teste: o late enviado no check-out é o mesmo do acerto, e `LATE_CHECK_OUT_ALREADY_POSTED` mostra o valor lançado e permite repetir com ele.
+- [ ] Nenhum dado do cartão nem o motivo da devolução vão para log ou preferências (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde, e a verificação ao vivo do check-out do M4 continua verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- **Revisão de arquitetura obrigatória:** a etapa aplica o ADR 0019, item 2, num fluxo que o hotel usa todo dia.
+- **Muda uma tela que o hotel usa** (o check-out), mas só com caução integrada ou Pix integrado, que o hotel não tem sem fornecedor. O critério das chamadas iguais é o que protege a produção.
+- O acerto lança as cobranças da noite da chegada e o late. Se o hóspede desiste do check-out depois do acerto, eles ficam lançados (custo aceito pelo servidor); o diálogo avisa antes de acertar.
+- O `CheckOutState` (M4) já guarda o late da intenção e reenvia o mesmo valor. Confira como o acerto entra nessa guarda.
+- Partes independentes, para as ondas do plano: o acerto no `core` não depende do diálogo.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Valor monetário e fluxo de saída:** a etapa entra no caminho do dinheiro. `Riscos:` do plano inclui valor monetário e concorrência (dois operadores acertando a mesma reserva).
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E14 — Estorno de cartão pelo provedor (Smart POS e TEF) — #pendente
+
+**Objetivo:** numa venda de cartão integrada (Smart POS ou TEF), a recepção pede o estorno total pelo provedor, com aprovação de superior quando o servidor pede. No Smart POS, a tela acompanha até o provedor confirmar. No TEF, o desktop estorna no terminal da estação e reporta o resultado antes do prazo, pela tabela do contrato. Nos recebimentos integrados, "Devolver pelo provedor" toma o lugar do "Reembolsar" manual, que o servidor passou a recusar com `REFUND_REQUIRES_PROVIDER`.
+
+**Por que agora:** completa o cartão das E02 e E03 com a volta do dinheiro, como a E04 fez com o Pix (prioridade 1).
+
+**Dependências:** E09 (o estorno no mock) e E11 (a porta TEF estendida). Usa o diálogo da E04.
+
+**Escopo:**
+
+- **Smart POS:** `POST …/refund-requests` com o recebimento de cartão e o valor total, pelo diálogo da E04, com a aprovação e a releitura.
+- **TEF:** o mesmo pedido, que volta com `provider.sending` `CLIENT_REPORT` e `provider.expiresAt`. Depois vêm o estorno no terminal pela porta TEF (pelo terminal e pelo NSU da venda original, lidos no pagamento) e o reporte em `…/refund-requests/{id}/card-result`, com o NSU do estorno, pela tabela desse endpoint. O prazo aparece no diálogo.
+- **Ação na linha:** "Devolver pelo provedor" nos recebimentos de cartão integrados (com `card.mode`) e no Pix ligado a pedido `RECORDED` (como hoje). O "Reembolsar" manual sai dessas linhas e continua nos recebimentos manuais. Se o servidor recusar a devolução integrada de uma venda TEF com `PAYMENT_TEF_NOT_ENABLED`, o diálogo oferece o reembolso manual.
+- **Recusas em pt-BR:** `REFUND_PARTIAL_NOT_SUPPORTED`, `REFUND_REQUEST_NOT_TEF`, `TEF_REFUND_EXPIRED` (o valor volta ao reembolsável) e `REFUND_REQUIRES_PROVIDER`.
+
+**Fora de escopo:**
+
+- o estorno parcial de cartão (o servidor não aceita);
+- o estorno da captura de uma caução Smart POS (o servidor a marca como não estornável pela order até a M7 E10 dele);
+- o reembolso manual de um estorno recusado pelo adquirente (sem caminho no servidor).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, o estorno de uma venda Smart POS aprovado pela ação do mock termina com o reembolso `RECORDED` na conta e o saldo certo; outro, recusado, fica `FAILED`, com o texto pt-BR.
+- [ ] Ao vivo, o estorno de uma venda TEF com o simulador termina com o reembolso `RECORDED` depois do reporte `RECORDED` com o NSU do estorno.
+- [ ] Teste da tabela do estorno TEF, caso a caso contra o texto do contrato (o `404` desfaz, o `409 CARD_REPORT_CONFLICT` não desfaz, o NSU da venda nunca vai no reporte), com `outcome` ou `code` desconhecido como "não confirmar".
+- [ ] Teste: com `APPROVAL_REQUIRED`, o diálogo do M1 abre, e a repetição leva o token e outra `Idempotency-Key`; o reporte TEF depois de `5xx` usa chave nova, e depois de `409 CONCURRENT_UPDATE` a mesma.
+- [ ] Teste: nos recebimentos manuais, a linha fica igual à de antes, com o "Reembolsar"; nos integrados, só "Devolver pelo provedor". Na VPS sem provedor, nenhum recebimento muda de ação.
+- [ ] Nenhum dado do cartão nem o motivo vão para log, preferências ou `toString` (teste).
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde, e a `LiveProviderRefundCheck` da E04 continua verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:**
+
+- O NSU e o terminal da venda original estão no pagamento (`nsu` e `card.terminalId`), não no pedido de devolução.
+- Quem reporta o estorno TEF precisa de `billing.payments.refund` ou ser quem pediu; a aprovação do pedido já cobre o reporte, sem nova aprovação.
+- **H7:** confira se o estorno TEF exige outra chave no servidor do `zeny-front`.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Prazo do estorno TEF:** sem reporte até `expiresAt`, o servidor recusa o estorno, e o valor volta ao reembolsável. A tela mostra o prazo, e a operação interrompida segue a regra da E11.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E15 — Pedidos ao provedor das pré-autorizações — #pendente
+
+**Objetivo:** na Gestão, quem tem `payments.integration.manage` vê os pedidos ao provedor de cartão das pré-autorizações (o início da order e o cancelamento dela), com a situação, as tentativas e a última falha, e reenvia ou encerra à mão um pedido `FAILED`, como já faz com os pedidos ao provedor da M7 E14.
+
+**Por que agora:** uma liberação Smart POS com envio `FAILED` ou `DISMISSED` segura o acerto e o encerramento da conta até o reenvio ou a conciliação. Sem esta tela, a recepção ficaria sem saída (prioridade 1, apoio à E13).
+
+**Dependências:** E10.
+
+**Escopo:**
+
+- `GET /api/v1/card-authorization-provider-requests` (filtro `status`, cursor), `POST …/{id}/retry` e `POST …/{id}/dismiss`, na área "Pedidos ao provedor" da Gestão (M7 E14), numa seção ou aba "Pré-autorizações".
+- Textos pt-BR das operações (`START_TERMINAL_AUTHORIZATION`, `CANCEL_TERMINAL_AUTHORIZATION`) e das situações, com valor desconhecido tolerado.
+- Recusas: `PAYMENT_REQUEST_INVALID_TRANSITION` e `PAYMENT_REQUEST_NOT_FOUND`.
+
+**Fora de escopo:** a conciliação (M7 E05 do servidor).
+
+**Critérios de aceite:**
+
+- [ ] Ao vivo no `zeny-front`, um pedido de pré-autorização que falhou pela ação do mock aparece `FAILED`; "Reenviar" o leva a `PENDING`, e "Encerrar" outro o leva a `DISMISSED`.
+- [ ] Teste: a seção só aparece com `payments.integration.manage`, e a lista existente dos pedidos ao provedor fica igual.
+- [ ] Teste: a paginação por cursor lê todas as páginas, e o filtro de situação é enviado.
+- [ ] Teste: "Reenviar" e "Encerrar" só aparecem em `FAILED`; a recusa de transição aparece em pt-BR.
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- Verificação ao vivo nova contra o `zeny-front` → verde.
+
+**Revisão humana:** não
+
+**Notas para o plano:** reaproveite a tela e o estado dos pedidos ao provedor da M7 E14 (`PaymentProviderRequestsState`). A resposta não traz a referência enviada ao provedor nem o id da order, e a tela não os pede.
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **Falha difícil de provocar ao vivo.** Se a ação do mock da E09 não produzir um `FAILED`, a prova é por teste com repositório falso, e o handoff registra.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
+## E16 — Roteiro do M8 e atualização do hotel (leva da rodada 7) — #pendente
+
+**Objetivo:** o `docs/demo/roteiro-m8.md` ganha a leva da rodada 7 (caução Smart POS e TEF na conta, caução no check-in, acerto antes do check-out, estorno de cartão e pedidos ao provedor das pré-autorizações), com as ações do mock e do simulador. O usuário executa o roteiro no Windows com o pacote de demonstração. A atualização do hotel ganha as condições da leva: o servidor da VPS em `28e69a9fb17e` ou depois, as permissões a conceder e o que só aparece com fornecedor.
+
+**Por que agora:** fecha a leva da rodada 7 com uma build testável (regra dos marcos) e prepara a atualização de produção.
+
+**Dependências:** E08, E12, E13, E14 e E15. A E08 conta como concluída enquanto estiver só "Aguardando o Windows" (regra 7 do README), e esta etapa estende o roteiro e o documento de atualização que ela criou.
+
+**Escopo:** o roteiro estendido, o pacote de demonstração regenerado, a seção da leva em `docs/implantacao/atualizacao-m8.md` e as verificações ao vivo das duas levas.
+
+**Fora de escopo:** a implantação na VPS e a atualização do servidor (ficam com o usuário).
+
+**Critérios de aceite:**
+
+- [ ] O roteiro começa pela recriação (regra 5) e cobre cada etapa da leva da rodada 7, com o resultado esperado de cada passo.
+- [ ] Todas as verificações ao vivo das duas levas passam juntas contra o `zeny-front` recriado e semeado, na ordem do roteiro.
+- [ ] A atualização do hotel lista as condições da leva (servidor da VPS em `28e69a9fb17e` ou depois, que hoje não está na tag `inauguracao-2026-12-03` do servidor; permissões a conceder), o que muda na tela sem fornecedor (nada, salvo o que cada etapa registrou) e o que só aparece com fornecedor.
+- [ ] O pacote de produção gerado da `main` não leva o mock nem liga o simulador (os testes das E01 e E03).
+- [ ] O usuário executou o roteiro no Windows com o pacote desta etapa e aprovou.
+
+**Validação obrigatória:**
+
+- `./gradlew build` + `bash tests/run.sh` → verdes; `./gradlew ktlintCheck detekt` → verde.
+- `./gradlew smokeTest -PserverUrl=http://127.0.0.1:8088` → verde.
+- Roteiro executado pelo usuário no Windows.
+
+**Revisão humana:** sim. Só o usuário executa o roteiro no Windows e decide a atualização do hotel.
+
+**Notas para o plano:** a próxima rodada do M0 pode acrescentar etapas a este roadmap; esta etapa fecha só a leva da rodada 7. A execução no Windows segue a regra 7 do README e entra na lista "Validações acumuladas no Windows".
+
+**Bloqueios:** Nenhum bloqueio conhecido.
+
+**Riscos e mitigação:**
+
+- **O roteiro fica longo** com as duas levas. Mantenha uma seção por leva, como a E08 fez, e meça o tempo do seed.
+
+**Evidências e handoff:**
+
+- Plano: —
+- Commits: —
+- Revisão final: —
+- Critérios verificados: —
+- Decisões para o usuário: —
+- Notas para a próxima etapa: —
+
+---
+
 ## Histórico de revisões
 
 - 2026-11-30 — roadmap criado pela análise automática da rodada 6 do M0 (`claude --agent arquiteto`, regra 10 do README, sem usuário; `development-roadmap`), contra o servidor em `db424c51c752`.
@@ -878,3 +1395,9 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - 2026-12-01 — lote automático da E05 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `d0ca6edbeb99`, pin mantido). Garantia com cartão na reserva em 2 fatias (tokens no `core` e no seed, seção "Garantia com cartão" com a remoção e a `LiveCardTokenCheck`); testador de etapa, revisão final (0 Críticos) e correção limpos; `#concluida` e integrada na `main`.
 - 2026-12-02 — lote automático da E07 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `d0ca6edbeb99`, pin mantido). Simulação do expurgo dos dados sensíveis em 2 fatias (fachada no `core` com a `LivePurgeSimulationCheck`; seção na "Gestão" com `guests.purge.simulate`), testador de etapa (1 defeito), revisão final com 0 Críticos e correção, gate verde em `bdc744a`. Fecha `#concluida`; a próxima elegível é a E08.
 - 2026-12-02 — lote automático da E08 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `28e69a9fb17e`, pin mantido). Roteiro do M8 (`docs/demo/roteiro-m8.md`, do zero) e atualização do hotel (`docs/implantacao/atualizacao-m8.md`) em 2 fatias, travas do testador estendidas, testador de etapa (0 defeitos), revisão final com 0 Críticos (I1 e 7 Menores corrigidos), gate verde em `8a56710`. O `zeny-front` foi recriado e semeado (13,3 s), e o `smokeTest` e as 9 verificações ao vivo da leva passaram juntas. Pacote de demonstração regenerado. Integrada na `main`; fica `#em-andamento`, "Aguardando o Windows e a decisão da atualização do hotel" (entrada 14 da lista do README). A tag de inauguração não foi movida (o prompt do lote proíbe). Nenhuma etapa elegível restante nesta leva (a E06 segue `#bloqueada` pela D1).
+- 2026-12-03 — análise automática da rodada 7 do M0 (`claude --agent arquiteto`, regra 10 do README, sem usuário; `development-roadmap` em modo atualização), contra o servidor em `28e69a9fb17e` (seção da M0 E07).
+  - O pré-requisito passa a ser a M0 E07.
+  - Entram as etapas E09 a E16, para as 12 operações novas e os campos novos do check-in e do walk-in: o mock com a pré-autorização, a captura, o cancelamento e o estorno (E09); a caução integrada na conta, Smart POS e TEF (E10 e E11); a caução no check-in (E12); o acerto antes do check-out (E13); o estorno de cartão (E14); os pedidos ao provedor das pré-autorizações (E15); e o fechamento da leva (E16).
+  - Decisões tomadas pela opção recomendada e revisáveis: [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md) (D4: porta TEF estendida, acerto só com caução integrada ou Pix integrado, caução do check-in só por cartão até o `PF-12`), H5 a H7 e a ordem das etapas (caução antes do estorno, pela prioridade 1).
+  - "Fora de escopo" atualizado: saíram a caução integrada, o estorno e a pré-autorização Smart POS; entraram a renovação da caução (M7 E28 do servidor) e a caução Pix no check-in (`PF-12`).
+  - Produção: a leva exige o servidor da VPS em `28e69a9fb17e` ou depois, ainda fora da tag de inauguração do servidor (`2f1b8bf`). Nenhuma tag mudou. **A próxima execução é a M0 E07; depois dela, este roadmap segue pela E09.**
