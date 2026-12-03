@@ -168,7 +168,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E04 | Sincronizar com o servidor em `8c563cda0575` (rodada 4) | #em-andamento | E03 | Pin e contrato em `8c563cda0575`, SDK com 376 operações, campos com padrão enviados explícitos (ADR 0014), catálogo de erros com os códigos novos, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 | E05 | Sincronizar com o servidor em `c942a356df5f` (rodada 5) | #em-andamento | E04 | Pin e contrato em `c942a356df5f`, SDK com 415 operações (CSV, XLSX e o webhook Pix caracterizado), alteração de reserva reenviando a hora prevista (ADR 0016), catálogo de erros com os códigos novos, `tools/server-env/` revisto diante de `docker/gate/`, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 | E06 | Sincronizar com o servidor em `db424c51c752` (rodada 6) | #em-andamento | E05 | Pin e contrato em `db424c51c752`, SDK com 426 operações (o webhook do terminal caracterizado), catálogo de erros com os códigos novos, `tools/server-env/` refeito para o compose novo pelo ADR 0018, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
-| E07 | Sincronizar com o servidor em `28e69a9fb17e` (rodada 7) | #pendente | E06 | Pin e contrato em `28e69a9fb17e`, SDK com 438 operações (caução integrada, acerto da caução e estorno de cartão), catálogo de erros com os códigos novos, corpos do check-in e do walk-in iguais, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
+| E07 | Sincronizar com o servidor em `28e69a9fb17e` (rodada 7) | #em-andamento | E06 | Pin e contrato em `28e69a9fb17e`, SDK com 438 operações (caução integrada, acerto da caução e estorno de cartão), catálogo de erros com os códigos novos, corpos do check-in e do walk-in iguais, `smokeTest` e verificações ao vivo verdes contra o servidor novo |
 
 ---
 
@@ -1262,7 +1262,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E07 — Sincronizar com o servidor em `28e69a9fb17e` (rodada 7) — #pendente
+## E07 — Sincronizar com o servidor em `28e69a9fb17e` (rodada 7) — #em-andamento
 
 **Objetivo:** o front passa a apontar para a `main` do servidor em `28e69a9fb17e196a23a6db0b2b5633f674b619b3`. O pin e a cópia do contrato são trocados, e o SDK é regenerado com as 438 operações. O catálogo de erros cobre os códigos novos, e as telas existentes toleram os valores novos de enum e os campos opcionais novos sem mudar o que enviam. Ao fim, o `smokeTest` e as verificações ao vivo passam contra o servidor novo, o pacote de demonstração é regenerado, e as etapas da leva da rodada 7 do M8 (E09 a E16) podem começar.
 
@@ -1373,7 +1373,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
+- Plano: [`docs/superpowers/plans/2026-12-03-m0-sincronizacao-e07.md`](../superpowers/plans/2026-12-03-m0-sincronizacao-e07.md). Revisão de arquitetura: dispensada (critério do passo 2 do `orquestrador`; nenhum ADR novo ou contrariado, nenhum contrato público quebrado, nenhuma peça nova de runtime).
 - Commits: —
 - Revisão final: —
 - Critérios verificados: —
