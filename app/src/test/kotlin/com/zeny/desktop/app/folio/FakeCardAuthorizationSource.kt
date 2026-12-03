@@ -3,7 +3,9 @@ package com.zeny.desktop.app.folio
 import com.zeny.desktop.core.facade.CardAuthorization
 import com.zeny.desktop.core.facade.CardAuthorizationInput
 import com.zeny.desktop.core.facade.CardAuthorizationPage
+import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.ReceiptRequest
+import com.zeny.desktop.core.facade.TefCardAuthorizationInput
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 
@@ -67,12 +69,31 @@ class CardAuthorizationReleaseCall(
     val intent: Intent,
 )
 
+/** Um pedido de caução TEF que chegou à porta: o que foi pedido e a intenção (a chave). */
+class CardAuthorizationTefRequestCall(
+    val folioId: String,
+    val input: TefCardAuthorizationInput,
+    val intent: Intent,
+)
+
+/** Um reporte (da pré-autorização ou da liberação) que chegou à porta: a caução, o resultado e a intenção. */
+class CardAuthorizationReportCall(
+    val id: String,
+    val input: CardResultInput,
+    val intent: Intent,
+)
+
 class FakeCardAuthorizationSource : CardAuthorizationSource {
     var pageCalls = 0
     val getCalls = mutableListOf<String>()
     val requestCalls = mutableListOf<CardAuthorizationRequestCall>()
     val captureCalls = mutableListOf<CardAuthorizationCaptureCall>()
     val releaseCalls = mutableListOf<CardAuthorizationReleaseCall>()
+
+    val tefRequestCalls = mutableListOf<CardAuthorizationTefRequestCall>()
+    val nsuCalls = mutableListOf<String>()
+    val authorizationReportCalls = mutableListOf<CardAuthorizationReportCall>()
+    val releaseReportCalls = mutableListOf<CardAuthorizationReportCall>()
 
     var page: suspend (String?) -> CardAuthorizationPage = { CardAuthorizationPage(emptyList(), null) }
     var get: suspend (String) -> CardAuthorization = { cardAuthorizationOf(id = it) }
@@ -91,6 +112,20 @@ class FakeCardAuthorizationSource : CardAuthorizationSource {
     var release: suspend (String, Intent) -> CardAuthorization = { id, _ ->
         cardAuthorizationOf(id = id, releaseStatus = "PENDING")
     }
+
+    /** Resposta programável: o `outcome` ou a exceção (um `ApiError`) que o teste quiser. */
+    var requestTef: suspend (TefCardAuthorizationInput, Intent) -> CardAuthorization = { input, _ ->
+        cardAuthorizationOf(
+            mode = "TEF",
+            status = "PENDING",
+            amount = input.amount.toApi(),
+            terminal = null,
+            requestStatus = "PENDING",
+        )
+    }
+    var authorizationNsu: suspend (String) -> String? = { "123456" }
+    var reportAuthorization: suspend (String, CardResultInput, Intent) -> String = { _, _, _ -> "RECORDED" }
+    var reportRelease: suspend (String, CardResultInput, Intent) -> String = { _, _, _ -> "RECORDED" }
 
     override suspend fun page(
         folioId: String,
@@ -134,5 +169,42 @@ class FakeCardAuthorizationSource : CardAuthorizationSource {
     ): CardAuthorization {
         releaseCalls += CardAuthorizationReleaseCall(id, intent)
         return release(id, intent)
+    }
+
+    override suspend fun requestTef(
+        folioId: String,
+        input: TefCardAuthorizationInput,
+        intent: Intent,
+    ): CardAuthorization {
+        tefRequestCalls += CardAuthorizationTefRequestCall(folioId, input, intent)
+        return requestTef(input, intent)
+    }
+
+    override suspend fun authorizationNsu(
+        folioId: String,
+        id: String,
+    ): String? {
+        nsuCalls += id
+        return authorizationNsu(id)
+    }
+
+    override suspend fun reportAuthorizationResult(
+        folioId: String,
+        id: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        authorizationReportCalls += CardAuthorizationReportCall(id, input, intent)
+        return reportAuthorization(id, input, intent)
+    }
+
+    override suspend fun reportReleaseResult(
+        folioId: String,
+        id: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        releaseReportCalls += CardAuthorizationReportCall(id, input, intent)
+        return reportRelease(id, input, intent)
     }
 }
