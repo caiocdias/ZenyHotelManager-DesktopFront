@@ -607,7 +607,7 @@ private fun ReceptionArea(
                 panel,
                 detail,
                 checkIn = checkInFactory(source, scope, approval, panel, detail, folioWiring),
-                walkIn = walkInFactory(source, scope, approval, panel),
+                walkIn = walkInFactory(source, scope, approval, panel, folioWiring),
                 roomMove = roomMoveFactory(source, scope, approval, panel, detail),
                 undoCheckIn = undoCheckInFactory(source, scope, approval, panel, detail, folioWiring),
                 traces = traces,
@@ -1174,7 +1174,7 @@ private fun stayDepositOption(
         ?.let { StayDepositOptionState(permissions, it.receipts, it.tef?.station?.available == true, scope) {} }
 
 /** O acompanhamento da caução pedida com o check-in: Smart POS pela releitura, TEF pela estação. */
-private fun stayDepositFollowUps(
+internal fun stayDepositFollowUps(
     authorizations: CardAuthorizationSource,
     tef: TefDesk?,
     scope: CoroutineScope,
@@ -1203,8 +1203,20 @@ private fun walkInFactory(
     scope: CoroutineScope,
     approval: ApprovalCoordinator?,
     panel: DayPanelState,
+    folio: FolioWiring?,
 ): () -> WalkInState =
-    { WalkInState(source, scope, panel.permissions, { approveAction(approval, it) }, onChanged = { panel.refresh() }) }
+    {
+        val authorizations = folio?.cardAuthorizations
+        val option = stayDepositOption(folio, panel.permissions, scope)?.also { it.load() }
+        WalkInState(
+            source,
+            scope,
+            panel.permissions,
+            { approveAction(approval, it) },
+            option,
+            authorizations?.let { stayDepositFollowUps(it, folio?.tef, scope) },
+        ) { panel.refresh() }
+    }
 
 /** A troca de UH do detalhe: a aprovação é a do coordenador; depois dela a lista e o detalhe se refazem. */
 private fun roomMoveFactory(

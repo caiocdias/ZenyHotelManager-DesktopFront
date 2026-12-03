@@ -55,7 +55,7 @@ fun WalkInDialog(
                 Modifier.heightIn(max = DIALOG_MAX_BODY).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (done != null) Done(done) else Form(state, profileOpener)
+                if (done != null) Done(state, done) else Form(state, profileOpener)
             }
         },
         confirmButton = {
@@ -80,13 +80,18 @@ fun WalkInDialog(
 }
 
 @Composable
-private fun Done(done: WalkInDone) {
+private fun Done(
+    state: WalkInState,
+    done: WalkInDone,
+) {
     Text(
         "Walk-in concluído: reserva ${done.reservationCode}, UH ${done.roomNumber}, ${done.period}, " +
             "total ${done.total}.",
         modifier = Modifier.testTag("walk-in-done"),
     )
     done.alerts.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+    state.depositNote?.let { Text(it, modifier = Modifier.testTag("walk-in-deposit-note")) }
+    state.followUp?.let { StayDepositFollowUp(it) }
 }
 
 @Composable
@@ -99,6 +104,7 @@ private fun Form(
     if (state.offers.isNotEmpty()) OffersSection(state)
     if (state.offer != null) RoomSection(state)
     if (state.stepGuestEnabled) GuestSection(state, profileOpener)
+    if (state.stepGuestEnabled) state.deposit?.let { StayDepositSection(it, state.inputsLocked) }
     state.error?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("walk-in-error"))
     }
