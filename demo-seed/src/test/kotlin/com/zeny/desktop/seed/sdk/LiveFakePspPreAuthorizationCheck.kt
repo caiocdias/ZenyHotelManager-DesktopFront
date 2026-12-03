@@ -8,6 +8,7 @@ import com.zeny.desktop.sdk.model.CardAuthorizationRequestResponse
 import com.zeny.desktop.sdk.model.CardRequest
 import com.zeny.desktop.sdk.model.FolioOwnerDto
 import com.zeny.desktop.sdk.model.ListCardAuthorizationProviderRequestsParamStatus
+import com.zeny.desktop.sdk.model.ListPaymentProviderRequestsParamStatus
 import com.zeny.desktop.sdk.model.ReceiptRequestResponse
 import com.zeny.desktop.sdk.model.RequestCardAuthorizationRequest
 import com.zeny.desktop.seed.cli.ParseResult
@@ -44,6 +45,7 @@ private const val TERMINAL = "RECEPCAO_01"
 private const val MIN_CENTS = 8_000
 private const val CENTS_RANGE = 4_000
 private const val CAPTURE_PERCENT = 60
+private val DECISION_PREFIXES = listOf("Pré-autorização", "Captura", "Liberação")
 
 /** O maior intervalo dos jobs de pagamento do `zeny-front` (override: `PT10S`) mais 60 s: o teto de toda espera. */
 private const val CEILING_SECONDS = 90L
@@ -84,6 +86,7 @@ class LiveFakePspPreAuthorizationCheck {
         val config = config()
         runBlocking {
             val ids = mutableListOf<Uuid>()
+            val intents = mutableListOf<Uuid>()
             val session = SdkSessionFactory(config.server).open()
             try {
                 assertEquals(SignIn.Active, session.signIn(RECEPTIONIST, config.receptionistPassword))
@@ -94,10 +97,20 @@ class LiveFakePspPreAuthorizationCheck {
                 val declinedId = authorize(seed, folio, "recusar").also { ids += it }
                 val releasedId = authorize(seed, folio, "aprovar").also { ids += it }
 
-                val captured = capture(seed, folio, capturedId)
+                val (captured, captureAmount, captureReceipt) = capture(seed, folio, capturedId)
+                intents += captureReceipt
                 println(
                     "$TAG: captura ${captured.status}: capturado ${captured.capturedAmount}, " +
                         "liberado ${captured.releasedAmount}, pré-autorizado ${captured.amount}",
+                )
+                assertEquals(
+                    BigDecimal(captureAmount),
+                    BigDecimal(captured.capturedAmount),
+                    "o capturado devia ser o valor pedido na captura",
+                )
+                assertTrue(
+                    BigDecimal(captured.releasedAmount) > BigDecimal.ZERO,
+                    "a captura parcial devia liberar a sobra",
                 )
                 assertEquals(
                     BigDecimal(captured.amount),
@@ -116,12 +129,15 @@ class LiveFakePspPreAuthorizationCheck {
                             it.headers,
                         )
                     }
+                val releasedAmount = read(seed, folio, releasedId).amount
+                val releaseId = awaitListed("LIB", releasedAmount)
+                action("aprovar", "liberacao", releaseId)
                 val released = await(seed, folio, releasedId, "liberação") { it.status == "RELEASED" }
                 println("$TAG: liberação ${released.status}: liberado ${released.releasedAmount} de ${released.amount}")
             } finally {
                 session.shutDown()
             }
-            assertNoFailedProviderRequests(config, ids)
+            assertNoFailedProviderRequests(config, ids, intents)
         }
     }
 
@@ -156,7 +172,7 @@ class LiveFakePspPreAuthorizationCheck {
         seed: SeedCore,
         folio: Uuid,
         id: Uuid,
-    ): CardAuthorizationRequestResponse {
+    ): Triple<CardAuthorizationRequestResponse, String, Uuid> {
         val authorized = read(seed, folio, id)
         val amount =
             BigDecimal(authorized.amount)
@@ -182,7 +198,7 @@ class LiveFakePspPreAuthorizationCheck {
         val recorded = awaitRecorded(seed, folio, receiptId)
         assertTrue((recorded.paymentId as? Option.Some)?.value != null, "o pedido RECORDED devia trazer o pagamento")
         println("$TAG: pagamento do capturado ${recorded.status} na conta")
-        return done
+        return Triple(done, amount, receiptId)
     }
 
     private suspend fun read(
@@ -238,6 +254,7 @@ class LiveFakePspPreAuthorizationCheck {
     private suspend fun assertNoFailedProviderRequests(
         config: SeedConfig,
         authorizations: List<Uuid>,
+        intents: List<Uuid>,
     ) {
         val admin = AdminSignIn(SdkSessionFactory(config.server)).open(config)
         try {
@@ -265,6 +282,32 @@ class LiveFakePspPreAuthorizationCheck {
                 pages++
             } while (cursor != null && pages < MAX_PROVIDER_PAGES)
             println("$TAG: fila do provedor sem pedido FAILED das ${authorizations.size} cauções ($failed encontrados)")
+            // A captura é uma intenção de recebimento: o pedido dela (`CAPTURE_TERMINAL_AUTHORIZATION`) não está na
+            // fila das cauções, e sim na dos pedidos ao provedor (dono: a intenção).
+            var intentFailed = 0
+            cursor = null
+            pages = 0
+            do {
+                val page =
+                    admin.seed.executor
+                        .execute {
+                            admin.seed.apis.payments.listPaymentProviderRequests(
+                                ListPaymentProviderRequestsParamStatus.FAILED,
+                                cursor,
+                                PROVIDER_PAGE_SIZE,
+                                it.headers,
+                            )
+                        }.value
+                val ours = page.items.filter { it.intentId in intents }
+                intentFailed += ours.size
+                assertTrue(
+                    ours.isEmpty(),
+                    "pedidos FAILED das intenções de captura: ${ours.map { "${it.operation}: ${it.lastFailure}" }}",
+                )
+                cursor = (page.nextCursor as? Option.Some)?.value
+                pages++
+            } while (cursor != null && pages < MAX_PROVIDER_PAGES)
+            println("$TAG: sem pedido FAILED das ${intents.size} intenções de captura ($intentFailed encontrados)")
         } finally {
             admin.shutDown()
         }
@@ -310,7 +353,7 @@ class LiveFakePspPreAuthorizationCheck {
             listed = runAction("listar").second
             val line =
                 listed.lines().firstOrNull {
-                    it.trim().startsWith(prefix) && Regex("""\bvalor $amount\b""").containsMatchIn(it)
+                    it.trim().startsWith(prefix) && Regex("""\bvalor ${Regex.escape(amount)}\b""").containsMatchIn(it)
                 }
             if (line != null) return line.trim().substringBefore(' ')
             delay(PAUSE)
@@ -325,7 +368,7 @@ class LiveFakePspPreAuthorizationCheck {
     ) {
         val (code, output) = runAction(verb, kind, id)
         assertEquals(0, code, "a ação $verb $kind $id falhou: $output")
-        println("$TAG: ${output.lines().first { it.startsWith("Pré-autorização") || it.startsWith("Captura") }}")
+        println("$TAG: ${output.lines().first { DECISION_PREFIXES.any(it::startsWith) }}")
     }
 
     /** `fake-psp.sh <args>` (o comando do operador), por `ProcessBuilder` com `timeout`; stdout e stderr juntos. */

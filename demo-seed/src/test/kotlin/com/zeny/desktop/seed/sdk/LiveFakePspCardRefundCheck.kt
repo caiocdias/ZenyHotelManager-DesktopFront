@@ -40,6 +40,7 @@ private const val ACTION_TIMEOUT_SECONDS = 120L
 private const val OPEN_PAGE_SIZE = 50
 private const val TERMINAL = "RECEPCAO_01"
 private const val REASON = "Verificação ao vivo do estorno"
+private val DECISION_PREFIXES = listOf("Order", "Estorno")
 private const val MIN_CENTS = 4_000
 private const val CENTS_RANGE = 4_000
 
@@ -90,6 +91,11 @@ class LiveFakePspCardRefundCheck {
                 assertTrue(approved.refundPaymentId != null, "o estorno RECORDED devia trazer o reembolso na conta")
                 val refused = refundOfNewSale(seed, config, folio, "recusar")
                 assertEquals("FAILED", refused.status, "o estorno recusado devia ficar FAILED")
+                assertEquals(
+                    "PROVIDER_NOT_DONE",
+                    refused.failureCode,
+                    "o estorno recusado devia falhar por PROVIDER_NOT_DONE (a recusa do provedor)",
+                )
             } finally {
                 session.shutDown()
             }
@@ -239,7 +245,7 @@ class LiveFakePspCardRefundCheck {
             listed = runAction("listar").second
             val line =
                 listed.lines().firstOrNull {
-                    it.trim().startsWith(prefix) && Regex("""\bvalor $amount\b""").containsMatchIn(it)
+                    it.trim().startsWith(prefix) && Regex("""\bvalor ${Regex.escape(amount)}\b""").containsMatchIn(it)
                 }
             if (line != null) return line.trim().substringBefore(' ')
             delay(PAUSE)
@@ -254,7 +260,8 @@ class LiveFakePspCardRefundCheck {
     ) {
         val (code, output) = runAction(verb, kind, id)
         assertEquals(0, code, "a ação $verb $kind $id falhou: $output")
-        println("$TAG: ${output.lines().last { it.isNotBlank() }}")
+        val decision = output.lines().first { line -> DECISION_PREFIXES.any(line::startsWith) }
+        println("$TAG: $decision")
     }
 
     /** `fake-psp.sh <args>` (o comando do operador), por `ProcessBuilder` com `timeout`; stdout e stderr juntos. */
