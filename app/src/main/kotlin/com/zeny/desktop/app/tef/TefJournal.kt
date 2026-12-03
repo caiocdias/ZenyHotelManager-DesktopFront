@@ -12,7 +12,7 @@ enum class TefPhase { SELLING, REPORTING, RECORDED, ESCALATED }
 /**
  * Uma operação em andamento: só ids, valor, terminal, fase e tipo; nunca NSU (nem o da pré-autorização), autorização,
  * bandeira, final nem recusa. [saleId] é o id da operação no terminal; [targetId] é o pedido de recebimento (venda e
- * captura) ou a caução (pré-autorização e liberação) que recebe o reporte.
+ * captura), a caução (pré-autorização e liberação) ou o pedido de devolução (estorno) que recebe o reporte.
  */
 data class TefJournalEntry(
     val saleId: String,

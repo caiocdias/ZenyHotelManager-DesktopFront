@@ -74,6 +74,7 @@ fun TefInterruptedSale.noticeText(): String {
             TefOperationKind.PRE_AUTHORIZATION -> "Uma caução (pré-autorização)" to "pedir a caução de novo"
             TefOperationKind.CAPTURE -> "Uma captura da caução" to "capturar de novo"
             TefOperationKind.RELEASE -> "Uma liberação da caução" to "liberar de novo"
+            TefOperationKind.REFUND -> "Um estorno de venda no cartão" to "pedir a devolução de novo"
         }
     val head = "$name de $value no terminal $terminalId"
     return if (undone) {

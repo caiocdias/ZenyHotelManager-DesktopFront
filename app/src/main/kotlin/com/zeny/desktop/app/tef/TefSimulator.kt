@@ -87,7 +87,7 @@ data class TefPrompt(
  * O terminal TEF simulado (ADR 0017 e ADR 0018): só existe com `-Dzeny.tef.simulator=true`. Cada operação (venda,
  * pré-autorização, captura ou liberação) suspende até o operador escolher "Aprovar" ou "Recusar" ([choose]) ou fechar o
  * diálogo ([cancel]); [prompt] é a operação à espera da escolha, para o diálogo. Os dados gerados seguem o contrato
- * (`nsu` de 6 a 12 dígitos, nunca 13 ou mais). A captura e a liberação aceitam qualquer NSU de pré-autorização (o
+ * (`nsu` de 6 a 12 dígitos, nunca 13 ou mais). A captura, a liberação e o estorno aceitam qualquer NSU de origem (o
  * simulador não o guarda) e devolvem um NSU próprio. A operação aprovada fica na loja até [confirm] ou [undo].
  */
 @Suppress("TooManyFunctions") // as seis chamadas da porta, as três escolhas do diálogo e a espera
@@ -154,6 +154,11 @@ class TefSimulator(
     override suspend fun release(
         op: TefOperation,
         authorizationNsu: String,
+    ): TefSaleResult = operate(op)
+
+    override suspend fun refund(
+        op: TefOperation,
+        saleNsu: String,
     ): TefSaleResult = operate(op)
 
     override suspend fun confirm(saleId: String) = store.remove(saleId)

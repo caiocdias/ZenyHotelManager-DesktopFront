@@ -101,6 +101,15 @@ class RecordingTerminal(
         return delegate.release(op, authorizationNsu)
     }
 
+    override suspend fun refund(
+        op: TefOperation,
+        saleNsu: String,
+    ): TefSaleResult {
+        record("refund:${op.operationId}")
+        authorizationNsus += saleNsu
+        return delegate.refund(op, saleNsu)
+    }
+
     override suspend fun confirm(saleId: String) {
         record("confirm:$saleId")
         if (failConfirm) error("terminal fora do ar")

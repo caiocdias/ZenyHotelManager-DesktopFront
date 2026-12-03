@@ -239,7 +239,7 @@ class TefCautionAttackTest {
 
     @Test
     fun aJournalRecordWithAnUnknownOrEmptyKindIsNeverReadAsASale() {
-        journalNode.put("unknown", "f|t|10.00|TERM-1|SELLING|REFUND")
+        journalNode.put("unknown", "f|t|10.00|TERM-1|SELLING|FUTURE_KIND")
         journalNode.put("empty", "f|t|10.00|TERM-1|SELLING|")
         journalNode.put("lower", "f|t|10.00|TERM-1|SELLING|release")
         journalNode.put("seven", "f|t|10.00|TERM-1|SELLING|RELEASE|x")

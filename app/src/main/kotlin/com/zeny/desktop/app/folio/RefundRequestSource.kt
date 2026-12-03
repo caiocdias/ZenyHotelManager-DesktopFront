@@ -1,13 +1,15 @@
 package com.zeny.desktop.app.folio
 
 import com.zeny.desktop.core.facade.ApprovableAction
+import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.ProviderRefundInput
 import com.zeny.desktop.core.facade.RefundRequest
 import com.zeny.desktop.core.http.Intent
 
 /**
  * O que os pedidos de devolução pelo provedor da conta usam de um servidor: pedir (ação aprovável), listar, ler um
- * pedido e alocar. As escritas levam a `Intent` da tela. O motivo vai só no pedido e nunca volta na resposta.
+ * pedido, alocar e reportar o estorno TEF. As escritas levam a `Intent` da tela. O motivo vai só no pedido e nunca
+ * volta na resposta.
  */
 interface RefundRequestSource {
     fun request(
@@ -29,4 +31,12 @@ interface RefundRequestSource {
         refundRequestId: String,
         intent: Intent,
     ): RefundRequest
+
+    /** O resultado do estorno no terminal TEF (o NSU do estorno); devolve o `outcome` como veio. */
+    suspend fun reportCardResult(
+        folioId: String,
+        refundRequestId: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String
 }

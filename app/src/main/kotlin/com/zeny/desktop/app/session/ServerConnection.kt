@@ -1472,6 +1472,13 @@ class CoreConnection(
                 refundRequestId: String,
                 intent: Intent,
             ): RefundRequest = core.refundRequests.allocate(folioId, refundRequestId, intent)
+
+            override suspend fun reportCardResult(
+                folioId: String,
+                refundRequestId: String,
+                input: CardResultInput,
+                intent: Intent,
+            ): String = core.refundRequests.reportCardResult(folioId, refundRequestId, input, intent)
         }
 
     /** Os pedidos de devolução pelo provedor da conta sobre `core.refundRequests`. */
