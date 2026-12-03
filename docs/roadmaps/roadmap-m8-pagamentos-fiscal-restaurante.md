@@ -209,7 +209,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E07 | Simulação do expurgo dos dados sensíveis | #em-andamento | — | Tela da simulação do expurgo da FNRH, só leitura, para quem tem `guests.purge.simulate` |
+| E07 | Simulação do expurgo dos dados sensíveis | #concluida | — | Tela da simulação do expurgo da FNRH, só leitura, para quem tem `guests.purge.simulate` |
 
 **Fechamento da leva da rodada 6**
 
@@ -728,7 +728,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E07 — Simulação do expurgo dos dados sensíveis — #em-andamento
+## E07 — Simulação do expurgo dos dados sensíveis — #concluida
 
 **Objetivo:** quem tem `guests.purge.simulate` abre, na gestão, a simulação do expurgo dos dados sensíveis da FNRH: o modo do job, o prazo, o instante de corte e as contagens (no prazo, a expurgar, retidos por estadia e pela FNRH), cada uma explicada em pt-BR. A tela só lê e avisa que a consulta fica na trilha de auditoria.
 
@@ -742,9 +742,9 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Critérios de aceite:**
 
-- [ ] Ao vivo no `zeny-front`, o Gerente semeado abre a simulação e vê as contagens, o modo e o prazo, e a trilha de auditoria mostra a consulta.
-- [ ] Teste: cada contagem tem rótulo e explicação pt-BR, e um modo desconhecido não derruba a tela.
-- [ ] Teste: sem `guests.purge.simulate`, a entrada não aparece no menu. Na VPS, os papéis criados antes do servidor novo não têm a permissão, e o menu fica como antes até alguém concedê-la.
+- [x] Ao vivo no `zeny-front`, o Gerente semeado abre a simulação e vê as contagens, o modo e o prazo, e a trilha de auditoria mostra a consulta.
+- [x] Teste: cada contagem tem rótulo e explicação pt-BR, e um modo desconhecido não derruba a tela.
+- [x] Teste: sem `guests.purge.simulate`, a entrada não aparece no menu. Na VPS, os papéis criados antes do servidor novo não têm a permissão, e o menu fica como antes até alguém concedê-la.
 
 **Validação obrigatória:**
 
@@ -766,12 +766,29 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-02 (`claude --agent orquestrador`, lote automático). Revisão humana: não.
+- **Plano:** `docs/superpowers/plans/2026-12-02-m8-pagamentos-fiscal-restaurante-e07.md`, 2 fatias. Revisão de arquitetura dispensada (operação do pin pelo `core`, no molde das seções da "Gestão"; sem ADR novo ou contrário, contrato quebrado, migração, fronteira ou runtime novo); a `revisor-seguranca` confirmou a dispensa contra o diff. `Riscos:` autenticação ou autorização.
+- **Commits** (`a3ef2073..` na branch `roadmap/m8-pagamentos-fiscal-restaurante`):
+  - **Task 1** (`fdd29ed..40a733a`, mais `7384254` do gate): `core` com `GuestPurgeFacade.simulation()` (`ZenyCore.guestPurge`), `PurgeSimulation` (os dez campos do contrato; modo cru, inclusive desconhecido) e `PurgeModes`; `LivePurgeSimulationCheck` (opt-in `ZENY_LIVE_PURGE_SIMULATION`) e a linha no `tools/server-env/LEIA-ME.md` §6. O gate da construção ficou vermelho uma vez (`inputs.property` do opt-in quebrado em várias linhas, recusado pela trava de `tests/test_seed_live_optins*.sh`), corrigido em `7384254`.
+  - **Task 2** (`40a733a..0ccd759`): seção "Expurgo de dados sensíveis" na "Gestão" (`PurgeSimulationSource`, `PurgeSimulationState`, `PurgeSimulationScreen`, `PurgeSimulationText`), pedida só com `guests.purge.simulate`; a permissão entrou no conjunto da área `MANAGEMENT`; a ação `guests.sensitive-data-purge.simulate` ganhou o rótulo "Simulação do expurgo de dados sensíveis" na "Auditoria". A seção lê ao abrir e só de novo por "Simular de novo", desabilitado durante a leitura.
+  - **Testador de etapa** (`33f514f`, `2373386`, opus high): 19 testes de ataque (fuso lido uma vez, cliques repetidos, nada relê sozinho, `asOf` com deslocamento, nenhum texto cru, Gerente antigo com `audit.read` sem a seção); 1 defeito de produção: `403` sem corpo de problema oferecia "Tentar de novo".
+  - **Correção da revisão final** (`2373386..bdc744a`): o defeito do testador; `408`/`429` com "Tentar de novo"; `4xx` limpa o quadro anterior; margem de 2 min no relógio da verificação ao vivo; testes de autorização reforçados (I2).
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, 0 Críticos, 2 Importantes (I1 e I2, lacunas de teste) e 6 Menores. I1 coberto pelo teste do testador (`noTextOnScreenHasJsonFieldNamesOrRawMode`); I2, M1, M2 e M4 corrigidos em `bdc744a` (conferido no diff; sem Crítico, sem re-revisão); M3 coberto pelo testador; M5 (TDD invertido na Task 2) e M6 (saída bruta ao vivo só no relatório) ficam como notas. Scanner: `osv-scanner` nos 7 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou. Integridade (`--base a3ef2073`, também depois da correção): nenhum apontamento.
+- **Critérios verificados:**
+  - [x] Ao vivo no `zeny-front` (servidor `db424c51c752`): o Gerente semeado lê a simulação (modo `SIMULATE`, prazo 30 dias, teto 30 dias, contagens 0); a Recepcionista recebe `403`; a trilha tem a entrada `guests.sensitive-data-purge.simulate` do Gerente (`LivePurgeSimulationCheck`, 1 teste, 0 pulados, 0 falhas, em `bdc744a`). A tela: `PurgeSimulationScreenTest` e `PurgeSimulationScreenEdgeTest`.
+  - [x] Cada contagem com rótulo e explicação pt-BR, modo desconhecido como "Outro (ARCHIVE)": `PurgeSimulationScreenTest`, `PurgeSimulationStateTest`, `PurgeSimulationScreenEdgeTest`, `GuestPurgeFacadeTest`, `GuestPurgeFacadeEdgeTest`.
+  - [x] Sem `guests.purge.simulate`, nem a seção nem a porta; áreas iguais às de antes: `AreasTest`, `ManagementAreaPurgeSimulationTest`, `ManagementAreaPurgeSimulationEdgeTest`.
+  - [x] Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `7384254` e em `bdc744a` (BUILD SUCCESSFUL; 92 arquivos, 0 falhas); lint dentro do `build`.
+  - Produção: os papéis da VPS criados antes do servidor novo não têm `guests.purge.simulate`; o menu fica igual até alguém concedê-la no editor de perfis (M7 E05).
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela. A E07 entra na `main`; sem a permissão nova, nada muda na tela do hotel (teste).
+  2. **A seção lê ao abrir** (cada abertura grava uma entrada na trilha), sem botão "Simular" antes da primeira leitura. Alternativa: exigir um clique antes de ler.
+  3. **O Gerente semeado não tem `audit.read`**, então não vê a própria consulta na "Auditoria" do app; a verificação ao vivo lê a trilha como administrador. Se o usuário quiser o Gerente lendo a trilha, é concessão no perfil (seed ou servidor).
+- **Dívida:** Menor: a linha de igualdade `visibleAreas(role) == visibleAreas(role - "guests.purge.simulate")` de `AreasTest` é tautológica (as asserções ao lado e os testes da `ManagementArea` cobrem o ponto).
+- **Notas para a próxima etapa:**
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/seed-secrets.env; . <checkout principal>/.server/live-secrets.env; set +a; ZENY_LIVE_PURGE_SIMULATION=1 timeout 900 ./gradlew :demo-seed:test --tests '*LivePurgeSimulationCheck*' --rerun)`; cada execução grava uma entrada na trilha. No `zeny-front`, as contagens são todas 0.
+  - E08: o roteiro abre a seção como Gerente; a seção de atualização do hotel lista `guests.purge.simulate` entre as permissões a conceder.
+  - Ambiente: depois de reiniciar o Docker, `proxy` e `fake-psp` do `zeny-front` ficam `Exited`; o `up -d --pull never` do LEIA-ME os sobe sem reseed.
 
 ---
 
@@ -836,3 +853,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 - 2026-12-01 — lote automático da E03 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `0f303acaacc0`, pin mantido). Cartão no terminal TEF construído em 3 fatias (porta `TefTerminal` com o simulador, tabela de decisão do `card-result`, venda interrompida), com a revisão de arquitetura aprovada com notas, o testador de etapa (2 defeitos), a revisão final (0 Críticos; I1 e I2 corrigidos) e a `LiveTefCheck` verde. Integrada na `main`; o lote parou pela revisão humana da etapa.
 - 2026-12-01 — lote automático da E04 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `e611b1c130fa`, pin mantido). Devolução Pix pelo provedor em 3 fatias (fachada no `core`, seção "Pedidos de devolução" e pendências do fechamento, diálogo com aprovação e `LiveProviderRefundCheck` verde), testador de etapa, revisão final com 0 Críticos e correção, gate verde em `470b7cd`. A H3 caiu e virou o `PF-14`. Fecha `#concluida`; a próxima elegível é a E05.
 - 2026-12-01 — lote automático da E05 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `d0ca6edbeb99`, pin mantido). Garantia com cartão na reserva em 2 fatias (tokens no `core` e no seed, seção "Garantia com cartão" com a remoção e a `LiveCardTokenCheck`); testador de etapa, revisão final (0 Críticos) e correção limpos; `#concluida` e integrada na `main`.
+- 2026-12-02 — lote automático da E07 (`claude --agent orquestrador`): pré-voo aditivo (código 11, servidor em `d0ca6edbeb99`, pin mantido). Simulação do expurgo dos dados sensíveis em 2 fatias (fachada no `core` com a `LivePurgeSimulationCheck`; seção na "Gestão" com `guests.purge.simulate`), testador de etapa (1 defeito), revisão final com 0 Críticos e correção, gate verde em `bdc744a`. Fecha `#concluida`; a próxima elegível é a E08.
