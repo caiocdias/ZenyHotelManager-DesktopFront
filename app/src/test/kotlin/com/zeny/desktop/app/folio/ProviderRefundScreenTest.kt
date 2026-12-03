@@ -95,7 +95,9 @@ class ProviderRefundScreenTest {
             onNodeWithText("Devolver pelo provedor").assertExists()
             onNodeWithTag("provider-refund-1").assertDoesNotExist()
             onNodeWithTag("provider-refund-2").assertDoesNotExist()
-            onNodeWithTag("refund-0").assertExists()
+            // E14: o Pix integrado só tem "Devolver pelo provedor"; o "Reembolsar" manual fica nos outros recebimentos.
+            onNodeWithTag("refund-0").assertDoesNotExist()
+            onNodeWithTag("refund-1").assertExists()
         }
 
     @Test

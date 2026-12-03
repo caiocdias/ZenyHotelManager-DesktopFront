@@ -3,10 +3,16 @@ package com.zeny.desktop.app.folio
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.tef.TefDesk
+import com.zeny.desktop.app.tef.TefOperation
+import com.zeny.desktop.app.tef.TefOperationKind
+import com.zeny.desktop.app.tef.TefPrompt
+import com.zeny.desktop.app.tef.TefSaleOutcome
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.PaymentProblem
 import com.zeny.desktop.core.facade.ProviderRefundInput
 import com.zeny.desktop.core.facade.ProviderRefundProblem
+import com.zeny.desktop.core.facade.REFUND_SENDING_CLIENT_REPORT
 import com.zeny.desktop.core.facade.RefundRequest
 import com.zeny.desktop.core.facade.RefundRequestStatuses
 import com.zeny.desktop.core.facade.problems
@@ -15,6 +21,7 @@ import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.design.input.InputResult
 import com.zeny.desktop.design.input.MoneyInput
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -22,13 +29,19 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import java.time.ZoneId
+import java.util.UUID
 
 private const val FOLIO_CLOSED = "FOLIO_CLOSED"
+private const val TEF_NOT_ENABLED = "PAYMENT_TEF_NOT_ENABLED"
+private const val TEF_MODE = "TEF"
+private val CARD_MODES = setOf("SMART_POS", TEF_MODE)
 private const val REASON_MAX = 200
 
 /**
- * O diálogo "Devolver pelo provedor" do pagamento Pix [payment] da conta [folioId]: o valor (sugerido com [suggested]
- * ou, sem ele, o reembolsável do servidor; o "Reembolsável" mostrado é sempre o do recebimento), o motivo
+ * O diálogo "Devolver pelo provedor" do recebimento integrado [payment] da conta [folioId]: o valor (sugerido com
+ * [suggested] ou, sem ele, o reembolsável do servidor; o "Reembolsável" mostrado é sempre o do recebimento; no cartão,
+ * travado no reembolsável, porque o estorno é só total), o motivo
  * (obrigatório, até 200 caracteres) e a situação do pedido depois de feito. As regras de formato são as de
  * `ProviderRefundInput.problems()`; com problema, nada vai à rede.
  *
@@ -41,11 +54,16 @@ private const val REASON_MAX = 200
  * aberto e o pedido em `AWAITING_REFUND`, uma leitura por vez; a leitura que chega depois de [close] é descartada.
  * Só `RECORDED` e `FAILED` chamam [onChanged] (a conta é relida: o saldo vem do servidor); `UNALLOCATED` e o pedido
  * novo só chamam [onListChanged]. O `FOLIO_CLOSED` chama [onFolioClosed]. O `toString()` não mostra o digitado.
+ *
+ * Venda TEF (E14): o pedido volta com `CLIENT_REPORT` e o prazo ([deadline]); o estorno corre já no terminal da
+ * estação ([tef]), pelo NSU da venda lido no pagamento, e o reporte leva o NSU do estorno (o `TefSaleFlow`). Ele corre
+ * no [scope] de quem abriu o diálogo: fechar antes da escolha no simulador o cancela; o reporte em voo segue. A recusa
+ * `PAYMENT_TEF_NOT_ENABLED` oferece o reembolso manual ([offersManualRefund], que chama [onManualRefund]).
  */
 @Suppress("LongParameterList", "TooManyFunctions") // a porta, a conta, o pagamento, a aprovação e os avisos
 class ProviderRefundState(
     private val source: RefundRequestSource,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val folioId: String,
     val payment: PaymentRow,
     private val approve: suspend (ApprovableAction<RefundRequest>) -> ApiResponse<RefundRequest>?,
@@ -55,7 +73,12 @@ class ProviderRefundState(
     private val onListChanged: () -> Unit = {},
     suggested: Money? = null,
     private val onRequest: (RefundRequest) -> Unit = {},
+    private val tef: TefDesk? = null,
+    private val readZone: suspend () -> ZoneId? = { null },
+    private val onManualRefund: (() -> Unit)? = null,
 ) : FolioWriteForm {
+    private val card = payment.cardMode in CARD_MODES
+
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
     private val write =
@@ -64,9 +87,20 @@ class ProviderRefundState(
             RefundRequestText.REQUEST_UNCONFIRMED,
             RefundRequestText.REQUEST_SERVER_UNCONFIRMED,
             openShift,
-        ) { code -> if (code == FOLIO_CLOSED) onFolioClosed() }
+        ) { code ->
+            if (code == FOLIO_CLOSED) onFolioClosed()
+            if (code == TEF_NOT_ENABLED && payment.cardMode == TEF_MODE) tefNotEnabled = onManualRefund != null
+        }
 
-    private var amountText by mutableStateOf((suggested ?: payment.refundable)?.let(MoneyInput::format).orEmpty())
+    private var amountText by mutableStateOf(
+        (if (card) payment.refundable else suggested ?: payment.refundable)?.let(MoneyInput::format).orEmpty(),
+    )
+    private var tefNotEnabled by mutableStateOf(false)
+    private var zone by mutableStateOf<ZoneId?>(null)
+    private var operation: TefOperation? = null
+    private var chosen = false
+    private var running by mutableStateOf(false)
+    private var tefOutcome by mutableStateOf<TefSaleOutcome?>(null)
     private var reasonText by mutableStateOf("")
     private var current by mutableStateOf<RefundRequest?>(null)
     private var closed = false
@@ -104,10 +138,68 @@ class ProviderRefundState(
     /** "Reembolsável: <valor>", como o servidor o devolveu; nulo sem o reembolsável na linha. */
     val refundable: String? = payment.refundable?.let(MoneyInput::format)?.let(FolioText::refundable)
 
-    /** O valor digitado (`MoneyField`, `1.234,56`). */
+    /** O valor do cartão é o reembolsável, sem edição: o estorno de cartão é só total. */
+    val amountLocked: Boolean get() = card || locked
+
+    /** O valor digitado (`MoneyField`, `1.234,56`); no cartão, fixo. */
     var amount: String
         get() = amountText
-        set(value) = edit(ProviderRefundProblem.AMOUNT, amountText, value) { amountText = it }
+        set(value) {
+            if (!card) edit(ProviderRefundProblem.AMOUNT, amountText, value) { amountText = it }
+        }
+
+    /** A devolução da venda TEF foi recusada com o TEF desligado no servidor e há o atalho do manual. */
+    val offersManualRefund: Boolean get() = tefNotEnabled && !closed
+
+    /** "Reembolsar manualmente": quem criou o diálogo troca pelo "Reembolsar". */
+    fun manualRefund() {
+        if (offersManualRefund) onManualRefund?.invoke()
+    }
+
+    /** "Prazo do estorno no terminal: <data e hora>" do pedido `CLIENT_REPORT` à espera; nulo fora dele. */
+    val deadline: String?
+        get() {
+            val request = current?.takeIf { requested && it.status == RefundRequestStatuses.AWAITING_REFUND }
+            val expires = request?.provider?.takeIf { it.sending == REFUND_SENDING_CLIENT_REPORT }?.expiresAt
+            return expires?.let { RefundRequestText.deadline(FolioText.expiresAt(it, zone)) }
+        }
+
+    /** O estorno à espera de "Aprovar" ou "Recusar" no simulador; `null` fora desse momento. */
+    val tefPrompt: TefPrompt?
+        get() = tef?.simulator?.prompt?.takeIf { requested && it.operationId == operation?.operationId }
+
+    /** O estorno corre no terminal ou o reporte está em voo. */
+    val tefRunning: Boolean get() = running
+
+    /** O fim do estorno no terminal, em pt-BR; `null` enquanto ele corre ou sem estorno TEF. */
+    val tefResult: String?
+        get() =
+            when (val done = tefOutcome) {
+                null -> null
+                is TefSaleOutcome.Recorded -> done.text
+                is TefSaleOutcome.Declined -> done.text
+                is TefSaleOutcome.Undone -> done.text
+                is TefSaleOutcome.Held -> done.text
+            }
+
+    /** "Repetir o reporte": só onde o estorno ficou retido com o que repetir e nenhum reporte corre. */
+    val canRetryReport: Boolean
+        get() = !closed && !running && (tefOutcome as? TefSaleOutcome.Held)?.canRetry == true
+
+    /** "Aprovar" no simulador. */
+    fun approveOnTerminal() = choose(true)
+
+    /** "Recusar" no simulador. */
+    fun declineOnTerminal() = choose(false)
+
+    /** "Repetir o reporte": o flow repete o reporte do estorno retido, com chave nova. */
+    fun retryReport() {
+        val desk = tef
+        val id = operation?.operationId
+        if (!canRetryReport || desk == null || id == null) return
+        running = true
+        scope.launch { finishTef { desk.flow.retryRefundReport(source, id) } }
+    }
 
     /** O motivo, até 200 caracteres; o excesso é recusado. */
     var reason: String
@@ -125,7 +217,11 @@ class ProviderRefundState(
             val request = current?.takeIf { requested } ?: return null
             return when (request.status) {
                 RefundRequestStatuses.AWAITING_REFUND -> {
-                    RefundRequestText.AWAITING_RESULT
+                    if (request.provider?.sending == REFUND_SENDING_CLIENT_REPORT) {
+                        RefundRequestText.CLIENT_REPORT_RESULT
+                    } else {
+                        RefundRequestText.AWAITING_RESULT
+                    }
                 }
 
                 RefundRequestStatuses.UNALLOCATED -> {
@@ -158,8 +254,10 @@ class ProviderRefundState(
         if (offersOpenShift) openShift?.invoke()
     }
 
-    /** Fecha o diálogo: para a releitura e descarta a em voo. */
+    /** Fecha o diálogo: para a releitura e descarta a em voo; antes da escolha no simulador, cancela o estorno. */
     fun close() {
+        val id = operation?.operationId
+        if (id != null && running && !chosen) tef?.simulator?.cancel(id)
         closed = true
         current = null
         write.close()
@@ -215,6 +313,73 @@ class ProviderRefundState(
         update(response)
         onListChanged()
         if (response.status == RefundRequestStatuses.AWAITING_REFUND) poll(generation, response.id)
+        if (response.provider?.sending == REFUND_SENDING_CLIENT_REPORT) {
+            ownScope.launch { zone = readZone() }
+            startTefRefund(response)
+        }
+    }
+
+    /** O estorno no terminal da estação, pelo NSU da venda; sem TEF, terminal ou NSU, só o texto (o prazo vence). */
+    private fun startTefRefund(response: RefundRequest) {
+        if (response.status != RefundRequestStatuses.AWAITING_REFUND) return
+        val desk = tef
+        val terminal = desk?.station?.terminalId
+        val saleNsu = payment.saleNsu
+        if (desk == null || terminal == null || saleNsu == null) {
+            tefOutcome = TefSaleOutcome.Held(RefundRequestText.TEF_UNAVAILABLE, canRetry = false)
+            return
+        }
+        val op = TefOperation(UUID.randomUUID().toString(), TefOperationKind.REFUND, response.amount, terminal)
+        operation = op
+        running = true
+        // No escopo de quem abriu o diálogo: fechá-lo não cancela o reporte em voo (o flow roda no dele).
+        scope.launch { finishTef { desk.flow.runRefund(source, folioId, response.id, op, saleNsu) } }
+    }
+
+    private fun choose(approve: Boolean) {
+        if (tefPrompt == null) return
+        chosen = true
+        tef?.simulator?.choose(approve)
+    }
+
+    /** Espera o fim do estorno; o `RECORDED` e a recusa releem o pedido (e a conta), mesmo com o diálogo fechado. */
+    private suspend fun finishTef(run: suspend () -> TefSaleOutcome) {
+        val result =
+            try {
+                run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                TefSaleOutcome.Held(RefundRequestText.TEF_UNEXPECTED, canRetry = false)
+            }
+        running = false
+        if (!closed) tefOutcome = result
+        if (result is TefSaleOutcome.Recorded || result is TefSaleOutcome.Declined) rereadAfterTef()
+    }
+
+    /** Relê o pedido depois do reporte; com o diálogo fechado, só relê a conta (uma vez). */
+    private suspend fun rereadAfterTef() {
+        val id = current?.id
+        if (closed || id == null) {
+            if (!changedReported) {
+                changedReported = true
+                onChanged()
+            }
+            return
+        }
+        val read =
+            try {
+                source.get(folioId, id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (
+                @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+            ) {
+                null
+            }
+        if (read != null && !closed) update(read)
     }
 
     private fun update(response: RefundRequest) {

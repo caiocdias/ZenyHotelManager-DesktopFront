@@ -96,7 +96,9 @@ data class PostingRow(
  * [methodCode] a forma reconhecida (nula quando desconhecida); [card] é "<bandeira> final <últimos>" quando vem e
  * [cardSale], a linha do cartão do servidor (modo, terminal e verificação, `CardText.sale`) quando vem;
  * [refunded], o reembolsado formatado só quando maior que zero; [refundable], o reembolsável do servidor só num
- * recebimento em que é maior que zero. O `toString()` não mostra [card] nem [cardSale].
+ * recebimento em que é maior que zero. [cardMode] é o `card.mode` do servidor (o recebimento integrado); [saleNsu] e
+ * [saleTerminal], o NSU e o terminal da venda TEF, só para o estorno no terminal (ADR 0017). O `toString()` não mostra
+ * [card], [cardSale], [saleNsu] nem [saleTerminal].
  */
 data class PaymentRow(
     val id: String,
@@ -110,6 +112,9 @@ data class PaymentRow(
     val refunded: String?,
     val refundable: Money?,
     val deposit: Boolean,
+    val cardMode: String? = null,
+    val saleNsu: String? = null,
+    val saleTerminal: String? = null,
 ) {
     override fun toString(): String = "PaymentRow(date=$date, type=$type, method=$method, amount=$amount)"
 }
@@ -496,17 +501,33 @@ class FolioState(
     /** "Cartão TEF": como "Pedir Pix", e só com o simulador ligado e o terminal da estação configurado. */
     val canRequestTef: Boolean get() = canRequestPix && wiring.tef?.station?.available == true
 
-    /** "Reembolsar" na linha: um recebimento com reembolsável, com uma das duas permissões e a conta aberta. */
-    fun canRefund(row: PaymentRow): Boolean = !closed && canRefundAny && view?.closed == false && row.refundable != null
+    /**
+     * "Reembolsar" na linha: um recebimento manual com reembolsável, com uma das duas permissões e a conta aberta. Os
+     * recebimentos integrados (cartão com `card.mode` `SMART_POS` ou `TEF` e o Pix ligado a pedido `RECORDED`) não têm
+     * o manual: o servidor o recusa com `REFUND_REQUIRES_PROVIDER` (E14).
+     */
+    fun canRefund(row: PaymentRow): Boolean = refundableRow(row) && !integrated(row)
 
     /**
      * "Devolver pelo provedor" na linha: a mesma visibilidade do "Reembolsar" (sem exigir a permissão de reembolso: o
-     * servidor pede aprovação), com a porta dos pedidos de devolução, reembolsável positivo e um pagamento Pix que é o
-     * `paymentId` de um pedido de recebimento Pix `RECORDED` da conta; a leitura que falha não dá a ação a ninguém.
+     * servidor pede aprovação), com a porta dos pedidos de devolução e reembolsável positivo, num recebimento
+     * integrado: o Pix que é o `paymentId` de um pedido de recebimento Pix `RECORDED` da conta (a leitura que falha
+     * não dá a ação a ninguém), a venda Smart POS, ou a venda TEF com o TEF desta estação e o NSU da venda.
      */
     fun canProviderRefund(row: PaymentRow): Boolean =
-        canRefund(row) && wiring.refunds != null && row.methodCode == PaymentMethod.PIX &&
-            row.refundable?.amount?.signum() == 1 && row.id in providerPixPayments
+        refundableRow(row) && wiring.refunds != null && row.refundable?.amount?.signum() == 1 &&
+            when (row.cardMode) {
+                SMART_POS -> true
+                TEF_MODE -> wiring.tef?.station?.available == true && row.saleNsu != null
+                else -> row.methodCode == PaymentMethod.PIX && row.id in providerPixPayments
+            }
+
+    private fun refundableRow(row: PaymentRow): Boolean =
+        !closed && canRefundAny && view?.closed == false && row.refundable != null
+
+    private fun integrated(row: PaymentRow): Boolean =
+        row.cardMode == SMART_POS || row.cardMode == TEF_MODE ||
+            (row.methodCode == PaymentMethod.PIX && row.id in providerPixPayments)
 
     /** "Pagador e limite": com a porta dele, `billing.folios.manage` e a conta aberta. */
     val canEditAccount: Boolean
@@ -1044,17 +1065,25 @@ class FolioState(
         if (form.unconfirmed) rereadAfterWrite()
     }
 
-    /** Abre "Reembolsar" para o recebimento [row], com o reembolsável sugerido; com outro diálogo aberto, nada. */
-    fun startRefund(row: PaymentRow) {
+    /**
+     * Abre "Reembolsar" para o recebimento [row], com o reembolsável sugerido; com outro diálogo aberto, nada. Com
+     * [tefNotEnabled] (o servidor recusou a devolução integrada da venda TEF com `PAYMENT_TEF_NOT_ENABLED`), abre o
+     * manual também na venda TEF.
+     */
+    fun startRefund(
+        row: PaymentRow,
+        tefNotEnabled: Boolean = false,
+    ) {
         val source = wiring.payments
-        if (!canRefund(row) || dialogOpen || source == null) return
+        val allowed = canRefund(row) || (tefNotEnabled && row.cardMode == TEF_MODE && refundableRow(row))
+        if (!allowed || dialogOpen || source == null) return
         notice = null
         val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishRefund, open) } }
         refund =
             RefundState(source, ownScope, folioId, row, wiring.approveRefund, shortcut, ::refunded, ::rereadAfterWrite)
     }
 
-    /** Abre "Devolver pelo provedor" para o pagamento Pix [row]; com outro diálogo aberto, nada. */
+    /** Abre "Devolver pelo provedor" para o recebimento integrado [row]; com outro diálogo aberto, nada. */
     fun startProviderRefund(row: PaymentRow) {
         val source = wiring.refunds
         if (!canProviderRefund(row) || dialogOpen || source == null) return
@@ -1071,7 +1100,16 @@ class FolioState(
                 ::providerRefundSettled,
                 ::rereadAfterWrite,
                 { refundRequests?.reload() },
+                tef = wiring.tef,
+                readZone = { wiring.payments?.let { hotelZone(it) } },
+                onManualRefund = { manualRefundAfterTefRefusal(row) },
             )
+    }
+
+    /** O "Reembolsar manualmente" da devolução TEF recusada com `PAYMENT_TEF_NOT_ENABLED`: troca de diálogo. */
+    private fun manualRefundAfterTefRefusal(row: PaymentRow) {
+        finishProviderRefund()
+        if (providerRefund == null) startRefund(row, tefNotEnabled = true)
     }
 
     /** O pedido do diálogo chegou a `RECORDED` ou `FAILED`: a conta é relida uma vez, e a seção não a relê de novo. */
@@ -1373,6 +1411,8 @@ private fun PostingResponse.isReversed() = (reversedBy as? Option.Some)?.value !
 internal fun paymentRowOf(payment: PaymentResponse): PaymentRow {
     val brand = (payment.cardBrand as? Option.Some)?.value?.takeIf { it.isNotBlank() }
     val last4 = (payment.cardLast4 as? Option.Some)?.value?.takeIf { it.isNotBlank() }
+    val cardResponse = (payment.card as? Option.Some)?.value
+    val tef = cardResponse?.mode == TEF_MODE
     val refunded =
         (payment.refundedAmount as? Option.Some)?.value?.let(::moneyOrNull)?.takeIf { it.amount.signum() > 0 }
     val refundable =
@@ -1386,11 +1426,14 @@ internal fun paymentRowOf(payment: PaymentResponse): PaymentRow {
         method = FolioText.paymentMethod(payment.method),
         methodCode = PaymentMethod.entries.firstOrNull { it.name == payment.method },
         card = listOfNotNull(brand, last4?.let { "final $it" }).joinToString(" ").takeIf { it.isNotEmpty() },
-        cardSale = CardText.sale((payment.card as? Option.Some)?.value),
+        cardSale = CardText.sale(cardResponse),
         amount = FolioText.money(payment.amount),
         refunded = refunded?.let(MoneyInput::format),
         refundable = refundable,
         deposit = payment.deposit,
+        cardMode = cardResponse?.mode,
+        saleNsu = (payment.nsu as? Option.Some)?.value?.takeIf { tef && it.isNotBlank() },
+        saleTerminal = (cardResponse?.terminalId as? Option.Some)?.value?.takeIf { tef && it.isNotBlank() },
     )
 }
 

@@ -11,6 +11,7 @@ import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.sdk.model.CardPreAuthorizationResponse
+import com.zeny.desktop.sdk.model.CardResponse
 import com.zeny.desktop.sdk.model.PaymentResponse
 import com.zeny.desktop.sdk.model.PreAuthorizationCaptureResponse
 import de.quati.kotlin.util.Option
@@ -19,7 +20,7 @@ import kotlin.uuid.Uuid
 
 val SHIFT_ID: Uuid = Uuid.parse("a0000000-0000-0000-0000-000000000001")
 
-@Suppress("LongParameterList") // fixture: cada campo que os testes variam, com padrão
+@Suppress("LongParameterList", "CyclomaticComplexMethod") // fixture: cada campo que os testes variam, com padrão
 fun paymentOf(
     id: Uuid = Uuid.random(),
     amount: String = "100.00",
@@ -31,6 +32,8 @@ fun paymentOf(
     change: String? = null,
     refunded: String? = null,
     refundable: String? = null,
+    card: CardResponse? = null,
+    nsu: String? = null,
 ) = PaymentResponse(
     amount = amount,
     businessDate = "2026-11-18",
@@ -47,6 +50,19 @@ fun paymentOf(
     refundableAmount = refundable?.let { Option.Some(it) } ?: Option.Undefined,
     refundedAmount = refunded?.let { Option.Some(it) } ?: Option.Undefined,
     type = type,
+    card = card?.let { Option.Some(it) } ?: Option.Undefined,
+    nsu = nsu?.let { Option.Some(it) } ?: Option.Undefined,
+)
+
+/** O `card` de um recebimento integrado: o modo e o terminal da venda. */
+fun saleCardOf(
+    mode: String,
+    terminal: String = "CAIXA_01",
+) = CardResponse(
+    chargeStatus = "SUCCEEDED",
+    mode = mode,
+    terminalId = Option.Some(terminal),
+    verification = Option.Some(if (mode == "TEF") "UNVERIFIED" else "PROVIDER_CONFIRMED"),
 )
 
 @Suppress("LongParameterList") // fixture: cada campo que os testes variam, com padrão
