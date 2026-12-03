@@ -116,6 +116,64 @@
       ]
     },
     {
+      "name": "order-criar-manual",
+      "priority": 4,
+      "request": {
+        "method": "POST",
+        "urlPath": "/v1/orders",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.capture_mode == 'manual')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"id\":\"ORD{{upper (jsonPath request.body '$.external_reference')}}\",\"type\":\"point\",\"capture_mode\":\"manual\",\"status\":\"created\",\"external_reference\":\"{{jsonPath request.body '$.external_reference'}}\",\"total_amount\":\"{{jsonPath request.body '$.transactions.payments[0].amount'}}\",\"config\":{\"point\":{\"terminal_id\":\"{{jsonPath request.body '$.config.point.terminal_id'}}\"}},\"transactions\":{\"payments\":[]}}",
+        "transformers": [
+          "response-template"
+        ]
+      },
+      "serveEventListeners": [
+        {
+          "name": "webhook",
+          "parameters": {
+            "method": "POST",
+            "url": "http://localhost:8080/__admin/mappings",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"name\":\"order-pendente\",\"priority\":3,\"request\":{\"method\":\"GET\",\"urlPath\":\"/v1/orders/ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}\"},\"response\":{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"jsonBody\":{\"id\":\"ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}\",\"type\":\"point\",\"capture_mode\":\"manual\",\"status\":\"created\",\"external_reference\":\"{{jsonPath originalRequest.body '$.external_reference'}}\",\"total_amount\":\"{{jsonPath originalRequest.body '$.transactions.payments[0].amount'}}\",\"config\":{\"point\":{\"terminal_id\":\"{{jsonPath originalRequest.body '$.config.point.terminal_id'}}\"}},\"transactions\":{\"payments\":[]}}}}"
+          }
+        },
+        {
+          "name": "webhook",
+          "parameters": {
+            "method": "POST",
+            "url": "http://localhost:8080/__admin/mappings",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"name\":\"order-cancelada\",\"priority\":3,\"request\":{\"method\":\"POST\",\"urlPath\":\"/v1/orders/ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}/cancel\"},\"response\":{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"jsonBody\":{\"id\":\"ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}\",\"type\":\"point\",\"capture_mode\":\"manual\",\"status\":\"canceled\",\"external_reference\":\"{{jsonPath originalRequest.body '$.external_reference'}}\",\"total_amount\":\"{{jsonPath originalRequest.body '$.transactions.payments[0].amount'}}\",\"config\":{\"point\":{\"terminal_id\":\"{{jsonPath originalRequest.body '$.config.point.terminal_id'}}\"}},\"transactions\":{\"payments\":[]}}}}"
+          }
+        },
+        {
+          "name": "webhook",
+          "parameters": {
+            "method": "POST",
+            "url": "http://localhost:8080/__admin/mappings",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"name\":\"order-pendente-por-referencia\",\"priority\":3,\"request\":{\"method\":\"GET\",\"urlPath\":\"/v1/orders\",\"queryParameters\":{\"external_reference\":{\"equalTo\":\"{{jsonPath originalRequest.body '$.external_reference'}}\"}}},\"response\":{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"jsonBody\":{\"data\":[{\"id\":\"ORD{{upper (jsonPath originalRequest.body '$.external_reference')}}\",\"type\":\"point\",\"capture_mode\":\"manual\",\"status\":\"created\",\"external_reference\":\"{{jsonPath originalRequest.body '$.external_reference'}}\",\"total_amount\":\"{{jsonPath originalRequest.body '$.transactions.payments[0].amount'}}\",\"config\":{\"point\":{\"terminal_id\":\"{{jsonPath originalRequest.body '$.config.point.terminal_id'}}\"}},\"transactions\":{\"payments\":[]}}]}}}"
+          }
+        }
+      ]
+    },
+    {
       "name": "order-busca-vazia",
       "priority": 9,
       "request": {
