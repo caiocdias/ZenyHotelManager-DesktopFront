@@ -1,0 +1,1 @@
+{"rapida": "./gradlew test ktlintCheck detekt", "gate": "./gradlew build && bash tests/run.sh", "timeout_s": 900, "filtrar": ["./gradlew", "bash tests/run.sh"]}
