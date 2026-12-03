@@ -8,14 +8,14 @@ import kotlinx.coroutines.CompletableDeferred
 import java.util.prefs.Preferences
 import kotlin.random.Random
 
-/** Uma venda aprovada no simulador e ainda não confirmada nem desfeita: só o id, o valor e o terminal. */
+/** Uma operação aprovada no simulador e ainda não confirmada nem desfeita: só o id, o valor e o terminal. */
 data class TefSimulatorSale(
     val saleId: String,
     val amount: Money,
     val terminalId: String,
 )
 
-/** As vendas pendentes do simulador, que sobrevivem ao fechamento do app (como num terminal de verdade). */
+/** As operações pendentes do simulador, que sobrevivem ao fechamento do app (como num terminal de verdade). */
 interface TefSimulatorStore {
     fun put(sale: TefSimulatorSale)
 
@@ -76,10 +76,19 @@ private val BRANDS = listOf("VISA", "MASTERCARD", "ELO")
 private const val DIGITS = "0123456789"
 private const val AUTHORIZATION_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ$DIGITS"
 
+/** A operação à espera de "Aprovar" ou "Recusar" no simulador: o id, o tipo e o valor; nada do cartão nem o terminal. */
+data class TefPrompt(
+    val operationId: String,
+    val kind: TefOperationKind,
+    val amount: Money,
+)
+
 /**
- * O terminal TEF simulado (ADR 0017 e ADR 0018): só existe com `-Dzeny.tef.simulator=true`. [sell] suspende até o
- * operador escolher "Aprovar" ou "Recusar" ([choose]) ou fechar o diálogo ([cancel]); [prompt] é a venda à espera da
- * escolha, para o diálogo. Os dados gerados seguem o contrato (`nsu` de 6 a 12 dígitos, nunca 13 ou mais).
+ * O terminal TEF simulado (ADR 0017 e ADR 0018): só existe com `-Dzeny.tef.simulator=true`. Cada operação (venda,
+ * pré-autorização, captura ou liberação) suspende até o operador escolher "Aprovar" ou "Recusar" ([choose]) ou fechar o
+ * diálogo ([cancel]); [prompt] é a operação à espera da escolha, para o diálogo. Os dados gerados seguem o contrato
+ * (`nsu` de 6 a 12 dígitos, nunca 13 ou mais). A captura e a liberação aceitam qualquer NSU de pré-autorização (o
+ * simulador não o guarda) e devolvem um NSU próprio. A operação aprovada fica na loja até [confirm] ou [undo].
  */
 class TefSimulator(
     private val store: TefSimulatorStore,
@@ -87,19 +96,20 @@ class TefSimulator(
 ) : TefTerminal {
     private val lock = Any()
     private var waiting: CompletableDeferred<TefSaleResult>? = null
+    private var operation: TefOperation? = null
 
-    /** As vendas fechadas na tela antes de chegar ao terminal (as mais recentes). */
+    /** As operações fechadas na tela antes de chegar ao terminal (as mais recentes). */
     private val cancelled = LinkedHashSet<String>()
 
-    var prompt: TefSale? by mutableStateOf(null)
+    var prompt: TefPrompt? by mutableStateOf(null)
         private set
 
-    /** A escolha do operador; a segunda escolha da mesma venda (duplo clique) é ignorada. */
+    /** A escolha do operador; a segunda escolha da mesma operação (duplo clique) é ignorada. */
     fun choose(approve: Boolean) {
-        val (sale, deferred) = take() ?: return
+        val (op, deferred) = take() ?: return
         val result =
             if (approve) {
-                store.put(TefSimulatorSale(sale.saleId, sale.amount, sale.terminalId))
+                store.put(TefSimulatorSale(op.operationId, op.amount, op.terminalId))
                 approved()
             } else {
                 TefSaleResult.Declined(DECLINE_CODE)
@@ -113,16 +123,16 @@ class TefSimulator(
     }
 
     /**
-     * A tela da venda [saleId] fechou antes da escolha: cancela a venda se ela espera no simulador; se ainda não chegou
-     * (espera a vez no terminal), lembra o id, e o [sell] dela devolve `Cancelled` sem mostrar nada.
+     * A tela da operação [operationId] fechou antes da escolha: cancela a operação se ela espera no simulador; se ainda
+     * não chegou (espera a vez no terminal), lembra o id, e a operação devolve `Cancelled` sem mostrar nada.
      */
-    fun cancel(saleId: String) {
+    fun cancel(operationId: String) {
         val deferred =
             synchronized(lock) {
-                if (prompt?.saleId == saleId) {
+                if (operation?.operationId == operationId) {
                     take()?.second
                 } else {
-                    cancelled += saleId
+                    cancelled += operationId
                     if (cancelled.size > MAX_REMEMBERED_CANCELS) cancelled.remove(cancelled.first())
                     null
                 }
@@ -130,22 +140,42 @@ class TefSimulator(
         deferred?.complete(TefSaleResult.Cancelled)
     }
 
-    override suspend fun sell(sale: TefSale): TefSaleResult {
+    override suspend fun sell(sale: TefSale): TefSaleResult =
+        operate(TefOperation(sale.saleId, TefOperationKind.SALE, sale.amount, sale.terminalId))
+
+    override suspend fun preAuthorize(op: TefOperation): TefSaleResult = operate(op)
+
+    override suspend fun capture(
+        op: TefOperation,
+        authorizationNsu: String,
+    ): TefSaleResult = operate(op)
+
+    override suspend fun release(
+        op: TefOperation,
+        authorizationNsu: String,
+    ): TefSaleResult = operate(op)
+
+    override suspend fun confirm(saleId: String) = store.remove(saleId)
+
+    override suspend fun undo(saleId: String) = store.remove(saleId)
+
+    private suspend fun operate(op: TefOperation): TefSaleResult {
         val deferred = CompletableDeferred<TefSaleResult>()
         val immediate =
             synchronized(lock) {
                 when {
-                    cancelled.remove(sale.saleId) -> {
+                    cancelled.remove(op.operationId) -> {
                         TefSaleResult.Cancelled
                     }
 
                     waiting != null -> {
-                        TefSaleResult.Failed("O terminal já tem uma venda em andamento.")
+                        TefSaleResult.Failed("O terminal já tem uma operação em andamento.")
                     }
 
                     else -> {
                         waiting = deferred
-                        prompt = sale
+                        operation = op
+                        prompt = TefPrompt(op.operationId, op.kind, op.amount)
                         null
                     }
                 }
@@ -154,26 +184,24 @@ class TefSimulator(
             deferred.await()
         } finally {
             synchronized(lock) {
-                if (waiting === deferred) {
-                    waiting = null
-                    prompt = null
-                }
+                if (waiting === deferred) clear()
             }
         }
     }
 
-    override suspend fun confirm(saleId: String) = store.remove(saleId)
-
-    override suspend fun undo(saleId: String) = store.remove(saleId)
-
-    private fun take(): Pair<TefSale, CompletableDeferred<TefSaleResult>>? =
+    private fun take(): Pair<TefOperation, CompletableDeferred<TefSaleResult>>? =
         synchronized(lock) {
-            val sale = prompt
+            val op = operation
             val deferred = waiting
-            waiting = null
-            prompt = null
-            if (sale == null || deferred == null) null else sale to deferred
+            clear()
+            if (op == null || deferred == null) null else op to deferred
         }
+
+    private fun clear() {
+        waiting = null
+        operation = null
+        prompt = null
+    }
 
     private fun approved() =
         TefSaleResult.Approved(

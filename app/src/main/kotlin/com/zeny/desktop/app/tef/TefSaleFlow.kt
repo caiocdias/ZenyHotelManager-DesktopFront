@@ -252,7 +252,7 @@ class TefSaleFlow(
             val decision =
                 try {
                     TefDecision.of(
-                        source.reportCardResult(entry.folioId, entry.receiptRequestId, input, intent),
+                        source.reportCardResult(entry.folioId, entry.targetId, input, intent),
                         input.approved,
                     )
                 } catch (e: CancellationException) {
