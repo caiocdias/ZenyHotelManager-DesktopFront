@@ -243,7 +243,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E09 | Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS | #em-andamento | E01 | O mock do `zeny-front` atende as rotas novas do `FAKE_PSP` do pin, com uma ação do operador para aprovar ou recusar cada operação |
+| E09 | Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS | #concluida | E01 | O mock do `zeny-front` atende as rotas novas do `FAKE_PSP` do pin, com uma ação do operador para aprovar ou recusar cada operação |
 
 **Bloco E — Recepção: caução integrada e estorno de cartão (prioridade 1; rodada 7)**
 
@@ -907,7 +907,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E09 — Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS — #em-andamento
+## E09 — Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS — #concluida
 
 **Objetivo:** o mock do provedor falso no `zeny-front` (E01) atende as rotas novas do protocolo do `FAKE_PSP` no pin `28e69a9fb17e`: a order de pré-autorização (captura manual), a captura total ou parcial da order autorizada, o cancelamento da order (a liberação e a order vencida) e o estorno da venda. Uma ação do operador aprova ou recusa cada uma, como as da E01. Com isso, as etapas E10, E14 e E15 são demonstráveis ao vivo.
 
@@ -930,12 +930,12 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Critérios de aceite:**
 
-- [ ] Ao vivo, uma pré-autorização Smart POS pedida pela API (`POST …/card-authorization-requests` com `SMART_POS`) fica `AUTHORIZED` depois da ação de aprovar, e outra fica `DECLINED` depois da ação de recusar.
-- [ ] Ao vivo, a captura parcial de uma pré-autorização aprovada fica `CAPTURED`, com o capturado e o liberado somando o pré-autorizado, e a liberação de outra fica `RELEASED`.
-- [ ] Ao vivo, o estorno de uma venda Smart POS aprovada pela E02 (`POST …/refund-requests`) fica com o reembolso `RECORDED` depois da ação de aprovar, e outro fica `FAILED` depois da ação de recusar.
-- [ ] Uma intenção Smart POS que vence com a order enviada não deixa pedido `FAILED` na fila "Pedidos ao provedor" por rota ausente (verificação ao vivo ou leitura da fila).
-- [ ] As verificações ao vivo da leva da rodada 6 (as nove da E08) continuam verdes.
-- [ ] O pacote de produção continua sem o mock (`tests/test_prod_package_fake_psp.sh`), e nenhum dado de cartão real aparece nos stubs.
+- [x] Ao vivo, uma pré-autorização Smart POS pedida pela API (`POST …/card-authorization-requests` com `SMART_POS`) fica `AUTHORIZED` depois da ação de aprovar, e outra fica `DECLINED` depois da ação de recusar.
+- [x] Ao vivo, a captura parcial de uma pré-autorização aprovada fica `CAPTURED`, com o capturado e o liberado somando o pré-autorizado, e a liberação de outra fica `RELEASED`.
+- [x] Ao vivo, o estorno de uma venda Smart POS aprovada pela E02 (`POST …/refund-requests`) fica com o reembolso `RECORDED` depois da ação de aprovar, e outro fica `FAILED` depois da ação de recusar.
+- [x] Uma intenção Smart POS que vence com a order enviada não deixa pedido `FAILED` na fila "Pedidos ao provedor" por rota ausente (verificação ao vivo ou leitura da fila).
+- [x] As verificações ao vivo da leva da rodada 6 (as nove da E08) continuam verdes.
+- [x] O pacote de produção continua sem o mock (`tests/test_prod_package_fake_psp.sh`), e nenhum dado de cartão real aparece nos stubs.
 
 **Validação obrigatória:**
 
@@ -958,12 +958,32 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-03 (`claude --agent orquestrador`, lote automático). Revisão humana: não. Pré-voo: código 10 (o servidor avançou de `28e69a9fb17e` para `7b7a3ced0a97` sem mudança no contrato; pin mantido).
+- **Plano:** `docs/superpowers/plans/2026-12-03-m8-pagamentos-fiscal-restaurante-e09.md`, 2 fatias. Revisão de arquitetura dispensada (estende o mock do ADR 0018 sem peça nova, ADR, contrato, migração nem fronteira); a `revisor-seguranca` confirmou a dispensa contra o diff. `Riscos:` dado pessoal ou segredo; depois da revisão final (I-4), também parsing de entrada externa não confiável e cálculo de valor monetário (só no mock da demonstração).
+- **H5 vale:** tudo coube em stubs, registros dinâmicos (`serveEventListeners` `webhook`) e na ação Python, sem extensão nem mock próprio, e o override do compose não mudou. A order de captura manual ecoa `capture_mode: manual` (sem o eco o servidor a descarta). A captura e o cancelamento são respondidos na hora, mas o servidor só os confirma pela consulta `GET /v1/orders/{id}`, então a pré-autorização, a captura, a liberação e o estorno têm ação do operador (`fake-psp-acao aprovar|recusar preautorizacao|captura|liberacao|estorno <id>`, ids `ORD…`, `CAP…`, `LIB…`, `EST…`/`EST…-N`). O cancelamento da intenção de recebimento comum vencida (rota `order-cancelada` da M0 E07) continua automático.
+- **Commits** (`f36f8512..` na branch `roadmap/m8-pagamentos-fiscal-restaurante`):
+  - Task 1 (`f36f8512..20f0605b`): stubs da order manual, da captura e do cancelamento em `tools/server-env/fake-psp/mappings.json`, tipos novos na `fake-psp.py`, `LEIA-ME` §6, `tests/test_fake_psp_preautorizacao*.sh` e `LiveFakePspPreAuthorizationCheck` (`demo-seed`).
+  - Task 2 (`20f0605b..b5230a64`): estorno (`POST /v1/orders/{id}/refund`), `tests/test_fake_psp_estorno*.sh` e `LiveFakePspCardRefundCheck` (`demo-seed`).
+  - Testador de etapa (`ab32c460`, `35aafc8d`): `tests/test_fake_psp_e09_ataque.sh` e `tests/test_fake_psp_e09_campos_ataque.sh` (segredo, cartão, id hostil, diário hostil por campo, conta da captura); 0 defeitos, mutantes mortos (7 de 9 e 6 de 6; os 2 sobreviventes são quase equivalentes ou cobertos por outro teste).
+  - Correção da revisão final (`9a076ee3`, `5200f761`).
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, 0 Críticos, 4 Importantes e 5 Menores, todos corrigidos e conferidos no diff (sem Crítico, sem re-revisão): I-1 (a liberação ganhou ação do operador; o servidor a confirma pela consulta), I-2 (estorno recusado pode ser pedido de novo, com id próprio por pedido), I-3 (a verificação lê também os pedidos `FAILED` das intenções de captura; a recusa do estorno confere `PROVIDER_NOT_DONE`), I-4 (linha `Riscos:` completada e coberta pelo testador), M-1 (`terminal` e valor validados antes de virar stub com template), M-2, M-3, M-4, M-5. Scanner: `osv-scanner scan source -L` nos 5 `gradle.lockfile` (1299 pacotes), "No issues found"; nenhuma dependência nem imagem mudou. Integridade (`--base f36f8512`): exit 1, 1 `ASSERCAO_REMOVIDA` em `tests/test_fake_psp.sh` (stubs da venda aprovada de 3 para 4, por causa do estorno; julgada justificada) e 1 `SEM_SOUL` no commit de documento `492531d5` do orquestrador (trailer num parágrafo separado).
+- **Critérios verificados** (ao vivo, `zeny-front` recriado do zero e semeado; contagens tests/skipped/failures):
+  - [x] Pré-autorização `AUTHORIZED` pela ação de aprovar e `DECLINED` pela de recusar: `LiveFakePspPreAuthorizationCheck` 1/0/0.
+  - [x] Captura parcial `CAPTURED` com capturado + liberado = pré-autorizado (55,23 + 36,82 = 92,05 na última execução) e o pagamento `RECORDED`; liberação `RELEASED` depois da ação de aprovar: mesma verificação.
+  - [x] Estorno de venda Smart POS com reembolso `RECORDED` pela ação de aprovar e `FAILED` (`PROVIDER_NOT_DONE`) pela de recusar: `LiveFakePspCardRefundCheck` 1/0/0.
+  - [x] Nenhum pedido `FAILED` por rota ausente: a verificação lê a fila `card-authorization-provider-requests` e os pedidos `FAILED` das intenções de captura (0). O vencimento da intenção Smart POS comum não foi reproduzido ao vivo: vale `tests/test_fake_psp_cancel.sh` (M0 E07, verde no gate), com a rota inalterada.
+  - [x] Regressão da leva da rodada 6, numa recriação, em `b5230a64`: `LivePaymentProvidersCheck` 1/0/0, `LiveFakePspCheck` 2/0/0, `LiveReceiptRequestsCheck` 1/0/0, `LiveSmartPosCheck` 2/0/0, `LiveTefCheck` 3/0/0, `LiveProviderRefundCheck` 1/0/0, `LiveFakePspCardCheck` 3/0/0, `LiveCardTokenCheck` 1/0/0, `LivePurgeSimulationCheck` 1/0/0; `smokeTest` 1/0/0. Depois da correção (que só mudou a ação nos tipos de cartão e as verificações novas), numa nova recriação: `LiveFakePspCardCheck` 3/0/0, `LiveFakePspCardRefundCheck` 1/0/0, `LiveFakePspPreAuthorizationCheck` 1/0/0.
+  - [x] Pacote de produção sem o mock (`tests/test_prod_package_fake_psp.sh` no gate) e stubs só com bandeira e 4 últimos fictícios (`tests/test_fake_psp_e09_ataque.sh`, `tests/test_fake_psp_*_mappings.sh`).
+  - Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `b5230a64` (102 arquivos, 0 falhas) e em `35aafc8d` (104 arquivos, 0 falhas); o único caso pulado é o de `tests/test_gen_env_ataque.sh` (busybox ausente), anterior à etapa.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **A liberação da caução tem ação do operador no mock** (achado I-1): o operador aprova (caução `RELEASED`) ou recusa (a caução fica segura depois da margem do servidor). Alternativa: liberação automática, sem mostrar a recusa na demonstração.
+  2. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela, e a leva da rodada 7 exige o servidor em `28e69a9fb17e`, fora da tag do servidor. A E09 só muda o mock da demonstração.
+- **Dívida:** nenhuma em aberto da revisão final.
+- **Notas para a próxima etapa:**
+  - E10: a demonstração ao vivo da caução Smart POS usa `fake-psp-acao aprovar|recusar preautorizacao`, depois `captura` ou `liberacao` (o `listar` mostra o pendente). A captura recusada deixa a caução segura (`UNKNOWN_STATE`), regra do servidor. O padrão de chamada à API das verificações é o `SeedCore` com `RawSdkAccess`, porque o `core` ainda não tem as fachadas da caução integrada (a E10 as cria).
+  - E14: o estorno Smart POS pede aprovação do Gerente para a Recepcionista (`APPROVAL_REQUIRED`); a verificação usa o PIN do seed.
+  - As verificações ao vivo deixam dados na demo (cauções, estornos, vendas): recrie o `zeny-front` antes de um roteiro.
+  - `.server/seed-secrets.env` continua desalinhado com a senha do administrador (nota da E08): as verificações rodaram exportando a senha de `.server/zeny-front.env` num subshell.
 
 ---
 
