@@ -148,9 +148,11 @@ class CardAuthorizationSectionTest {
             accounts(source, listOf("RECEPCAO_01"))
             scrollTo("card-authorizations-error")
             onNodeWithText("Não foi possível ler as cauções integradas.").assertExists()
+            scrollTo("card-authorizations-retry")
             onNodeWithTag("card-authorizations-retry").performClick()
             waitForIdle()
             onNodeWithTag("card-authorizations-error").assertDoesNotExist()
+            scrollTo("card-authorization-row-0")
             onNodeWithTag("card-authorization-row-0").assertExists()
         }
 

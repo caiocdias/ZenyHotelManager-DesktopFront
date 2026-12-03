@@ -228,7 +228,15 @@ fun FolioPanel(
                 Postings(state)
                 Payments(state)
                 state.preAuthorizations?.let { PreAuthorizationSection(it) }
-                state.cardAuthorizations?.let { CardAuthorizationSection(it) }
+                state.cardAuthorizations?.let {
+                    CardAuthorizationSection(
+                        it,
+                        onRequest =
+                            state::openCardAuthorizationRequest.takeIf {
+                                state.canRequestCardAuthorization
+                            },
+                    )
+                }
                 state.receiptRequests?.let { ReceiptRequestSection(it) }
                 state.refundRequests?.let { RefundRequestSection(it) }
                 Statement(state)
@@ -243,6 +251,9 @@ fun FolioPanel(
 private fun ReceiptDialogs(state: FolioState) {
     state.pix?.let { PixDialog(it, onLeave = state::finishPix) }
     state.card?.let { CardDialog(it, onLeave = state::finishCard) }
+    state.cardAuthorizationRequest?.let {
+        CardAuthorizationDialog(it, onLeave = state::finishCardAuthorizationRequest)
+    }
     state.tef?.let { TefDialog(it, onLeave = state::finishTef) }
 }
 

@@ -8,6 +8,7 @@ import com.zeny.desktop.core.facade.CardAuthorization
  */
 internal object CardAuthorizationText {
     const val TITLE = "Cauções integradas"
+    const val REQUEST = "Caução no terminal"
     const val EMPTY = "Nenhuma caução integrada nesta conta."
     const val READ_FAILED = "Não foi possível ler as cauções integradas."
 

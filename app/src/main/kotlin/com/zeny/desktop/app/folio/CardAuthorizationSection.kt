@@ -22,15 +22,24 @@ private const val DASH = "—"
  * A seção "Cauções integradas" do painel da conta: só aparece com caução na lista ou com a ação de pedir disponível.
  * Cada linha mostra modo, situação, valor, capturado, liberado, validade, bandeira e 4 últimos, terminal e o que
  * fazer (no Smart POS, o envio ao terminal, a conciliação e a liberação). Nunca NSU nem código de autorização.
+ * [onRequest] é o "Caução no terminal"; sem ele (ação indisponível), o botão não aparece.
  */
 @Composable
-internal fun CardAuthorizationSection(state: CardAuthorizationsState) {
+internal fun CardAuthorizationSection(
+    state: CardAuthorizationsState,
+    onRequest: (() -> Unit)?,
+) {
     if (!state.visible) return
     Text(
         CardAuthorizationText.TITLE,
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.padding(top = 8.dp).testTag("card-authorizations"),
     )
+    onRequest?.let {
+        OutlinedButton(onClick = it, modifier = Modifier.testTag("request-card-authorization")) {
+            Text(CardAuthorizationText.REQUEST)
+        }
+    }
     state.error?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("card-authorizations-error"))
         OutlinedButton(onClick = state::reread, modifier = Modifier.testTag("card-authorizations-retry")) {

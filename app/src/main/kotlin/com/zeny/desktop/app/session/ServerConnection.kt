@@ -84,6 +84,7 @@ import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.CaptureInput
 import com.zeny.desktop.core.facade.CardAuthorization
+import com.zeny.desktop.core.facade.CardAuthorizationInput
 import com.zeny.desktop.core.facade.CardAuthorizationPage
 import com.zeny.desktop.core.facade.CardReceiptInput
 import com.zeny.desktop.core.facade.CardResultInput
@@ -1393,6 +1394,12 @@ class CoreConnection(
                 folioId: String,
                 id: String,
             ): CardAuthorization = core.cardAuthorizations.get(folioId, id)
+
+            override suspend fun requestSmartPos(
+                folioId: String,
+                input: CardAuthorizationInput,
+                intent: Intent,
+            ): CardAuthorization = core.cardAuthorizations.requestSmartPos(folioId, input, intent)
         }
 
     /** As cauções por cartão integradas da conta sobre `core.cardAuthorizations`. */

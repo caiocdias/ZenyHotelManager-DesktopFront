@@ -1,7 +1,9 @@
 package com.zeny.desktop.app.folio
 
 import com.zeny.desktop.core.facade.CardAuthorization
+import com.zeny.desktop.core.facade.CardAuthorizationInput
 import com.zeny.desktop.core.facade.CardAuthorizationPage
+import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 
 const val AUTHORIZATION_ID = "50000000-0000-0000-0000-0000000000b1"
@@ -42,12 +44,28 @@ fun cardAuthorizationOf(
     requestedAt = "2026-12-03T15:00:00Z",
 )
 
+/** Um pedido de caução que chegou à porta: o que foi pedido e a intenção (a chave). */
+class CardAuthorizationRequestCall(
+    val folioId: String,
+    val input: CardAuthorizationInput,
+    val intent: Intent,
+)
+
 class FakeCardAuthorizationSource : CardAuthorizationSource {
     var pageCalls = 0
     val getCalls = mutableListOf<String>()
+    val requestCalls = mutableListOf<CardAuthorizationRequestCall>()
 
     var page: suspend (String?) -> CardAuthorizationPage = { CardAuthorizationPage(emptyList(), null) }
     var get: suspend (String) -> CardAuthorization = { cardAuthorizationOf(id = it) }
+    var request: suspend (CardAuthorizationInput, Intent) -> CardAuthorization = { input, _ ->
+        cardAuthorizationOf(
+            status = "PENDING",
+            amount = input.amount.toApi(),
+            terminal = input.terminal,
+            requestStatus = "PENDING",
+        )
+    }
 
     override suspend fun page(
         folioId: String,
@@ -63,5 +81,14 @@ class FakeCardAuthorizationSource : CardAuthorizationSource {
     ): CardAuthorization {
         getCalls += id
         return get(id)
+    }
+
+    override suspend fun requestSmartPos(
+        folioId: String,
+        input: CardAuthorizationInput,
+        intent: Intent,
+    ): CardAuthorization {
+        requestCalls += CardAuthorizationRequestCall(folioId, input, intent)
+        return request(input, intent)
     }
 }

@@ -286,6 +286,10 @@ class FolioState(
     var card by mutableStateOf<CardRequestState?>(null)
         private set
 
+    /** O diálogo "Caução no terminal" aberto. */
+    var cardAuthorizationRequest by mutableStateOf<CardAuthorizationRequestState?>(null)
+        private set
+
     /** O diálogo "Cartão TEF" aberto. */
     var tef by mutableStateOf<TefRequestState?>(null)
         private set
@@ -399,7 +403,8 @@ class FolioState(
         get() =
             posting != null || reversal != null || payment != null || refund != null || providerRefund != null ||
                 account != null ||
-                reopen != null || routing != null || pix != null || card != null || tef != null
+                reopen != null || routing != null || pix != null || card != null || tef != null ||
+                cardAuthorizationRequest != null
 
     private val dialogOpen: Boolean
         get() = ownDialogOpen || preAuthorizations?.dialogOpen == true || corrections?.dialogOpen == true
@@ -423,7 +428,7 @@ class FolioState(
     /** "Cartão no terminal": como "Pedir Pix", e só com algum terminal na lista do servidor. */
     val canRequestCard: Boolean get() = canRequestPix && cardTerminals.isNotEmpty()
 
-    /** Pedir uma caução integrada: as mesmas condições do "Cartão no terminal" (o botão é da Task seguinte). */
+    /** "Caução no terminal": as mesmas condições do "Cartão no terminal"; não exige turno de caixa. */
     val canRequestCardAuthorization: Boolean get() = canRequestCard
 
     /** "Cartão TEF": como "Pedir Pix", e só com o simulador ligado e o terminal da estação configurado. */
@@ -727,6 +732,34 @@ class FolioState(
         if (form.unconfirmed) rereadAfterWrite()
     }
 
+    /** Abre "Caução no terminal"; com outro diálogo aberto ou sem a ação disponível, nada. */
+    fun openCardAuthorizationRequest() {
+        val ports = wiring.cardAuthorizations?.let { authorizations -> wiring.receipts?.let { authorizations to it } }
+        if (!canRequestCardAuthorization || dialogOpen || ports == null) return
+        val (authorizations, receipts) = ports
+        notice = null
+        cardAuthorizationRequest =
+            CardAuthorizationRequestState(
+                authorizations,
+                receipts,
+                ownScope,
+                folioId,
+                cardTerminals,
+                { cardAuthorizations?.reread() },
+                ::rereadAfterWrite,
+                { cardTerminals = it },
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Caução no terminal": a seção das cauções é relida. */
+    fun finishCardAuthorizationRequest() {
+        val form = cardAuthorizationRequest ?: return
+        if (form.busy) return
+        form.close()
+        cardAuthorizationRequest = null
+        cardAuthorizations?.reread()
+    }
+
     /** Abre "Cartão TEF"; com outro diálogo aberto, nada. */
     fun startTef() {
         val ports = wiring.receipts?.let { receipts -> wiring.tef?.let { receipts to it } }
@@ -889,6 +922,7 @@ class FolioState(
         providerRefund?.close()
         pix?.close()
         card?.close()
+        cardAuthorizationRequest?.close()
         tef?.close()
         preAuthorizations?.close()
         receiptRequests?.close()
