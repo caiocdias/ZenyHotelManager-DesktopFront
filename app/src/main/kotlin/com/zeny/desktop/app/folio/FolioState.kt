@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zeny.desktop.app.reception.RegistrationCardState
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.facade.CardAuthorization
 import com.zeny.desktop.core.facade.PaymentMethod
 import com.zeny.desktop.core.facade.ReceiptRequestStatus
 import com.zeny.desktop.core.facade.StatementAudience
@@ -29,6 +30,8 @@ import java.time.ZoneId
 private const val CREATE = "billing.postings.create"
 private const val REVERSE = "billing.postings.reverse"
 private const val RECEIVE = "billing.payments.receive"
+private const val AUTHORIZED = "AUTHORIZED"
+private const val SMART_POS = "SMART_POS"
 private const val MAX_RECEIPT_PAGES = 100
 private const val PIX = "PIX"
 private const val REFUND = "billing.payments.refund"
@@ -286,6 +289,18 @@ class FolioState(
     var card by mutableStateOf<CardRequestState?>(null)
         private set
 
+    /** O diálogo "Caução no terminal" aberto. */
+    var cardAuthorizationRequest by mutableStateOf<CardAuthorizationRequestState?>(null)
+        private set
+
+    /** O diálogo "Capturar" (caução integrada) aberto. */
+    var cardAuthorizationCapture by mutableStateOf<CardAuthorizationCaptureState?>(null)
+        private set
+
+    /** A confirmação "Liberar" (caução integrada) aberta. */
+    var cardAuthorizationRelease by mutableStateOf<CardAuthorizationReleaseState?>(null)
+        private set
+
     /** O diálogo "Cartão TEF" aberto. */
     var tef by mutableStateOf<TefRequestState?>(null)
         private set
@@ -343,6 +358,22 @@ class FolioState(
         }
 
     /**
+     * A seção "Cauções integradas", com `billing.folios.read` e a porta das cauções: relida junto da conta, a cada 5 s
+     * enquanto alguma caução muda sozinha. A falha da leitura fica nela e não toca a conta.
+     */
+    val cardAuthorizations: CardAuthorizationsState? =
+        wiring.cardAuthorizations?.takeIf { READ in wiring.permissions }?.let { authorizations ->
+            val payments = wiring.payments
+            CardAuthorizationsState(
+                authorizations,
+                ownScope,
+                folioId,
+                { payments?.let { hotelZone(it) } },
+                { canRequestCardAuthorization },
+            )
+        }
+
+    /**
      * A seção "Pedidos de devolução", com `billing.folios.read` e a porta dos pedidos: relida junto da conta; "Alocar"
      * pede `billing.payments.refund`. Um pedido que passa a `RECORDED` relê a conta.
      */
@@ -383,7 +414,8 @@ class FolioState(
         get() =
             posting != null || reversal != null || payment != null || refund != null || providerRefund != null ||
                 account != null ||
-                reopen != null || routing != null || pix != null || card != null || tef != null
+                reopen != null || routing != null || pix != null || card != null || tef != null ||
+                cardAuthorizationRequest != null || cardAuthorizationCapture != null || cardAuthorizationRelease != null
 
     private val dialogOpen: Boolean
         get() = ownDialogOpen || preAuthorizations?.dialogOpen == true || corrections?.dialogOpen == true
@@ -406,6 +438,23 @@ class FolioState(
 
     /** "Cartão no terminal": como "Pedir Pix", e só com algum terminal na lista do servidor. */
     val canRequestCard: Boolean get() = canRequestPix && cardTerminals.isNotEmpty()
+
+    /** "Caução no terminal": as mesmas condições do "Cartão no terminal"; não exige turno de caixa. */
+    val canRequestCardAuthorization: Boolean get() = canRequestCard
+
+    /** "Capturar" na linha: `AUTHORIZED`, com `billing.payments.receive` e a conta aberta; a captura exige turno. */
+    fun canCaptureCardAuthorization(item: CardAuthorization): Boolean =
+        !closed && RECEIVE in wiring.permissions && wiring.cardAuthorizations != null && wiring.receipts != null &&
+            view?.closed == false && actionable(item)
+
+    /** "Liberar" na linha: `AUTHORIZED`, com `billing.payments.receive`, também com a conta encerrada; sem turno. */
+    fun canReleaseCardAuthorization(item: CardAuthorization): Boolean =
+        !closed && RECEIVE in wiring.permissions && wiring.cardAuthorizations != null && actionable(item)
+
+    /** Só a caução Smart POS `AUTHORIZED` sem liberação nem captura a caminho se captura ou se libera (TEF é a E11). */
+    private fun actionable(item: CardAuthorization): Boolean =
+        item.status == AUTHORIZED && item.mode == SMART_POS && item.releaseStatus == null &&
+            item.captureReceiptRequestId == null
 
     /** "Cartão TEF": como "Pedir Pix", e só com o simulador ligado e o terminal da estação configurado. */
     val canRequestTef: Boolean get() = canRequestPix && wiring.tef?.station?.available == true
@@ -473,6 +522,7 @@ class FolioState(
         readFolio()
         preAuthorizations?.reload()
         receiptRequests?.reload()
+        cardAuthorizations?.reread()
         refundRequests?.reload()
     }
 
@@ -707,6 +757,101 @@ class FolioState(
         if (form.unconfirmed) rereadAfterWrite()
     }
 
+    /** Abre "Caução no terminal"; com outro diálogo aberto ou sem a ação disponível, nada. */
+    fun openCardAuthorizationRequest() {
+        val ports = wiring.cardAuthorizations?.let { authorizations -> wiring.receipts?.let { authorizations to it } }
+        if (!canRequestCardAuthorization || dialogOpen || ports == null) return
+        val (authorizations, receipts) = ports
+        notice = null
+        cardAuthorizationRequest =
+            CardAuthorizationRequestState(
+                authorizations,
+                receipts,
+                ownScope,
+                folioId,
+                cardTerminals,
+                { cardAuthorizations?.reread() },
+                ::rereadAfterWrite,
+                { cardTerminals = it },
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Caução no terminal": a seção das cauções é relida. */
+    fun finishCardAuthorizationRequest() {
+        val form = cardAuthorizationRequest ?: return
+        if (form.busy) return
+        form.close()
+        cardAuthorizationRequest = null
+        cardAuthorizations?.reread()
+    }
+
+    /** Abre "Capturar" para a caução [id] da seção; com outro diálogo aberto ou sem a ação disponível, nada. */
+    fun openCardAuthorizationCapture(id: String) {
+        val authorizations = wiring.cardAuthorizations
+        val receipts = wiring.receipts
+        val item = cardAuthorizations?.items?.firstOrNull { it.id == id }
+        if (authorizations == null || receipts == null || item == null) return
+        if (!canCaptureCardAuthorization(item) || dialogOpen) return
+        notice = null
+        val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishCardAuthorizationCapture, open) } }
+        cardAuthorizationCapture =
+            CardAuthorizationCaptureState(
+                authorizations,
+                receipts,
+                ownScope,
+                folioId,
+                item,
+                shortcut,
+                { cardAuthorizations.reread() },
+                ::rereadAfterWrite,
+                { cardAuthorizations.reread() },
+                ::rereadAfterWrite,
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Capturar" (e o atalho do turno): a conta e a seção são relidas. */
+    fun finishCardAuthorizationCapture() {
+        val form = cardAuthorizationCapture ?: return
+        if (form.busy) return
+        form.close()
+        cardAuthorizationCapture = null
+        rereadAfterWrite()
+    }
+
+    /** Abre a confirmação "Liberar" da caução [id]; com outro diálogo aberto ou sem a ação disponível, nada. */
+    fun releaseCardAuthorization(id: String) {
+        val authorizations = wiring.cardAuthorizations
+        val item = cardAuthorizations?.items?.firstOrNull { it.id == id }
+        if (authorizations == null || item == null || dialogOpen) return
+        if (!canReleaseCardAuthorization(item)) return
+        notice = null
+        cardAuthorizationRelease =
+            CardAuthorizationReleaseState(
+                authorizations,
+                ownScope,
+                folioId,
+                item,
+                ::cardAuthorizationReleased,
+                { cardAuthorizations.reread() },
+            )
+    }
+
+    /** "Voltar" da confirmação "Liberar"; sem resultado conhecido, a seção é relida. */
+    fun finishCardAuthorizationRelease() {
+        val form = cardAuthorizationRelease ?: return
+        if (form.busy) return
+        form.close()
+        cardAuthorizationRelease = null
+        if (form.unconfirmed) cardAuthorizations?.reread()
+    }
+
+    /** A liberação foi pedida: o diálogo sai, a linha troca pela resposta e a seção é relida. */
+    private fun cardAuthorizationReleased(item: CardAuthorization) {
+        cardAuthorizationRelease?.close()
+        cardAuthorizationRelease = null
+        cardAuthorizations?.replace(item)
+    }
+
     /** Abre "Cartão TEF"; com outro diálogo aberto, nada. */
     fun startTef() {
         val ports = wiring.receipts?.let { receipts -> wiring.tef?.let { receipts to it } }
@@ -869,9 +1014,13 @@ class FolioState(
         providerRefund?.close()
         pix?.close()
         card?.close()
+        cardAuthorizationRequest?.close()
+        cardAuthorizationCapture?.close()
+        cardAuthorizationRelease?.close()
         tef?.close()
         preAuthorizations?.close()
         receiptRequests?.close()
+        cardAuthorizations?.close()
         refundRequests?.close()
         corrections?.close()
         closePdf()
@@ -965,6 +1114,7 @@ class FolioState(
     private fun rereadFolio() {
         if (closed) return
         readFolio()
+        cardAuthorizations?.reread()
         if (statementShown) showStatement()
         onWritten()
     }

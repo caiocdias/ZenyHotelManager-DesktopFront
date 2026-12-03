@@ -7,6 +7,7 @@ import com.zeny.desktop.core.facade.AccountFacade
 import com.zeny.desktop.core.facade.ApprovalFacade
 import com.zeny.desktop.core.facade.AuditFacade
 import com.zeny.desktop.core.facade.BookingsFacade
+import com.zeny.desktop.core.facade.CardAuthorizationsFacade
 import com.zeny.desktop.core.facade.CashierFacade
 import com.zeny.desktop.core.facade.CheckOutFacade
 import com.zeny.desktop.core.facade.ChecklistConfigFacade
@@ -175,6 +176,7 @@ class ZenyCore internal constructor(
     val folioRouting: FolioRoutingFacade = FolioRoutingFacade(sdkApis.billing, sdkExecutor)
     val payments: PaymentsFacade = PaymentsFacade(sdkApis.billing, sdkExecutor)
     val receiptRequests: ReceiptRequestsFacade = ReceiptRequestsFacade(sdkApis.billing, sdkExecutor)
+    val cardAuthorizations: CardAuthorizationsFacade = CardAuthorizationsFacade(sdkApis.billing, sdkExecutor)
     val refundRequests: RefundRequestsFacade = RefundRequestsFacade(sdkApis.billing, sdkExecutor)
     val checkOut: CheckOutFacade = CheckOutFacade(sdkApis.frontdesk, sdkExecutor)
     val companies: CompaniesFacade = CompaniesFacade(sdkApis.guests, sdkExecutor)

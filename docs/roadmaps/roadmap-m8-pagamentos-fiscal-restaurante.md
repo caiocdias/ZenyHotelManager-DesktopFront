@@ -249,7 +249,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E10 | Caução integrada no Smart POS, na conta | #pendente | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
+| E10 | Caução integrada no Smart POS, na conta | #concluida | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
 | E11 | Caução integrada no TEF, na conta | #pendente | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
 | E12 | Caução integrada por cartão no check-in e no walk-in | #pendente | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
@@ -987,7 +987,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E10 — Caução integrada no Smart POS, na conta — #pendente
+## E10 — Caução integrada no Smart POS, na conta — #concluida
 
 **Objetivo:** na conta da hospedagem, a recepção pede uma caução por cartão no terminal Smart POS do adquirente, acompanha a situação até a pré-autorização ficar `AUTHORIZED` ou ser recusada, e depois captura (total ou parcialmente) ou libera a caução. A conta mostra as cauções integradas numa seção própria, ao lado das cauções manuais, que não mudam.
 
@@ -1013,13 +1013,13 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Critérios de aceite:**
 
-- [ ] Ao vivo no `zeny-front`, uma caução Smart POS aprovada pela ação do mock (E09) aparece `AUTHORIZED` na seção, com a validade, a bandeira e os 4 últimos, e o saldo da conta não muda.
-- [ ] Ao vivo, a captura parcial dela registra o pagamento do valor capturado na conta e mostra a caução `CAPTURED`, com a sobra liberada; a liberação de outra caução a deixa `RELEASED`, sem pagamento.
-- [ ] Ao vivo, uma caução recusada pelo mock aparece `DECLINED`, com o texto pt-BR, e a conta permite pedir outra.
-- [ ] Teste do *state holder*, um caso por situação e por combinação de `requestStatus`, `held` e `releaseStatus` do contrato, com valor desconhecido de cada enum sem derrubar a tela.
-- [ ] Um duplo clique no pedido, na captura ou na liberação faz uma chamada só, e a repetição depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
-- [ ] Sem terminal na lista e sem caução integrada na conta (como na VPS sem fornecedor), a conta fica igual à de antes: nem a seção nem a ação aparecem (teste). A seção das cauções manuais não muda.
-- [ ] O diálogo não tem campo de texto além do valor, e nenhum dado do cartão (NSU, autorização, 4 últimos) vai para log, preferências ou `toString` (teste).
+- [x] Ao vivo no `zeny-front`, uma caução Smart POS aprovada pela ação do mock (E09) aparece `AUTHORIZED` na seção, com a validade, a bandeira e os 4 últimos, e o saldo da conta não muda.
+- [x] Ao vivo, a captura parcial dela registra o pagamento do valor capturado na conta e mostra a caução `CAPTURED`, com a sobra liberada; a liberação de outra caução a deixa `RELEASED`, sem pagamento.
+- [x] Ao vivo, uma caução recusada pelo mock aparece `DECLINED`, com o texto pt-BR, e a conta permite pedir outra.
+- [x] Teste do *state holder*, um caso por situação e por combinação de `requestStatus`, `held` e `releaseStatus` do contrato, com valor desconhecido de cada enum sem derrubar a tela.
+- [x] Um duplo clique no pedido, na captura ou na liberação faz uma chamada só, e a repetição depois de erro de rede reaproveita a mesma `Idempotency-Key` (teste).
+- [x] Sem terminal na lista e sem caução integrada na conta (como na VPS sem fornecedor), a conta fica igual à de antes: nem a seção nem a ação aparecem (teste). A seção das cauções manuais não muda.
+- [x] O diálogo não tem campo de texto além do valor, e nenhum dado do cartão (NSU, autorização, 4 últimos) vai para log, preferências ou `toString` (teste).
 
 **Validação obrigatória:**
 
@@ -1044,12 +1044,38 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-03 (`claude --agent orquestrador`, lote automático). Revisão humana: não. Pré-voo: aditivo (código 11; a `main` do servidor em `473daeeac524`; pin `28e69a9fb17e` mantido).
+- **Plano:** `docs/superpowers/plans/2026-12-03-m8-pagamentos-fiscal-restaurante-e10.md`, 3 fatias. Revisão de arquitetura dispensada (fachada nova no `core` pelo ADR 0008, porta nova no `FolioWiring`; sem ADR, contrato, migração, fronteira ou runtime novo); a `revisor-seguranca` confirmou a dispensa contra o diff. `Riscos:` dado pessoal ou segredo; cálculo de valor monetário; concorrência. Nenhuma fatia crítica (o front não calcula valor).
+- **Commits** (`be7136dd..8b00bcaa` na branch `roadmap/m8-pagamentos-fiscal-restaurante`):
+  - Task 1 (`be7136dd..2da5d10b`): `CardAuthorizationsFacade` (página de até 200 e leitura; `nsu` e `authorizationCode` não mapeados), registrada em `ZenyCore`; porta `CardAuthorizationSource`, `CardAuthorizationText` (tabela de situações do plano), `CardAuthorizationsState` (releitura de 5 s com geração) e `CardAuthorizationSection` na conta.
+  - Task 2 (`2da5d10b..f9a3343c`): pedido "Caução no terminal" (`requestSmartPos`, sem `expiresInMinutes`, como o `requestCard` da E02), diálogo só com o valor e a escolha do terminal, `Intent` reaproveitada depois de erro de rede, recusas por código.
+  - Task 3 (`f9a3343c..71f78b94`): captura (total ou parcial, no turno, acompanhando o pedido de recebimento com `CardText.situation`) e liberação (com confirmação, sem turno); `LiveCardAuthorizationCheck` (`ZENY_LIVE_CARD_AUTH=1`).
+  - Correção do gate (`59e3a125`): `detektMain` (parâmetros não usados, `CardAuthorizationRowActions`).
+  - Testador de etapa (`72f00324`, opus high): `CardAuthorizationsFacadeAttackTest` e `CardAuthorizationAttackTest`, 14 testes, 1 defeito (D1: o terminal no `toString` do `CardAuthorizationInput`).
+  - Correção da revisão final (`8b00bcaa`): I1, I2 (= D1), M1 a M4.
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, 0 Críticos, 2 Importantes e 4 Menores, todos corrigidos e conferidos no diff (sem Crítico, sem re-revisão): I1 (a caução com captura a caminho, `AUTHORIZED` com `captureReceiptRequestId`, segue relida, sem botões e com "Captura enviada; aguardando a confirmação do provedor."; a releitura da conta relê a seção), I2 (o `toString` do pedido sem o terminal e `CardAuthorizationLeakTest` ponta a ponta), M1 (sem Capturar/Liberar com `releaseStatus`), M2 (só no `SMART_POS`), M3 (a captura relê a seção em toda recusa), M4. Sugestões não aplicadas: S1 (constantes de cartão num `CardRules.kt`), S2 (nota no ADR 0014 sobre o `expiresInMinutes` omitido no Smart POS, precedente da E02) e S3. Scanner: `osv-scanner scan source` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou (o `settings-gradle.lockfile` não tem extrator no osv). Integridade (`--base be7136dd`, também depois da correção): exit 0, sem apontamentos.
+- **Critérios verificados:**
+  - [x] Caução Smart POS aprovada pela ação do mock aparece `AUTHORIZED`, com validade, bandeira e 4 últimos, e o saldo não muda: `LiveCardAuthorizationCheck` 1/0/0 em `71f78b94` e de novo em `8b00bcaa` (o `zeny-front` não foi recriado; servidor `28e69a9fb17e`).
+  - [x] Captura parcial registra o pagamento do valor capturado e deixa a caução `CAPTURED` com capturado + liberado = valor; a liberação de outra a deixa `RELEASED` sem pagamento: mesma verificação.
+  - [x] Caução recusada pelo mock fica `DECLINED` ("Recusada") e a conta permite pedir outra: mesma verificação.
+  - [x] Teste do *state holder* por situação e por combinação de `requestStatus`, `held` e `releaseStatus`, com valor desconhecido de cada enum: `CardAuthorizationTextTest`, `CardAuthorizationsStateTest`, `CardAuthorizationAttackTest`.
+  - [x] Duplo clique faz uma chamada só, e a repetição depois de erro de rede reaproveita a `Idempotency-Key`: `CardAuthorizationRequestState*Test`, `CardAuthorizationCaptureStateTest`, `CardAuthorizationReleaseStateTest`, `CardAuthorizationsFacadeAttackTest`.
+  - [x] Sem terminal e sem caução integrada, a conta fica igual (nem seção nem ação); a seção das cauções manuais não mudou: `FolioCardAuthorizationsTest`, `CardAuthorizationSectionTest`; `PreAuthorizationSection` intocada.
+  - [x] O diálogo só tem o campo do valor, e nenhum dado do cartão vai para log, preferências ou `toString`: testes de tela (`hasSetTextAction`), `CardAuthorizationLeakTest`, `CardAuthorizationsFacadeAttackTest`.
+  - Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `59e3a125` e em `8b00bcaa` (104 arquivos, 0 falhas; o único pulado é o de `tests/test_gen_env_ataque.sh`, busybox ausente, anterior à etapa); em `71f78b94` falhou no `:app:detektMain` e foi corrigido.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **"Encerramento da conta" fora da etapa:** o desktop não chama `POST /folios/{id}/close` (não há ação de encerrar a conta), então o `409 FOLIO_HAS_ACTIVE_PRE_AUTHORIZATION` com `cardAuthorizationRequestIds` não tem onde aparecer. Alternativa: criar a ação de encerrar numa etapa futura.
+  2. **Valor no formato pt-BR da E02:** "1.000,50" vale R$ 1.000,50 e "92.05" é recusado, como no `MoneyInput` do "Cartão no terminal".
+  3. **Sem "Pedir de novo" no diálogo:** depois de `DECLINED`, o diálogo fecha e o botão da seção pede outra caução.
+  4. **Só a primeira página (200) das cauções da conta** é lida, sem "Carregar mais".
+  5. **`expiresInMinutes` não é enviado no pedido Smart POS** (a janela é a do modo no servidor), como na E02; a revisora sugere registrar essa exceção ao ADR 0014 (S2).
+- **Dívida:**
+  - Menor (orquestrador, depois da correção): uma captura recusada pelo provedor depois do pedido (a caução fica segura, `UNKNOWN_STATE` no mock) deixa a linha `AUTHORIZED` com `captureReceiptRequestId`: ela é relida a cada 5 s enquanto a conta está aberta e mostra "Captura enviada; aguardando a confirmação do provedor." sem botões, até a conciliação. Arquivo: `app/src/main/kotlin/com/zeny/desktop/app/folio/CardAuthorizationText.kt` (`captureInFlight`).
+- **Notas para a próxima etapa:**
+  - E11 (TEF): Capturar e Liberar hoje exigem `mode == SMART_POS` (`FolioState.actionable`); a E11 abre o TEF ali, com o diálogo de captura reportando pelo `card-result`. O `core` não mapeia `nsu` (a captura TEF precisa dele: decida o mapeamento sem levá-lo a `toString` nem a log).
+  - E13: o `409 DEPOSIT_SETTLEMENT_IN_PROGRESS` com `cardAuthorizationRequestIds` aponta as linhas da seção "Cauções integradas" (`CardAuthorizationsState.items`).
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; export ZENY_LIVE_ADMIN_PASSWORD="$(grep ^ZENY_ADMIN_PASSWORD= <checkout principal>/.server/zeny-front.env | cut -d= -f2-)"; ZENY_LIVE_CARD_AUTH=1 timeout 1200 ./gradlew :app:test --tests '*LiveCardAuthorizationCheck*' --rerun)`, ~2,5 min. Ela deixa cauções e um turno de caixa aberto na demo: recrie o `zeny-front` antes de um roteiro.
+  - `.server/seed-secrets.env` e `.server/live-secrets.env` continuam desalinhados com a senha do administrador (nota da E08).
 
 ---
 
