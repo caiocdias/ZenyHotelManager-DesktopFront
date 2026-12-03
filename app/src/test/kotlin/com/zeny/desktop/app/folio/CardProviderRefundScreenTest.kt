@@ -43,6 +43,8 @@ private val SMART_POS_SALE = Uuid.parse("70000000-0000-0000-0000-0000000000d1")
 private val TEF_SALE = Uuid.parse("70000000-0000-0000-0000-0000000000d2")
 private val MANUAL_CARD = Uuid.parse("70000000-0000-0000-0000-0000000000d3")
 private val CASH = Uuid.parse("70000000-0000-0000-0000-0000000000d4")
+private val CAPTURE = Uuid.parse("70000000-0000-0000-0000-0000000000d5")
+private val OTHER_TEF = Uuid.parse("70000000-0000-0000-0000-0000000000d6")
 
 /**
  * As ações da linha dos pagamentos (E14): o recebimento manual fica igual, com "Reembolsar"; a venda de cartão
@@ -99,6 +101,22 @@ class CardProviderRefundScreenTest {
                         cardLast4 = "4242",
                     ),
                     paymentOf(id = CASH, amount = "30.00", method = "CASH", refundable = "30.00"),
+                    paymentOf(
+                        id = CAPTURE,
+                        amount = "60.00",
+                        method = "CREDIT_CARD",
+                        refundable = "60.00",
+                        card = saleCardOf("SMART_POS"),
+                        capturedAuthorization = Uuid.parse("80000000-0000-0000-0000-0000000000e1"),
+                    ),
+                    paymentOf(
+                        id = OTHER_TEF,
+                        amount = "70.00",
+                        method = "CREDIT_CARD",
+                        refundable = "70.00",
+                        card = saleCardOf("TEF", terminal = "CAIXA_07"),
+                        nsu = "27182818",
+                    ),
                 )
             }
         }
@@ -127,7 +145,7 @@ class CardProviderRefundScreenTest {
         waitForIdle()
         onNodeWithTag("folio-row-$FOLIO_ID").performClick()
         waitForIdle()
-        onNodeWithTag("folio-panel").performScrollToNode(hasTestTag("payment-3"))
+        onNodeWithTag("folio-panel").performScrollToNode(hasTestTag("payment-5"))
     }
 
     @Test
@@ -146,13 +164,24 @@ class CardProviderRefundScreenTest {
         }
 
     @Test
-    fun withoutTheTefAtThisStationTheTefSaleHasNoAction() =
+    fun theCaptureOfACautionAndATefSaleOfAnotherTerminalKeepReembolsar() =
+        runComposeUiTest {
+            accounts(desk())
+
+            onNodeWithTag("refund-4").assertExists()
+            onNodeWithTag("provider-refund-4").assertDoesNotExist()
+            onNodeWithTag("refund-5").assertExists()
+            onNodeWithTag("provider-refund-5").assertDoesNotExist()
+        }
+
+    @Test
+    fun withoutTheTefAtThisStationTheTefSaleKeepsReembolsarAndTheServerDecides() =
         runComposeUiTest {
             accounts(tef = null)
 
             onNodeWithTag("provider-refund-0").assertExists()
             onNodeWithTag("provider-refund-1").assertDoesNotExist()
-            onNodeWithTag("refund-1").assertDoesNotExist()
+            onNodeWithTag("refund-1").assertExists()
             onNodeWithTag("refund-2").assertExists()
         }
 

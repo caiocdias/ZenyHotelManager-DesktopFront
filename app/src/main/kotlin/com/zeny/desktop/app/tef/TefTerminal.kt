@@ -25,7 +25,10 @@ interface TefTerminal {
         authorizationNsu: String,
     ): TefSaleResult
 
-    /** Estorna, no terminal da venda, a venda de NSU [saleNsu]; o NSU aprovado é o do estorno, nunca o da venda. */
+    /**
+     * Estorna a venda de NSU [saleNsu] no terminal dela ([TefOperation.terminalId], que quem chama garante ser o da
+     * venda); o NSU aprovado é o do estorno, nunca o da venda.
+     */
     suspend fun refund(
         op: TefOperation,
         saleNsu: String,

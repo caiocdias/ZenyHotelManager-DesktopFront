@@ -34,6 +34,7 @@ fun paymentOf(
     refundable: String? = null,
     card: CardResponse? = null,
     nsu: String? = null,
+    capturedAuthorization: Uuid? = null,
 ) = PaymentResponse(
     amount = amount,
     businessDate = "2026-11-18",
@@ -52,6 +53,7 @@ fun paymentOf(
     type = type,
     card = card?.let { Option.Some(it) } ?: Option.Undefined,
     nsu = nsu?.let { Option.Some(it) } ?: Option.Undefined,
+    cardPreAuthorizationId = capturedAuthorization?.let { Option.Some(it) } ?: Option.Undefined,
 )
 
 /** O `card` de um recebimento integrado: o modo e o terminal da venda. */

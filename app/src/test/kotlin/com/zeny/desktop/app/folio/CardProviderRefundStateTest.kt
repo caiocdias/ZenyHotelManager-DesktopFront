@@ -90,10 +90,10 @@ class CardProviderRefundStateTest {
             action.run("tok")
         }
 
-    private fun TestScope.desk(): TefDesk {
+    private fun TestScope.desk(stationTerminal: String = SALE_TERMINAL): TefDesk {
         simulator = TefSimulator(MemoryTefSimulatorStore())
         terminal = RecordingTerminal(simulator, MemoryTefJournal())
-        val station = TefStation(base.node("tef"), { "true" }, lock).also { it.terminalId = "CAIXA_01" }
+        val station = TefStation(base.node("tef"), { "true" }, lock).also { it.terminalId = stationTerminal }
         return TefDesk(station, simulator, TefSaleFlow(terminal, MemoryTefJournal(), backgroundScope), backgroundScope)
     }
 
@@ -176,12 +176,27 @@ class CardProviderRefundStateTest {
             val (requestId, input, _) = source.reportCalls.single()
             assertEquals(REFUND_REQUEST_ID, requestId)
             assertNotEquals(SALE_NSU, input.nsu, "o reporte leva o NSU do estorno")
-            assertEquals("CAIXA_01", input.terminalId)
+            assertEquals(SALE_TERMINAL, input.terminalId, "o estorno é no terminal da venda")
             assertEquals(1, terminal.confirms.size)
             assertEquals("Devolvida", state.statusText)
             assertEquals(1, changes, "o RECORDED relê a conta")
             assertNotNull(state.tefResult)
             assertNull(state.deadline)
+        }
+
+    @Test
+    fun aStationWithAnotherTerminalNeverSendsTheRefundToItsTerminal() =
+        runTest {
+            source.request = { _, _ -> clientReport() }
+            val state = state(cardRow("TEF"), desk(stationTerminal = "CAIXA_01"))
+            state.reason = REASON
+            state.confirm()
+            runCurrent()
+
+            assertNull(state.tefPrompt)
+            assertEquals(RefundRequestText.TEF_UNAVAILABLE, state.tefResult)
+            assertTrue(terminal.calls.isEmpty())
+            assertTrue(source.reportCalls.isEmpty())
         }
 
     @Test
@@ -226,18 +241,20 @@ class CardProviderRefundStateTest {
         }
 
     @Test
-    fun tefNotEnabledOffersTheManualRefund() =
+    fun tefNotEnabledOrNotIntegratedOffersTheManualRefund() =
         runTest {
-            source.request = { _, _ -> throw ApiError.Problem(422, "PAYMENT_TEF_NOT_ENABLED", null, emptyList()) }
-            val state = state(cardRow("TEF"), desk())
-            state.reason = REASON
-            state.confirm()
-            runCurrent()
+            listOf("PAYMENT_TEF_NOT_ENABLED", "REFUND_REQUEST_NOT_INTEGRATED").forEachIndexed { index, code ->
+                source.request = { _, _ -> throw ApiError.Problem(422, code, null, emptyList()) }
+                val state = state(cardRow("TEF"), desk())
+                state.reason = REASON
+                state.confirm()
+                runCurrent()
 
-            assertTrue(state.offersManualRefund)
-            assertEquals(ErrorCatalog.message("PAYMENT_TEF_NOT_ENABLED"), state.message)
-            state.manualRefund()
-            assertEquals(1, manual)
+                assertTrue(state.offersManualRefund, code)
+                assertEquals(ErrorCatalog.message(code), state.message)
+                state.manualRefund()
+                assertEquals(index + 1, manual)
+            }
         }
 
     @Test
@@ -281,9 +298,14 @@ class CardProviderRefundStateTest {
             state.reason = REASON
             state.confirm()
             runCurrent()
-            val texts = listOf(row.toString(), state.toString(), source.reportCalls.toString())
+            state.approveOnTerminal()
+            runCurrent()
+            val input = source.reportCalls.single().second
+            val texts = listOf(row.toString(), state.toString(), source.reportCalls.toString(), input.toString())
             texts.forEach { text ->
-                listOf(SALE_NSU, SALE_TERMINAL, REASON, "4242", "VISA").forEach { assertFalse(it in text, text) }
+                listOf(SALE_NSU, SALE_TERMINAL, REASON, input.nsu.orEmpty(), input.last4.orEmpty()).forEach {
+                    assertFalse(it.isNotEmpty() && it in text, text)
+                }
             }
         }
 }

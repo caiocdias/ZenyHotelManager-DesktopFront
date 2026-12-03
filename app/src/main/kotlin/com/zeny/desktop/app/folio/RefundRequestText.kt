@@ -31,7 +31,7 @@ internal object RefundRequestText {
         "Faça o estorno no terminal desta estação antes do prazo. Sem ele, o estorno é recusado e o valor volta ao " +
             "reembolsável."
     const val TEF_UNAVAILABLE =
-        "O estorno não pôde ir ao terminal desta estação (sem o terminal TEF ou sem o NSU da venda). Sem ele, o " +
+        "O estorno não pôde ir ao terminal desta estação (sem o terminal TEF da venda ou sem o NSU dela). Sem ele, o " +
             "prazo vence e o valor volta ao reembolsável."
     const val TEF_UNEXPECTED =
         "O estorno no terminal terminou sem resposta conhecida. Peça ao gerente que confira a conta."

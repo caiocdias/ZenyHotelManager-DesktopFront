@@ -97,8 +97,9 @@ data class PostingRow(
  * [cardSale], a linha do cartão do servidor (modo, terminal e verificação, `CardText.sale`) quando vem;
  * [refunded], o reembolsado formatado só quando maior que zero; [refundable], o reembolsável do servidor só num
  * recebimento em que é maior que zero. [cardMode] é o `card.mode` do servidor (o recebimento integrado); [saleNsu] e
- * [saleTerminal], o NSU e o terminal da venda TEF, só para o estorno no terminal (ADR 0017). O `toString()` não mostra
- * [card], [cardSale], [saleNsu] nem [saleTerminal].
+ * [saleTerminal], o NSU e o terminal da venda TEF, só para o estorno no terminal (ADR 0017); [capture], o recebimento
+ * que capturou uma caução (o estorno pela order fica fora da E14). O `toString()` não mostra [card], [cardSale],
+ * [saleNsu] nem [saleTerminal].
  */
 data class PaymentRow(
     val id: String,
@@ -115,6 +116,7 @@ data class PaymentRow(
     val cardMode: String? = null,
     val saleNsu: String? = null,
     val saleTerminal: String? = null,
+    val capture: Boolean = false,
 ) {
     override fun toString(): String = "PaymentRow(date=$date, type=$type, method=$method, amount=$amount)"
 }
@@ -503,8 +505,9 @@ class FolioState(
 
     /**
      * "Reembolsar" na linha: um recebimento manual com reembolsável, com uma das duas permissões e a conta aberta. Os
-     * recebimentos integrados (cartão com `card.mode` `SMART_POS` ou `TEF` e o Pix ligado a pedido `RECORDED`) não têm
-     * o manual: o servidor o recusa com `REFUND_REQUIRES_PROVIDER` (E14).
+     * recebimentos com a devolução integrada (a venda Smart POS, a venda TEF que esta estação estorna e o Pix ligado a
+     * pedido `RECORDED`) não têm o manual: o servidor o recusa com `REFUND_REQUIRES_PROVIDER` (E14). A venda TEF que
+     * esta estação não estorna mantém o "Reembolsar", e o servidor decide (com o TEF desligado, o manual vale).
      */
     fun canRefund(row: PaymentRow): Boolean = refundableRow(row) && !integrated(row)
 
@@ -512,22 +515,30 @@ class FolioState(
      * "Devolver pelo provedor" na linha: a mesma visibilidade do "Reembolsar" (sem exigir a permissão de reembolso: o
      * servidor pede aprovação), com a porta dos pedidos de devolução e reembolsável positivo, num recebimento
      * integrado: o Pix que é o `paymentId` de um pedido de recebimento Pix `RECORDED` da conta (a leitura que falha
-     * não dá a ação a ninguém), a venda Smart POS, ou a venda TEF com o TEF desta estação e o NSU da venda.
+     * não dá a ação a ninguém), a venda Smart POS, ou a venda TEF que esta estação estorna ([tefRefundHere]). A
+     * captura de uma caução fica como antes.
      */
     fun canProviderRefund(row: PaymentRow): Boolean =
-        refundableRow(row) && wiring.refunds != null && row.refundable?.amount?.signum() == 1 &&
-            when (row.cardMode) {
-                SMART_POS -> true
-                TEF_MODE -> wiring.tef?.station?.available == true && row.saleNsu != null
-                else -> row.methodCode == PaymentMethod.PIX && row.id in providerPixPayments
-            }
+        refundableRow(row) && wiring.refunds != null && row.refundable?.amount?.signum() == 1 && integrated(row)
+
+    /** A venda TEF com o NSU, o TEF desta estação e o terminal da estação igual ao da venda (ADR 0019, item 1). */
+    private fun tefRefundHere(row: PaymentRow): Boolean {
+        val station = wiring.tef?.station ?: return false
+        val terminal = station.terminalId
+        return station.available && row.saleNsu != null && terminal != null &&
+            terminal.equals(row.saleTerminal, ignoreCase = true)
+    }
 
     private fun refundableRow(row: PaymentRow): Boolean =
         !closed && canRefundAny && view?.closed == false && row.refundable != null
 
     private fun integrated(row: PaymentRow): Boolean =
-        row.cardMode == SMART_POS || row.cardMode == TEF_MODE ||
-            (row.methodCode == PaymentMethod.PIX && row.id in providerPixPayments)
+        !row.capture &&
+            when (row.cardMode) {
+                SMART_POS -> true
+                TEF_MODE -> tefRefundHere(row)
+                else -> row.methodCode == PaymentMethod.PIX && row.id in providerPixPayments
+            }
 
     /** "Pagador e limite": com a porta dele, `billing.folios.manage` e a conta aberta. */
     val canEditAccount: Boolean
@@ -1434,6 +1445,7 @@ internal fun paymentRowOf(payment: PaymentResponse): PaymentRow {
         cardMode = cardResponse?.mode,
         saleNsu = (payment.nsu as? Option.Some)?.value?.takeIf { tef && it.isNotBlank() },
         saleTerminal = (cardResponse?.terminalId as? Option.Some)?.value?.takeIf { tef && it.isNotBlank() },
+        capture = (payment.cardPreAuthorizationId as? Option.Some)?.value != null,
     )
 }
 

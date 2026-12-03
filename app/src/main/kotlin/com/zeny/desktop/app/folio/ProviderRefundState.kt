@@ -33,7 +33,9 @@ import java.time.ZoneId
 import java.util.UUID
 
 private const val FOLIO_CLOSED = "FOLIO_CLOSED"
-private const val TEF_NOT_ENABLED = "PAYMENT_TEF_NOT_ENABLED"
+
+/** As recusas do pedido de uma venda TEF que mandam ao reembolso manual (o TEF desligado no servidor). */
+private val MANUAL_CODES = setOf("PAYMENT_TEF_NOT_ENABLED", "REFUND_REQUEST_NOT_INTEGRATED")
 private const val TEF_MODE = "TEF"
 private val CARD_MODES = setOf("SMART_POS", TEF_MODE)
 private const val REASON_MAX = 200
@@ -58,7 +60,8 @@ private const val REASON_MAX = 200
  * Venda TEF (E14): o pedido volta com `CLIENT_REPORT` e o prazo ([deadline]); o estorno corre já no terminal da
  * estação ([tef]), pelo NSU da venda lido no pagamento, e o reporte leva o NSU do estorno (o `TefSaleFlow`). Ele corre
  * no [scope] de quem abriu o diálogo: fechar antes da escolha no simulador o cancela; o reporte em voo segue. A recusa
- * `PAYMENT_TEF_NOT_ENABLED` oferece o reembolso manual ([offersManualRefund], que chama [onManualRefund]).
+ * `PAYMENT_TEF_NOT_ENABLED` (ou `REFUND_REQUEST_NOT_INTEGRATED`) oferece o reembolso manual ([offersManualRefund],
+ * que chama [onManualRefund]).
  */
 @Suppress("LongParameterList", "TooManyFunctions") // a porta, a conta, o pagamento, a aprovação e os avisos
 class ProviderRefundState(
@@ -89,7 +92,7 @@ class ProviderRefundState(
             openShift,
         ) { code ->
             if (code == FOLIO_CLOSED) onFolioClosed()
-            if (code == TEF_NOT_ENABLED && payment.cardMode == TEF_MODE) tefNotEnabled = onManualRefund != null
+            if (code in MANUAL_CODES && payment.cardMode == TEF_MODE) tefNotEnabled = onManualRefund != null
         }
 
     private var amountText by mutableStateOf(
@@ -323,7 +326,8 @@ class ProviderRefundState(
     private fun startTefRefund(response: RefundRequest) {
         if (response.status != RefundRequestStatuses.AWAITING_REFUND) return
         val desk = tef
-        val terminal = desk?.station?.terminalId
+        // O NSU só identifica a venda no terminal dela: o estorno vai só ao terminal da venda (ADR 0019, item 1).
+        val terminal = desk?.station?.terminalId?.takeIf { it.equals(payment.saleTerminal, ignoreCase = true) }
         val saleNsu = payment.saleNsu
         if (desk == null || terminal == null || saleNsu == null) {
             tefOutcome = TefSaleOutcome.Held(RefundRequestText.TEF_UNAVAILABLE, canRetry = false)
