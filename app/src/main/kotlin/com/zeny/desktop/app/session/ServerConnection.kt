@@ -215,6 +215,7 @@ import com.zeny.desktop.core.facade.ShiftUpdateInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
 import com.zeny.desktop.core.facade.TaskRequest
+import com.zeny.desktop.core.facade.TefCardAuthorizationInput
 import com.zeny.desktop.core.facade.TefReceiptInput
 import com.zeny.desktop.core.facade.TemplateCompliance
 import com.zeny.desktop.core.facade.TraceChange
@@ -1413,6 +1414,31 @@ class CoreConnection(
                 id: String,
                 intent: Intent,
             ): CardAuthorization = core.cardAuthorizations.release(folioId, id, intent)
+
+            override suspend fun requestTef(
+                folioId: String,
+                input: TefCardAuthorizationInput,
+                intent: Intent,
+            ): CardAuthorization = core.cardAuthorizations.requestTef(folioId, input, intent)
+
+            override suspend fun authorizationNsu(
+                folioId: String,
+                id: String,
+            ): String? = core.cardAuthorizations.authorizationNsu(folioId, id)
+
+            override suspend fun reportAuthorizationResult(
+                folioId: String,
+                id: String,
+                input: CardResultInput,
+                intent: Intent,
+            ): String = core.cardAuthorizations.reportAuthorizationResult(folioId, id, input, intent)
+
+            override suspend fun reportReleaseResult(
+                folioId: String,
+                id: String,
+                input: CardResultInput,
+                intent: Intent,
+            ): String = core.cardAuthorizations.reportReleaseResult(folioId, id, input, intent)
         }
 
     /** As cauções por cartão integradas da conta sobre `core.cardAuthorizations`. */

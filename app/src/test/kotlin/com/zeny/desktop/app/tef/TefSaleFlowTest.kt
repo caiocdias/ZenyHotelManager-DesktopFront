@@ -184,7 +184,7 @@ class TefSaleFlowTest {
             assertEquals(listOf("sell:venda-1"), terminal.calls)
             simulator.choose(true)
             runCurrent()
-            assertEquals(second, simulator.prompt)
+            assertEquals(TefPrompt(second.saleId, TefOperationKind.SALE, second.amount), simulator.prompt)
             simulator.choose(true)
 
             assertIs<TefSaleOutcome.Recorded>(a.await())

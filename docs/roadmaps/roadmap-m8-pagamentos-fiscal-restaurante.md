@@ -117,7 +117,7 @@ A recepção recebe e devolve pagamentos pelos meios integrados do servidor: car
 | D3 | Leitura do pré-requisito: a etapa mecânica "Aguardando o Windows" conta como concluída (regra 7), como nos marcos anteriores. Tomada pela opção recomendada; **revisável** | Se o usuário exigir `#concluida`, o M8 espera a validação no Windows da M0 E06 (e a E09 em diante, a da M0 E07) | todas |
 | H5 | O protocolo novo do `FAKE_PSP` (a pré-autorização com captura manual, `POST /v1/orders/{id}/capture`, o cancelamento e o estorno da order em `FakePspTerminalWire` do pin `28e69a9fb17e`) cabe no mock WireMock da E01, por stubs e cenários, com uma ação do operador por operação | A E09 cresce (extensão ou mock próprio) ou fica `#bloqueada` à espera do mock do servidor (PF-13) | E09 |
 | H6 | Não há evento de tempo real dos pedidos de caução integrada nem do acerto no pin, como na H4 | As telas releem a cada 5 s com o diálogo aberto ou com pedido pendente na conta | E10, E11, E13 |
-| H7 | O TEF ligado no servidor do `zeny-front` (`tef.enabled`, ligado na E01) vale também para a pré-autorização, a captura, a liberação e o estorno TEF, sem chave nova (o `application.yaml` do pin só ganhou `pre-authorization-validity` e o horizonte de aviso, com padrão) | A E11 e a E14 ligam outra chave no override do `zeny-front` e registram | E11, E14 |
+| H7 | **Confirmada na E11 (2026-12-03)** para a pré-autorização, a captura e a liberação TEF; o estorno fica com a E14. O TEF ligado no servidor do `zeny-front` (`tef.enabled`, ligado na E01) vale também para a pré-autorização, a captura, a liberação e o estorno TEF, sem chave nova (o `application.yaml` do pin só ganhou `pre-authorization-validity` e o horizonte de aviso, com padrão) | A E11 e a E14 ligam outra chave no override do `zeny-front` e registram | E11, E14 |
 | D4 | [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md): a porta TEF ganha as operações da caução e do estorno, o acerto só é chamado com caução integrada ou Pix integrado, e a caução do check-in é só por cartão até o `PF-12`. Tomado pelo arquiteto pela opção recomendada, sem o usuário (rodada automática). **Revisável** | Se o usuário mudar, as etapas E10 a E14 mudam antes de executar | E10 a E14 |
 
 ## Definição global de pronto
@@ -250,7 +250,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
 | E10 | Caução integrada no Smart POS, na conta | #concluida | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
-| E11 | Caução integrada no TEF, na conta | #pendente | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
+| E11 | Caução integrada no TEF, na conta | #concluida | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
 | E12 | Caução integrada por cartão no check-in e no walk-in | #pendente | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
 | E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #pendente | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
@@ -1079,7 +1079,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E11 — Caução integrada no TEF, na conta — #pendente
+## E11 — Caução integrada no TEF, na conta — #concluida
 
 **Objetivo:** na conta, a recepção pede a caução por cartão no terminal TEF da estação. O desktop cria o pedido no servidor, passa a pré-autorização pela porta TEF, reporta em `card-result` e confirma ou desfaz no terminal conforme a resposta. A captura e a liberação também passam pelo terminal: o desktop pede a captura no servidor, captura no terminal e reporta pelo pedido de recebimento; a liberação é feita no terminal e reportada em `release-result`. Até a escolha do fornecedor, a porta tem só o simulador ([ADR 0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md) e [ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 1).
 
@@ -1104,13 +1104,13 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Critérios de aceite:**
 
-- [ ] Ao vivo no `zeny-front`, com o simulador, uma caução TEF aprovada no simulador fica `AUTHORIZED` depois do reporte `RECORDED`, e o simulador recebe a confirmação.
-- [ ] Ao vivo, a captura parcial dela termina com o pagamento do capturado registrado e a caução `CAPTURED`, e a liberação de outra termina `RELEASED`.
-- [ ] Teste de cada tabela (pré-autorização, captura e liberação), caso a caso contra o texto do contrato do pin: confirmar, desfazer, repetir com a mesma chave, repetir com chave nova e escalar, e `outcome` ou `code` desconhecido sempre como "não confirmar".
-- [ ] Teste: uma liberação com `DISCREPANCY` nunca chama "desfazer" no terminal, e um `409 CARD_REPORT_CONFLICT` nunca desfaz em nenhuma das três operações.
-- [ ] Teste: o app fechado entre a aprovação no simulador e o reporte desfaz a operação pendente na abertura seguinte, salvo onde a tabela manda não desfazer.
-- [ ] Sem o TEF configurado na estação (como no hotel), nada muda na conta (teste). O pacote de produção continua sem ligar o simulador (`tests/test_prod_package_tef.sh`).
-- [ ] Nenhum dado do cartão (NSU, autorização, 4 últimos) vai para log, preferências ou `toString` (teste).
+- [x] Ao vivo no `zeny-front`, com o simulador, uma caução TEF aprovada no simulador fica `AUTHORIZED` depois do reporte `RECORDED`, e o simulador recebe a confirmação.
+- [x] Ao vivo, a captura parcial dela termina com o pagamento do capturado registrado e a caução `CAPTURED`, e a liberação de outra termina `RELEASED`.
+- [x] Teste de cada tabela (pré-autorização, captura e liberação), caso a caso contra o texto do contrato do pin: confirmar, desfazer, repetir com a mesma chave, repetir com chave nova e escalar, e `outcome` ou `code` desconhecido sempre como "não confirmar".
+- [x] Teste: uma liberação com `DISCREPANCY` nunca chama "desfazer" no terminal, e um `409 CARD_REPORT_CONFLICT` nunca desfaz em nenhuma das três operações.
+- [x] Teste: o app fechado entre a aprovação no simulador e o reporte desfaz a operação pendente na abertura seguinte, salvo onde a tabela manda não desfazer.
+- [x] Sem o TEF configurado na estação (como no hotel), nada muda na conta (teste). O pacote de produção continua sem ligar o simulador (`tests/test_prod_package_tef.sh`).
+- [x] Nenhum dado do cartão (NSU, autorização, 4 últimos) vai para log, preferências ou `toString` (teste).
 
 **Validação obrigatória:**
 
@@ -1134,12 +1134,42 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-03 (`claude --agent orquestrador`, lote automático). Revisão humana: não. Pré-voo: aditivo (código 11; a `main` do servidor em `473daeeac524`; pin `28e69a9fb17e` mantido).
+- **Plano:** `docs/superpowers/plans/2026-12-03-m8-pagamentos-fiscal-restaurante-e11.md`, 3 fatias. **Revisão de arquitetura** (obrigatória: primeira etapa que estende a porta TEF pelo ADR 0019): `revisor-arquitetura` (opus), rodada 0, **aprovado com notas**, 0 Críticos; os Importantes I1 a I6 e os Menores M1, M3 e M4 foram aplicados no plano antes da execução (a captura "a caminho" decidida pelo `card.chargeStatus`, a conferência do tipo nas repetições, a migração do diário em `Riscos:`, o teste da tabela da captura e o NSU só por leitura dedicada). `Riscos:` valor monetário, concorrência, dado pessoal ou segredo, autorização e migração de dados. Fatia crítica: a Task 2 (opus high).
+- **Commits** (`4de60f93..666b0a20` na branch `roadmap/m8-pagamentos-fiscal-restaurante`, MERGE_BASE `4de60f93`):
+  - Plano e tag (`2538aa69`, `cca50029`).
+  - **Task 1** (`cca50029..47827a9f`), `core`: `CardAuthorizationsFacade.requestTef` (`card: {mode: TEF}`, sem terminal nem `expiresInMinutes`), `authorizationNsu` (leitura dedicada; a `CardAuthorization`, o `page()` e o `get()` não levam o NSU), `reportAuthorizationResult` e `reportReleaseResult` (reaproveitam o `CardResultInput` da E03); a porta `CardAuthorizationSource`, o `ServerConnection` e o falso de teste.
+  - **Task 2** (`47827a9f..d1fe6aa4`, fatia crítica, opus high), pacote `app/.../tef/`: `TefOperationKind`, `TefOperation` e `TefPrompt`; a porta `TefTerminal` com `preAuthorize`, `capture` e `release` pelo NSU da pré-autorização; o simulador nas quatro operações; em `TefDecision.kt`, `TefAuthorizationDecision` e `TefReleaseDecision` ao lado da tabela da venda (que vale para a captura), escolhidas por `tefDecisionFor`; o `TefSaleFlow` com `runPreAuthorization`, `runCapture`, `runRelease` e `retryAuthorizationReport`, o mesmo `Mutex` e a recuperação das quatro operações; o diário com o tipo como último campo (o registro de 5 campos da E03 é lido como venda) e o campo `targetId`.
+  - **Task 3** (`d1fe6aa4..7fe774f6`): a ação "Caução TEF" (`request-card-authorization-tef`) na seção "Cauções integradas", Capturar e Liberar nas linhas TEF com o TEF disponível na estação, a captura "a caminho" decidida pelo `card.chargeStatus` do pedido de recebimento (`FAILED`/`EXPIRED` devolvem os botões, `PENDING` dá o texto) e a `LiveCardAuthorizationTefCheck` (`ZENY_LIVE_CARD_AUTH_TEF=1`).
+  - **Testador de etapa** (`0b2a1579`, opus high): `TefCautionAttackTest` e `FolioTefAuthorizationAttackTest`, 19 testes verdes, 0 defeitos.
+  - **Correção da revisão final** (`693b1494`, desenvolvedor; `666b0a20`, o testador ajustou o próprio teste ao M2, de acordo).
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, **0 Críticos, 0 Importantes**, 5 Menores. As tabelas da pré-autorização e da liberação batem linha a linha com o contrato; `CARD_REPORT_CONFLICT` nunca desfaz, e a liberação nunca desfaz `DISCREPANCY` nem `404`. Corrigidos e conferidos no diff (sem Crítico, sem re-revisão): M1 (o "Repetir o reporte" que termina em `RECORDED` relê a seção e a conta), M2 (a falha da leitura do NSU mostra o texto do catálogo; NSU em branco mantém o texto antigo), M3 (a liberação relê a caução e só aciona o terminal se ela ainda aceita liberação; senão "A caução mudou de situação; confira a seção."), M4 (asserção do `TefPrompt` inteiro). M5 vai às decisões abaixo. Scanner: `osv-scanner scan source -L` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou. Integridade (`--base 4de60f93`, também depois da correção): exit 1, 2 `SEM_SOUL` (os commits de documento do orquestrador `2538aa69` e `cca50029`: a linha `Soul: orquestrador` ficou separada do `Co-Authored-By` por uma linha em branco) e 4 `ASSERCAO_REMOVIDA` (o `prompt` do simulador trocou de `TefSale` para `TefPrompt`), todos julgados justificados pela revisora.
+- **Critérios verificados:**
+  - [x] Caução TEF aprovada no simulador fica `AUTHORIZED` depois do `RECORDED`, e o simulador recebe a confirmação; a captura parcial registra o pagamento do capturado e deixa a caução `CAPTURED`; a liberação de outra a deixa `RELEASED`: `LiveCardAuthorizationTefCheck` contra o `zeny-front` (servidor `28e69a9fb17e`), em `7fe774f6` pelo desenvolvedor e em `666b0a20` pelo orquestrador (1 teste, 0 pulados, 0 falhas). **H7 confirmada:** o TEF ligado na E01 vale para a caução, sem chave nova.
+  - [x] Teste de cada tabela caso a caso: `TefAuthorizationDecisionTest`, `TefReleaseDecisionTest`, `TefCaptureDecisionTest`, `TefDecisionTest` (E03) e `TefCautionAttackTest`.
+  - [x] `DISCREPANCY` na liberação nunca chama "desfazer", e `409 CARD_REPORT_CONFLICT` nunca desfaz nas três operações: testes do flow e `TefCautionAttackTest`.
+  - [x] Operação interrompida desfeita na abertura seguinte, salvo `RECORDED` (confirma) e `ESCALATED` (para conferência), nas três operações; o registro de 5 campos é lido como venda: testes do flow e do diário.
+  - [x] Sem o TEF na estação, a conta fica como na E10 (nem "Caução TEF" nem botões nas linhas TEF): `FolioTefAuthorizationScreenTest`; `tests/test_prod_package_tef.sh` verde no gate.
+  - [x] Nenhum dado do cartão (NSU da pré-autorização, NSU, autorização, 4 últimos) em log, preferências ou `toString`: `FolioTefAuthorizationLeakTest` e os testes de vazamento da Task 2.
+  - Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `7fe774f6` e em `666b0a20` (BUILD SUCCESSFUL; 104 arquivos, 0 falhas; o único pulado é o de `tests/test_gen_env_ataque.sh`, anterior à etapa); lint dentro do `build`.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Ação separada "Caução TEF"** na seção da conta, ao lado da "Caução no terminal" (Smart POS), como o "Cartão TEF" da E03. Alternativa: uma ação só com a escolha do terminal no diálogo.
+  2. **Operação interrompida sem resposta é desfeita na abertura seguinte, nas três operações** (decisão 1 da E03 estendida): se o servidor gravou e a resposta se perdeu, uma pré-autorização fica `AUTHORIZED` sem bloqueio no cartão, uma captura fica paga sem cobrança e uma liberação fica `RELEASED` com o cartão ainda bloqueado até a validade; a conciliação mostra a diferença. Alternativa: depois do login, consultar o pedido no servidor antes de desfazer.
+  3. **Liberação com `DISCREPANCY` ou `404 CARD_AUTHORIZATION_REQUEST_NOT_FOUND`** fica pendente no terminal, sem confirmar nem desfazer ("nada a desfazer, escale"); TEFs reais costumam desfazer sozinhos o que não foi confirmado, e isso precisa ser revisto com o fornecedor (ADR 0017, "Consequências"). As recusas de formato ("refaça a liberação") desfazem a liberação pendente e pedem ao operador que libere de novo.
+  4. **`404` da pré-autorização:** só `CARD_AUTHORIZATION_REQUEST_NOT_FOUND` desfaz; outro `404` escala (o texto do endpoint cita o código; a venda da E03 desfaz em qualquer `404`).
+  5. **`expiresInMinutes` não é enviado no pedido TEF** (a janela é a do servidor), como nas E02, E03 e E10: exceção à letra do ADR 0014, que pede os campos com padrão sempre explícitos.
+  6. **Linha TEF sem TEF na estação** mostra uma nota de que a captura e a liberação são feitas no terminal TEF de uma estação configurada. No hotel não há linha TEF (TEF desligado no servidor), então a conta dele não muda.
+  7. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela, e o pin desta leva (`28e69a9fb17e`) não está na tag do servidor.
+- **Dívida:**
+  - O1 (testador): um registro do diário com tipo desconhecido (por exemplo, de uma versão futura com o estorno da E14, lido depois de voltar a esta versão) é descartado em silêncio, sem desfazer nem avisar. Arquivo: `app/src/main/kotlin/com/zeny/desktop/app/tef/TefJournal.kt`.
+  - O2 (testador): as repetições com a mesma chave e com chave nova dividem um só limite de 3 tentativas, herdado da E03 (`TefSaleFlow.kt`).
+  - A seção lê o pedido de recebimento de cada linha TEF com captura pedida em cada releitura (1 `GET` por linha), até `FAILED`, `EXPIRED` ou valor desconhecido (`CardAuthorizationTefState.kt`).
+  - Os commits `2538aa69` e `cca50029` (plano e roadmap) não trazem o trailer `Soul:` legível pelo git; não foram reescritos para não mudar os SHAs das fatias.
+- **Notas para a próxima etapa:**
+  - E12 (caução no check-in): a opção "Caução no terminal" do check-in pode usar `TefSaleFlow.runPreAuthorization` com o id da caução devolvido pelo check-in; `TefStation.available` decide o TEF.
+  - E14 (estorno): acrescente `REFUND` a `TefOperationKind`, uma tabela própria em `TefDecision.kt` (o `404` do estorno desfaz, ao contrário da liberação) e confira a dívida O1.
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; export ZENY_LIVE_ADMIN_PASSWORD="$(grep ^ZENY_ADMIN_PASSWORD= <checkout principal>/.server/zeny-front.env | cut -d= -f2-)"; ZENY_LIVE_CARD_AUTH_TEF=1 timeout 1200 ./gradlew :app:test --tests '*LiveCardAuthorizationTefCheck*' --rerun)`, ~1 min. Cada execução deixa 2 cauções TEF e 1 pagamento na demo: recrie o `zeny-front` antes de um roteiro.
+  - `.server/seed-secrets.env` e `.server/live-secrets.env` continuam desalinhados com a senha do administrador (nota da E08).
 
 ---
 

@@ -27,7 +27,7 @@ class TefDesk(
 ) : AutoCloseable {
     private val recovering = AtomicBoolean(false)
 
-    /** As vendas interrompidas achadas na abertura que a tela ainda não deu por vistas. */
+    /** As operações interrompidas achadas na abertura que a tela ainda não deu por vistas. */
     var notices by mutableStateOf<List<TefInterruptedSale>>(emptyList())
         private set
 
@@ -48,7 +48,7 @@ class TefDesk(
         }
     }
 
-    /** "Conferido" (venda para conferência: sai do diário) ou "Entendi" (venda desfeita: só some da tela). */
+    /** "Conferido" (operação para conferência: sai do diário) ou "Entendi" (operação desfeita: só some da tela). */
     fun dismiss(sale: TefInterruptedSale) {
         if (!sale.undone) flow.acknowledge(sale.saleId)
         notices = notices - sale
@@ -62,12 +62,22 @@ class TefDesk(
 /** O TEF da estação para as telas; nulo sem o simulador (a conta fica como antes). */
 val LocalTefDesk = staticCompositionLocalOf<TefDesk?> { null }
 
-/** O texto do aviso de uma venda interrompida; o valor e o terminal são da venda, nunca do cartão. */
+/**
+ * O texto do aviso de uma operação interrompida, com a operação ("venda no cartão", "caução (pré-autorização)",
+ * "captura da caução" ou "liberação da caução"); o valor e o terminal são da operação, nunca do cartão.
+ */
 fun TefInterruptedSale.noticeText(): String {
     val value = MoneyInput.format(amount)
-    val head = "Uma venda no cartão de $value no terminal $terminalId"
+    val (name, again) =
+        when (kind) {
+            TefOperationKind.SALE -> "Uma venda no cartão" to "cobrar de novo"
+            TefOperationKind.PRE_AUTHORIZATION -> "Uma caução (pré-autorização)" to "pedir a caução de novo"
+            TefOperationKind.CAPTURE -> "Uma captura da caução" to "capturar de novo"
+            TefOperationKind.RELEASE -> "Uma liberação da caução" to "liberar de novo"
+        }
+    val head = "$name de $value no terminal $terminalId"
     return if (undone) {
-        "$head ficou sem resposta do servidor e foi desfeita no terminal. Confira a conta antes de cobrar de novo."
+        "$head ficou sem resposta do servidor e foi desfeita no terminal. Confira a conta antes de $again."
     } else {
         "$head ficou para conferência e não foi desfeita. Confira a conta com o gerente."
     }

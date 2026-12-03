@@ -3,7 +3,9 @@ package com.zeny.desktop.app.folio
 import com.zeny.desktop.core.facade.CardAuthorization
 import com.zeny.desktop.core.facade.CardAuthorizationInput
 import com.zeny.desktop.core.facade.CardAuthorizationPage
+import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.ReceiptRequest
+import com.zeny.desktop.core.facade.TefCardAuthorizationInput
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 
@@ -42,4 +44,32 @@ interface CardAuthorizationSource {
         id: String,
         intent: Intent,
     ): CardAuthorization
+
+    suspend fun requestTef(
+        folioId: String,
+        input: TefCardAuthorizationInput,
+        intent: Intent,
+    ): CardAuthorization
+
+    /** O NSU da pré-autorização (leitura dedicada); dado do cartão, só em memória. */
+    suspend fun authorizationNsu(
+        folioId: String,
+        id: String,
+    ): String?
+
+    /** Reporta o resultado da pré-autorização; devolve o `outcome` como veio. */
+    suspend fun reportAuthorizationResult(
+        folioId: String,
+        id: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String
+
+    /** Reporta o resultado da liberação; devolve o `outcome` como veio. */
+    suspend fun reportReleaseResult(
+        folioId: String,
+        id: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String
 }

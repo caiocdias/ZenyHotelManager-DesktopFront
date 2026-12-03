@@ -264,18 +264,7 @@ class ReceiptRequestsFacade internal constructor(
         val folio = idOf(folioId, "conta")
         val request = idOf(receiptRequestId, "pedido")
         if (!input.isValid()) throw LocalValidationException("resultado de cartão inválido")
-        val body =
-            CardResultRequest(
-                acquirer = input.acquirer.toOption(),
-                amount = input.amount.toApi(),
-                approved = input.approved,
-                authorizationCode = input.authorizationCode.toOption(),
-                brand = input.brand.toOption(),
-                declineCode = input.declineCode.toOption(),
-                last4 = input.last4.toOption(),
-                nsu = input.nsu.toOption(),
-                terminalId = input.terminalId,
-            )
+        val body = input.toRequest()
         return executor
             .execute(intent) {
                 billing.reportCardResult(folio, request, it.requireIdempotencyKey(), body, it.headers)
@@ -333,7 +322,20 @@ class ReceiptRequestsFacade internal constructor(
 
 private fun String?.toOption(): Option<String?> = if (this == null) Option.Undefined else Option.Some(this)
 
-private fun CardResultInput.isValid(): Boolean =
+internal fun CardResultInput.toRequest() =
+    CardResultRequest(
+        acquirer = acquirer.toOption(),
+        amount = amount.toApi(),
+        approved = approved,
+        authorizationCode = authorizationCode.toOption(),
+        brand = brand.toOption(),
+        declineCode = declineCode.toOption(),
+        last4 = last4.toOption(),
+        nsu = nsu.toOption(),
+        terminalId = terminalId,
+    )
+
+internal fun CardResultInput.isValid(): Boolean =
     RESULT_TERMINAL_PATTERN.matches(terminalId) &&
         TefReceiptInput(amount, CardMethod.CREDIT).problems().isEmpty() &&
         (nsu == null || isCode(nsu)) &&

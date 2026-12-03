@@ -25,6 +25,7 @@ internal class CardAuthorizationRowActions(
     val canRelease: (CardAuthorization) -> Boolean,
     val onCapture: (String) -> Unit,
     val onRelease: (String) -> Unit,
+    val hint: (CardAuthorization) -> String? = { null },
 ) {
     companion object {
         /** Sem ação nenhuma na linha. */
@@ -36,13 +37,15 @@ internal class CardAuthorizationRowActions(
  * A seção "Cauções integradas" do painel da conta: só aparece com caução na lista ou com a ação de pedir disponível.
  * Cada linha mostra modo, situação, valor, capturado, liberado, validade, bandeira e 4 últimos, terminal e o que
  * fazer (no Smart POS, o envio ao terminal, a conciliação e a liberação). Nunca NSU nem código de autorização.
- * [onRequest] é o "Caução no terminal"; sem ele (ação indisponível), o botão não aparece. "Capturar" e "Liberar"
+ * [onRequest] é o "Caução no terminal" e [onRequestTef] o "Caução TEF"; sem eles (ação indisponível), o botão não
+ * aparece. "Capturar" e "Liberar"
  * aparecem na linha onde [rowActions] diz que valem, e chamam os avisos dele com o id da caução.
  */
 @Composable
 internal fun CardAuthorizationSection(
     state: CardAuthorizationsState,
     onRequest: (() -> Unit)?,
+    onRequestTef: (() -> Unit)? = null,
     rowActions: CardAuthorizationRowActions = CardAuthorizationRowActions.NONE,
 ) {
     if (!state.visible) return
@@ -54,6 +57,11 @@ internal fun CardAuthorizationSection(
     onRequest?.let {
         OutlinedButton(onClick = it, modifier = Modifier.testTag("request-card-authorization")) {
             Text(CardAuthorizationText.REQUEST)
+        }
+    }
+    onRequestTef?.let {
+        OutlinedButton(onClick = it, modifier = Modifier.testTag("request-card-authorization-tef")) {
+            Text(CardAuthorizationText.REQUEST_TEF)
         }
     }
     state.error?.let {
@@ -71,6 +79,7 @@ internal fun CardAuthorizationSection(
                 index,
                 item,
                 state.validUntil(item),
+                state.guidance(item) + listOfNotNull(rowActions.hint(item)),
                 onCapture = { rowActions.onCapture(item.id) }.takeIf { rowActions.canCapture(item) },
                 onRelease = { rowActions.onRelease(item.id) }.takeIf { rowActions.canRelease(item) },
             )
@@ -78,11 +87,13 @@ internal fun CardAuthorizationSection(
     }
 }
 
+@Suppress("LongParameterList") // a linha e o que a tela mostra dela, mais as duas ações
 @Composable
 private fun CardAuthorizationLine(
     index: Int,
     item: CardAuthorization,
     validUntil: String,
+    guidance: List<String>,
     onCapture: (() -> Unit)?,
     onRelease: (() -> Unit)?,
 ) {
@@ -100,7 +111,7 @@ private fun CardAuthorizationLine(
             Text("Cartão: ${cardOf(item)}")
             Text("Terminal: ${item.terminal?.takeIf { it.isNotBlank() } ?: DASH}")
         }
-        CardAuthorizationText.guidance(item).forEach { Text(it) }
+        guidance.forEach { Text(it) }
         if (onCapture != null || onRelease != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 onCapture?.let {

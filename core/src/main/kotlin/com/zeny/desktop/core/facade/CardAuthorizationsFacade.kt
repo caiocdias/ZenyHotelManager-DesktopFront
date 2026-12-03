@@ -63,6 +63,15 @@ fun CardAuthorizationInput.problems(): Set<CardReceiptProblem> =
         if (!TERMINAL_PATTERN.matches(terminal)) add(CardReceiptProblem.TERMINAL)
     }
 
+/** O pedido da caução no terminal TEF da estação: só o valor; sem terminal (é o do reporte). */
+data class TefCardAuthorizationInput(
+    val amount: Money,
+)
+
+/** Valor de 0,01 a 1.000.000,00: a regra da fachada, para a tela avisar antes. */
+fun TefCardAuthorizationInput.problems(): Set<CardReceiptProblem> =
+    buildSet { if (amount.amount < MIN_AMOUNT || amount.amount > MAX_AMOUNT) add(CardReceiptProblem.AMOUNT) }
+
 private const val PAGE_SIZE = 200
 
 /**
@@ -118,6 +127,94 @@ class CardAuthorizationsFacade internal constructor(
             .execute(intent) { billing.requestCardAuthorization(folio, it.requireIdempotencyKey(), body, it.headers) }
             .value
             .toDomain()
+    }
+
+    /** O pedido da caução no terminal TEF da estação (`card.mode` `TEF`, sem `terminal` nem validade). */
+    suspend fun requestTef(
+        folioId: String,
+        input: TefCardAuthorizationInput,
+        intent: Intent,
+    ): CardAuthorization {
+        val folio = idOf(folioId, "conta")
+        val problems = input.problems()
+        if (problems.isNotEmpty()) throw LocalValidationException("pedido de caução inválido: $problems")
+        val body =
+            RequestCardAuthorizationRequest(
+                amount = input.amount.toApi(),
+                card = CardRequest(mode = CardRequest.Mode.TEF),
+            )
+        return executor
+            .execute(intent) { billing.requestCardAuthorization(folio, it.requireIdempotencyKey(), body, it.headers) }
+            .value
+            .toDomain()
+    }
+
+    /**
+     * O NSU da pré-autorização, lido só aqui (nunca no `page()` nem no `get()`); nulo se o servidor não o traz.
+     * É dado do cartão (ADR 0017): quem o recebe só o guarda em memória, até a chamada ao terminal.
+     */
+    suspend fun authorizationNsu(
+        folioId: String,
+        id: String,
+    ): String? {
+        val folio = idOf(folioId, "conta")
+        val authorization = idOf(id, "caução")
+        return executor
+            .execute { billing.getCardAuthorizationRequest(folio, authorization, it.headers) }
+            .value
+            .nsu
+            .value()
+    }
+
+    /**
+     * Reporta o resultado da pré-autorização no terminal TEF e devolve o `outcome` como veio (desconhecido passa).
+     * As falhas são o `ApiError` do executor, sem reclassificar.
+     */
+    suspend fun reportAuthorizationResult(
+        folioId: String,
+        id: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        val folio = idOf(folioId, "conta")
+        val authorization = idOf(id, "caução")
+        if (!input.isValid()) throw LocalValidationException("resultado de cartão inválido")
+        val body = input.toRequest()
+        return executor
+            .execute(intent) {
+                billing.reportCardAuthorizationResult(
+                    folio,
+                    authorization,
+                    it.requireIdempotencyKey(),
+                    body,
+                    it.headers,
+                )
+            }.value
+            .outcome
+    }
+
+    /** Reporta o resultado da liberação no terminal TEF; o `outcome` e as falhas como no reporte da pré-autorização. */
+    suspend fun reportReleaseResult(
+        folioId: String,
+        id: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        val folio = idOf(folioId, "conta")
+        val authorization = idOf(id, "caução")
+        if (!input.isValid()) throw LocalValidationException("resultado de cartão inválido")
+        val body = input.toRequest()
+        return executor
+            .execute(intent) {
+                billing.reportCardAuthorizationRelease(
+                    folio,
+                    authorization,
+                    it.requireIdempotencyKey(),
+                    body,
+                    it.headers,
+                )
+            }.value
+            .outcome
     }
 
     /**

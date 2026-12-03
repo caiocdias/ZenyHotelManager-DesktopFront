@@ -31,6 +31,7 @@ private const val CREATE = "billing.postings.create"
 private const val REVERSE = "billing.postings.reverse"
 private const val RECEIVE = "billing.payments.receive"
 private const val AUTHORIZED = "AUTHORIZED"
+private const val TEF_MODE = "TEF"
 private const val SMART_POS = "SMART_POS"
 private const val MAX_RECEIPT_PAGES = 100
 private const val PIX = "PIX"
@@ -301,6 +302,18 @@ class FolioState(
     var cardAuthorizationRelease by mutableStateOf<CardAuthorizationReleaseState?>(null)
         private set
 
+    /** O diálogo "Caução TEF" aberto. */
+    var tefAuthorizationRequest by mutableStateOf<CardAuthorizationTefRequestState?>(null)
+        private set
+
+    /** O diálogo "Capturar" de uma caução TEF aberto. */
+    var tefAuthorizationCapture by mutableStateOf<CardAuthorizationTefCaptureState?>(null)
+        private set
+
+    /** A confirmação "Liberar" de uma caução TEF aberta. */
+    var tefAuthorizationRelease by mutableStateOf<CardAuthorizationTefReleaseState?>(null)
+        private set
+
     /** O diálogo "Cartão TEF" aberto. */
     var tef by mutableStateOf<TefRequestState?>(null)
         private set
@@ -369,7 +382,8 @@ class FolioState(
                 ownScope,
                 folioId,
                 { payments?.let { hotelZone(it) } },
-                { canRequestCardAuthorization },
+                { canRequestCardAuthorization || canRequestTefAuthorization },
+                wiring.receipts,
             )
         }
 
@@ -415,7 +429,9 @@ class FolioState(
             posting != null || reversal != null || payment != null || refund != null || providerRefund != null ||
                 account != null ||
                 reopen != null || routing != null || pix != null || card != null || tef != null ||
-                cardAuthorizationRequest != null || cardAuthorizationCapture != null || cardAuthorizationRelease != null
+                cardAuthorizationRequest != null || cardAuthorizationCapture != null ||
+                cardAuthorizationRelease != null || tefAuthorizationRequest != null ||
+                tefAuthorizationCapture != null || tefAuthorizationRelease != null
 
     private val dialogOpen: Boolean
         get() = ownDialogOpen || preAuthorizations?.dialogOpen == true || corrections?.dialogOpen == true
@@ -451,10 +467,31 @@ class FolioState(
     fun canReleaseCardAuthorization(item: CardAuthorization): Boolean =
         !closed && RECEIVE in wiring.permissions && wiring.cardAuthorizations != null && actionable(item)
 
-    /** Só a caução Smart POS `AUTHORIZED` sem liberação nem captura a caminho se captura ou se libera (TEF é a E11). */
+    /**
+     * A caução `AUTHORIZED` sem liberação nem captura a caminho se captura ou se libera: a Smart POS sempre; a TEF só
+     * com o TEF na estação, e com a captura pedida só se o pedido dela falhou ou venceu (o id nunca é limpo).
+     */
     private fun actionable(item: CardAuthorization): Boolean =
-        item.status == AUTHORIZED && item.mode == SMART_POS && item.releaseStatus == null &&
-            item.captureReceiptRequestId == null
+        item.status == AUTHORIZED && item.releaseStatus == null &&
+            when (item.mode) {
+                SMART_POS -> item.captureReceiptRequestId == null
+                TEF_MODE -> tefAvailable && (item.captureReceiptRequestId == null || tefCaptureFailed(item))
+                else -> false
+            }
+
+    private val tefAvailable: Boolean get() = wiring.tef?.station?.available == true
+
+    private fun tefCaptureFailed(item: CardAuthorization): Boolean =
+        cardAuthorizations?.charge(item) in setOf("FAILED", "EXPIRED")
+
+    /** O aviso da linha TEF `AUTHORIZED` numa estação sem o TEF: onde se captura e se libera. */
+    fun cardAuthorizationHint(item: CardAuthorization): String? =
+        CardAuthorizationText.TEF_ROW_NOTE.takeIf {
+            item.mode == TEF_MODE && item.status == AUTHORIZED && item.releaseStatus == null && !tefAvailable
+        }
+
+    /** "Caução TEF": como "Cartão TEF", com a porta das cauções. */
+    val canRequestTefAuthorization: Boolean get() = canRequestTef && wiring.cardAuthorizations != null
 
     /** "Cartão TEF": como "Pedir Pix", e só com o simulador ligado e o terminal da estação configurado. */
     val canRequestTef: Boolean get() = canRequestPix && wiring.tef?.station?.available == true
@@ -793,6 +830,18 @@ class FolioState(
         if (authorizations == null || receipts == null || item == null) return
         if (!canCaptureCardAuthorization(item) || dialogOpen) return
         notice = null
+        if (item.mode == TEF_MODE) {
+            openTefCapture(authorizations, receipts, item)
+        } else {
+            openSmartPosCapture(authorizations, receipts, item)
+        }
+    }
+
+    private fun openSmartPosCapture(
+        authorizations: CardAuthorizationSource,
+        receipts: ReceiptRequestSource,
+        item: CardAuthorization,
+    ) {
         val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishCardAuthorizationCapture, open) } }
         cardAuthorizationCapture =
             CardAuthorizationCaptureState(
@@ -802,9 +851,9 @@ class FolioState(
                 folioId,
                 item,
                 shortcut,
-                { cardAuthorizations.reread() },
+                { cardAuthorizations?.reread() },
                 ::rereadAfterWrite,
-                { cardAuthorizations.reread() },
+                { cardAuthorizations?.reread() },
                 ::rereadAfterWrite,
             )
     }
@@ -825,6 +874,17 @@ class FolioState(
         if (authorizations == null || item == null || dialogOpen) return
         if (!canReleaseCardAuthorization(item)) return
         notice = null
+        if (item.mode == TEF_MODE) {
+            openTefRelease(authorizations, item)
+        } else {
+            openSmartPosRelease(authorizations, item)
+        }
+    }
+
+    private fun openSmartPosRelease(
+        authorizations: CardAuthorizationSource,
+        item: CardAuthorization,
+    ) {
         cardAuthorizationRelease =
             CardAuthorizationReleaseState(
                 authorizations,
@@ -832,7 +892,7 @@ class FolioState(
                 folioId,
                 item,
                 ::cardAuthorizationReleased,
-                { cardAuthorizations.reread() },
+                { cardAuthorizations?.reread() },
             )
     }
 
@@ -850,6 +910,108 @@ class FolioState(
         cardAuthorizationRelease?.close()
         cardAuthorizationRelease = null
         cardAuthorizations?.replace(item)
+    }
+
+    /** Abre "Caução TEF"; com outro diálogo aberto ou sem a ação disponível, nada. */
+    fun startTefAuthorization() {
+        val authorizations = wiring.cardAuthorizations
+        val desk = wiring.tef
+        if (!canRequestTefAuthorization || dialogOpen) return
+        if (authorizations == null || desk == null) return
+        notice = null
+        tefAuthorizationRequest =
+            CardAuthorizationTefRequestState(
+                authorizations,
+                ownScope,
+                folioId,
+                desk,
+                { cardAuthorizations?.reread() },
+                ::rereadAfterWrite,
+                { notice = it },
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Caução TEF": a seção das cauções é relida. */
+    fun finishTefAuthorizationRequest() {
+        val form = tefAuthorizationRequest ?: return
+        if (form.busy) return
+        form.close()
+        tefAuthorizationRequest = null
+        cardAuthorizations?.reread()
+    }
+
+    private fun openTefCapture(
+        authorizations: CardAuthorizationSource,
+        receipts: ReceiptRequestSource,
+        item: CardAuthorization,
+    ) {
+        val desk = wiring.tef ?: return
+        val shortcut = wiring.openShift?.let { open -> { closeThenOpenShift(::finishTefAuthorizationCapture, open) } }
+        tefAuthorizationCapture =
+            CardAuthorizationTefCaptureState(
+                authorizations,
+                receipts,
+                ownScope,
+                folioId,
+                item,
+                desk,
+                shortcut,
+                ::rereadFolio,
+                ::rereadAfterWrite,
+                { notice = it },
+            )
+    }
+
+    /** "Voltar" ou "Fechar" de "Capturar" TEF (e o atalho do turno): a conta e a seção são relidas. */
+    fun finishTefAuthorizationCapture() {
+        val form = tefAuthorizationCapture ?: return
+        if (form.busy) return
+        form.close()
+        tefAuthorizationCapture = null
+        rereadFolio()
+    }
+
+    private fun openTefRelease(
+        authorizations: CardAuthorizationSource,
+        item: CardAuthorization,
+    ) {
+        val desk = wiring.tef ?: return
+        tefAuthorizationRelease =
+            CardAuthorizationTefReleaseState(
+                authorizations,
+                ownScope,
+                folioId,
+                item,
+                desk,
+                ::stillReleasable,
+                { cardAuthorizations?.reread() },
+                { notice = it },
+            )
+    }
+
+    /** A caução lida agora no servidor ainda aceita liberação: a regra [actionable], com o pedido de captura lido. */
+    private suspend fun stillReleasable(item: CardAuthorization): Boolean {
+        val captureId = item.captureReceiptRequestId
+        val charge =
+            if (captureId == null) {
+                null
+            } else {
+                wiring.receipts
+                    ?.get(folioId, captureId)
+                    ?.card
+                    ?.chargeStatus
+            }
+        return item.status == AUTHORIZED && item.releaseStatus == null &&
+            (captureId == null || charge in setOf("FAILED", "EXPIRED"))
+    }
+
+    /** "Voltar" ou "Fechar" da confirmação "Liberar" TEF: a seção é relida. */
+    fun finishTefAuthorizationRelease() {
+        val form = tefAuthorizationRelease ?: return
+        if (form.busy) return
+        form.close()
+        tefAuthorizationRelease = null
+        cardAuthorizations?.reread()
     }
 
     /** Abre "Cartão TEF"; com outro diálogo aberto, nada. */
@@ -1017,6 +1179,9 @@ class FolioState(
         cardAuthorizationRequest?.close()
         cardAuthorizationCapture?.close()
         cardAuthorizationRelease?.close()
+        tefAuthorizationRequest?.close()
+        tefAuthorizationCapture?.close()
+        tefAuthorizationRelease?.close()
         tef?.close()
         preAuthorizations?.close()
         receiptRequests?.close()

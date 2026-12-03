@@ -154,6 +154,24 @@ class TefRecoveryTest {
         assertTrue(PreferencesTefJournal(base.node("tef/journal")).all().isEmpty())
     }
 
+    @Test
+    fun theJournalKeepsTheKindAsTheLastFieldAndReadsTheE03FormatAsASale() {
+        val node = base.node("tef/journal")
+        journal.put(entry("op-1", TefPhase.REPORTING).copy(kind = TefOperationKind.RELEASE))
+        val head = "$FOLIO_ID|$RECEIPT_REQUEST_ID|10.00|$TERMINAL_ID"
+        assertEquals("$head|REPORTING|RELEASE", node.get("op-1", null))
+        node.put("venda-e03", "$head|RECORDED")
+        node.put("tipo-novo", "$head|REPORTING|REFUND")
+        node.put("sete-campos", "$head|REPORTING|SALE|x")
+
+        val read = PreferencesTefJournal(node).all().associateBy { it.saleId }
+
+        assertEquals(setOf("op-1", "venda-e03"), read.keys)
+        assertEquals(TefOperationKind.RELEASE, read.getValue("op-1").kind)
+        assertEquals(TefOperationKind.SALE, read.getValue("venda-e03").kind)
+        assertEquals(TefPhase.RECORDED, read.getValue("venda-e03").phase)
+    }
+
     private fun entry(
         saleId: String,
         phase: TefPhase,

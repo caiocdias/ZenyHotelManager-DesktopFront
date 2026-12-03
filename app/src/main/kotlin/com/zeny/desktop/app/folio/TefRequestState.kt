@@ -62,7 +62,7 @@ class TefRequestState(
     private var closed = false
     private var recordedReported = false
     private var chosen = false
-    private var saleId: String? = null
+    private var sale: TefSale? = null
     private var amountText by mutableStateOf("")
     private var depositValue by mutableStateOf(false)
     private var methodValue by mutableStateOf(CardMethod.CREDIT)
@@ -114,7 +114,11 @@ class TefRequestState(
         set(value) = edit(null) { depositValue = value }
 
     /** A venda à espera de "Aprovar" ou "Recusar" no simulador; `null` fora desse momento. */
-    val prompt: TefSale? get() = desk.simulator.prompt?.takeIf { requested && it.saleId == saleId }
+    val prompt: TefSale?
+        get() {
+            val waiting = desk.simulator.prompt?.operationId
+            return sale?.takeIf { requested && it.saleId == waiting }
+        }
 
     /**
      * O que o diálogo mostra enquanto a venda corre sem o simulador na tela: "Aguardando o terminal…" antes da escolha
@@ -173,7 +177,7 @@ class TefRequestState(
 
     /** "Repetir o reporte": o flow repete o reporte da venda retida, com chave nova. */
     fun retryReport() {
-        val id = saleId
+        val id = sale?.saleId
         if (!canRetry || id == null) return
         running = true
         scope.launch { finish { desk.flow.retryReport(source, id) } }
@@ -184,7 +188,7 @@ class TefRequestState(
      * reporte em voo segue (e confirma).
      */
     fun close() {
-        val id = saleId
+        val id = sale?.saleId
         if (id != null && running && !chosen) desk.simulator.cancel(id)
         closed = true
         current = null
@@ -231,12 +235,11 @@ class TefRequestState(
         errors = emptyMap()
         current = response
         onListChanged()
-        val id = UUID.randomUUID().toString()
-        saleId = id
+        val started = TefSale(UUID.randomUUID().toString(), input.amount, input.method, terminal)
+        sale = started
         running = true
-        val sale = TefSale(id, input.amount, input.method, terminal)
         // No escopo de quem abriu o diálogo: fechá-lo não cancela a venda em curso (o flow roda no dele).
-        scope.launch { finish { desk.flow.run(source, folioId, response.id, sale) } }
+        scope.launch { finish { desk.flow.run(source, folioId, response.id, started) } }
     }
 
     /** Espera o fim da venda e o mostra; um `RECORDED` relê a conta uma vez, mesmo com o diálogo já fechado. */
