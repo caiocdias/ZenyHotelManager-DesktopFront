@@ -97,6 +97,8 @@ object PaymentProvidersText {
                 "CREATE_PIX_CHARGE" to "Cobrança Pix",
                 "REFUND" to "Devolução",
                 "START_TERMINAL_OPERATION" to "Operação no terminal",
+                "CANCEL_TERMINAL_OPERATION" to "Cancelamento no terminal",
+                "CAPTURE_TERMINAL_AUTHORIZATION" to "Captura da pré-autorização",
             ),
         )
 

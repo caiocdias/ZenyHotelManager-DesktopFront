@@ -21,6 +21,10 @@ class PaymentProvidersTextTest {
     fun requestStatusesAndOperationsHavePortugueseLabels() {
         assertEquals("Encerrado", PaymentProvidersText.status("DISMISSED"))
         assertEquals("Cobrança Pix", PaymentProvidersText.operation("CREATE_PIX_CHARGE"))
+        assertEquals("Devolução", PaymentProvidersText.operation("REFUND"))
+        assertEquals("Operação no terminal", PaymentProvidersText.operation("START_TERMINAL_OPERATION"))
+        assertEquals("Cancelamento no terminal", PaymentProvidersText.operation("CANCEL_TERMINAL_OPERATION"))
+        assertEquals("Captura da pré-autorização", PaymentProvidersText.operation("CAPTURE_TERMINAL_AUTHORIZATION"))
         assertEquals("Outro (X)", PaymentProvidersText.operation("X"))
     }
 

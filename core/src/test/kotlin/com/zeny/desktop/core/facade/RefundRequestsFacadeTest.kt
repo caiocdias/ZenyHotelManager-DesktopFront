@@ -268,4 +268,16 @@ class RefundRequestsFacadeTest {
             assertEquals("/api/v1/folios/$FOLIO/refund-requests/$REQUEST/allocate", sent.url.encodedPath)
             assertEquals(intent.key, sent.headers["Idempotency-Key"])
         }
+
+    @Test
+    fun clientReportSendingWithExpiresAtIsReadWithoutError() =
+        runTest {
+            val clientReport =
+                """{"refundStatus":"REQUESTED","sending":"CLIENT_REPORT","expiresAt":"2026-11-30T15:30:00Z"}"""
+            core { json(page(listOf(response(provider = clientReport)), null)) }.use { core ->
+                val request = core.refundRequests.list(FOLIO).single()
+                assertEquals("CLIENT_REPORT", request.provider?.sending)
+                assertEquals(RefundRequestProvider("REQUESTED", "CLIENT_REPORT"), request.provider)
+            }
+        }
 }

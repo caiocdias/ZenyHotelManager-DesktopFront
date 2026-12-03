@@ -107,7 +107,7 @@ leia_gate='docker/gate|run-gate|compose\.gate|-f [^ ]*gate|m[0-9]+-roteiro|lib-r
 assert_eq "0" "$(grep -cE "$leia_gate" "$pkg/LEIA-ME.md")" "LEIA-ME sem roteiro, selftest nem gate-env do gate"
 assert_eq "" "$(find "$pkg" \( -name '.env' -o -name '*.env' \) -print)" "pacote sem .env"
 
-# 4. Compose REAL do pin (db424c51c752, só leitura) e as pastas novas do servidor: nada de docker/gate, prod,
+# 4. Compose REAL do pin (o de api/server-pin.properties, só leitura) e as pastas novas do servidor: nada de docker/gate, prod,
 #    backup, alertmanager, prometheus nem postgres fora de server/, nem no LEIA-ME, no override ou no VERSAO.
 real_srv="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && server_repo' _ "$ROOT" 2>/dev/null)"
 pin_c="$(sed -n 's/^commit=//p' "$ROOT/api/server-pin.properties" 2>/dev/null)"

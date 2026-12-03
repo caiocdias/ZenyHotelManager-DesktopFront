@@ -202,4 +202,41 @@ class CheckInFacadeTest {
                 assertTrue(requests.isEmpty())
             }
         }
+
+    @Test
+    fun bodyIsTheSameAsBeforeTheContractChangeAndHasNoDeposit() =
+        runTest {
+            core { json(checkedIn()) }.use { core ->
+                core.reservations.checkIn(RES, input(fee = Money.parse("50.00")), Intent()).run(null)
+                val body = bodyOf(requests.single())
+                assertTrue("deposit" !in body.keys, body.keys.toString())
+                // Corpo de antes da troca do pin (db424c51c752), derivado de checkInSendsIdempotencyKeyAndBody e
+                // earlyFeeAsDecimalText.
+                val beforeText =
+                    """{"guests":[{"guestId":"$GUEST_A","primary":true},{"guestId":"$GUEST_B","primary":false}],
+                        "guestCount":2,"roomId":"$ROOM","earlyCheckInFee":"50.00"}"""
+                val before = Json.parseToJsonElement(beforeText).jsonObject
+                assertEquals(before, body)
+            }
+        }
+
+    @Test
+    fun responseWithDepositIsReadAndTheOtherFieldsStayTheSame() =
+        runTest {
+            val withDeposit =
+                checkedIn().replaceFirst(
+                    "{\"restrictionAlerts\":[],",
+                    """{"restrictionAlerts":[],"deposit":{"folioId":"$ANY_ID","method":"CARD",
+                    "cardAuthorizationRequestId":"$ANY_ID","receiptRequestId":null},""",
+                )
+            assertTrue("\"deposit\"" in withDeposit, "a fixture precisa trazer o deposit")
+            core { json(withDeposit) }.use { core ->
+                val plain = core { json(checkedIn()) }.use { it.reservations.checkIn(RES, input(), Intent()).run(null) }
+                val response = core.reservations.checkIn(RES, input(), Intent()).run(null)
+                assertEquals("CHECKED_IN", response.value.reservation.status)
+                assertEquals(plain.value.reservation, response.value.reservation)
+                assertEquals(plain.value.room, response.value.room)
+                assertEquals(plain.value.restrictionAlerts, response.value.restrictionAlerts)
+            }
+        }
 }

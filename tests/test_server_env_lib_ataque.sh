@@ -445,7 +445,7 @@ YAML
 fi
 
 # =====================================================================
-# Compose do servidor fixado de verdade (db424c51c752, só leitura): isolamento, serviços fixos e sem :dev
+# Compose do servidor fixado de verdade (o pin de api/server-pin.properties, só leitura): isolamento, serviços fixos e sem :dev
 # =====================================================================
 real_srv="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && server_repo' _ "$ROOT" 2>/dev/null)"
 pin_c="$(sed -n 's/^commit=//p' "$ROOT/api/server-pin.properties" 2>/dev/null)"
