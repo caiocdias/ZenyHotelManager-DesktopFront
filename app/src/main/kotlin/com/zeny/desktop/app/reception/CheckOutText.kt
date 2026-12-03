@@ -34,6 +34,12 @@ object CheckOutText {
     /** O botão do recebimento do devido de uma conta. */
     fun receive(due: Money): String = "Receber ${MoneyInput.format(due)}"
 
+    /** O late que o servidor já lançou. */
+    fun latePosted(fee: Money): String = "A saída tardia já foi lançada: ${MoneyInput.format(fee)}."
+
+    /** O botão que repete o check-out com o late já lançado. */
+    fun retry(fee: Money): String = "Repetir com ${MoneyInput.format(fee)}"
+
     /** O total devido que o servidor mandou. */
     fun total(total: Money): String = "Total devido: ${MoneyInput.format(total)}"
 

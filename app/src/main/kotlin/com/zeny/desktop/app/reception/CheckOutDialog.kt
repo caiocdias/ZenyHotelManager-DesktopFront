@@ -200,4 +200,14 @@ private fun Outcome(state: CheckOutState) {
     state.message?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("check-out-message"))
     }
+    state.latePosted?.let {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("check-out-late-posted"))
+    }
+    state.retryLabel?.let {
+        OutlinedButton(
+            onClick = state::retryWithPostedFee,
+            enabled = state.canConclude,
+            modifier = Modifier.testTag("check-out-retry-posted"),
+        ) { Text(it) }
+    }
 }

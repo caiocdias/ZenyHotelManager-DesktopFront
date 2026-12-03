@@ -14,6 +14,7 @@ import com.zeny.desktop.app.folio.WriteOutcome
 import com.zeny.desktop.app.folio.isCapturable
 import com.zeny.desktop.app.folio.isCapturableStatus
 import com.zeny.desktop.app.folio.moneyOrNull
+import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.facade.CheckOutResult
 import com.zeny.desktop.core.facade.FolioDue
 import com.zeny.desktop.core.facade.LateCheckOutQuote
@@ -31,6 +32,8 @@ import kotlinx.coroutines.launch
 
 private const val RECEIVE = "billing.payments.receive"
 private const val LATE_NOT_OFFERED = "EARLY_LATE_NOT_OFFERED"
+private const val CONFLICT = 409
+private const val LATE_ALREADY_POSTED = "LATE_CHECK_OUT_ALREADY_POSTED"
 
 /** A reserva já saiu (outra recepção fez o check-out) ou sumiu: o assistente fecha e o painel é relido. */
 private val RESERVATION_GONE = setOf("RESERVATION_TRANSITION_NOT_ALLOWED", "RESERVATION_NOT_FOUND")
@@ -117,6 +120,15 @@ class CheckOutState(
     /** O late que o devido recebido incluía: a caixa fica ligada com ele até a próxima resposta do check-out. */
     private var heldFee by mutableStateOf<Money?>(null)
 
+    /** O late que o acerto lançou (nulo até haver acerto): vale até o assistente fechar e só o check-out o envia. */
+    private var settledFee by mutableStateOf<Money?>(null)
+
+    /** O late que o servidor já lançou (`LATE_CHECK_OUT_ALREADY_POSTED`), enquanto "Repetir" é oferecido. */
+    private var postedFee by mutableStateOf<Money?>(null)
+
+    /** A tentativa em curso é o "Repetir": um segundo late já lançado não oferece "Repetir" de novo. */
+    private var retrying = false
+
     private val payments: PaymentSource? = folios?.payments
     private val canReceive = folios != null && RECEIVE in folios.permissions && payments != null
 
@@ -166,8 +178,14 @@ class CheckOutState(
     val blocked: String?
         get() = CheckOutText.CAPTURE_FIRST.takeIf { read?.preAuthorizations?.isNotEmpty() == true }
 
-    /** A caixa do late está travada: em voo, resultado desconhecido, fechado ou com o late do devido recebido. */
-    val lateLocked: Boolean get() = write.locked || heldFee != null
+    /** A caixa do late está travada: em voo, resultado desconhecido, fechado, com o late do devido ou do acerto. */
+    val lateLocked: Boolean get() = write.locked || heldFee != null || settledFee != null
+
+    /** "A saída tardia já foi lançada: <valor>."; nulo sem late já lançado a repetir. */
+    val latePosted: String? get() = postedFee?.let(CheckOutText::latePosted)
+
+    /** "Repetir com <valor>", enquanto [latePosted] é mostrado. */
+    val retryLabel: String? get() = postedFee?.let(CheckOutText::retry)
 
     /** "Cobrar o late check-out": só liga com o late oferecido; mudar sem trava é outra intenção. */
     var chargeLate: Boolean
@@ -249,9 +267,21 @@ class CheckOutState(
     /** Envia o check-out (ou repete a intenção em curso, com o late guardado nela). */
     fun conclude() {
         if (!canConclude) return
-        val fee = if (write.unconfirmed) sentFee else lateFee()
+        send(if (write.unconfirmed) sentFee else lateFee())
+    }
+
+    /** "Repetir com <valor>": o check-out com o late que o servidor já lançou (zero, sem late), numa intenção nova. */
+    fun retryWithPostedFee() {
+        val posted = postedFee ?: return
+        if (!canConclude || write.unconfirmed) return
+        retrying = true
+        send(posted.takeIf { it.amount.signum() != 0 })
+    }
+
+    private fun send(fee: Money?) {
         sentFee = fee
         notice = null
+        postedFee = null
         write.send({ WriteOutcome.Done(source.checkOut(reservationId, fee, it)) }, ::concluded)
     }
 
@@ -308,6 +338,7 @@ class CheckOutState(
     private fun lateFee(): Money? =
         when {
             write.unconfirmed -> sentFee
+            settledFee != null -> settledFee
             heldFee != null -> heldFee
             charge -> quote?.fee
             else -> null
@@ -401,6 +432,7 @@ class CheckOutState(
     }
 
     private fun concluded(result: CheckOutResult) {
+        val wasRetry = retrying
         responded()
         when (result) {
             CheckOutResult.Done -> {
@@ -410,6 +442,14 @@ class CheckOutState(
             is CheckOutResult.BalanceDue -> {
                 due = result.copy(folios = result.folios.filter { it.balance.amount.signum() != 0 })
                 dueFee = sentFee
+            }
+
+            is CheckOutResult.LateAlreadyPosted -> {
+                if (wasRetry) {
+                    write.message = ErrorCatalog.userMessage(CONFLICT, LATE_ALREADY_POSTED, null)
+                } else {
+                    postedFee = result.postedFee
+                }
             }
         }
     }
@@ -433,6 +473,7 @@ class CheckOutState(
 
     /** A resposta do check-out encerra o "recebido" e a trava do late que vinham do devido anterior. */
     private fun responded() {
+        retrying = false
         heldFee = null
         dueReceived = emptySet()
     }
