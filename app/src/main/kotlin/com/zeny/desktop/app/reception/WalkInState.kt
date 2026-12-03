@@ -104,7 +104,7 @@ private const val APPROVAL_CANCELLED_TEXT = "Aprovação cancelada. O walk-in n�
  * [unconfirmed] e, como com [busy] ou depois de [done], as entradas viram no-op. No `5xx` guardado sob a chave, o
  * estado fica [closeOnly]: a conclusão também vira no-op, e só resta fechar e conferir.
  */
-@Suppress("TooManyFunctions") // etapas do fluxo: estadia, oferta, UH, hóspede, conclusão e a chave
+@Suppress("LongParameterList", "TooManyFunctions") // dependências do fluxo; etapas do fluxo e da chave
 class WalkInState(
     private val source: ReceptionSource,
     scope: CoroutineScope,

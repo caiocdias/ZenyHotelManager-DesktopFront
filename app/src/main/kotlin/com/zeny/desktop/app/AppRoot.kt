@@ -603,13 +603,14 @@ private fun ReceptionArea(
             // Fora da casca (sem coordenador) o check-in segue sem aprovação: o servidor decide se pede.
             val approval = LocalApprovalCoordinatorOrNull.current
             val folioWiring = rememberFolioWiring(connection, sessionId, permissions, scope, onOpenShift)
+            val deposit = StayDepositWiring(folioWiring, scope)
             ReceptionScreen(
                 panel,
                 detail,
-                checkIn = checkInFactory(source, scope, approval, panel, detail, folioWiring),
-                walkIn = walkInFactory(source, scope, approval, panel, folioWiring),
+                checkIn = checkInFactory(source, approval, panel, detail, deposit),
+                walkIn = walkInFactory(source, approval, panel, deposit),
                 roomMove = roomMoveFactory(source, scope, approval, panel, detail),
-                undoCheckIn = undoCheckInFactory(source, scope, approval, panel, detail, folioWiring),
+                undoCheckIn = undoCheckInFactory(source, approval, panel, detail, deposit),
                 traces = traces,
                 registrationCard = registrationCardFactory(connection, permissions, scope, LocalWindowFrame.current),
                 folio = folioWiring,
@@ -1139,15 +1140,13 @@ private fun receptionTraces(
 /** O check-in do detalhe: a aprovação é a do coordenador; depois dele a lista e o detalhe se refazem. */
 private fun checkInFactory(
     source: ReceptionSource,
-    scope: CoroutineScope,
     approval: ApprovalCoordinator?,
     panel: DayPanelState,
     detail: ReservationDetailState,
-    folio: FolioWiring?,
+    deposit: StayDepositWiring,
 ): (CheckInSeed) -> CheckInState =
     { seed ->
-        val authorizations = folio?.cardAuthorizations
-        val option = stayDepositOption(folio, panel.permissions, scope)?.also { it.load() }
+        val scope = deposit.scope
         CheckInState(
             source,
             scope,
@@ -1155,13 +1154,27 @@ private fun checkInFactory(
             panel.permissions,
             { approveAction(approval, it) },
             Clock.systemUTC()::instant,
-            option,
-            authorizations?.let { stayDepositFollowUps(it, folio?.tef, scope) },
+            deposit.option(panel.permissions),
+            deposit.followUps(),
         ) {
             panel.refresh()
             detail.reload()
         }
     }
+
+/** As portas da caução integrada da recepção (opção e acompanhamento), com o escopo da tela. */
+private class StayDepositWiring(
+    private val folio: FolioWiring?,
+    val scope: CoroutineScope,
+) {
+    /** A opção, já carregada; `null` sem as portas (terminais e cauções) no [FolioWiring]. */
+    fun option(permissions: Set<String>): StayDepositOptionState? =
+        stayDepositOption(folio, permissions, scope)?.also { it.load() }
+
+    /** O acompanhamento; `null` sem a porta das cauções. */
+    fun followUps(): ((StayDepositResponse, StayDepositInput) -> StayDepositFollowUpState?)? =
+        folio?.cardAuthorizations?.let { stayDepositFollowUps(it, folio.tef, scope) }
+}
 
 /** A opção "Caução no terminal" da recepção; só com as portas (terminais e cauções) no [FolioWiring]. */
 private fun stayDepositOption(
@@ -1200,21 +1213,18 @@ internal fun stayDepositFollowUps(
 /** O walk-in do cabeçalho, com a mesma aprovação; depois dele só a lista se refaz. */
 private fun walkInFactory(
     source: ReceptionSource,
-    scope: CoroutineScope,
     approval: ApprovalCoordinator?,
     panel: DayPanelState,
-    folio: FolioWiring?,
+    deposit: StayDepositWiring,
 ): () -> WalkInState =
     {
-        val authorizations = folio?.cardAuthorizations
-        val option = stayDepositOption(folio, panel.permissions, scope)?.also { it.load() }
         WalkInState(
             source,
-            scope,
+            deposit.scope,
             panel.permissions,
             { approveAction(approval, it) },
-            option,
-            authorizations?.let { stayDepositFollowUps(it, folio?.tef, scope) },
+            deposit.option(panel.permissions),
+            deposit.followUps(),
         ) { panel.refresh() }
     }
 
@@ -1236,15 +1246,19 @@ private fun roomMoveFactory(
 /** O desfazer check-in do detalhe, com a mesma aprovação e o mesmo refresh da troca. */
 private fun undoCheckInFactory(
     source: ReceptionSource,
-    scope: CoroutineScope,
     approval: ApprovalCoordinator?,
     panel: DayPanelState,
     detail: ReservationDetailState,
-    folio: FolioWiring?,
+    deposit: StayDepositWiring,
 ): (String) -> UndoCheckInState =
     { id ->
-        val option = stayDepositOption(folio, panel.permissions, scope)?.also { it.load() }
-        UndoCheckInState(source, scope, id, { approveAction(approval, it) }, option) {
+        UndoCheckInState(
+            source,
+            deposit.scope,
+            id,
+            { approveAction(approval, it) },
+            deposit.option(panel.permissions),
+        ) {
             panel.refresh()
             detail.reload()
         }

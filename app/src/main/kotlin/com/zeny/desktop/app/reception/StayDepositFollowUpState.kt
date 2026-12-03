@@ -42,7 +42,7 @@ class StayDepositFollowUpState(
     private val mode: StayDepositMode,
     private val authorizations: CardAuthorizationSource,
     private val desk: TefDesk?,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val amount: Money,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
