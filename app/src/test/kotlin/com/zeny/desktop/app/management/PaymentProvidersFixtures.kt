@@ -182,6 +182,45 @@ internal class FakePaymentProvidersSource(
         return changed
     }
 
+    /** Os pedidos das pré-autorizações, na mesma forma dos pedidos das intenções; cada fila tem o seu registro. */
+    var authorizationItems: List<PaymentProviderRequest> = emptyList()
+    val authorizationReads = mutableListOf<Pair<PaymentRequestStatus?, String?>>()
+    val authorizationRetries = mutableListOf<String>()
+    val authorizationDismissals = mutableListOf<String>()
+
+    override suspend fun authorizationRequests(
+        status: PaymentRequestStatus?,
+        cursor: String?,
+    ): PaymentProviderRequestPage {
+        authorizationReads += status to cursor
+        requestsFailure?.let { throw it }
+        val all = authorizationItems.filter { status == null || it.status == status.name }
+        val from = cursor?.toInt() ?: 0
+        val items = all.drop(from).take(requestPageSize)
+        return PaymentProviderRequestPage(items, (from + items.size).takeIf { it < all.size }?.toString())
+    }
+
+    override suspend fun retryAuthorizationRequest(id: String): PaymentProviderRequest {
+        authorizationRetries += id
+        return actOnAuthorization(id, "PENDING")
+    }
+
+    override suspend fun dismissAuthorizationRequest(id: String): PaymentProviderRequest {
+        authorizationDismissals += id
+        return actOnAuthorization(id, "DISMISSED")
+    }
+
+    private suspend fun actOnAuthorization(
+        id: String,
+        status: String,
+    ): PaymentProviderRequest {
+        actionGate?.await()
+        actionFailure?.let { throw it }
+        val changed = authorizationItems.first { it.id == id }.copy(status = status)
+        authorizationItems = authorizationItems.map { if (it.id == id) changed else it }
+        return changed
+    }
+
     override suspend fun hotelZone(): ZoneId? = zone
 
     private fun written(code: String): RegistryVersion<PaymentProviderSettings> {

@@ -40,6 +40,9 @@ private const val STATUS_JSON =
 private const val REQUEST_JSON =
     """{"attempts":2,"createdAt":"2026-11-10T12:00:00Z","id":"$REQUEST_ID","inFlight":false,"intentId":"0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c32","lastFailure":"UNAVAILABLE","nextAttemptAt":"2026-11-10T12:05:00Z","operation":"CREATE_PIX_CHARGE","provider":"FAKE_PSP","status":"FAILED","updatedAt":"2026-11-10T12:01:00Z"}"""
 
+private const val AUTH_REQUEST_JSON =
+    """{"attempts":1,"authorizationId":"0199d6b8-1f2e-7a3b-8c4d-5e6f7a8b9c33","createdAt":"2026-11-10T12:00:00Z","id":"$REQUEST_ID","inFlight":true,"lastFailure":"VALIDATION","nextAttemptAt":"2026-11-10T12:05:00Z","operation":"START_TERMINAL_AUTHORIZATION","provider":"FAKE_PSP","status":"FAILED","updatedAt":"2026-11-10T12:01:00Z"}"""
+
 /** A fachada de provedores de pagamento contra o `MockEngine`. */
 class PaymentProvidersFacadeTest {
     private val requests = CopyOnWriteArrayList<HttpRequestData>()
@@ -182,6 +185,50 @@ class PaymentProvidersFacadeTest {
             assertEquals("c1", requests[0].url.parameters["cursor"])
             assertNull(requests[1].url.parameters["status"])
             assertNull(requests[1].url.parameters["cursor"])
+        }
+
+    @Test
+    fun authorizationRequestsFilterAndCursorGoInTheQueryOfTheirOwnRoute() =
+        runTest {
+            core { json("""{"items":[$AUTH_REQUEST_JSON],"nextCursor":""}""") }.use { core ->
+                val page = core.paymentProviders.authorizationRequests(PaymentRequestStatus.FAILED, "c1")
+                assertNull(page.nextCursor, "cursor vazio é a última página")
+                val item = page.items.single()
+                assertEquals("START_TERMINAL_AUTHORIZATION", item.operation)
+                assertEquals("VALIDATION", item.lastFailure)
+                assertTrue(item.inFlight)
+                core.paymentProviders.authorizationRequests(null, null)
+            }
+            assertEquals("/api/v1/card-authorization-provider-requests", requests[0].url.encodedPath)
+            assertEquals("FAILED", requests[0].url.parameters["status"])
+            assertEquals("c1", requests[0].url.parameters["cursor"])
+            assertNull(requests[1].url.parameters["status"])
+            assertNull(requests[1].url.parameters["cursor"])
+        }
+
+    @Test
+    fun authorizationRetryAndDismissPostToTheirOwnRoute() =
+        runTest {
+            core { json(AUTH_REQUEST_JSON) }.use { core ->
+                core.paymentProviders.retryAuthorizationRequest(REQUEST_ID)
+                core.paymentProviders.dismissAuthorizationRequest(REQUEST_ID)
+            }
+            assertEquals(listOf(HttpMethod.Post, HttpMethod.Post), requests.map { it.method })
+            assertEquals("/api/v1/card-authorization-provider-requests/$REQUEST_ID/retry", requests[0].url.encodedPath)
+            assertEquals(
+                "/api/v1/card-authorization-provider-requests/$REQUEST_ID/dismiss",
+                requests[1].url.encodedPath,
+            )
+        }
+
+    @Test
+    fun authorizationActionWithInvalidIdIsRefusedBeforeNetwork() =
+        runTest {
+            core { json(AUTH_REQUEST_JSON) }.use { core ->
+                assertFailsWith<LocalValidationException> { core.paymentProviders.retryAuthorizationRequest("x") }
+                assertFailsWith<LocalValidationException> { core.paymentProviders.dismissAuthorizationRequest("x") }
+            }
+            assertTrue(requests.isEmpty())
         }
 
     @Test

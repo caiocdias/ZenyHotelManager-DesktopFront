@@ -228,4 +228,54 @@ class ManagementAreaPaymentsTest {
             waitForIdle()
             onNodeWithTag("payments-tab-REQUESTS").assertDoesNotExist()
         }
+
+    @Test
+    fun authorizationRequestsTabAppearsOnlyWithIntegrationManageAndUsesItsOwnQueue() =
+        runComposeUiTest {
+            val source =
+                FakePaymentProvidersSource().apply {
+                    requestItems = listOf(paymentRequest(1))
+                    authorizationItems = listOf(paymentRequest(2, operation = "START_TERMINAL_AUTHORIZATION"))
+                }
+            setContent {
+                ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_INTEGRATION_MANAGE), {}) }
+            }
+            waitForIdle()
+            onNodeWithTag("payments-tab-AUTHORIZATION_REQUESTS").assertTextEquals("Pré-autorizações").performClick()
+            waitForIdle()
+            onNodeWithTag("payment-requests-row-${paymentRequestId(2)}").assertExists()
+            onNodeWithTag("payment-requests-row-${paymentRequestId(1)}").assertDoesNotExist()
+            onNodeWithText("Pré-autorização no terminal", substring = true).assertExists()
+            onNodeWithTag("payment-requests-retry-${paymentRequestId(2)}").performClick()
+            waitForIdle()
+            assertEquals(listOf(paymentRequestId(2)), source.authorizationRetries)
+            assertTrue(source.retries.isEmpty())
+        }
+
+    @Test
+    fun theExistingRequestsTabStillReadsOnlyThePaymentQueue() =
+        runComposeUiTest {
+            val source =
+                FakePaymentProvidersSource().apply {
+                    requestItems = listOf(paymentRequest(1))
+                    authorizationItems = listOf(paymentRequest(2, operation = "START_TERMINAL_AUTHORIZATION"))
+                }
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", BOTH, {}) } }
+            waitForIdle()
+            onNodeWithTag("payments-tab-REQUESTS").assertTextEquals(PaymentProvidersText.TAB_REQUESTS).performClick()
+            waitForIdle()
+            onNodeWithTag("payment-requests-row-${paymentRequestId(1)}").assertExists()
+            onNodeWithTag("payment-requests-row-${paymentRequestId(2)}").assertDoesNotExist()
+            assertTrue(source.authorizationReads.isEmpty())
+        }
+
+    @Test
+    fun settingsManageAloneHasNoAuthorizationRequestsTab() =
+        runComposeUiTest {
+            val source = FakePaymentProvidersSource()
+            setContent { ZenyTheme { ManagementArea(connection(source), "s-1", setOf(PAYMENTS_SETTINGS_MANAGE), {}) } }
+            waitForIdle()
+            onNodeWithTag("payments-tab-AUTHORIZATION_REQUESTS").assertDoesNotExist()
+            assertTrue(source.authorizationReads.isEmpty())
+        }
 }

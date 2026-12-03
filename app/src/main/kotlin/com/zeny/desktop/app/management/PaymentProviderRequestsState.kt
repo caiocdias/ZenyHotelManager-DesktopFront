@@ -20,6 +20,13 @@ private const val FAILED = "FAILED"
 private const val INVALID_TRANSITION = "PAYMENT_REQUEST_INVALID_TRANSITION"
 private const val REQUEST_NOT_FOUND = "PAYMENT_REQUEST_NOT_FOUND"
 
+/**
+ * A fila de pedidos ao provedor que a aba lê: a das intenções de pagamento (`/payment-provider-requests`, M7 E14) ou
+ * a das pré-autorizações (`/card-authorization-provider-requests`, M8 E15). As duas têm a mesma forma e as mesmas
+ * regras (`retry` e `dismiss` só em `FAILED`).
+ */
+enum class ProviderRequestQueue { PAYMENTS, CARD_AUTHORIZATIONS }
+
 /** Uma linha da aba "Pedidos ao provedor": o texto já em pt-BR e o que a situação permite. */
 data class PaymentRequestRow(
     val id: String,
@@ -40,12 +47,14 @@ data class PaymentRequestRow(
  * "Encerrar" pede confirmação. Uma ação por pedido de cada vez (duplo clique manda uma requisição). O sucesso e a
  * recusa de situação ou de pedido releem a lista; o resultado incerto avisa e relê, sem repetir sozinho. A resposta
  * de uma leitura superada é descartada. A lista não depende do provedor escolhido: o contrato não filtra por ele.
+ * [queue] escolhe a fila; a aba "Pré-autorizações" usa a mesma tela sobre a das pré-autorizações.
  */
 @Suppress("TooManyFunctions") // uma função por ação da tela
 class PaymentProviderRequestsState(
     private val source: PaymentProvidersSource,
     scope: CoroutineScope,
     permissions: Set<String>,
+    private val queue: ProviderRequestQueue = ProviderRequestQueue.PAYMENTS,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -108,7 +117,13 @@ class PaymentProviderRequestsState(
     }
 
     /** Devolve o pedido que falhou à fila de envio. */
-    fun retry(id: String) = act(id) { source.retryRequest(id) }
+    fun retry(id: String) =
+        act(id) {
+            when (queue) {
+                ProviderRequestQueue.PAYMENTS -> source.retryRequest(id)
+                ProviderRequestQueue.CARD_AUTHORIZATIONS -> source.retryAuthorizationRequest(id)
+            }
+        }
 
     /** Pede a confirmação de encerrar: o encerramento é terminal. A tela chama este; [dismiss] age direto. */
     fun requestDismiss(id: String) {
@@ -129,14 +144,20 @@ class PaymentProviderRequestsState(
     }
 
     /** Encerra o pedido. */
-    fun dismiss(id: String) = act(id) { source.dismissRequest(id) }
+    fun dismiss(id: String) =
+        act(id) {
+            when (queue) {
+                ProviderRequestQueue.PAYMENTS -> source.dismissRequest(id)
+                ProviderRequestQueue.CARD_AUTHORIZATIONS -> source.dismissAuthorizationRequest(id)
+            }
+        }
 
     fun close() {
         closed = true
         jobs.cancel()
     }
 
-    override fun toString(): String = "PaymentProviderRequestsState(rows=${rows.size}, loading=$loading)"
+    override fun toString(): String = "PaymentProviderRequestsState(queue=$queue, rows=${rows.size}, loading=$loading)"
 
     private fun canRead() = canManage && !closed
 
@@ -203,7 +224,11 @@ class PaymentProviderRequestsState(
     ) {
         try {
             val at = hotelZone()
-            val page = source.requests(filter, from)
+            val page =
+                when (queue) {
+                    ProviderRequestQueue.PAYMENTS -> source.requests(filter, from)
+                    ProviderRequestQueue.CARD_AUTHORIZATIONS -> source.authorizationRequests(filter, from)
+                }
             currentCoroutineContext().ensureActive()
             if (mine != generation) return
             val fresh = page.items.map { rowOf(it, at) }

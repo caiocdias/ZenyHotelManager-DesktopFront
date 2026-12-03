@@ -18,8 +18,9 @@ internal const val PAYMENTS_INTEGRATION_MANAGE = "payments.integration.manage"
 
 /**
  * O que a seção "Pagamentos" da "Gestão" usa do servidor: a configuração do provedor (com `ETag`), o status, os
- * pedidos ao provedor e o fuso do hotel. Os erros vêm como `ApiError`. O segredo do webhook de
- * [generateWebhookSecret] só existe na resposta: quem o recebe não o guarda além do diálogo.
+ * pedidos ao provedor (os das intenções e, à parte, os das pré-autorizações) e o fuso do hotel. Os erros vêm como
+ * `ApiError`. O segredo do webhook de [generateWebhookSecret] só existe na resposta: quem o recebe não o guarda além
+ * do diálogo.
  */
 @Suppress("TooManyFunctions") // uma função por operação que as abas da seção usam
 interface PaymentProvidersSource {
@@ -51,6 +52,15 @@ interface PaymentProvidersSource {
     suspend fun retryRequest(id: String): PaymentProviderRequest
 
     suspend fun dismissRequest(id: String): PaymentProviderRequest
+
+    suspend fun authorizationRequests(
+        status: PaymentRequestStatus?,
+        cursor: String?,
+    ): PaymentProviderRequestPage
+
+    suspend fun retryAuthorizationRequest(id: String): PaymentProviderRequest
+
+    suspend fun dismissAuthorizationRequest(id: String): PaymentProviderRequest
 
     suspend fun hotelZone(): ZoneId?
 }

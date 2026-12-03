@@ -1886,6 +1886,17 @@ class CoreConnection(
 
             override suspend fun dismissRequest(id: String) = core.paymentProviders.dismissRequest(id)
 
+            override suspend fun authorizationRequests(
+                status: PaymentRequestStatus?,
+                cursor: String?,
+            ) = core.paymentProviders.authorizationRequests(status, cursor)
+
+            override suspend fun retryAuthorizationRequest(id: String) =
+                core.paymentProviders.retryAuthorizationRequest(id)
+
+            override suspend fun dismissAuthorizationRequest(id: String) =
+                core.paymentProviders.dismissAuthorizationRequest(id)
+
             override suspend fun hotelZone(): ZoneId? = core.hotel.businessDay().zone
         }
 
