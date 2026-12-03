@@ -76,6 +76,10 @@ tasks.test {
     inputs.property("zenyLiveTef", providers.environmentVariable("ZENY_LIVE_TEF").orElse(""))
     inputs.property("zenyLiveCardAuthTef", providers.environmentVariable("ZENY_LIVE_CARD_AUTH_TEF").orElse(""))
     inputs.property(
+        "zenyLiveDepositSettlement",
+        providers.environmentVariable("ZENY_LIVE_DEPOSIT_SETTLEMENT").orElse(""),
+    )
+    inputs.property(
         "zenyLiveProviderRefund",
         providers.environmentVariable("ZENY_LIVE_PROVIDER_REFUND").orElse(""),
     )
@@ -108,6 +112,7 @@ tasks.test {
     val liveTef = providers.environmentVariable("ZENY_LIVE_TEF")
     val liveCardAuthTef = providers.environmentVariable("ZENY_LIVE_CARD_AUTH_TEF")
     val liveProviderRefund = providers.environmentVariable("ZENY_LIVE_PROVIDER_REFUND")
+    val liveDepositSettlement = providers.environmentVariable("ZENY_LIVE_DEPOSIT_SETTLEMENT")
     outputs.upToDateWhen {
         liveRealtime.orNull != "1" && liveReception.orNull != "1" && liveCheckIn.orNull != "1" &&
             liveWalkIn.orNull != "1" && liveStay.orNull != "1" && liveTraces.orNull != "1" &&
@@ -118,7 +123,8 @@ tasks.test {
             liveCorrection.orNull != "1" && liveExpiring.orNull != "1" && liveAccount.orNull != "1" &&
             liveGuests.orNull != "1" && liveReports.orNull != "1" && liveReportsClose.orNull != "1" &&
             liveStaff.orNull != "1" && liveSmartPos.orNull != "1" && liveTef.orNull != "1" &&
-            liveProviderRefund.orNull != "1" && liveCardAuthTef.orNull != "1"
+            liveProviderRefund.orNull != "1" && liveCardAuthTef.orNull != "1" &&
+            liveDepositSettlement.orNull != "1"
     }
     doFirst {
         isolatedPrefs.mkdirs()
