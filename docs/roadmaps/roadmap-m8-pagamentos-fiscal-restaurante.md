@@ -260,7 +260,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E16 | Roteiro do M8 e atualização do hotel (leva da rodada 7) | #pendente | E08, E12, E13, E14, E15 | `roteiro-m8.md` estendido, pacote de demonstração, condições da atualização de produção da leva e validação no Windows |
+| E16 | Roteiro do M8 e atualização do hotel (leva da rodada 7) | #em-andamento | E08, E12, E13, E14, E15 | `roteiro-m8.md` estendido, pacote de demonstração, condições da atualização de produção da leva e validação no Windows |
 
 ---
 
@@ -1460,7 +1460,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E16 — Roteiro do M8 e atualização do hotel (leva da rodada 7) — #pendente
+## E16 — Roteiro do M8 e atualização do hotel (leva da rodada 7) — #em-andamento
 
 **Objetivo:** o `docs/demo/roteiro-m8.md` ganha a leva da rodada 7 (caução Smart POS e TEF na conta, caução no check-in, acerto antes do check-out, estorno de cartão e pedidos ao provedor das pré-autorizações), com as ações do mock e do simulador. O usuário executa o roteiro no Windows com o pacote de demonstração. A atualização do hotel ganha as condições da leva: o servidor da VPS em `28e69a9fb17e` ou depois, as permissões a conceder e o que só aparece com fornecedor.
 
@@ -1498,7 +1498,13 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
+- Plano (sessão `/dev:etapa`, 2026-12-03, no worktree `.claude/worktrees/roadmap-m8-pagamentos-fiscal-restaurante`, porque a branch está presa a ele):
+  1. Testes primeiro: `tests/test_roteiro_m8_rodada7.sh` (passos da leva da rodada 7 na ordem E10, E11, E14, E12, E13, E15; cada um com "Resultado esperado" e "Reprovação"; a ação do mock certa em cada passo, copiada do LEIA-ME §6; nenhuma ação nos passos do TEF; `falhar preautorizacao` antes do pedido que falha; a recriação antes de tudo) e a extensão de `tests/test_atualizacao_m8.sh` (permissão `payments.integration.manage`, condições da leva da rodada 7, E09 a E15 em "Sem fornecedor" e "Com fornecedor"). As travas da E08 que fixam números de passo (`tests/test_etapa_m8_ataque.sh`, faixa das aspas em `tests/test_roteiro_m8.sh`) passam a achar o passo pelo título.
+  2. `docs/demo/roteiro-m8.md`: título e introdução das duas levas; correções da leva 6 que a 7 mudou (o `listar` tem sete listas; "Devolver pelo provedor" também nas vendas de cartão integradas); passos novos depois da garantia: caução Smart POS na conta (E10, com a captura parcial, a recusa, a liberação e duas cauções que falham para a E15), caução TEF na conta (E11), estorno de cartão (E14), caução no check-in e no walk-in (E12), acerto antes do check-out (E13); depois do expurgo, "Pré-autorizações" na Gestão (E15). "Erros comuns" e "Rodar o seed de novo" atualizados.
+  3. `docs/implantacao/atualizacao-m8.md`: as duas levas, as condições (servidor em `28e69a9fb17e` ou depois, fora da tag), a permissão `payments.integration.manage`, o que muda sem e com fornecedor por etapa da leva 7.
+  4. Verificações ao vivo das duas levas, juntas, contra o `zeny-front` recriado (`down.sh -v`, `up.sh`) e semeado, na ordem do roteiro, mais o `smokeTest`. Pacote de demonstração regenerado no fim.
+  5. Gate dividido (o `build` e o `tests/run.sh` passam de 10 min), `checa_testes.py`, revisão `dev:revisor`, handoff e merge.
+  - Riscos: as verificações ao vivo gastam hospedagens do seed (uma rodada por recriação; a ordem importa); outro Gradle da máquina (memória curta); textos do roteiro não executados na tela (a trava das aspas confere contra `app/src/main`).
 - Commits: —
 - Revisão final: —
 - Critérios verificados: —
