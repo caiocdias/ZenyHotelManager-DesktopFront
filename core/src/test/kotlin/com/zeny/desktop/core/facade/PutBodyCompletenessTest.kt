@@ -47,7 +47,8 @@ class PutBodyCompletenessTest {
 
     /**
      * Os campos cuja ausência o contrato descreve como "mantém o atual" (ADR 0016, item 3): por `operationId`, o
-     * caminho do campo e a citação do contrato. Nos seis `PUT` do `core` no pin de api/server-pin.properties não há nenhum.
+     * caminho do campo e a citação do contrato. Nos seis `PUT` do `core` no pin de api/server-pin.properties
+     * não há nenhum.
      */
     private val keepsCurrent: Map<String, Map<String, String>> = emptyMap()
 
