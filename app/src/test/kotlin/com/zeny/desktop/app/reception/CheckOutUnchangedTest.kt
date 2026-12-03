@@ -246,7 +246,7 @@ class CheckOutUnchangedTest {
                     override suspend fun page(
                         folioId: String,
                         cursor: String?,
-                    ): CardAuthorizationPage = throw IllegalStateException("fora do ar")
+                    ): CardAuthorizationPage = error("fora do ar")
                 }
             val state =
                 CheckOutState(

@@ -36,7 +36,6 @@ import com.zeny.desktop.design.input.MoneyInput
 import com.zeny.desktop.sdk.model.ReservationListItemResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -44,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.net.URI
 import java.nio.file.Files
+import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.prefs.Preferences
@@ -111,7 +111,7 @@ class LiveDepositSettlementCheck {
         val receipts: ReceiptRequestSource = checkNotNull(connection.receiptRequestSource())
         val cards: CardAuthorizationSource = checkNotNull(connection.cardAuthorizationSource())
         val cashier: CashierSource = checkNotNull(connection.cashierSource())
-        val dir = Files.createTempDirectory("zeny-live-settlement")
+        val dir: Path = Files.createTempDirectory("zeny-live-settlement")
         val lock = checkNotNull(TefInstanceLock.acquire(dir)) { "a trava de instância do TEF" }
         val node: Preferences = Preferences.userRoot().node("com/zeny/desktop-live-${UUID.randomUUID()}")
         val simulator = TefSimulator(MemoryTefSimulatorStore())
@@ -224,7 +224,7 @@ class LiveDepositSettlementCheck {
 
     private fun scene(block: (Scene, Stay) -> Unit) {
         val connection = login()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         val scene = Scene(connection, scope)
         try {
             ensureShift(scene.cashier)
