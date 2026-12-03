@@ -254,7 +254,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E12 | Caução integrada por cartão no check-in e no walk-in | #concluida | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #concluida | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
 | E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #concluida | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
-| E15 | Pedidos ao provedor das pré-autorizações | #pendente | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
+| E15 | Pedidos ao provedor das pré-autorizações | #em-andamento | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
 
 **Fechamento da leva da rodada 7**
 
@@ -1397,7 +1397,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E15 — Pedidos ao provedor das pré-autorizações — #pendente
+## E15 — Pedidos ao provedor das pré-autorizações — #em-andamento
 
 **Objetivo:** na Gestão, quem tem `payments.integration.manage` vê os pedidos ao provedor de cartão das pré-autorizações (o início da order e o cancelamento dela), com a situação, as tentativas e a última falha, e reenvia ou encerra à mão um pedido `FAILED`, como já faz com os pedidos ao provedor da M7 E14.
 
@@ -1437,7 +1437,15 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
+- Plano (sessão `/dev:etapa`, 2026-12-03):
+  1. `core`: `PaymentProvidersFacade` ganha `authorizationRequests(status, cursor)`, `retryAuthorizationRequest(id)` e `dismissAuthorizationRequest(id)` sobre `listCardAuthorizationProviderRequests`/`retry…`/`dismiss…`, no mesmo `PaymentProviderRequest` (sem `authorizationId`, a tela não o mostra). Teste: `PaymentProvidersFacadeTest` (status e cursor no fio, `nextCursor` vazio = última, UUID inválido antes da rede).
+  2. `app`: `PaymentProvidersSource` ganha as três; `ProviderRequestQueue` (`PAYMENTS`, `CARD_AUTHORIZATIONS`) escolhe as chamadas no `PaymentProviderRequestsState` (padrão `PAYMENTS`: a aba existente fica igual). Textos de `START_TERMINAL_AUTHORIZATION` e `CANCEL_TERMINAL_AUTHORIZATION` em `PaymentProvidersText`.
+  3. Aba nova "Pré-autorizações" em `PaymentsSection`, só com `payments.integration.manage`, reaproveitando `PaymentProviderRequestsScreen`. Wiring em `ServerConnection`.
+  4. Testes: `PaymentAuthorizationRequestsStateTest` (todas as páginas pelo cursor, filtro enviado à fila certa, Reenviar/Encerrar só em `FAILED`, `PAYMENT_REQUEST_INVALID_TRANSITION` e `…_NOT_FOUND` em pt-BR, valor desconhecido tolerado); `ManagementAreaPaymentsTest` (aba só com a permissão; a aba "Pedidos ao provedor" segue chamando só a fila de pagamentos).
+  5. Mock: ação nova `fake-psp.py falhar preautorizacao` (stub de prioridade 1, cenário de uso único, que responde `400` à próxima order manual: o servidor marca o pedido `FAILED` já, `VALIDATION` permanente). Teste de shell `tests/test_fake_psp_falhar.sh` com o servidor admin falso; LEIA-ME §6.
+  6. `LiveAuthorizationProviderRequestsCheck` (`ZENY_LIVE_AUTH_REQUESTS=1`, declarado no `app/build.gradle.kts`): arma a falha duas vezes, pede duas cauções Smart POS, espera os dois `START_TERMINAL_AUTHORIZATION` `FAILED`; Reenviar → `PENDING`, Encerrar o outro → `DISMISSED`; a repetição do encerramento dá a recusa em pt-BR.
+  7. Docs: `docs/modules/app.md` (aba), `docs/modules/core.md` (fachada).
+  - Riscos: o `400` do mock pegar a order de outra demo em curso (mitigado: uso único, só order manual); a pré-autorização falha seguir `PENDING` até vencer (fica na demo; registrar).
 - Commits: —
 - Revisão final: —
 - Critérios verificados: —
