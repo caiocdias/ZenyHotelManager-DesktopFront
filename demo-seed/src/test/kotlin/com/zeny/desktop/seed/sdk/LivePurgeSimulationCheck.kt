@@ -93,7 +93,7 @@ class LivePurgeSimulationCheck {
                         .me()
                         .userId
 
-                val before = Instant.now()
+                val before = Instant.now().minusSeconds(120) // margem de relógio; o filtro por usuário já isola
                 val simulation = core.guestPurge.simulation()
                 assertEquals(PurgeModes.SIMULATE, simulation.configuredMode)
                 assertTrue(simulation.retentionDays > 0, "prazo deve ser positivo")

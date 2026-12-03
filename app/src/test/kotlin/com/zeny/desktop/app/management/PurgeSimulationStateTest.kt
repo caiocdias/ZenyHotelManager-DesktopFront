@@ -105,6 +105,46 @@ class PurgeSimulationStateTest {
         }
 
     @Test
+    fun timeoutAndTooManyRequestsAreTransientAndOtherClientErrorsAreNot() =
+        runTest {
+            listOf(408, 429).forEach {
+                assertTrue(
+                    state(FakePurgeSimulationSource(failure = ApiError.Problem(it, null, null, emptyList()))).retryable,
+                    "$it",
+                )
+                assertTrue(state(FakePurgeSimulationSource(failure = ApiError.Unexpected(it))).retryable, "$it")
+            }
+            listOf(400, 401, 404).forEach {
+                assertFalse(state(FakePurgeSimulationSource(failure = ApiError.Unexpected(it))).retryable, "$it")
+            }
+        }
+
+    @Test
+    fun clientErrorAfterAGoodReadClearsTheOldView() =
+        runTest {
+            val source = FakePurgeSimulationSource()
+            val state = state(source)
+            assertNotNull(state.view)
+            source.failure = ApiError.Problem(403, "ACCESS_DENIED", null, emptyList())
+            state.simulate()
+            runCurrent()
+            assertNotNull(state.error)
+            assertNull(state.view)
+        }
+
+    @Test
+    fun networkFailureAfterAGoodReadKeepsTheView() =
+        runTest {
+            val source = FakePurgeSimulationSource()
+            val state = state(source)
+            source.failure = IOException("sem rede")
+            state.simulate()
+            runCurrent()
+            assertNotNull(state.error)
+            assertNotNull(state.view)
+        }
+
+    @Test
     fun serverErrorOffersRetry() =
         runTest {
             val state = state(FakePurgeSimulationSource(failure = ApiError.Problem(503, null, null, emptyList())))

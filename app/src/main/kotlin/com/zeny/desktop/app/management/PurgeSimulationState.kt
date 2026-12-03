@@ -26,7 +26,7 @@ data class PurgeView(
 /**
  * A seção "Expurgo de dados sensíveis": lê a simulação uma vez ao abrir e de novo só em [simulate] ("Simular de
  * novo"), que não faz nada enquanto uma leitura está em curso (cada leitura grava uma entrada na trilha). Um `4xx` não
- * oferece "Tentar de novo"; falha de rede ou `5xx` sim ([retryable]).
+ * oferece "Tentar de novo" (e limpa o quadro anterior), salvo 408 e 429; falha de rede ou `5xx` sim ([retryable]).
  */
 class PurgeSimulationState(
     private val source: PurgeSimulationSource,
@@ -77,7 +77,10 @@ class PurgeSimulationState(
             currentCoroutineContext().ensureActive()
             val failure = e.asApiError()
             error = failure.userMessage
-            retryable = !(failure is ApiError.Problem && failure.status in CLIENT_ERRORS)
+            val status = statusOf(failure)
+            val permanent = status != null && status in CLIENT_ERRORS && status !in TRANSIENT_CLIENT_ERRORS
+            retryable = !permanent
+            if (permanent) view = null
         } finally {
             loading = false
         }
@@ -89,6 +92,17 @@ class PurgeSimulationState(
 }
 
 private val CLIENT_ERRORS = 400..499
+
+/** Os `4xx` que passam sozinhos: tempo esgotado (408) e excesso de pedidos (429). */
+private val TRANSIENT_CLIENT_ERRORS = setOf(408, 429)
+
+/** O status HTTP da falha, quando ela veio de uma resposta do servidor (com ou sem corpo de problema). */
+private fun statusOf(failure: ApiError): Int? =
+    when (failure) {
+        is ApiError.Problem -> failure.status
+        is ApiError.Unexpected -> failure.status
+        else -> null
+    }
 
 private fun viewOf(
     s: PurgeSimulation,

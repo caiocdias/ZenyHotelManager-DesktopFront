@@ -17,6 +17,7 @@ import kotlin.test.assertEquals
 class ManagementAreaPurgeSimulationTest {
     private class Connection(
         val purge: PurgeSimulationSource,
+        val audit: AuditSource? = null,
     ) {
         var purgeAsked = 0
 
@@ -31,13 +32,17 @@ class ManagementAreaPurgeSimulationTest {
                             flow
                         }
 
+                        "auditSource" -> {
+                            audit
+                        }
+
                         "purgeSimulationSource" -> {
                             purgeAsked++
                             purge
                         }
 
                         "hotelSettingsSource", "roomRegistrySource", "rateRegistrySource", "rateCatalogSource",
-                        "ratePricingSource", "accessSource", "financeRegistrySource", "groupsSource", "auditSource",
+                        "ratePricingSource", "accessSource", "financeRegistrySource", "groupsSource",
                         "housekeepingConfigSource", "checklistConfigSource", "staffConfigSource", "fnrhSource",
                         "printingSource", "paymentProvidersSource",
                         -> {
@@ -74,39 +79,36 @@ class ManagementAreaPurgeSimulationTest {
         }
 
     @Test
-    fun rolesWithoutThePermissionSeeTheSameSectionsAndTheSourceIsNotAsked() =
+    fun oldManagerWithAuditReadKeepsAuditAndNeverAsksForThePurgeSource() =
         runComposeUiTest {
-            listOf(setOf("audit.read"), setOf("reservations.reservations.read", "frontdesk.stays.checkin")).forEach {
-                val source = FakePurgeSimulationSource()
-                val connection = Connection(source)
-                setContent { ZenyTheme { ManagementArea(connection.proxy, "s-1", it, {}) } }
-                waitForIdle()
-                onNodeWithTag("management-section-PURGE_SIMULATION").assertDoesNotExist()
-                assertEquals(0, connection.purgeAsked, it.toString())
-                assertEquals(0, source.reads)
-            }
+            val audit = FakeAuditSource()
+            val connection = Connection(FakePurgeSimulationSource(), audit)
+            setContent { ZenyTheme { ManagementArea(connection.proxy, "s-1", setOf(AUDIT_READ), {}) } }
+            waitForIdle()
+            onNodeWithTag("management-section-AUDIT").assertExists()
+            onNodeWithTag("management-section-PURGE_SIMULATION").assertDoesNotExist()
+            assertEquals(0, connection.purgeAsked)
         }
 
     @Test
-    fun auditAndPurgeTogetherOfferBothInOrder() =
+    fun receptionistWithoutManagementPermissionsNeverAsksForThePurgeSource() =
         runComposeUiTest {
-            val connection = Connection(FakePurgeSimulationSource())
-            val audit = FakeAuditSource()
-            val withAudit =
-                Proxy.newProxyInstance(
-                    ServerConnection::class.java.classLoader,
-                    arrayOf(ServerConnection::class.java),
-                ) { _, method, args ->
-                    if (method.name ==
-                        "auditSource"
-                    ) {
-                        audit
-                    } else {
-                        method.invoke(connection.proxy, *(args ?: emptyArray()))
-                    }
-                } as ServerConnection
+            val source = FakePurgeSimulationSource()
+            val connection = Connection(source)
+            val role = setOf("reservations.reservations.read", "frontdesk.stays.checkin")
+            setContent { ZenyTheme { ManagementArea(connection.proxy, "s-1", role, {}) } }
+            waitForIdle()
+            onNodeWithTag("management-section-PURGE_SIMULATION").assertDoesNotExist()
+            assertEquals(0, connection.purgeAsked)
+            assertEquals(0, source.reads)
+        }
+
+    @Test
+    fun auditAndPurgeTogetherOfferBothSections() =
+        runComposeUiTest {
+            val connection = Connection(FakePurgeSimulationSource(), FakeAuditSource())
             setContent {
-                ZenyTheme { ManagementArea(withAudit, "s-1", setOf(AUDIT_READ, GUESTS_PURGE_SIMULATE), {}) }
+                ZenyTheme { ManagementArea(connection.proxy, "s-1", setOf(AUDIT_READ, GUESTS_PURGE_SIMULATE), {}) }
             }
             waitForIdle()
             onNodeWithTag("management-section-AUDIT").assertExists()

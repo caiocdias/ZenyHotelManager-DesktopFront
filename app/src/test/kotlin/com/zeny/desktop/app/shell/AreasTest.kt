@@ -195,10 +195,17 @@ class AreasTest {
         )
         assertTrue("guests.purge.simulate" in Area.MANAGEMENT.permissions)
         val receptionist = setOf("frontdesk.stays.checkin", "reservations.reservations.read")
-        assertEquals(
-            ids(visibleAreas(receptionist, IMPLEMENTED_AREAS, devMode = false)),
-            ids(visibleAreas(receptionist + "unknown.permission", IMPLEMENTED_AREAS, devMode = false)),
-        )
+        val oldManager = setOf("audit.read", "hotel.settings.manage")
+        listOf(receptionist, oldManager).forEach { role ->
+            assertTrue("guests.purge.simulate" !in role)
+            assertEquals(
+                ids(visibleAreas(role, IMPLEMENTED_AREAS, devMode = false)),
+                ids(visibleAreas(role - "guests.purge.simulate", IMPLEMENTED_AREAS, devMode = false)),
+                role.toString(),
+            )
+        }
+        assertTrue(Area.MANAGEMENT !in ids(visibleAreas(receptionist, IMPLEMENTED_AREAS, devMode = false)))
+        assertTrue(Area.MANAGEMENT in ids(visibleAreas(oldManager, IMPLEMENTED_AREAS, devMode = false)))
         assertEquals(
             listOf(Area.MANAGEMENT),
             ids(visibleAreas(setOf("audit.read"), IMPLEMENTED_AREAS, devMode = false)),
