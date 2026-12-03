@@ -252,7 +252,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E10 | Caução integrada no Smart POS, na conta | #concluida | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
 | E11 | Caução integrada no TEF, na conta | #concluida | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
 | E12 | Caução integrada por cartão no check-in e no walk-in | #concluida | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
-| E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
+| E13 | Acerto da caução antes do check-out | #em-andamento | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
 | E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #pendente | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
 | E15 | Pedidos ao provedor das pré-autorizações | #pendente | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
 
@@ -1264,7 +1264,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E13 — Acerto da caução antes do check-out — #pendente
+## E13 — Acerto da caução antes do check-out — #em-andamento
 
 **Objetivo:** quando a reserva tem caução integrada ou Pix integrado, o check-out passa antes pelo acerto da caução (`POST /reservations/{id}/deposit-settlement`). O diálogo mostra as capturas e as liberações pedidas, com a situação ao vivo; no TEF, faz a captura e a liberação no terminal da estação. Ele oferece as devoluções sugeridas do excedente Pix, uma a uma, pelo diálogo "Devolver pelo provedor", e mostra o que resta a receber. Depois de tudo confirmado, o check-out encontra saldo zero e segue como hoje. Sem caução integrada nem Pix integrado, o check-out não muda ([ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 2).
 
