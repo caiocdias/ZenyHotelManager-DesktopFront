@@ -243,7 +243,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E09 | Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS | #pendente | E01 | O mock do `zeny-front` atende as rotas novas do `FAKE_PSP` do pin, com uma ação do operador para aprovar ou recusar cada operação |
+| E09 | Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS | #em-andamento | E01 | O mock do `zeny-front` atende as rotas novas do `FAKE_PSP` do pin, com uma ação do operador para aprovar ou recusar cada operação |
 
 **Bloco E — Recepção: caução integrada e estorno de cartão (prioridade 1; rodada 7)**
 
@@ -907,7 +907,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E09 — Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS — #pendente
+## E09 — Provedor falso: pré-autorização, captura, liberação e estorno no Smart POS — #em-andamento
 
 **Objetivo:** o mock do provedor falso no `zeny-front` (E01) atende as rotas novas do protocolo do `FAKE_PSP` no pin `28e69a9fb17e`: a order de pré-autorização (captura manual), a captura total ou parcial da order autorizada, o cancelamento da order (a liberação e a order vencida) e o estorno da venda. Uma ação do operador aprova ou recusa cada uma, como as da E01. Com isso, as etapas E10, E14 e E15 são demonstráveis ao vivo.
 
