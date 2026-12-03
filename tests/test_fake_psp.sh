@@ -226,7 +226,7 @@ assert_eq "NAO_REALIZADO" "$(J .response.jsonBody.status)" "devolução recusada
 # terminal: a order por id e a busca por referência
 reset_registered
 assert_exit 0 "aprovar terminal sem id" -- act aprovar terminal
-assert_eq "3" "$(registered_count)" "order aprovada registra o stub por id e o da busca por referência"
+assert_eq "4" "$(registered_count)" "order aprovada registra o stub por id, o da busca por referência e o estorno"
 by_id="$(jq -c '[.[] | select(.request.urlPath == "/v1/orders/'"$ORDER_ID"'")][0]' "$tmp/registered.json")"
 by_ref="$(jq -c '[.[] | select(.request.urlPath == "/v1/orders")][0]' "$tmp/registered.json")"
 assert_eq "processed" "$(jq -r .response.jsonBody.status <<<"$by_id")" "order aprovada: processed"
