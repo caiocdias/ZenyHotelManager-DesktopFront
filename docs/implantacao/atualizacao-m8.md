@@ -2,6 +2,8 @@
 
 Este documento diz a quem implanta o que conferir e conceder antes de levar ao hotel em produção a build com a leva da rodada 6 do M8 (etapas E01 a E05 e E07 do roadmap `docs/roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md`). Quem decide a atualização e a faz é o usuário; este texto não implanta nada. A demonstração do que a leva entrega está em `docs/demo/roteiro-m8.md`.
 
+**Decisão do usuário (2026-12-03):** esta leva não vai ao hotel sozinha. A atualização é uma só, com as levas das rodadas 6 e 7 (até a E16), depois de o `roteiro-m8.md` da E16 ser aprovado no Windows. O servidor da VPS é atualizado antes do front.
+
 ## 1. Condições
 
 - **Servidor antes do front.** O servidor da VPS precisa estar em `28e69a9fb17e` ou depois. Esse é o `commit` de `api/server-pin.properties`. A tag `inauguracao-2026-12-03` do servidor ainda não o contém (resultado abaixo): atualize o servidor da VPS antes de instalar o front. A build da `main` fixa o servidor nesse commit e gera o SDK do contrato dele (o pin anterior era o da rodada 6 do M0).

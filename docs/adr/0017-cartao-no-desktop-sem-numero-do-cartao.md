@@ -1,6 +1,6 @@
 # 0017 — Cartão no desktop: nenhum número de cartão, terminal TEF por uma porta local e tokenização pelo componente do provedor
 
-- Estado: aceita, **revisável** · 2026-11-30 · tomada pelo arquiteto pela opção recomendada, na análise automática da rodada 6 do M0 (sem usuário; regra 10 do [README dos roadmaps](../roadmaps/README.md))
+- Estado: aceita · 2026-11-30 · tomada pelo arquiteto pela opção recomendada, na análise automática da rodada 6 do M0 (sem usuário; regra 10 do [README dos roadmaps](../roadmaps/README.md)); confirmada pelo usuário em entrevista em 2026-12-03 (opção recomendada)
 - Design: [spec](../superpowers/specs/2026-11-10-front-desktop-design.md) §1, §2 e §6.2 · relacionadas: [ADR 0008](0008-fronteira-core-sdk.md), [ADR 0018](0018-zeny-front-minimo-e-provedor-falso.md)
 - Etapas que aplicam: M8 E02, E03, E05 e E06 ([roadmap do M8](../roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md))
 
@@ -41,4 +41,4 @@ O desktop é um app Compose Multiplatform empacotado num JAR (ADR 0001). Ele rod
 - A recuperação de uma venda interrompida, com o app fechado entre a aprovação no terminal e o reporte, segue o que o terminal real oferecer. O simulador desfaz a venda pendente na abertura seguinte, como fazem os TEF de mercado, e o plano da M8 E03 registra a regra.
 - No hotel em produção, sem fornecedor, nada muda nas telas de recebimento: as ações integradas só aparecem quando há terminal.
 - A M8 E06 (registro do token pelo componente) nasce `#bloqueada` até a escolha do provedor de cartão.
-- **Revisável:** esta decisão foi tomada sem o usuário. Se ele preferir outra opção, as etapas M8 E02, E03, E05 e E06 mudam antes de executar.
+- **Confirmada pelo usuário** em 2026-12-03, por entrevista, pela opção recomendada. Antes disso, era revisável por ter sido tomada sem ele.

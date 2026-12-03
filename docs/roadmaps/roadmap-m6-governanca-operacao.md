@@ -301,7 +301,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ## Índice de etapas
 
-O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em blocos. A divisão em dois arquivos fica para o usuário decidir (histórico de 2026-11-26).
+O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em blocos. A divisão em dois arquivos ficou para o usuário decidir (histórico de 2026-11-26); em 2026-12-03 ele decidiu manter um arquivo só.
 
 **Bloco A — Mapa, checklists, notificações e escala**
 
@@ -320,7 +320,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 |---|---|---|---|---|
 | E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #concluida | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
-| E10 | Execução e inspeção das tarefas | #bloqueada | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
+| E10 | Execução e inspeção das tarefas | #pendente | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #concluida | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
 **Bloco C — Manutenção, relatórios e hora prevista (rodada 5 do M0)**
@@ -961,7 +961,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E10 — Execução e inspeção das tarefas — #bloqueada
+## E10 — Execução e inspeção das tarefas — #pendente
 
 **Objetivo:** no detalhe da tarefa, a Governanta ou o Gerente registra a execução: inicia, pausa, retoma, recusa (não perturbe ou recusa do hóspede), tenta de novo e conclui, respondendo o checklist da tarefa, com foto quando o item pede. Depois, inspeciona a UH: inicia e conclui a inspeção, aprovando ou reprovando com os itens reprovados. Também há a inspeção voluntária de uma UH limpa. O mapa de UHs e a lista mostram o efeito ao vivo.
 
@@ -1008,9 +1008,9 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 - A resposta das ações traz a tarefa com a versão nova: a tela segue com ela, sem reler. O tópico `housekeeping` atualiza as outras sessões.
 - Partes independentes, para as ondas do plano: a execução e a inspeção usam operações distintas. A inspeção voluntária é independente das duas.
 
-**Bloqueios:**
+**Bloqueios:** Nenhum bloqueio conhecido. **Desbloqueada em 2026-12-03:** o usuário respondeu à pergunta do N7, por entrevista, pela opção 1 (recomendada): ficar com o revisor. O próximo orquestrador declara no plano que a Task 3 depende das Tasks 1 e 2, junta os itens reprovados à tarefa no `HousekeepingExecutionFacade.completeInspection` (`core`), retoma a revisão de arquitetura (rodada 3), grava a seção "Revisão de arquitetura" e executa. O registro do bloqueio fica abaixo, como histórico.
 
-- **Causa:** divergência persistente na revisão de arquitetura do plano. Depois de 2 rodadas de correção, o `revisor-arquitetura` ainda bloqueia por 1 Importante (N7): a Task 3 usa o `InspectionOutcome` da Task 2 (os itens reprovados vêm de `inspection.rejectedItems`) sem declarar a dependência, e o arquivo que junta os itens à tarefa não está nas Áreas dela. Pelo protocolo do orquestrador, bloqueio depois da 2ª rodada vai ao usuário.
+- **Causa (histórico):** divergência persistente na revisão de arquitetura do plano. Depois de 2 rodadas de correção, o `revisor-arquitetura` ainda bloqueia por 1 Importante (N7): a Task 3 usa o `InspectionOutcome` da Task 2 (os itens reprovados vêm de `inspection.rejectedItems`) sem declarar a dependência, e o arquivo que junta os itens à tarefa não está nas Áreas dela. Pelo protocolo do orquestrador, bloqueio depois da 2ª rodada vai ao usuário.
 - **Evidência:** rodada 0 bloqueada (1 Crítico, 4 Importantes, 8 Menores), rodada 1 bloqueada (1 Importante, 6 Menores) e rodada 2 bloqueada (1 Importante), todas pelo mesmo revisor (opus). O plano está em `b2d9f2c`, sem a seção "Revisão de arquitetura" preenchida.
 - **Impacto:** nenhum código da E10 foi escrito (só documentos: início, plano, PF-08). A E11 não depende da E10 e segue; o gate E07 depende dela.
 - **Ação de desbloqueio:** a resposta do usuário à pergunta das "Decisões para o usuário" abaixo. Com a opção recomendada, o próximo orquestrador aplica a correção do N7 no plano, retoma a revisão (rodada 3), grava a seção "Revisão de arquitetura" e executa.
@@ -1022,7 +1022,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- **Estado (2026-11-27): `#bloqueada`** (antes da execução; ver "Bloqueios").
+- **Estado (2026-12-03): `#pendente`**, desbloqueada pela resposta do usuário ao N7 (ver "Bloqueios"). Estado anterior (2026-11-27): `#bloqueada`, antes da execução.
 - **Plano:** [`docs/superpowers/plans/2026-11-27-m6-governanca-operacao-e10.md`](../superpowers/plans/2026-11-27-m6-governanca-operacao-e10.md), com 3 fatias: a execução da tarefa (com o checklist de limpeza pelo formulário da E03, as respostas enviadas na conclusão), a inspeção (com a inspeção voluntária no mapa) e as releituras coalescidas da E09 mais os modelos de checklist do seed.
 - **Revisão de arquitetura** (`revisor-arquitetura`, opus):
   - rodada 0 bloqueada: C1 — a inspeção aberta não se acha pela lista de execuções (o sujeito do checklist da inspeção é `housekeeping.inspection` mais o id da inspeção, conferido no servidor fixado); I1 — dois donos da tarefa aberta e a versão regredindo; I2 — `open` não lia por id; I3 — Task 2 acima de 12 arquivos; I4 — a linha do seed quebrava testes e o texto do roteiro;
@@ -1031,7 +1031,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 - **Pedido ao servidor:** PF-08 "Inspeção aberta legível na leitura da tarefa de governança" (`docs/pedidos-servidor.md`; captura `00 Inbox/2026-11-27 - ZenyHotelManager - pedido do front PF-08 …`). A E10 não depende dele: na mesma sessão, o desktop guarda a inspeção que abriu; fora dela, mostra um aviso e nunca conclui sem checklist.
 - **Commits:** `e888322` (início), `e826708` (plano), `68136f6` (revisão e PF-08), `b2d9f2c` (segunda revisão) e o commit deste bloqueio, todos de documento (`Soul: orquestrador`).
 - **Decisões para o usuário:**
-  - **Pergunta (espera a resposta):** como seguir com o plano da E10 depois do bloqueio da 2ª rodada (N7)? Opções: (1, recomendada) ficar com o revisor: declarar que a Task 3 depende das Tasks 1 e 2, juntar os itens reprovados à tarefa no `HousekeepingExecutionFacade.completeInspection` (`core`) e fazer a rodada 3; (2) tirar da etapa os itens reprovados no detalhe (era Menor; o critério 3 se cumpre pela resposta da inspeção) e fazer a rodada 3; (3) aprovar o plano sem nova rodada, com a correção da opção 1 aplicada pelo orquestrador.
+  - **Pergunta (respondida pelo usuário em 2026-12-03, por entrevista: opção 1, a recomendada):** como seguir com o plano da E10 depois do bloqueio da 2ª rodada (N7)? Opções: (1, recomendada) ficar com o revisor: declarar que a Task 3 depende das Tasks 1 e 2, juntar os itens reprovados à tarefa no `HousekeepingExecutionFacade.completeInspection` (`core`) e fazer a rodada 3; (2) tirar da etapa os itens reprovados no detalhe (era Menor; o critério 3 se cumpre pela resposta da inspeção) e fazer a rodada 3; (3) aprovar o plano sem nova rodada, com a correção da opção 1 aplicada pelo orquestrador.
   - Tomadas pela opção recomendada (revisáveis): os modelos de checklist de limpeza e de inspeção do seed, restritos ao tipo de limpeza de saída, revertem a decisão da E03 (`OTHER`) só para essas tarefas; a inspeção que fica aberta quando o app fecha não se conclui pelo desktop até o PF-08 (o roteiro diz para concluir na mesma sessão); "Inspecionar UH" (inspeção voluntária registrada no servidor) convive com a transição manual "Inspecionada" da E01; a "tarefa de saída do seed" do critério 1 é uma avulsa do seed com o tipo de limpeza de saída (o seed não faz check-out).
 - **Notas para a próxima etapa:** o plano já traz os fatos do contrato e do servidor fixado conferidos (ações, inspeção, sujeito do checklist, aplicabilidade dos modelos, permissões) e as notas obrigatórias que vieram da E09 (Task 3).
 
@@ -1224,7 +1224,7 @@ Concluir a OS libera o bloqueio, e a UH volta Suja no mapa.
   - **Prazo sem o fuso do hotel:** campo desabilitado com "Fuso do hotel indisponível." e o prazo lido em UTC com o rótulo "UTC", nunca o fuso da JVM.
   - **A lista de OS só atualiza por "Atualizar"**, sem tempo real próprio (o contrato não tem tópico de OS); o bloqueio aparece no mapa pelo tópico `rooms`.
   - **A verificação ao vivo escreve no `zeny-front`:** cria OS (que ficam concluídas ou canceladas, com os anexos) e abre e libera um OOO numa UH vaga, que volta Suja.
-  - **Entrevista (arquitetura, espera o usuário) — como o técnico de manutenção vê o número da UH?**
+  - **Entrevista (arquitetura; respondida pelo usuário em 2026-12-03 pela opção 1, a recomendada) — como o técnico de manutenção vê o número da UH?** Sem código novo: o hotel concede as permissões ao perfil da manutenção, e o front espera o PF-10.
     1. **(Recomendado)** Por enquanto, o hotel acrescenta `rooms.status.read` e `rooms.registry.read` (e, se quiser os nomes, `staff.employees.read`) ao perfil da manutenção em Gestão → Usuários e roles, e o front espera o PF-10 do servidor. Sem código novo antes de 03/12 e sem contrariar o design (o desktop não usa o `sync`).
     2. O front lê os números pela fonte `rooms` do `sync` offline (`rooms.offline.read`, que o modelo Manutenção tem). Resolve sem o servidor, mas contraria o design ("o fluxo offline é do mobile") e pede um ADR.
     3. Deixar como está até o PF-10, só com o aviso no roteiro.
@@ -1431,6 +1431,7 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 - O roteiro segue a manhã da governanta: tarefas do dia e plano publicado (E09); execução, inspeção reprovada e refeita (E10); achado e dano cobrado na conta (E11). Os passos são feitos pela Governanta, pelo Gerente e pela Recepção, sem passo da Camareira no desktop (ADR 0015). O fechamento do dia continua por último (regra 5).
 - O fechamento também gera as tarefas do dia seguinte (desde a M0 E04): depois dele, a lista da nova data já tem tarefas de permanência.
+- **Execução única no Windows (decisão do usuário de 2026-12-03, por entrevista):** este gate executa de uma vez toda a lista pendente de "Validações acumuladas no Windows" do README (entradas 5 a 15, mais a M8 E16), com o pacote dele: o `roteiro-m6.md` e o `roteiro-m8.md` (levas das rodadas 6 e 7). A aprovação libera a atualização do hotel com o M8 (`docs/implantacao/atualizacao-m8.md`).
 - **Windows acumulado do M5 (decisão do usuário de 2026-11-26; regra 7 do README, itens 5 a 8 da lista "Validações acumuladas no Windows"):** salvo se o usuário marcar antes, a execução no Windows desta etapa cobre também a M5 E05, a M4 E05, a M0 E04 e a M0 E05. O `roteiro-m6.md` acumula o `roteiro-m5.md`, e a aprovação fecha também as quatro `#concluida`. O pacote roda no servidor em `c942a356df5f` (M0 E05), então as entradas 5 a 7 passam a ser validadas nele.
 - **Da rodada 5 do M0:** o roteiro mostra também:
   - as pendências antes de fechar (E08);
@@ -1488,3 +1489,4 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 - 2026-11-29 — sexto lote do M6 (`claude --agent orquestrador`, não interativo): a **E14** (hora prevista de chegada), segunda da segunda leva, fechou `#concluida`. A revisão final pediu correções (1 Crítico: a criação mandava `null` explícito sem hora, contra o ADR 0016, item 4). Depois de uma rodada de correção, a re-revisão deu todos os achados tratados. A revisão de arquitetura do plano saiu "aprovada com notas", depois que a revisão final invalidou a dispensa. A próxima da segunda leva é a E12. Pré-voo aditivo (pin mantido).
 - 2026-11-29 — quinto lote do M6 (`claude --agent orquestrador`, não interativo): a E12 (ordens de serviço da manutenção) fechou `#concluida`, com revisão de arquitetura do plano, testador de etapa, revisão final e duas re-revisões (a última aprovada, 0 Críticos e 0 Importantes) e verificação ao vivo contra o `zeny-front`. Fecha a segunda leva do recorte de inauguração e o conjunto da tag `inauguracao-2026-12-03`, criada no merge na `main`. Pedido novo ao servidor: PF-10 (número da UH e nome da área para o modelo Manutenção), com a entrevista no handoff da E12. O handoff da E13, que estava por engano na seção da E12, voltou à seção da E13. Pré-voo aditivo (código 11), pin `c942a356df5f` × `main` do servidor `28c8209aae8b`; pin mantido.
 - 2026-12-01 — sétimo lote do M6 (`claude --agent orquestrador`, não interativo), sem etapa: a segunda leva (E13, E14 e E12) está concluída, e pelo recorte de inauguração a E10 (`#bloqueada` pela N7) e o gate E07 só voltam depois de 03/12. A branch não tinha trabalho fora da `main` e só avançou para ela. Pré-voo com o oasdiff: aditivo (código 11), pin `c942a356df5f` × `main` do servidor `64ed501fa714`; pin mantido. Tags inalteradas. **Depois da inauguração, o próximo orquestrador leva a decisão N7 da E10 ao usuário.**
+- 2026-12-03 — decisões do usuário em entrevista, pela opção recomendada: a E10 sai de `#bloqueada` para `#pendente` (N7: o plano fica com o revisor, rodada 3); a entrevista da manutenção da E12 fica com as permissões concedidas pelo hotel ao perfil, até o PF-10; o roadmap continua num arquivo só; a validação no Windows pendente é executada numa execução só no gate E07, com o `roteiro-m8.md` junto. As decisões revisáveis das etapas concluídas foram confirmadas em bloco.
