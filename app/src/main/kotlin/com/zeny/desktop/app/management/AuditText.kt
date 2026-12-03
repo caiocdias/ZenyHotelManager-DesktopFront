@@ -57,6 +57,7 @@ private val ACTION_LABELS =
         "guests.guest-document.remove" to "Documento do hóspede removido",
         "guests.guest-document.reveal" to "Revelação de documento",
         "guests.documents.reveal" to "Revelação de documento",
+        "guests.sensitive-data-purge.simulate" to "Simulação do expurgo de dados sensíveis",
         "guests.company.create" to "Empresa criada",
         "guests.company.update" to "Empresa alterada",
         "guests.company.deactivate" to "Empresa desativada",

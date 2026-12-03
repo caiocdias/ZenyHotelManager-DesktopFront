@@ -16,6 +16,14 @@ class AuditTextTest {
     }
 
     @Test
+    fun purgeSimulationActionHasPortugueseLabel() {
+        assertEquals(
+            "Simulação do expurgo de dados sensíveis",
+            AuditText.action("guests.sensitive-data-purge.simulate"),
+        )
+    }
+
+    @Test
     fun unknownActionFallsBackWithModuleLabel() {
         assertEquals("Hóspedes · Outra ação (guests.thing.explode)", AuditText.action("guests.thing.explode"))
         assertEquals("Outro (xyz) · Outra ação (xyz.a.b)", AuditText.action("xyz.a.b"))
