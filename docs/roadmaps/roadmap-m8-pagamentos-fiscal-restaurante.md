@@ -253,7 +253,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E11 | Caução integrada no TEF, na conta | #concluida | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
 | E12 | Caução integrada por cartão no check-in e no walk-in | #concluida | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #concluida | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
-| E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #em-andamento | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
+| E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #concluida | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
 | E15 | Pedidos ao provedor das pré-autorizações | #pendente | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
 
 **Fechamento da leva da rodada 7**
@@ -1331,7 +1331,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E14 — Estorno de cartão pelo provedor (Smart POS e TEF) — #em-andamento
+## E14 — Estorno de cartão pelo provedor (Smart POS e TEF) — #concluida
 
 **Objetivo:** numa venda de cartão integrada (Smart POS ou TEF), a recepção pede o estorno total pelo provedor, com aprovação de superior quando o servidor pede. No Smart POS, a tela acompanha até o provedor confirmar. No TEF, o desktop estorna no terminal da estação e reporta o resultado antes do prazo, pela tabela do contrato. Nos recebimentos integrados, "Devolver pelo provedor" toma o lugar do "Reembolsar" manual, que o servidor passou a recusar com `REFUND_REQUIRES_PROVIDER`.
 
@@ -1388,11 +1388,12 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   3. **conta** (`FolioState`, `PaymentRow`, `ProviderRefundState`/`Dialogs`, `RefundRequestText`): `PaymentRow` ganha `cardMode` e o NSU/terminal da venda TEF (fora do `toString`). "Devolver pelo provedor" também nos recebimentos com `card.mode` `SMART_POS` ou `TEF` (TEF só com o TEF da estação); "Reembolsar" sai dessas linhas e das Pix integradas. No cartão, o valor fica travado no total. Com `CLIENT_REPORT`, o diálogo mostra o prazo e corre o estorno no terminal (simulador na tela) e o reporte; `PAYMENT_TEF_NOT_ENABLED` oferece "Reembolsar manualmente". Recusas pt-BR pelo `ErrorCatalog`. Testes de tela/estado: visibilidade (manual igual, integrado só provedor, sem provedor nada muda), aprovação com outra chave, prazo, fluxo TEF, vazamento (`toString`).
   4. **Ao vivo:** `LiveCardRefundCheck` (`ZENY_LIVE_CARD_REFUND=1`): venda Smart POS + estorno aprovado (`RECORDED`, saldo) e recusado (`FAILED`); venda TEF + estorno TEF reportado com o NSU do estorno (`RECORDED`). A `LiveProviderRefundCheck` de novo.
   5. Docs: `docs/modules/app.md` e `core.md` no mesmo commit. Riscos: prazo do estorno (mostrado; interrompido segue a regra da E11), `card` nulo em pagamento manual de cartão (conferido ao vivo), H7 (conferida ao vivo).
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-03 (`/dev:etapa`, lote automático). Revisão humana: não. **Commits** `15b5e139..46bd7a52`: plano; `f91437d1` (core `reportCardResult` e `expiresAt`; porta TEF `REFUND`, `TefRefundDecision`, `runRefund`/`retryRefundReport`); `9ab4dce7` (conta: ação na linha, valor travado, prazo, estorno no terminal, atalho manual); `34ec61c6` (`LiveCardRefundCheck`, opt-in `ZENY_LIVE_CARD_REFUND`); `46bd7a52` (correção da revisão).
+- **Revisão** (`dev:revisor`): aprovado com notas, 0 Críticos. Corrigidos: I1 (o estorno TEF ia ao terminal da estação, não ao da venda: agora só a estação com o terminal da venda o faz), I2 (sem o estorno TEF nesta estação, a linha mantém o "Reembolsar" e o servidor decide; `REFUND_REQUEST_NOT_INTEGRATED` também oferece o manual, porque `PAYMENT_TEF_NOT_ENABLED` não está no contrato de `requestRefund`), M1 (captura de caução fica como antes), M3 (o teste de `toString` aprova no simulador). M2 vira dívida. Integridade: limpa; dois testes da E11 usavam `REFUND` como tipo desconhecido do diário e passaram a `FUTURE_KIND` (mesma asserção), e o da E04 que fixava o "Reembolsar" no Pix integrado passou a exigir a ausência (pedido da spec).
+- **Critérios verificados:** [x] Smart POS ao vivo: estorno aprovado `RECORDED` com o saldo de volta ao de antes da venda; recusado `FAILED` com texto pt-BR (`LiveCardRefundCheck` 2/0/0, em `34ec61c6` e `46bd7a52`). [x] TEF ao vivo: `CLIENT_REPORT` com prazo, reporte `RECORDED` com o NSU do estorno, pedido `RECORDED`; **H7 confirmada** (sem chave nova). [x] Tabela: `TefRefundDecisionTest`, `TefRefundFlowTest`. [x] Aprovação e chaves: `CardProviderRefundStateTest`, `RefundRequestsFacadeTest`. [x] Visibilidade: `CardProviderRefundScreenTest`, `ProviderRefundScreenTest`. [x] Vazamento: `CardProviderRefundStateTest`. `LiveProviderRefundCheck` 1/0/0. Gate verde em `34ec61c6` e `46bd7a52` (build; 104 arquivos de shell, 0 falhas; o pulado é o `test_gen_env_ataque.sh`, anterior), rodado em partes porque o comando inteiro passa de 10 min.
+- **Dívida:** M2 — "Repetir o reporte" do estorno TEF só existe no diálogo aberto; fechado, o estorno retido fica para a recuperação na abertura seguinte e o prazo pode vencer (`ProviderRefundState.kt`). A seção "Pedidos de devolução" poderia oferecê-lo.
+- **Decisões para o usuário** (opção recomendada, revisáveis): 1. o estorno TEF só sai na estação cujo terminal é o da venda (alternativa: qualquer terminal, se o fornecedor aceitar NSU de outro terminal); 2. a venda TEF sem estorno possível nesta estação mantém o "Reembolsar" manual, e o servidor recusa com `REFUND_REQUIRES_PROVIDER` se o TEF estiver ligado (alternativa: nenhuma ação na linha); 3. o estorno TEF corre já ao chegar o `CLIENT_REPORT`, sem botão extra (alternativa: botão "Estornar no terminal").
+- **Notas para a próxima etapa:** E16: o roteiro ganha a devolução da venda Smart POS (`fake-psp-acao aprovar|recusar estorno <id>`) e TEF (simulador, no terminal da venda), LEIA-ME §6 já descreve. Cada `LiveCardRefundCheck` grava 3 vendas e 3 estornos na última conta aberta de reserva: recrie antes de um roteiro.
 
 ---
 
