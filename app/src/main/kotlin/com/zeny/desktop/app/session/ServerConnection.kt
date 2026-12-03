@@ -112,6 +112,7 @@ import com.zeny.desktop.core.facade.DamageReview
 import com.zeny.desktop.core.facade.DayList
 import com.zeny.desktop.core.facade.DayPanel
 import com.zeny.desktop.core.facade.Department
+import com.zeny.desktop.core.facade.DepositSettlementResult
 import com.zeny.desktop.core.facade.DerivationInput
 import com.zeny.desktop.core.facade.DocumentQuery
 import com.zeny.desktop.core.facade.Employee
@@ -1216,6 +1217,12 @@ class CoreConnection(
                 lateFee: Money?,
                 intent: Intent,
             ): CheckOutResult = core.checkOut.checkOut(reservationId, lateFee, intent)
+
+            override suspend fun settleDeposit(
+                reservationId: String,
+                lateFee: Money?,
+                intent: Intent,
+            ): DepositSettlementResult = core.checkOut.settleDeposit(reservationId, lateFee, intent)
         }
 
     /** O check-out e a cotação do late check-out sobre `core.checkOut`. */

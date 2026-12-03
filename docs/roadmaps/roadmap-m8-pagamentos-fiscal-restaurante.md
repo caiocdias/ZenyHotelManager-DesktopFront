@@ -252,7 +252,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 | E10 | Caução integrada no Smart POS, na conta | #concluida | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
 | E11 | Caução integrada no TEF, na conta | #concluida | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
 | E12 | Caução integrada por cartão no check-in e no walk-in | #concluida | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
-| E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
+| E13 | Acerto da caução antes do check-out | #concluida | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
 | E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #pendente | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
 | E15 | Pedidos ao provedor das pré-autorizações | #pendente | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
 
@@ -1264,7 +1264,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E13 — Acerto da caução antes do check-out — #pendente
+## E13 — Acerto da caução antes do check-out — #concluida
 
 **Objetivo:** quando a reserva tem caução integrada ou Pix integrado, o check-out passa antes pelo acerto da caução (`POST /reservations/{id}/deposit-settlement`). O diálogo mostra as capturas e as liberações pedidas, com a situação ao vivo; no TEF, faz a captura e a liberação no terminal da estação. Ele oferece as devoluções sugeridas do excedente Pix, uma a uma, pelo diálogo "Devolver pelo provedor", e mostra o que resta a receber. Depois de tudo confirmado, o check-out encontra saldo zero e segue como hoje. Sem caução integrada nem Pix integrado, o check-out não muda ([ADR 0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md), item 2).
 
@@ -1321,12 +1321,12 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-03 (`/dev:etapa`, sessão retomada no worktree da branch). Plano: `docs/superpowers/plans/2026-12-03-m8-pagamentos-fiscal-restaurante-e13.md` (3 fatias, revisão de arquitetura aprovada com notas, todas aplicadas). **Commits** `0edc0283..` na branch: core e porta (`28f4ed92`, `9135a8c1`), passo do acerto e seção (`65d69ebd`, `8829819c`), TEF e devolução sugerida (`3cfb8ff2`, `3216ee27`), ataque do testador (`3162d07a`, 4 vermelhos), correção dos vermelhos (`6d0d5bd8`), opt-in e doc (`dac37b19`), correção da revisão (`22ddb18d`), ADR 0020 (`0d310872`); a `main` (`a1984678`) foi trazida para a branch antes do gate.
+- **Revisão final** (`dev:revisor`): aprovado com notas, 0 Críticos, 2 Importantes e 5 Menores. I1 (o texto do ADR 0019 contrariava as leituras de detecção) → ADR 0020, por decisão do usuário. I2 (o teste de vazamento não cobria o NSU do TEF nem o motivo em log e preferências) → coberto em `DepositSettlementLeakTest`. M1 ("Fechar" e Esc com o acerto em voo) → corrigido com `DepositSettlementCloseTest`. Integridade (`checa_testes.py`): limpo.
+- **Critérios verificados:** os 3 ao vivo (`LiveDepositSettlementCheck` 3/0/0: Smart POS, TEF no simulador e Pix com aprovação, todos até o check-out) e `LiveCheckOutCheck` 1/0/0, no `zeny-front` recriado e semeado (servidor `28e69a9fb17e`), em `0d310872`; chamadas iguais sem acerto (`CheckOutUnchangedTest`); `IN_PROGRESS` com chave nova e a mesma chave depois de erro de rede (`DepositSettlementStateTest`, `DepositSettlementAttackTest`); o late do acerto no check-out e o `LATE_CHECK_OUT_ALREADY_POSTED` (`CheckOutLatePostedTest`, `DepositSettlementStateTest`); nada de cartão nem do motivo em log ou preferências (`DepositSettlementLeakTest`). Gate verde em `0d310872`, dividido por causa do teto de 10 min da ferramenta: o `app:test` em duas metades (6529 testes, 0 falhas), o `build -x :app:test` e os 104 arquivos de `tests/run.sh` em três partes (0 falhas; o pulado `test_gen_env_ataque.sh` é anterior).
+- **Decisões para o usuário:** (1) ADR 0020 aceito na entrevista: as leituras de detecção são as únicas chamadas novas, e a falha delas bloqueia o check-out; a leva só vai ao hotel com o servidor em `28e69a9fb17e` ou depois. (2) Pela opção recomendada: "Repetir sem late" e "A saída tardia lançada foi estornada." quando o `postedFee` é zero; o "Reembolsável" do diálogo da devolução sugerida é o do recebimento, e o valor vem preenchido com a sugestão; a devolução pedida pela sugestão segura "Concluir" enquanto aguarda o provedor e é relida a cada 5 s com o diálogo fechado.
+- **Dívida:** (M2) a falha transitória da leitura dos pagamentos depois do acerto deixa "Recebimento não encontrado" sem nova tentativa até reabrir; (M3) sem `billing.payments.receive`, uma reserva com Pix `RECORDED` e saldo zero não sai pelo assistente (registrado no ADR 0020); (M4) depois do segundo `LATE_CHECK_OUT_ALREADY_POSTED`, "Acertar a caução" volta e reabre o "Repetir"; (M5) falta teste da árvore do diálogo sem acerto. O opt-in `ZENY_LIVE_STAY_DEPOSIT` (E12) não é entrada da tarefa `test` em `app/build.gradle.kts`.
+- **Notas para a próxima etapa:** o `build` inteiro e o `tests/run.sh` inteiro passam de 10 min nesta máquina; divida-os como acima. O seed dá hospedagens para uma só rodada da `LiveDepositSettlementCheck`: recrie o `zeny-front` antes de repetir, e antes de um roteiro. A E14 (estorno) pode reaproveitar o `onRequest` do `ProviderRefundState`. Comando ao vivo: o do cabeçalho de `LiveDepositSettlementCheck.kt`.
 
 ---
 
