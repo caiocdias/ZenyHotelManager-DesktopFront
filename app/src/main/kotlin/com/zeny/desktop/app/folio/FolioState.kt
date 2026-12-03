@@ -31,6 +31,7 @@ private const val CREATE = "billing.postings.create"
 private const val REVERSE = "billing.postings.reverse"
 private const val RECEIVE = "billing.payments.receive"
 private const val AUTHORIZED = "AUTHORIZED"
+private const val SMART_POS = "SMART_POS"
 private const val MAX_RECEIPT_PAGES = 100
 private const val PIX = "PIX"
 private const val REFUND = "billing.payments.refund"
@@ -444,11 +445,16 @@ class FolioState(
     /** "Capturar" na linha: `AUTHORIZED`, com `billing.payments.receive` e a conta aberta; a captura exige turno. */
     fun canCaptureCardAuthorization(item: CardAuthorization): Boolean =
         !closed && RECEIVE in wiring.permissions && wiring.cardAuthorizations != null && wiring.receipts != null &&
-            view?.closed == false && item.status == AUTHORIZED
+            view?.closed == false && actionable(item)
 
     /** "Liberar" na linha: `AUTHORIZED`, com `billing.payments.receive`, também com a conta encerrada; sem turno. */
     fun canReleaseCardAuthorization(item: CardAuthorization): Boolean =
-        !closed && RECEIVE in wiring.permissions && wiring.cardAuthorizations != null && item.status == AUTHORIZED
+        !closed && RECEIVE in wiring.permissions && wiring.cardAuthorizations != null && actionable(item)
+
+    /** Só a caução Smart POS `AUTHORIZED` sem liberação nem captura a caminho se captura ou se libera (TEF é a E11). */
+    private fun actionable(item: CardAuthorization): Boolean =
+        item.status == AUTHORIZED && item.mode == SMART_POS && item.releaseStatus == null &&
+            item.captureReceiptRequestId == null
 
     /** "Cartão TEF": como "Pedir Pix", e só com o simulador ligado e o terminal da estação configurado. */
     val canRequestTef: Boolean get() = canRequestPix && wiring.tef?.station?.available == true
@@ -1108,6 +1114,7 @@ class FolioState(
     private fun rereadFolio() {
         if (closed) return
         readFolio()
+        cardAuthorizations?.reread()
         if (statementShown) showStatement()
         onWritten()
     }

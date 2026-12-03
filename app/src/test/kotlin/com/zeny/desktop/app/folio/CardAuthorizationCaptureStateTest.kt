@@ -177,6 +177,7 @@ class CardAuthorizationCaptureStateTest {
                 "CARD_RELEASE_IN_PROGRESS" to 409,
                 "FOLIO_CLOSED" to 409,
                 "PAYMENT_CARD_PROVIDER_NOT_CONFIGURED" to 422,
+                "CARD_AUTHORIZATION_REQUEST_NOT_FOUND" to 404,
             ).forEach { (code, status) ->
                 refused = 0
                 source.capture = { _, _, _ -> throw problem(code, status) }
@@ -188,6 +189,10 @@ class CardAuthorizationCaptureStateTest {
                 assertTrue(receipts.getCalls.isEmpty(), "$code não acompanha pedido")
             }
             assertEquals(1, folioClosed, "só FOLIO_CLOSED avisa a conta")
+            refused = 0
+            source.capture = { _, _, _ -> throw problem("CODIGO_NOVO", 422) }
+            sent()
+            assertEquals(1, refused, "toda recusa definitiva relê a seção")
         }
 
     @Test

@@ -55,6 +55,7 @@ internal object CardAuthorizationText {
             "DISMISSED" to
                 "A liberação não foi enviada: o valor continua retido até o reenvio em Gestão › Pedidos ao provedor.",
         )
+    private const val CAPTURE_IN_FLIGHT = "Captura enviada; aguardando a confirmação do provedor."
     private const val UNKNOWN_RELEASE = "Liberação em situação não reconhecida."
 
     fun mode(value: String): String =
@@ -72,7 +73,11 @@ internal object CardAuthorizationText {
      */
     fun guidance(item: CardAuthorization): List<String> =
         listOfNotNull(
-            if (item.status in situations) statusGuidance[item.status] else UNKNOWN_GUIDANCE,
+            when {
+                captureInFlight(item) -> CAPTURE_IN_FLIGHT
+                item.status in situations -> statusGuidance[item.status]
+                else -> UNKNOWN_GUIDANCE
+            },
             item.requestStatus?.takeIf { item.status == PENDING }?.let { requestGuidance[it] ?: UNKNOWN_REQUEST },
             HELD.takeIf { item.held == true },
             item.releaseStatus?.takeIf { item.status == AUTHORIZED }?.let { releaseGuidance[it] ?: UNKNOWN_RELEASE },
@@ -80,5 +85,10 @@ internal object CardAuthorizationText {
 
     /** A caução ainda muda sozinha: aguarda o terminal, ou está autorizada com a liberação a caminho. */
     fun isMoving(item: CardAuthorization): Boolean =
-        item.status == PENDING || (item.status == AUTHORIZED && item.releaseStatus in setOf(PENDING, SENT))
+        item.status == PENDING ||
+            (item.status == AUTHORIZED && (item.releaseStatus in setOf(PENDING, SENT) || captureInFlight(item)))
+
+    /** A captura foi pedida e o provedor ainda não confirmou: a caução segue `AUTHORIZED` com o pedido dela. */
+    fun captureInFlight(item: CardAuthorization): Boolean =
+        item.status == AUTHORIZED && item.captureReceiptRequestId != null
 }

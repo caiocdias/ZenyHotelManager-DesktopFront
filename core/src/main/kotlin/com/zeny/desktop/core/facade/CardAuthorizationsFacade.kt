@@ -51,7 +51,10 @@ data class CardAuthorizationPage(
 data class CardAuthorizationInput(
     val amount: Money,
     val terminal: String,
-)
+) {
+    // O terminal é dado da tela (ADR 0017): o toString não o mostra.
+    override fun toString(): String = "CardAuthorizationInput(amount=$amount)"
+}
 
 /** Valor de 0,01 a 1.000.000,00 e terminal `^[A-Z0-9_-]{1,32}$`: as regras da fachada, para a tela avisar antes. */
 fun CardAuthorizationInput.problems(): Set<CardReceiptProblem> =

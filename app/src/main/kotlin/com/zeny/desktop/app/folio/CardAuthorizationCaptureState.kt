@@ -24,18 +24,6 @@ private const val RECORDED = "RECORDED"
 private val MIN_CAPTURE = BigDecimal("0.01")
 private val MAX_CAPTURE = BigDecimal("1000000.00")
 
-/** As recusas definitivas da captura que releem a seção: a caução mudou ou o servidor não pode capturar agora. */
-private val REREAD_CODES =
-    setOf(
-        EXCEEDS_AUTHORIZED,
-        "CARD_AUTHORIZATION_EXPIRED",
-        "CARD_AUTHORIZATION_NOT_ACTIVE",
-        "CARD_CAPTURE_IN_PROGRESS",
-        "CARD_RELEASE_IN_PROGRESS",
-        "PAYMENT_CARD_PROVIDER_NOT_CONFIGURED",
-        FOLIO_CLOSED,
-    )
-
 /**
  * O diálogo "Capturar" da [authorization] da conta [folioId]: só o campo do valor, preenchido com o valor da caução
  * (captura total; um valor menor é a parcial, e a sobra é do servidor); nenhum dado de cartão (ADR 0017). Valor fora da
@@ -45,9 +33,9 @@ private val REREAD_CODES =
  * [situationText] (a situação de cartão do [CardText]) e relê o pedido de recebimento da captura a cada
  * [PIX_POLL_MILLIS], uma leitura por vez, até o pagamento ser registrado (avisado uma vez em [onRecorded]) ou o pedido
  * sair de `AWAITING_PAYMENT`. As recusas por código mostram a mensagem do catálogo (a do valor, ao lado do campo),
- * avisam [onRefused] (a seção é relida) e não acompanham pedido nenhum; `FOLIO_CLOSED` avisa também [onFolioClosed];
- * `CASHIER_SHIFT_REQUIRED` oferece o atalho do turno quando há [openShift]. O `toString()` não leva terminal, bandeira
- * nem final.
+ * toda recusa definitiva avisa [onRefused] (a seção é relida) e nenhuma acompanha pedido; `FOLIO_CLOSED` avisa também
+ * [onFolioClosed]; `CASHIER_SHIFT_REQUIRED` oferece o atalho do turno quando há [openShift]. O `toString()` não leva
+ * terminal, bandeira nem final.
  */
 @Suppress("LongParameterList", "TooManyFunctions") // as portas, os avisos para o painel e o que a tela expõe
 class CardAuthorizationCaptureState(
@@ -72,7 +60,7 @@ class CardAuthorizationCaptureState(
                 write.message = null
             }
             if (code == FOLIO_CLOSED) onFolioClosed()
-            if (code in REREAD_CODES) onRefused()
+            onRefused()
         }
 
     private var closed = false

@@ -26,6 +26,7 @@ fun cardAuthorizationOf(
     requestStatus: String? = null,
     held: Boolean? = null,
     releaseStatus: String? = null,
+    captureReceiptRequestId: String? = null,
 ) = CardAuthorization(
     id = id,
     folioId = FOLIO_ID.toString(),
@@ -42,7 +43,7 @@ fun cardAuthorizationOf(
     requestStatus = requestStatus,
     held = held,
     releaseStatus = releaseStatus,
-    captureReceiptRequestId = null,
+    captureReceiptRequestId = captureReceiptRequestId,
     requestedAt = "2026-12-03T15:00:00Z",
 )
 

@@ -115,4 +115,15 @@ class CardAuthorizationTextTest {
             assertTrue(!CardAuthorizationText.isMoving(cardAuthorizationOf(status = it, releaseStatus = "SENT")))
         }
     }
+
+    @Test
+    fun anAuthorizedRowWithACaptureInFlightStillMovesAndSaysSo() {
+        val inFlight = cardAuthorizationOf(captureReceiptRequestId = CAPTURE_RECEIPT_ID)
+        assertEquals(true, CardAuthorizationText.isMoving(inFlight))
+        assertEquals(false, CardAuthorizationText.isMoving(cardAuthorizationOf()))
+        assertEquals(
+            listOf("Captura enviada; aguardando a confirmação do provedor."),
+            CardAuthorizationText.guidance(inFlight),
+        )
+    }
 }

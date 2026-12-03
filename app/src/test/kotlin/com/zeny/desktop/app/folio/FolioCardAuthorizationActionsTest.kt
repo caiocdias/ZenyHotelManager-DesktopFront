@@ -217,4 +217,61 @@ class FolioCardAuthorizationActionsTest {
             advanceTimeBy(POLL + 1)
             assertTrue(folios.folioCalls.size > reads, "o pagamento registrado relê a conta")
         }
+
+    @Test
+    fun buttonsHideWithAReleaseInProgressOrACaptureInFlightOrANonSmartPosMode() =
+        runTest {
+            val state = started()
+            listOf("PENDING", "SENT", "FAILED", "DISMISSED").forEach {
+                val row = cardAuthorizationOf(releaseStatus = it)
+                assertFalse(state.canCaptureCardAuthorization(row), it)
+                assertFalse(state.canReleaseCardAuthorization(row), it)
+            }
+            val capturing = cardAuthorizationOf(captureReceiptRequestId = CAPTURE_RECEIPT_ID)
+            assertFalse(state.canCaptureCardAuthorization(capturing))
+            assertFalse(state.canReleaseCardAuthorization(capturing))
+            listOf("TEF", "NOVO").forEach {
+                val row = cardAuthorizationOf(mode = it)
+                assertFalse(state.canCaptureCardAuthorization(row), it)
+                assertFalse(state.canReleaseCardAuthorization(row), it)
+            }
+        }
+
+    @Test
+    fun aCaptureLeftToTheProviderMakesTheSectionBecomeCapturedByItself() =
+        runTest {
+            val state = started()
+            var reads = 0
+            authorizations.page = {
+                reads++
+                val row =
+                    when {
+                        authorizations.captureCalls.isEmpty() -> cardAuthorizationOf()
+                        reads < 4 -> cardAuthorizationOf(captureReceiptRequestId = CAPTURE_RECEIPT_ID)
+                        else -> cardAuthorizationOf(status = "CAPTURED", capturedAmount = "500.00")
+                    }
+                CardAuthorizationPage(listOf(row), null)
+            }
+            state.openCardAuthorizationCapture(AUTHORIZATION_ID)
+            state.cardAuthorizationCapture?.confirm()
+            runCurrent()
+            state.finishCardAuthorizationCapture()
+            runCurrent()
+            assertEquals(
+                "AUTHORIZED",
+                state.cardAuthorizations
+                    ?.items
+                    ?.single()
+                    ?.status,
+            )
+            advanceTimeBy(POLL * 4)
+            runCurrent()
+            assertEquals(
+                "CAPTURED",
+                state.cardAuthorizations
+                    ?.items
+                    ?.single()
+                    ?.status,
+            )
+        }
 }

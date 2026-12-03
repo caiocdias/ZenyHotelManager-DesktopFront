@@ -22,7 +22,8 @@ import com.zeny.desktop.sdk.model.PostingResponse
  * pagador, limite e reabertura da conta (nula, sem "Pagador e limite" nem "Reabrir conta") e a aprovação da
  * reabertura, a do roteamento (nula, sem o botão "Roteamento") e a dos pedidos de recebimento, Pix e cartão (nula, sem
  * "Pedir Pix" nem "Cartão no terminal"), a das cauções por cartão integradas (nula, sem "Cauções integradas") e o
- * TEF da estação (nulo sem o simulador, sem "Cartão TEF"). O `AppRoot` monta as três entradas com o coordenador de aprovação da sessão. O padrão de [approveRefund] e o de [approveReopen]
+ * TEF da estação (nulo sem o simulador, sem "Cartão TEF"). O `AppRoot` monta as três entradas com o coordenador de
+ * aprovação da sessão. O padrão de [approveRefund] e o de [approveReopen]
  * nunca rodam a ação (equivale à aprovação cancelada): existem só para quem monta o portador sem coordenador
  * compilar, e uma entrada assim não reembolsa nem reabre por engano.
  */
