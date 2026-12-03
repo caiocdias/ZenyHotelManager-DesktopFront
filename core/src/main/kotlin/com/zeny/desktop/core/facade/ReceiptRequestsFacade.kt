@@ -369,7 +369,7 @@ private fun CardResponse.toDomain() =
         verification = verification.value(),
     )
 
-private fun ReceiptRequestResponse.toDomain() =
+internal fun ReceiptRequestResponse.toDomain() =
     ReceiptRequest(
         id = id.toString(),
         folioId = folioId.toString(),

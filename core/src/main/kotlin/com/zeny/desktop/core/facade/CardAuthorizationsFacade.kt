@@ -4,6 +4,7 @@ import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.client.BillingApi
+import com.zeny.desktop.sdk.model.CaptureCardAuthorizationRequest
 import com.zeny.desktop.sdk.model.CardAuthorizationRequestResponse
 import com.zeny.desktop.sdk.model.CardRequest
 import com.zeny.desktop.sdk.model.RequestCardAuthorizationRequest
@@ -113,6 +114,44 @@ class CardAuthorizationsFacade internal constructor(
         return executor
             .execute(intent) { billing.requestCardAuthorization(folio, it.requireIdempotencyKey(), body, it.headers) }
             .value
+            .toDomain()
+    }
+
+    /**
+     * A captura, total ou parcial, da caução `AUTHORIZED`: devolve o pedido de recebimento dela (`AWAITING_PAYMENT`),
+     * que a tela acompanha até o pagamento. Valor fora de 0,01 a 1.000.000,00 lança [LocalValidationException].
+     */
+    suspend fun capture(
+        folioId: String,
+        id: String,
+        amount: Money,
+        intent: Intent,
+    ): ReceiptRequest {
+        val folio = idOf(folioId, "conta")
+        val authorization = idOf(id, "caução")
+        if (amount.amount < MIN_AMOUNT || amount.amount > MAX_AMOUNT) {
+            throw LocalValidationException("valor da captura inválido")
+        }
+        val body = CaptureCardAuthorizationRequest(amount = amount.toApi())
+        return executor
+            .execute(intent) {
+                billing.captureCardAuthorization(folio, authorization, it.requireIdempotencyKey(), body, it.headers)
+            }.value
+            .toDomain()
+    }
+
+    /** A liberação (sem corpo) da caução `AUTHORIZED`: devolve a caução, que segue `AUTHORIZED` até a verificação. */
+    suspend fun release(
+        folioId: String,
+        id: String,
+        intent: Intent,
+    ): CardAuthorization {
+        val folio = idOf(folioId, "conta")
+        val authorization = idOf(id, "caução")
+        return executor
+            .execute(intent) {
+                billing.releaseCardAuthorization(folio, authorization, it.requireIdempotencyKey(), it.headers)
+            }.value
             .toDomain()
     }
 
