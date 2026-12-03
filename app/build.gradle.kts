@@ -84,6 +84,7 @@ tasks.test {
         providers.environmentVariable("ZENY_LIVE_PROVIDER_REFUND").orElse(""),
     )
     inputs.property("zenyLiveCardRefund", providers.environmentVariable("ZENY_LIVE_CARD_REFUND").orElse(""))
+    inputs.property("zenyLiveAuthRequests", providers.environmentVariable("ZENY_LIVE_AUTH_REQUESTS").orElse(""))
     // Com o opt-in, a verificação fala com o servidor, que muda entre rodadas: nunca sai UP-TO-DATE.
     val liveRealtime = providers.environmentVariable("ZENY_LIVE_REALTIME")
     val liveReception = providers.environmentVariable("ZENY_LIVE_RECEPTION")
@@ -115,6 +116,7 @@ tasks.test {
     val liveProviderRefund = providers.environmentVariable("ZENY_LIVE_PROVIDER_REFUND")
     val liveDepositSettlement = providers.environmentVariable("ZENY_LIVE_DEPOSIT_SETTLEMENT")
     val liveCardRefund = providers.environmentVariable("ZENY_LIVE_CARD_REFUND")
+    val liveAuthRequests = providers.environmentVariable("ZENY_LIVE_AUTH_REQUESTS")
     outputs.upToDateWhen {
         liveRealtime.orNull != "1" && liveReception.orNull != "1" && liveCheckIn.orNull != "1" &&
             liveWalkIn.orNull != "1" && liveStay.orNull != "1" && liveTraces.orNull != "1" &&
@@ -126,7 +128,8 @@ tasks.test {
             liveGuests.orNull != "1" && liveReports.orNull != "1" && liveReportsClose.orNull != "1" &&
             liveStaff.orNull != "1" && liveSmartPos.orNull != "1" && liveTef.orNull != "1" &&
             liveProviderRefund.orNull != "1" && liveCardAuthTef.orNull != "1" &&
-            liveDepositSettlement.orNull != "1" && liveCardRefund.orNull != "1"
+            liveDepositSettlement.orNull != "1" && liveCardRefund.orNull != "1" &&
+            liveAuthRequests.orNull != "1"
     }
     doFirst {
         isolatedPrefs.mkdirs()
