@@ -169,6 +169,17 @@ quotes="$(awk '
   /^## 17\./ {on = 0}
   on {print}
 ' "$rot" | sed -E 's/`[^`]*`//g' | grep -oE '"[^"]+"' | sort -u)"
+# Os rótulos em negrito (**Remover**, **Pedir Pix**…) também são texto da tela, salvo os de estrutura do roteiro
+# (termina em ":" ou ".", como "Resultado esperado:" e "Perfil: Gerente.") e as duas ênfases do texto corrido.
+bolds="$(awk '
+  /^```/ {fence = !fence; next}
+  fence {next}
+  /^## ([0-9]|1[0-9])\. / {n = $2; sub(/\.$/, "", n); on = (n + 0 >= 6 && n + 0 <= 16)}
+  /^## 17\./ {on = 0}
+  on {print}
+' "$rot" | sed -E 's/`[^`]*`//g' | grep -oE '\*\*[^*]+\*\*' | sed -E 's/^\*\*(.*)\*\*$/"\1"/' |
+  grep -vE '[:.]"$|^"(segundo PowerShell|não)"$' | sort -u)"
+quotes="$(printf '%s\n%s\n' "$quotes" "$bolds" | sort -u)"
 nq=0
 while IFS= read -r q; do
   [[ -n "$q" ]] || continue

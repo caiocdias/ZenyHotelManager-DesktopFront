@@ -4,7 +4,7 @@ Este documento diz a quem implanta o que conferir e conceder antes de levar ao h
 
 ## 1. Condições
 
-- **Servidor antes do front.** O servidor da VPS precisa estar em `db424c51c752` ou depois. Esse é o `commit` de `api/server-pin.properties`: o front desta leva usa operações que só existem desde esse commit. O servidor anterior do front, `c942a356df5f`, não as tem.
+- **Servidor antes do front.** O servidor da VPS precisa estar em `db424c51c752` ou depois. Esse é o `commit` de `api/server-pin.properties`, e a build da inauguração já o exige: a VPS já roda a tag do servidor que o contém (resultado abaixo). O front desta leva usa operações que só existem desde esse commit (o pin anterior do front era `c942a356df5f`, só como histórico).
 - **O commit já está na tag do servidor?** Conferido só com leitura, no checkout do servidor:
 
   ```
@@ -16,15 +16,15 @@ Este documento diz a quem implanta o que conferir e conceder antes de levar ao h
 
 ## 2. Permissões a conceder por papel
 
-Os papéis do hotel foram criados antes do servidor novo e, no servidor, um papel editado ou criado à mão não recebe sozinho uma permissão nova. Conceda no editor de perfis do app (M7 E05). A coluna dos papéis é a sugestão da demonstração; quem decide é o hotel.
+Os papéis do hotel são criados pela carga inicial ou pela tela, contra o servidor que a VPS já roda. Um papel criado à mão ou editado não recebe sozinho a permissão nova (`docs/operacao/implantacao.md`, linha 309, no repositório do servidor, só leitura). Conceda no editor de perfis do app (M7 E05). A coluna dos papéis é a sugestão da demonstração; quem decide é o hotel.
 
-| Permissão | Para que serve nesta leva | Papel sugerido | Situação |
+| Permissão | Para que serve nesta leva | Papel sugerido | Situação (desde `c942a356df5f`) |
 |---|---|---|---|
 | `billing.payments.receive` | pedir cartão no terminal (Smart POS e TEF) e reportar o resultado | Recepcionista | Já existia |
 | `billing.payments.refund` | pedir a devolução Pix pelo provedor e alocar o pedido "a alocar" | Gerente (quem não a tem pede a aprovação de um superior) | Já existia |
 | `reservations.reservations.read` | ver a "Garantia com cartão" no detalhe da reserva | Recepcionista | Já existia |
 | `reservations.reservations.manage` | remover o cartão de garantia | Recepcionista | Já existia |
-| `guests.purge.simulate` | abrir "Expurgo de dados sensíveis" na "Gestão" | Gerente | Nova |
+| `guests.purge.simulate` | abrir "Expurgo de dados sensíveis" na "Gestão" | Gerente | Nova desde `c942a356df5f` |
 
 Como foi conferido (só leitura, no servidor): as quatro primeiras já constam no código do servidor em `c942a356df5f` (`BillingPermissions.kt` e `ReservationsPermissions.kt`); `guests.purge.simulate` não aparece em nenhum arquivo dele nesse commit e aparece em `db424c51c752`, na documentação de implantação e no contrato. Todas as cinco constam em `api/openapi.yaml` deste repositório. O Administrador recebe `guests.purge.simulate` sozinho quando o servidor sobe; os demais papéis a recebem só se forem criados do modelo Gerente sem edição. Os papéis do hotel precisam dela por concessão.
 
@@ -34,7 +34,7 @@ Sem terminal configurado, sem provedor ligado e sem a permissão nova, a tela do
 
 - **E01 (provedor falso):** nada. O provedor falso só existe no `zeny-front` (item 5).
 - **E02 (cartão Smart POS):** sem terminal na lista do servidor, a conta não mostra "Cartão no terminal", e o recebimento manual fica igual. Os dados do cartão (modo, terminal, verificação) nos pagamentos só aparecem se existir venda com cartão integrado; pagamento sem esses dados aparece como antes.
-- **E03 (cartão TEF):** sem terminal TEF configurado na estação, a ação não aparece.
+- **E03 (cartão TEF):** na produção a ação nunca aparece: sem o simulador (que o pacote de produção nunca liga), o app não abre a mesa do TEF, e configurar um terminal na estação não a liga. Só com um TEF real, que ainda depende da escolha do fornecedor (D1).
 - **E04 (devolução Pix pelo provedor):** sem provedor, nenhum pagamento existente ganha ação nova. A lista de devoluções "a alocar" nas pendências do fechamento só aparece quando o servidor a manda com itens.
 - **E05 (garantia com cartão):** a seção "Garantia com cartão" só aparece na reserva que tem cartão registrado; com a lista vazia, o detalhe da reserva fica como antes. A remoção exige `reservations.reservations.manage`.
 - **E07 (simulação do expurgo):** sem `guests.purge.simulate`, a entrada "Expurgo de dados sensíveis" não aparece na "Gestão", e o menu fica como antes até alguém conceder a permissão (seção 2).
@@ -53,6 +53,6 @@ A simulação do expurgo (E07) não depende de fornecedor, só da permissão.
 
 ## 5. Pacote de produção
 
-O pacote de produção (`tools/prod-package/`) não leva o provedor falso nem o simulador do TEF, nem a configuração que os liga. Isso é provado por `tests/test_prod_package_fake_psp.sh` e `tests/test_prod_package_tef.sh`, que rodam no gate do projeto. Esta leva não muda o pacote de produção nem a tag `inauguracao-2026-12-03`.
+O pacote de produção (`tools/prod-package/`) não leva o provedor falso nem a configuração que o liga, e nunca liga o simulador do TEF (o código do simulador está no JAR, mas nada o ativa). Isso é provado por `tests/test_prod_package_fake_psp.sh` e `tests/test_prod_package_tef.sh`, que rodam no gate do projeto. Esta leva não muda o script do pacote (`tools/prod-package/`) nem a tag `inauguracao-2026-12-03`. Mas levar a leva ao hotel exige regerar o pacote de produção a partir da `main`, depois do merge (`./gradlew :app:desktopJar` e `bash tools/prod-package/package.sh`).
 
 A implantação fica com o usuário: este documento só diz o que conferir e conceder. Rodar o roteiro no Windows e decidir a atualização também ficam com ele.
