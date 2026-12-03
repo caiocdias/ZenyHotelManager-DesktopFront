@@ -249,7 +249,8 @@ class CheckOutState(
     private fun idle(): Boolean =
         !closed && payment == null && loaded && !readingPending && !readingQuote && error == null
 
-    override val busy: Boolean get() = write.busy
+    /** O check-out ou o acerto em voo: "Fechar" espera a resposta. */
+    override val busy: Boolean get() = write.busy || settlement?.busy == true
 
     override val unconfirmed: Boolean get() = write.unconfirmed
 
@@ -259,7 +260,8 @@ class CheckOutState(
 
     override val canConfirm: Boolean get() = canConclude
 
-    override val closesOnEscape: Boolean get() = write.closesOnEscape && payment == null
+    override val closesOnEscape: Boolean
+        get() = write.closesOnEscape && payment == null && settlement?.sending != true
 
     override fun confirm() = conclude()
 
@@ -344,7 +346,7 @@ class CheckOutState(
     fun close() =
         finish(
             CheckOutText.PAID_NOT_CHECKED_OUT.takeIf { dueReceived.isNotEmpty() },
-            write.busy || write.unconfirmed || write.closeOnly,
+            write.busy || write.unconfirmed || write.closeOnly || settlement?.sending == true,
         )
 
     /** O devido que pode não valer mais sai da tela; o próximo "Concluir" traz o devido novo do servidor. */
