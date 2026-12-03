@@ -343,6 +343,22 @@ class FolioState(
         }
 
     /**
+     * A seção "Cauções integradas", com `billing.folios.read` e a porta das cauções: relida junto da conta, a cada 5 s
+     * enquanto alguma caução muda sozinha. A falha da leitura fica nela e não toca a conta.
+     */
+    val cardAuthorizations: CardAuthorizationsState? =
+        wiring.cardAuthorizations?.takeIf { READ in wiring.permissions }?.let { authorizations ->
+            val payments = wiring.payments
+            CardAuthorizationsState(
+                authorizations,
+                ownScope,
+                folioId,
+                { payments?.let { hotelZone(it) } },
+                { canRequestCardAuthorization },
+            )
+        }
+
+    /**
      * A seção "Pedidos de devolução", com `billing.folios.read` e a porta dos pedidos: relida junto da conta; "Alocar"
      * pede `billing.payments.refund`. Um pedido que passa a `RECORDED` relê a conta.
      */
@@ -406,6 +422,9 @@ class FolioState(
 
     /** "Cartão no terminal": como "Pedir Pix", e só com algum terminal na lista do servidor. */
     val canRequestCard: Boolean get() = canRequestPix && cardTerminals.isNotEmpty()
+
+    /** Pedir uma caução integrada: as mesmas condições do "Cartão no terminal" (o botão é da Task seguinte). */
+    val canRequestCardAuthorization: Boolean get() = canRequestCard
 
     /** "Cartão TEF": como "Pedir Pix", e só com o simulador ligado e o terminal da estação configurado. */
     val canRequestTef: Boolean get() = canRequestPix && wiring.tef?.station?.available == true
@@ -473,6 +492,7 @@ class FolioState(
         readFolio()
         preAuthorizations?.reload()
         receiptRequests?.reload()
+        cardAuthorizations?.reread()
         refundRequests?.reload()
     }
 
@@ -872,6 +892,7 @@ class FolioState(
         tef?.close()
         preAuthorizations?.close()
         receiptRequests?.close()
+        cardAuthorizations?.close()
         refundRequests?.close()
         corrections?.close()
         closePdf()

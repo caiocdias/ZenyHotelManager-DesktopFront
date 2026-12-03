@@ -1,0 +1,67 @@
+package com.zeny.desktop.app.folio
+
+import com.zeny.desktop.core.facade.CardAuthorization
+import com.zeny.desktop.core.facade.CardAuthorizationPage
+import com.zeny.desktop.core.types.Money
+
+const val AUTHORIZATION_ID = "50000000-0000-0000-0000-0000000000b1"
+
+/** Uma caução integrada; os campos opcionais que os testes variam têm padrão. */
+@Suppress("LongParameterList") // fixture: cada campo que os testes variam, com padrão
+fun cardAuthorizationOf(
+    id: String = AUTHORIZATION_ID,
+    mode: String = "SMART_POS",
+    status: String = "AUTHORIZED",
+    amount: String = "500.00",
+    capturedAmount: String = "0.00",
+    releasedAmount: String = "0.00",
+    validUntil: String? = "2026-12-10T15:00:00Z",
+    brand: String? = "VISA",
+    last4: String? = "4242",
+    terminal: String? = "RECEPCAO_01",
+    requestStatus: String? = null,
+    held: Boolean? = null,
+    releaseStatus: String? = null,
+) = CardAuthorization(
+    id = id,
+    folioId = FOLIO_ID.toString(),
+    mode = mode,
+    status = status,
+    amount = Money.parse(amount),
+    capturedAmount = Money.parse(capturedAmount),
+    releasedAmount = Money.parse(releasedAmount),
+    validUntil = validUntil,
+    reportExpiresAt = "2026-12-03T16:00:00Z",
+    brand = brand,
+    last4 = last4,
+    terminal = terminal,
+    requestStatus = requestStatus,
+    held = held,
+    releaseStatus = releaseStatus,
+    captureReceiptRequestId = null,
+    requestedAt = "2026-12-03T15:00:00Z",
+)
+
+class FakeCardAuthorizationSource : CardAuthorizationSource {
+    var pageCalls = 0
+    val getCalls = mutableListOf<String>()
+
+    var page: suspend (String?) -> CardAuthorizationPage = { CardAuthorizationPage(emptyList(), null) }
+    var get: suspend (String) -> CardAuthorization = { cardAuthorizationOf(id = it) }
+
+    override suspend fun page(
+        folioId: String,
+        cursor: String?,
+    ): CardAuthorizationPage {
+        pageCalls++
+        return page(cursor)
+    }
+
+    override suspend fun get(
+        folioId: String,
+        id: String,
+    ): CardAuthorization {
+        getCalls += id
+        return get(id)
+    }
+}

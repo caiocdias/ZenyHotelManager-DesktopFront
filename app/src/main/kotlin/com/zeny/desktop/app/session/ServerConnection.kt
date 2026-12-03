@@ -5,6 +5,7 @@ import com.zeny.desktop.app.cashier.CashierSource
 import com.zeny.desktop.app.checklists.ChecklistsSource
 import com.zeny.desktop.app.checklists.RoomChoice
 import com.zeny.desktop.app.endofday.EndOfDaySource
+import com.zeny.desktop.app.folio.CardAuthorizationSource
 import com.zeny.desktop.app.folio.ExpiringPreAuthorizationSource
 import com.zeny.desktop.app.folio.FolioAccountSource
 import com.zeny.desktop.app.folio.FolioCorrectionSource
@@ -82,6 +83,8 @@ import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.CancelInput
 import com.zeny.desktop.core.facade.CancellationPolicyInput
 import com.zeny.desktop.core.facade.CaptureInput
+import com.zeny.desktop.core.facade.CardAuthorization
+import com.zeny.desktop.core.facade.CardAuthorizationPage
 import com.zeny.desktop.core.facade.CardReceiptInput
 import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.CashCount
@@ -436,6 +439,9 @@ interface ServerConnection : AutoCloseable {
 
     /** Os pedidos de recebimento (Pix e cartão) da conta; `null` quando a conexão não os oferece. */
     fun receiptRequestSource(): ReceiptRequestSource? = null
+
+    /** As cauções por cartão integradas da conta; `null` quando a conexão não as oferece. */
+    fun cardAuthorizationSource(): CardAuthorizationSource? = null
 
     /** Os pedidos de devolução pelo provedor da conta; `null` quando a conexão não os oferece. */
     fun refundRequestSource(): RefundRequestSource? = null
@@ -1375,6 +1381,22 @@ class CoreConnection(
 
     /** Os pedidos de recebimento (Pix e cartão) da conta sobre `core.receiptRequests`. */
     override fun receiptRequestSource(): ReceiptRequestSource = receiptRequests
+
+    private val cardAuthorizations =
+        object : CardAuthorizationSource {
+            override suspend fun page(
+                folioId: String,
+                cursor: String?,
+            ): CardAuthorizationPage = core.cardAuthorizations.page(folioId, cursor)
+
+            override suspend fun get(
+                folioId: String,
+                id: String,
+            ): CardAuthorization = core.cardAuthorizations.get(folioId, id)
+        }
+
+    /** As cauções por cartão integradas da conta sobre `core.cardAuthorizations`. */
+    override fun cardAuthorizationSource(): CardAuthorizationSource = cardAuthorizations
 
     private val refundRequests =
         object : RefundRequestSource {
