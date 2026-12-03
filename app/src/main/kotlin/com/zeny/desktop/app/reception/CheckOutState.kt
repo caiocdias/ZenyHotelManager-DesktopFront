@@ -525,6 +525,7 @@ class CheckOutState(
             is CheckOutResult.BalanceDue -> {
                 due = result.copy(folios = result.folios.filter { it.balance.amount.signum() != 0 })
                 dueFee = sentFee
+                if (wasRetry) keepSentFee()
             }
 
             is CheckOutResult.LateAlreadyPosted -> {
@@ -552,6 +553,16 @@ class CheckOutState(
         }
         if (code == LATE_NOT_OFFERED) charge = false
         reload()
+    }
+
+    /** O "Repetir" respondido: o valor enviado vira o late da intenção seguinte (o da cotação não volta). */
+    private fun keepSentFee() {
+        val fee = sentFee
+        when {
+            settled -> settledFee = fee
+            fee != null -> heldFee = fee
+            else -> charge = false
+        }
     }
 
     /** A resposta do check-out encerra o "recebido" e a trava do late que vinham do devido anterior. */

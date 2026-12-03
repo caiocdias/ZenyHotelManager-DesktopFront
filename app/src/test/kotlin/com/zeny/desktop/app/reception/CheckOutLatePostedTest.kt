@@ -1,11 +1,13 @@
 package com.zeny.desktop.app.reception
 
+import com.zeny.desktop.app.folio.FOLIO_ID
 import com.zeny.desktop.app.folio.FakeFolioSource
 import com.zeny.desktop.app.folio.FakePaymentSource
 import com.zeny.desktop.app.folio.folioOf
 import com.zeny.desktop.app.folio.wiringOf
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.CheckOutResult
+import com.zeny.desktop.core.facade.FolioDue
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.types.Money
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,6 +65,60 @@ class CheckOutLatePostedTest {
         }
 
     @Test
+    fun aRetryAnsweredWithBalanceDueKeepsThePostedFeeForTheNextConclude() =
+        runTest {
+            val source = FakeCheckOutSource()
+            source.quote = { QUOTE }
+            source.checkOut = { CheckOutResult.LateAlreadyPosted(Money.parse("92.50")) }
+            val state = started(source)
+            state.chargeLate = true
+            state.conclude()
+            runCurrent()
+            source.checkOut = {
+                CheckOutResult.BalanceDue(
+                    listOf(FolioDue(FOLIO_ID.toString(), "F-0001", Money.parse("-10.00"))),
+                    Money.parse("-10.00"),
+                )
+            }
+            state.retryWithPostedFee()
+            runCurrent()
+            source.checkOut = { CheckOutResult.Done }
+            state.conclude()
+            runCurrent()
+
+            // O "Repetir" respondido com devido: a próxima tentativa leva o late lançado, não o da cotação.
+            assertEquals(
+                listOf(QUOTE.fee, Money.parse("92.50"), Money.parse("92.50")),
+                source.calls.map { it.lateFee },
+            )
+        }
+
+    @Test
+    fun aZeroPostedFeeRetryAnsweredWithBalanceDueConcludesWithoutLate() =
+        runTest {
+            val source = FakeCheckOutSource()
+            source.quote = { QUOTE }
+            source.checkOut = { CheckOutResult.LateAlreadyPosted(Money.parse("0.00")) }
+            val state = started(source)
+            state.chargeLate = true
+            state.conclude()
+            runCurrent()
+            source.checkOut = {
+                CheckOutResult.BalanceDue(
+                    listOf(FolioDue(FOLIO_ID.toString(), "F-0001", Money.parse("-10.00"))),
+                    Money.parse("-10.00"),
+                )
+            }
+            state.retryWithPostedFee()
+            runCurrent()
+            source.checkOut = { CheckOutResult.Done }
+            state.conclude()
+            runCurrent()
+
+            assertEquals(listOf<Money?>(QUOTE.fee, null, null), source.calls.map { it.lateFee })
+        }
+
+    @Test
     fun zeroPostedFeeRetriesWithoutLate() =
         runTest {
             val source = FakeCheckOutSource()
@@ -74,7 +130,7 @@ class CheckOutLatePostedTest {
             state.chargeLate = true
             state.conclude()
             runCurrent()
-            assertEquals("Repetir com R$ 0,00", state.retryLabel)
+            assertEquals("Repetir sem late", state.retryLabel)
 
             state.retryWithPostedFee()
             runCurrent()

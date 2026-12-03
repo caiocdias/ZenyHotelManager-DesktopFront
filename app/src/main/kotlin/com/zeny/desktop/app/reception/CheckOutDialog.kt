@@ -55,8 +55,8 @@ fun CheckOutDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PendingSection(state, onOpenFolio)
-                state.settlement?.let { DepositSettlementSection(it) }
                 LateSection(state)
+                state.settlement?.let { DepositSettlementSection(it) }
                 DueSection(state, onOpenFolio)
                 Outcome(state)
             }

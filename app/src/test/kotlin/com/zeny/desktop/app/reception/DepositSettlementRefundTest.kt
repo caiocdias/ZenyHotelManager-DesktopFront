@@ -71,7 +71,8 @@ class DepositSettlementRefundTest {
             assertEquals(dialog, r.settlement.refundDialog)
             assertEquals(SETTLEMENT_PAYMENT, dialog.payment.id)
             assertEquals("R$ 20,00", dialog.amount)
-            assertEquals("Reembolsável: R$ 20,00", dialog.refundable)
+            // O reembolsável é o do recebimento, não o da sugestão.
+            assertEquals("Reembolsável: R$ 100,00", dialog.refundable)
             assertNull(r.settlement.refund(r.suggestion()), "com um diálogo aberto, nada abre outro")
         }
 
@@ -130,6 +131,42 @@ class DepositSettlementRefundTest {
                     .isEmpty(),
             )
             assertTrue(r.settlement.done)
+        }
+
+    @Test
+    fun anAwaitingRefundWithTheDialogClosedIsRereadUntilRecordedAndThenSettlesAgain() =
+        runTest {
+            val r = settled()
+            val dialog = assertNotNull(r.settlement.refund(r.suggestion()))
+            r.refunds.request = { _, _ ->
+                refundRequestOf(paymentId = SETTLEMENT_PAYMENT, amount = "20.00", status = "AWAITING_REFUND")
+            }
+            r.refunds.get = {
+                refundRequestOf(id = it, paymentId = SETTLEMENT_PAYMENT, amount = "20.00", status = "AWAITING_REFUND")
+            }
+            dialog.reason = "Hóspede pagou a mais"
+            dialog.confirm()
+            runCurrent()
+            r.settlement.closeRefund()
+            assertNull(r.settlement.refundDialog)
+            assertNull(r.settlement.refund(r.suggestion()), "a sugestão pedida não abre outro diálogo")
+            assertEquals("A devolução já foi pedida e aguarda o provedor.", r.settlement.note)
+
+            advanceTimeBy(5_001)
+            runCurrent()
+            assertEquals(1, r.refunds.getCalls.size, "com o diálogo fechado, o acerto relê o pedido")
+            assertFalse(r.settlement.done)
+            assertFalse(r.state.canConclude)
+
+            r.refunds.get =
+                { refundRequestOf(id = it, paymentId = SETTLEMENT_PAYMENT, amount = "20.00", status = "RECORDED") }
+            r.source.settle = { settlementOf() }
+            advanceTimeBy(5_001)
+            runCurrent()
+
+            assertEquals(2, r.source.settleCalls.size, "a devolução feita relê o acerto")
+            assertTrue(r.settlement.done)
+            assertTrue(r.state.canConclude)
         }
 
     @Test

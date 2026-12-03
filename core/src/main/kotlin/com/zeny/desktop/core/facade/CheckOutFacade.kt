@@ -208,6 +208,7 @@ class CheckOutFacade internal constructor(
         }
     }
 
+    /** Qualquer parte ausente ou ilegível invalida o devido inteiro: nenhum valor é inventado nem omitido. */
     private fun balanceDueOf(extensions: JsonObject): CheckOutResult.BalanceDue? {
         val folios = (extensions["folios"] as? JsonArray)?.map { (it as? JsonObject)?.let(::folioDueOf) }
         val total = extensions.money("total")
@@ -267,8 +268,6 @@ private fun withoutBody(headers: HttpRequestBuilder.() -> Unit): HttpRequestBuil
         setBody(EmptyContent)
         this.headers.remove(HttpHeaders.ContentType)
     }
-
-/** Qualquer parte ausente ou ilegível invalida o devido inteiro: nenhum valor é inventado nem omitido. */
 
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 

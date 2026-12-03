@@ -361,7 +361,7 @@ class DepositSettlementStateTest {
             h.source.checkOut = { CheckOutResult.LateAlreadyPosted(money("0.00")) }
             h.state.conclude()
             runCurrent()
-            assertEquals("A saída tardia já foi lançada: R\$ 0,00.", h.state.latePosted)
+            assertEquals("A saída tardia lançada foi estornada.", h.state.latePosted)
             h.source.checkOut = { CheckOutResult.Done }
             h.state.retryWithPostedFee()
             runCurrent()

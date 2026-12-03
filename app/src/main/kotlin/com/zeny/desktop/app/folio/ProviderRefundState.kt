@@ -28,8 +28,9 @@ private const val REASON_MAX = 200
 
 /**
  * O diálogo "Devolver pelo provedor" do pagamento Pix [payment] da conta [folioId]: o valor (sugerido com [suggested]
- * ou, sem ele, o reembolsável do servidor), o motivo (obrigatório, até 200 caracteres) e a situação do pedido
- * depois de feito. As regras de formato são as de `ProviderRefundInput.problems()`; com problema, nada vai à rede.
+ * ou, sem ele, o reembolsável do servidor; o "Reembolsável" mostrado é sempre o do recebimento), o motivo
+ * (obrigatório, até 200 caracteres) e a situação do pedido depois de feito. As regras de formato são as de
+ * `ProviderRefundInput.problems()`; com problema, nada vai à rede.
  *
  * O pedido passa pelo [approve] (o coordenador da sessão): a aprovação cancelada deixa "Aprovação cancelada. A
  * devolução não foi pedida." e destrava com a mesma intenção. A `Idempotency-Key` é por intenção (o `FolioWrite`):
@@ -53,6 +54,7 @@ class ProviderRefundState(
     onFolioClosed: () -> Unit,
     private val onListChanged: () -> Unit = {},
     suggested: Money? = null,
+    private val onRequest: (RefundRequest) -> Unit = {},
 ) : FolioWriteForm {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -64,8 +66,7 @@ class ProviderRefundState(
             openShift,
         ) { code -> if (code == FOLIO_CLOSED) onFolioClosed() }
 
-    private val suggestedText = (suggested ?: payment.refundable)?.let(MoneyInput::format)
-    private var amountText by mutableStateOf(suggestedText.orEmpty())
+    private var amountText by mutableStateOf((suggested ?: payment.refundable)?.let(MoneyInput::format).orEmpty())
     private var reasonText by mutableStateOf("")
     private var current by mutableStateOf<RefundRequest?>(null)
     private var closed = false
@@ -101,7 +102,7 @@ class ProviderRefundState(
     override val closesOnEscape: Boolean get() = write.closesOnEscape
 
     /** "Reembolsável: <valor>", como o servidor o devolveu; nulo sem o reembolsável na linha. */
-    val refundable: String? = suggestedText?.let(FolioText::refundable)
+    val refundable: String? = payment.refundable?.let(MoneyInput::format)?.let(FolioText::refundable)
 
     /** O valor digitado (`MoneyField`, `1.234,56`). */
     var amount: String
@@ -218,6 +219,7 @@ class ProviderRefundState(
 
     private fun update(response: RefundRequest) {
         current = response
+        onRequest(response)
         val settled =
             response.status == RefundRequestStatuses.RECORDED || response.status == RefundRequestStatuses.FAILED
         // Só o pedido que chega RECORDED ou FAILED muda o que a conta mostra (o saldo e o reembolsável).

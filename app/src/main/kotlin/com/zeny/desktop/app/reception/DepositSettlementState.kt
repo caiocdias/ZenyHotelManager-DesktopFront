@@ -14,6 +14,8 @@ import com.zeny.desktop.app.folio.WriteOutcome
 import com.zeny.desktop.app.folio.paymentRowOf
 import com.zeny.desktop.core.error.ErrorCatalog
 import com.zeny.desktop.core.facade.DepositSettlementResult
+import com.zeny.desktop.core.facade.RefundRequest
+import com.zeny.desktop.core.facade.RefundRequestStatuses
 import com.zeny.desktop.core.facade.SettlementCapture
 import com.zeny.desktop.core.facade.SettlementFolio
 import com.zeny.desktop.core.facade.SettlementRelease
@@ -141,6 +143,12 @@ class DepositSettlementState internal constructor(
 
     /** Os recebimentos das contas com sugestão, lidos depois do acerto, por `<conta>/<pagamento>`. */
     private var payments: Map<String, PaymentRow> = emptyMap()
+
+    /** As devoluções pedidas pelas sugestões que ainda aguardam o provedor, por `<conta>/<pagamento>`. */
+    private var awaitingRefunds by mutableStateOf<Map<String, AwaitingRefund>>(emptyMap())
+
+    /** A chave `<conta>/<pagamento>` do diálogo aberto: ele mesmo relê o pedido dele. */
+    private var openRefundKey: String? = null
     private val terminal = DepositSettlementTerminal(wiring, ownScope, { closed }, ::notify)
 
     private val canReceive = RECEIVE in wiring.permissions
@@ -186,9 +194,11 @@ class DepositSettlementState internal constructor(
     /** "Repetir com <valor>", enquanto [postedFee] é mostrado. */
     val retryLabel: String? get() = posted?.let(CheckOutText::retry)
 
-    /** Acertado, sem aguardando e sem captura nem liberação conhecida pendente. */
+    /** Acertado, sem aguardando, sem captura nem liberação conhecida pendente e sem devolução aguardando o provedor. */
     val done: Boolean
-        get() = settled && !sending && waiting == null && lines.none { line -> line.items.any { it.pending } }
+        get() =
+            settled && !sending && waiting == null && awaitingRefunds.isEmpty() &&
+                lines.none { line -> line.items.any { it.pending } }
 
     /** Por que "Concluir" está bloqueado pelo acerto; nulo com ele feito. */
     val blockedReason: String?
@@ -249,26 +259,36 @@ class DepositSettlementState internal constructor(
     }
 
     /** A captura TEF do [item] no terminal da estação (ADR 0017); sem o TEF, nada é chamado. */
-    fun captureOnTerminal(item: SettlementItem.Capture) = terminal.capture(item)
+    fun captureOnTerminal(item: SettlementItem.Capture) {
+        if (canReceive) terminal.capture(item)
+    }
 
     /** O botão do terminal vale para o [item]: o TEF da estação, o item pendente e sem operação em curso. */
-    fun canActOnTerminal(item: SettlementItem): Boolean = terminal.canStart(item)
+    fun canActOnTerminal(item: SettlementItem): Boolean = canReceive && terminal.canStart(item)
 
     /** A liberação `TERMINAL_RELEASE` do [item] no terminal da estação; sem o TEF, nada é chamado. */
-    fun releaseOnTerminal(item: SettlementItem.Release) = terminal.release(item)
+    fun releaseOnTerminal(item: SettlementItem.Release) {
+        if (canReceive) terminal.release(item)
+    }
 
     /** A operação do [item] no terminal (o simulador, o reporte e o resultado); nula antes dela. */
     fun terminalRun(item: SettlementItem): TefCautionRun? = terminal.run(item)
 
     /**
      * "Devolver pelo provedor" para a sugestão [item]: abre o diálogo da E04 com o recebimento e o valor dela. Sem a
-     * porta, com outro diálogo aberto ou com o recebimento fora da lista da conta, nada abre (o último diz por quê).
+     * porta, com outro diálogo aberto, com a devolução dela já pedida e aguardando o provedor ou com o recebimento
+     * fora da lista da conta, nada abre (os dois últimos dizem por quê).
      */
     fun refund(item: SettlementItem.Suggestion): ProviderRefundState? {
-        val port = wiring.refunds
-        if (port == null || closed || refundDialog != null) return null
-        val row = payments["${item.folioId}/${item.paymentId}"]
-        note = if (row == null) DepositSettlementText.PAYMENT_NOT_FOUND else null
+        val port = wiring.refunds?.takeIf { canReceive && !closed && refundDialog == null } ?: return null
+        val key = "${item.folioId}/${item.paymentId}"
+        val row = payments[key]?.takeIf { key !in awaitingRefunds }
+        note =
+            when {
+                key in awaitingRefunds -> DepositSettlementText.REFUND_AWAITING
+                row == null -> DepositSettlementText.PAYMENT_NOT_FOUND
+                else -> null
+            }
         return row?.let {
             ProviderRefundState(
                 port,
@@ -280,7 +300,11 @@ class DepositSettlementState internal constructor(
                 ::refundSettled,
                 ::closeRefund,
                 suggested = item.amount,
-            ).also { dialog -> refundDialog = dialog }
+                onRequest = { request -> tracked(key, item.folioId, request) },
+            ).also { dialog ->
+                openRefundKey = key
+                refundDialog = dialog
+            }
         }
     }
 
@@ -291,7 +315,9 @@ class DepositSettlementState internal constructor(
         val moved = form.requested || form.unconfirmed || form.closeOnly
         form.close()
         refundDialog = null
+        openRefundKey = null
         if (moved) stale = true
+        if (awaitingRefunds.isNotEmpty()) poll()
     }
 
     internal fun close() {
@@ -309,6 +335,21 @@ class DepositSettlementState internal constructor(
 
     private fun notify(text: String?) {
         note = text
+    }
+
+    /** O pedido de devolução da sugestão [key], como o diálogo ou a releitura o viu: só `AWAITING_REFUND` segura. */
+    private fun tracked(
+        key: String,
+        folioId: String,
+        request: RefundRequest,
+    ) {
+        if (closed) return
+        awaitingRefunds =
+            if (request.status == RefundRequestStatuses.AWAITING_REFUND) {
+                awaitingRefunds + (key to AwaitingRefund(folioId, request.id))
+            } else {
+                awaitingRefunds - key
+            }
     }
 
     /** A devolução chegou a `RECORDED` ou `FAILED`: o acerto é relido, com chave nova e o mesmo late. */
@@ -448,9 +489,10 @@ class DepositSettlementState internal constructor(
         polling?.cancel()
         polling =
             ownScope.launch {
-                while (!closed && lines.any { line -> line.items.any { it.pending } }) {
+                while (!closed && (anyPending() || polledRefunds().isNotEmpty())) {
                     delay(PIX_POLL_MILLIS)
                     reread()
+                    if (rereadRefunds()) refundSettled()
                 }
             }
     }
@@ -460,6 +502,34 @@ class DepositSettlementState internal constructor(
         val fresh = current.map { line -> line.copy(items = line.items.map { if (it.pending) refreshed(it) else it }) }
         currentCoroutineContext().ensureActive()
         if (!closed && lines === current) lines = fresh
+    }
+
+    private fun anyPending(): Boolean = lines.any { line -> line.items.any { it.pending } }
+
+    /** As devoluções aguardando que não estão no diálogo aberto (o diálogo relê a dele). */
+    private fun polledRefunds(): Map<String, AwaitingRefund> = awaitingRefunds.filterKeys { it != openRefundKey }
+
+    /** Relê as devoluções aguardando fora do diálogo; verdadeiro se alguma chegou a `RECORDED` ou `FAILED`. */
+    private suspend fun rereadRefunds(): Boolean {
+        val port = wiring.refunds ?: return false
+        var finished = false
+        for ((key, awaiting) in polledRefunds()) {
+            val read =
+                try {
+                    port.get(awaiting.folioId, awaiting.refundRequestId)
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+            currentCoroutineContext().ensureActive()
+            if (closed || read == null || key !in awaitingRefunds) continue
+            tracked(key, awaiting.folioId, read)
+            finished = finished || read.status == RefundRequestStatuses.RECORDED ||
+                read.status == RefundRequestStatuses.FAILED
+        }
+        return finished
     }
 
     /** O item relido; a leitura que falha o deixa como estava, e a próxima tenta de novo. */
@@ -512,6 +582,12 @@ class DepositSettlementState internal constructor(
             .takeIf { authorization.status in MOVING_AUTHORIZATIONS }
             ?: item.copy(text = DepositSettlementText.line(label, situation), pending = false)
     }
+
+    /** Uma devolução pedida por sugestão e ainda aguardando o provedor: a conta e o pedido. */
+    private data class AwaitingRefund(
+        val folioId: String,
+        val refundRequestId: String,
+    )
 
     override fun toString(): String =
         "DepositSettlementState(lines=${lines.size}, done=$done, busy=$busy, unconfirmed=$unconfirmed)"

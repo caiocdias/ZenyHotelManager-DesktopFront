@@ -30,6 +30,9 @@ object DepositSettlementText {
     const val RELEASE_SENT = "liberação pedida; aguardando a confirmação."
     const val TEF_ONLY = "A captura (ou liberação) é feita no terminal TEF de uma estação configurada."
     const val PAYMENT_NOT_FOUND = "Recebimento não encontrado; confira a conta."
+
+    /** A sugestão cuja devolução já foi pedida e aguarda o provedor. */
+    const val REFUND_AWAITING = "A devolução já foi pedida e aguarda o provedor."
     const val CAPTURE_ON_TERMINAL = "Capturar no terminal"
     const val RELEASE_ON_TERMINAL = "Liberar no terminal"
     const val REFUND_BY_PROVIDER = "Devolver pelo provedor"
