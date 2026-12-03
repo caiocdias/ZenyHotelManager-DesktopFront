@@ -45,10 +45,17 @@ fun ProviderRefundInput.problems(): Set<ProviderRefundProblem> =
         if (reason.trim().length !in 1..MAX_REASON_LENGTH) add(ProviderRefundProblem.REASON)
     }
 
-/** A situação da devolução no provedor e do envio; texto do contrato (enum extensível). */
+/** O envio do estorno TEF: o terminal estorna e o cliente reporta o resultado antes do prazo. */
+const val REFUND_SENDING_CLIENT_REPORT = "CLIENT_REPORT"
+
+/**
+ * A situação da devolução no provedor e do envio; texto do contrato (enum extensível). [expiresAt] é o prazo do
+ * reporte do estorno TEF (só em `CLIENT_REPORT`), como o servidor o devolveu.
+ */
 data class RefundRequestProvider(
     val refundStatus: String,
     val sending: String,
+    val expiresAt: String? = null,
 )
 
 /** Um pedido de devolução; os enums são o texto do contrato. A resposta não traz o motivo. */
@@ -141,6 +148,28 @@ class RefundRequestsFacade internal constructor(
             .toDomain()
     }
 
+    /**
+     * Reporta o resultado do estorno no terminal TEF (o NSU é o **do estorno**, nunca o da venda) e devolve o
+     * `outcome` do contrato como veio (valor desconhecido passa). As falhas são o `ApiError` do executor, sem
+     * reclassificar; entrada fora do formato lança [LocalValidationException] antes da rede.
+     */
+    suspend fun reportCardResult(
+        folioId: String,
+        refundRequestId: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        val folio = idOf(folioId, "conta")
+        val request = idOf(refundRequestId, "pedido")
+        if (!input.isValid()) throw LocalValidationException("resultado de cartão inválido")
+        val body = input.toRequest()
+        return executor
+            .execute(intent) {
+                billing.reportRefundCardResult(folio, request, it.requireIdempotencyKey(), body, it.headers)
+            }.value
+            .outcome
+    }
+
     private fun idOf(
         id: String,
         what: String,
@@ -149,7 +178,7 @@ class RefundRequestsFacade internal constructor(
 
 private fun <T> Option<T?>.value(): T? = (this as? Option.Some)?.value
 
-private fun RefundRequestProviderResponse.toDomain() = RefundRequestProvider(refundStatus, sending)
+private fun RefundRequestProviderResponse.toDomain() = RefundRequestProvider(refundStatus, sending, expiresAt.value())
 
 private fun RefundRequestResponse.toDomain() =
     RefundRequest(

@@ -5,10 +5,10 @@ import com.zeny.desktop.core.types.Money
 
 /**
  * A porta do terminal TEF da estação (ADR 0017, decisão 2, e ADR 0019, item 1): passar a venda, pré-autorizar a
- * caução, capturá-la e liberá-la pelo NSU da pré-autorização, e confirmar ou desfazer qualquer dessas operações pelo
- * id dela. Vive no `app`, nunca no `core`; hoje a única implementação é o [TefSimulator]. Em todas, uma exceção é
- * resultado incerto (a operação pode ter sido aprovada). O NSU da pré-autorização é dado do cartão: só em memória,
- * nunca em log nem `toString()`.
+ * caução, capturá-la e liberá-la pelo NSU da pré-autorização, estornar a venda pelo NSU dela, e confirmar ou desfazer
+ * qualquer dessas operações pelo id dela. Vive no `app`, nunca no `core`; hoje a única implementação é o
+ * [TefSimulator]. Em todas, uma exceção é resultado incerto (a operação pode ter sido aprovada). O NSU da
+ * pré-autorização e o da venda são dados do cartão: só em memória, nunca em log nem `toString()`.
  */
 interface TefTerminal {
     suspend fun sell(sale: TefSale): TefSaleResult
@@ -25,6 +25,15 @@ interface TefTerminal {
         authorizationNsu: String,
     ): TefSaleResult
 
+    /**
+     * Estorna a venda de NSU [saleNsu] no terminal dela ([TefOperation.terminalId], que quem chama garante ser o da
+     * venda); o NSU aprovado é o do estorno, nunca o da venda.
+     */
+    suspend fun refund(
+        op: TefOperation,
+        saleNsu: String,
+    ): TefSaleResult
+
     /** Confirma a operação [saleId] (o id de qualquer operação). */
     suspend fun confirm(saleId: String)
 
@@ -32,10 +41,13 @@ interface TefTerminal {
     suspend fun undo(saleId: String)
 }
 
-/** As operações do terminal: a venda (E03) e as da caução por cartão (pré-autorização, captura e liberação). */
-enum class TefOperationKind { SALE, PRE_AUTHORIZATION, CAPTURE, RELEASE }
+/**
+ * As operações do terminal: a venda (E03), as da caução por cartão (pré-autorização, captura e liberação) e o estorno
+ * da venda (E14).
+ */
+enum class TefOperationKind { SALE, PRE_AUTHORIZATION, CAPTURE, RELEASE, REFUND }
 
-/** Uma operação da caução pedida ao terminal; o terminal da estação é dado da tela e não entra no `toString()`. */
+/** Uma operação da caução ou um estorno pedidos ao terminal; o terminal da estação fica fora do `toString()`. */
 data class TefOperation(
     val operationId: String,
     val kind: TefOperationKind,

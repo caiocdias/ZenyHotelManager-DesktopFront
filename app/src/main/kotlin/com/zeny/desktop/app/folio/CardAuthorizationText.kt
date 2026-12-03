@@ -86,6 +86,7 @@ internal object CardAuthorizationText {
             TefOperationKind.CAPTURE -> "Captura aprovada e registrada. Confirmada no terminal."
             TefOperationKind.RELEASE -> "Liberação registrada. Confirmada no terminal."
             TefOperationKind.SALE -> "Venda aprovada e registrada. Confirmada no terminal."
+            TefOperationKind.REFUND -> "Estorno aprovado e registrado. Confirmado no terminal."
         }
 
     /** O texto de "registrando na conta" de cada operação TEF da caução. */
@@ -95,6 +96,7 @@ internal object CardAuthorizationText {
             TefOperationKind.CAPTURE -> "Registrando a captura na conta…"
             TefOperationKind.RELEASE -> "Registrando a liberação na conta…"
             TefOperationKind.SALE -> "Registrando a venda na conta…"
+            TefOperationKind.REFUND -> "Registrando o estorno na conta…"
         }
 
     /** O nome da operação no simulador do terminal. */
@@ -104,6 +106,7 @@ internal object CardAuthorizationText {
             TefOperationKind.CAPTURE -> "Captura da caução"
             TefOperationKind.RELEASE -> "Liberação da caução"
             TefOperationKind.SALE -> "Venda"
+            TefOperationKind.REFUND -> "Estorno da venda"
         }
 
     /**

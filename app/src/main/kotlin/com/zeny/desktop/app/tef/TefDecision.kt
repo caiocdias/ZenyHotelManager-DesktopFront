@@ -28,7 +28,8 @@ interface TefDecisionTable {
 
 /**
  * A tabela do endpoint que recebe o reporte de cada operação (ADR 0019, item 1): a venda e a captura no `card-result`
- * do pedido de recebimento, a pré-autorização no `card-result` da caução e a liberação no `release-result`.
+ * do pedido de recebimento, a pré-autorização no `card-result` da caução, a liberação no `release-result` e o estorno
+ * no `card-result` do pedido de devolução.
  */
 fun tefDecisionFor(kind: TefOperationKind): TefDecisionTable =
     when (kind) {
@@ -36,6 +37,7 @@ fun tefDecisionFor(kind: TefOperationKind): TefDecisionTable =
         TefOperationKind.CAPTURE -> captureDecision
         TefOperationKind.PRE_AUTHORIZATION -> TefAuthorizationDecision
         TefOperationKind.RELEASE -> TefReleaseDecision
+        TefOperationKind.REFUND -> TefRefundDecision
     }
 
 /** O texto da venda recusada no terminal (nada a confirmar nem a desfazer). */
@@ -83,6 +85,7 @@ private class CardResultTexts(
  */
 private class CardResultTable(
     texts: CardResultTexts,
+    private val notTef: Set<String> = setOf("RECEIPT_REQUEST_NOT_CARD", "RECEIPT_REQUEST_NOT_TEF"),
 ) : TefDecisionTable {
     private val nothingRecorded =
         setOf(
@@ -91,7 +94,6 @@ private class CardResultTable(
             HTTP_BAD_REQUEST to "PAYMENT_INTENT_INVALID",
             HTTP_BAD_REQUEST to "CARD_NUMBER_NOT_ACCEPTED",
         )
-    private val notTef = setOf("RECEIPT_REQUEST_NOT_CARD", "RECEIPT_REQUEST_NOT_TEF")
 
     private val confirm = TefDecisionResult(TefAction.CONFIRM, false, texts.confirm)
     private val discrepancy = TefDecisionResult(TefAction.UNDO, true, texts.discrepancy)
@@ -203,6 +205,38 @@ private val captureDecision: TefDecisionTable =
             other = "Não foi possível registrar a captura da caução. $NOT_CONFIRMED_NOR_UNDONE",
         ),
     )
+
+private const val REFUND_NOT_CONFIRMED_NOR_UNDONE = "O estorno não foi confirmado nem desfeito: $ASK_MANAGER"
+
+/**
+ * A tabela do `card-result` do pedido de devolução, linha a linha do texto de `reportRefundCardResult` no contrato: a
+ * da venda (o contrato a cita), com qualquer `404` desfazendo e `409 REFUND_REQUEST_NOT_TEF` escalando, e os textos
+ * do estorno. Com o estorno recusado no terminal, o servidor marca o pedido `FAILED` e o valor volta ao reembolsável.
+ */
+object TefRefundDecision : TefDecisionTable by CardResultTable(
+    CardResultTexts(
+        confirm = "Estorno aprovado no terminal e registrado. O reembolso entra na conta.",
+        discrepancy =
+            "O estorno já estava vencido ou encerrado: ele foi desfeito no terminal e ficou para conferência. " +
+                CHECK_ACCOUNT,
+        declinedButApproved =
+            "O servidor registrou o estorno como recusado: ele foi desfeito no terminal. $CHECK_ACCOUNT",
+        declined = "O terminal recusou o estorno. Nada foi devolvido, e o valor voltou ao reembolsável.",
+        unknownOutcome =
+            "O servidor deu uma resposta ao estorno que esta versão do app não reconhece. " +
+                REFUND_NOT_CONFIRMED_NOR_UNDONE,
+        recordedButDeclined = "O servidor registrou um estorno que o terminal recusou. $CHECK_ACCOUNT",
+        notRecorded = "O servidor não registrou o estorno: ele foi desfeito no terminal. Nada foi devolvido.",
+        localValidation =
+            "Os dados do estorno não passaram na conferência do app: ele foi desfeito no terminal. Nada foi devolvido.",
+        conflict = "O servidor já tem este estorno gravado com outros dados. Ele não foi desfeito: $ASK_MANAGER",
+        retrySameKey = "O servidor ainda está registrando o estorno. Tentando de novo…",
+        forbidden = "Sem permissão para registrar o estorno. $REFUND_NOT_CONFIRMED_NOR_UNDONE",
+        notTefRequest = "Este pedido de devolução não é do terminal da estação. $REFUND_NOT_CONFIRMED_NOR_UNDONE",
+        other = "Não foi possível registrar o estorno. $REFUND_NOT_CONFIRMED_NOR_UNDONE",
+    ),
+    notTef = setOf("REFUND_REQUEST_NOT_TEF"),
+)
 
 private const val PRE_AUTHORIZATION_NOT_CONFIRMED_NOR_UNDONE =
     "A pré-autorização não foi confirmada nem desfeita: $ASK_MANAGER"

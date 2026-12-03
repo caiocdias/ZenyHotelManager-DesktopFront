@@ -1,6 +1,7 @@
 package com.zeny.desktop.app.folio
 
 import com.zeny.desktop.core.facade.ApprovableAction
+import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.facade.ProviderRefundInput
 import com.zeny.desktop.core.facade.RefundRequest
 import com.zeny.desktop.core.facade.RefundRequestProvider
@@ -59,6 +60,10 @@ class FakeRefundRequestSource : RefundRequestSource {
     var get: suspend (String) -> RefundRequest = { refundRequestOf() }
     var allocate: suspend (String, Intent) -> RefundRequest = { id, _ -> refundRequestOf(id = id, status = "RECORDED") }
 
+    /** Os reportes do estorno TEF: o pedido, o corpo e a `Intent` de cada tentativa. */
+    val reportCalls = mutableListOf<Triple<String, CardResultInput, Intent>>()
+    var report: suspend (CardResultInput, Intent) -> String = { _, _ -> "RECORDED" }
+
     override fun request(
         folioId: String,
         paymentId: String,
@@ -94,5 +99,15 @@ class FakeRefundRequestSource : RefundRequestSource {
     ): RefundRequest {
         allocateCalls += refundRequestId to intent
         return allocate(refundRequestId, intent)
+    }
+
+    override suspend fun reportCardResult(
+        folioId: String,
+        refundRequestId: String,
+        input: CardResultInput,
+        intent: Intent,
+    ): String {
+        reportCalls += Triple(refundRequestId, input, intent)
+        return report(input, intent)
     }
 }

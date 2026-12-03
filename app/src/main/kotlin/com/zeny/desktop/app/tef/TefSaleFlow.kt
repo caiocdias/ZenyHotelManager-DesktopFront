@@ -2,6 +2,7 @@ package com.zeny.desktop.app.tef
 
 import com.zeny.desktop.app.folio.CardAuthorizationSource
 import com.zeny.desktop.app.folio.ReceiptRequestSource
+import com.zeny.desktop.app.folio.RefundRequestSource
 import com.zeny.desktop.core.facade.CardResultInput
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
@@ -124,12 +125,35 @@ private val PRE_AUTHORIZATION_TEXTS = cautionTexts("caução", "Nada foi bloquea
 private val CAPTURE_TEXTS = cautionTexts("captura da caução", "Nada foi cobrado.")
 private val RELEASE_TEXTS = cautionTexts("liberação da caução", "A caução continua no cartão.")
 
+/** Os textos do estorno da venda (masculino, fora de [cautionTexts]). */
+private val REFUND_TEXTS =
+    FlowTexts(
+        cancelled = "Estorno cancelado antes da escolha no terminal. Nada foi devolvido.",
+        failed = "O terminal não passou o estorno. Nada foi devolvido.",
+        terminalFailed =
+            "O terminal não respondeu ao estorno e o app tentou desfazê-lo. Peça ao gerente que confira o terminal e " +
+                "a conta.",
+        confirmFailed =
+            "O estorno foi registrado, mas o terminal não o confirmou. Peça ao gerente que confira o terminal.",
+        undoFailed = "O terminal não desfez o estorno. Peça ao gerente que confira o terminal e a conta.",
+        exhausted =
+            "Não foi possível registrar o estorno depois de três tentativas. Ele não foi confirmado nem desfeito: " +
+                "repita o reporte antes do prazo ou peça ao gerente que confira a conta.",
+        journalUnavailable =
+            "Não foi possível gravar o estorno neste computador. Nada foi devolvido: peça ao suporte que confira o " +
+                "disco.",
+        journalUndone =
+            "Não foi possível gravar o estorno neste computador: ele foi desfeito no terminal. Nada foi devolvido.",
+        nothingToRetry = "Não há reporte a repetir para este estorno. Peça ao gerente que confira a conta.",
+    )
+
 private fun TefOperationKind.texts(): FlowTexts =
     when (this) {
         TefOperationKind.SALE -> SALE_TEXTS
         TefOperationKind.PRE_AUTHORIZATION -> PRE_AUTHORIZATION_TEXTS
         TefOperationKind.CAPTURE -> CAPTURE_TEXTS
         TefOperationKind.RELEASE -> RELEASE_TEXTS
+        TefOperationKind.REFUND -> REFUND_TEXTS
     }
 
 /** As operações reportadas no `card-result` do pedido de recebimento ([TefSaleFlow.retryReport]). */
@@ -142,13 +166,13 @@ private val AUTHORIZATION_KINDS = setOf(TefOperationKind.PRE_AUTHORIZATION, TefO
 private typealias Report = suspend (CardResultInput, Intent) -> String
 
 /**
- * Executa a operação TEF (venda, pré-autorização, captura ou liberação) e a tabela de decisão do endpoint dela
+ * Executa a operação TEF (venda, pré-autorização, captura, liberação ou estorno) e a tabela de decisão do endpoint dela
  * ([tefDecisionFor]) com a chave certa em cada repetição, mantendo o diário ([TefJournal]) para a recuperação da
  * operação interrompida. Criado uma vez por abertura do app, no escopo da aplicação e só com a trava de instância; a
  * fonte do servidor vem em cada chamada. Um `Mutex` garante uma operação por vez no terminal, qualquer que seja o tipo,
  * e o reporte em voo roda no escopo do flow: fechar o diálogo não o cancela.
  */
-@Suppress("TooManyFunctions") // as quatro operações, as duas repetições, a recuperação e o ciclo de cada uma
+@Suppress("TooManyFunctions") // as cinco operações, as três repetições, a recuperação e o ciclo de cada uma
 class TefSaleFlow(
     private val terminal: TefTerminal,
     private val journal: TefJournal,
@@ -214,6 +238,27 @@ class TefSaleFlow(
             terminal.release(op, authorizationNsu)
         }
     }
+
+    /**
+     * O estorno da venda de NSU [saleNsu] no terminal, reportado no `card-result` do pedido de devolução
+     * [refundRequestId] com o NSU **do estorno** (o da venda nunca vai no reporte).
+     */
+    suspend fun runRefund(
+        source: RefundRequestSource,
+        folioId: String,
+        refundRequestId: String,
+        op: TefOperation,
+        saleNsu: String,
+    ): TefSaleOutcome {
+        require(op.kind == TefOperationKind.REFUND) { "Operação TEF de outro tipo." }
+        return operate(entryOf(op, folioId, refundRequestId), source::reportFor) { terminal.refund(op, saleNsu) }
+    }
+
+    /** Repete, com `Intent` nova, o reporte de um estorno que ficou em `ESCALATED` nesta sessão. */
+    suspend fun retryRefundReport(
+        source: RefundRequestSource,
+        operationId: String,
+    ): TefSaleOutcome = retry(operationId, setOf(TefOperationKind.REFUND), TefOperationKind.REFUND, source::reportFor)
 
     /**
      * Repete, com `Intent` nova, o reporte de uma venda ou captura que ficou em `ESCALATED` nesta sessão. Outro tipo
@@ -473,6 +518,10 @@ private fun entryOf(
 
 /** O reporte da venda e da captura: o `card-result` do pedido de recebimento. */
 private fun ReceiptRequestSource.reportFor(entry: TefJournalEntry): Report =
+    { input, intent -> reportCardResult(entry.folioId, entry.targetId, input, intent) }
+
+/** O reporte do estorno: o `card-result` do pedido de devolução. */
+private fun RefundRequestSource.reportFor(entry: TefJournalEntry): Report =
     { input, intent -> reportCardResult(entry.folioId, entry.targetId, input, intent) }
 
 /** O reporte da pré-autorização (`card-result` da caução) e da liberação (`release-result`). */

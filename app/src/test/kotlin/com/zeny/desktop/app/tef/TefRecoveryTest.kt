@@ -161,7 +161,7 @@ class TefRecoveryTest {
         val head = "$FOLIO_ID|$RECEIPT_REQUEST_ID|10.00|$TERMINAL_ID"
         assertEquals("$head|REPORTING|RELEASE", node.get("op-1", null))
         node.put("venda-e03", "$head|RECORDED")
-        node.put("tipo-novo", "$head|REPORTING|REFUND")
+        node.put("tipo-novo", "$head|REPORTING|FUTURE_KIND")
         node.put("sete-campos", "$head|REPORTING|SALE|x")
 
         val read = PreferencesTefJournal(node).all().associateBy { it.saleId }

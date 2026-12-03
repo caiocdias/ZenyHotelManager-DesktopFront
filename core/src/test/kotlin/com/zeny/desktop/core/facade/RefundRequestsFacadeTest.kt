@@ -277,7 +277,61 @@ class RefundRequestsFacadeTest {
             core { json(page(listOf(response(provider = clientReport)), null)) }.use { core ->
                 val request = core.refundRequests.list(FOLIO).single()
                 assertEquals("CLIENT_REPORT", request.provider?.sending)
-                assertEquals(RefundRequestProvider("REQUESTED", "CLIENT_REPORT"), request.provider)
+                assertEquals(
+                    RefundRequestProvider("REQUESTED", "CLIENT_REPORT", "2026-11-30T15:30:00Z"),
+                    request.provider,
+                )
             }
+        }
+
+    private fun refundResult(nsu: String? = "654321") =
+        CardResultInput(
+            terminalId = "TEF_01",
+            approved = true,
+            amount = Money.parse("50.00"),
+            nsu = nsu,
+            authorizationCode = "AB12CD",
+            brand = "VISA",
+            last4 = "4242",
+            acquirer = "SIMULADOR",
+        )
+
+    @Test
+    fun reportCardResultPostsTheRefundResultWithTheKeyAndReturnsTheOutcome() =
+        runTest {
+            val intent = Intent()
+            val outcome =
+                core { json("""{"outcome":"SOMETHING_NEW"}""") }.use { core ->
+                    core.refundRequests.reportCardResult(FOLIO, REQUEST, refundResult(), intent)
+                }
+            assertEquals("SOMETHING_NEW", outcome)
+            val sent = requests.single()
+            assertEquals(HttpMethod.Post, sent.method)
+            assertEquals("/api/v1/folios/$FOLIO/refund-requests/$REQUEST/card-result", sent.url.encodedPath)
+            assertEquals(intent.key, sent.headers["Idempotency-Key"])
+            val body = Json.parseToJsonElement(bodies.single()).jsonObject
+            assertEquals("654321", body.getValue("nsu").jsonPrimitive.content)
+            assertEquals("50.00", body.getValue("amount").jsonPrimitive.content)
+            assertEquals("TEF_01", body.getValue("terminalId").jsonPrimitive.content)
+        }
+
+    @Test
+    fun reportCardResultFailuresKeepTheCodeAndInvalidInputStaysOffTheNetwork() =
+        runTest {
+            core { json(problem("CARD_REPORT_CONFLICT"), HttpStatusCode.Conflict) }.use { core ->
+                val error =
+                    assertFailsWith<ApiError.Problem> {
+                        core.refundRequests.reportCardResult(FOLIO, REQUEST, refundResult(), Intent())
+                    }
+                assertEquals("CARD_REPORT_CONFLICT", error.code)
+                assertEquals(409, error.status)
+                assertFailsWith<LocalValidationException> {
+                    core.refundRequests.reportCardResult("nao-e-uuid", REQUEST, refundResult(), Intent())
+                }
+                assertFailsWith<LocalValidationException> {
+                    core.refundRequests.reportCardResult(FOLIO, REQUEST, refundResult(nsu = "12 34"), Intent())
+                }
+            }
+            assertEquals(1, requests.size)
         }
 }

@@ -4,6 +4,8 @@ import com.zeny.desktop.app.folio.AUTHORIZATION_ID
 import com.zeny.desktop.app.folio.CAPTURE_RECEIPT_ID
 import com.zeny.desktop.app.folio.FakeCardAuthorizationSource
 import com.zeny.desktop.app.folio.FakeReceiptRequestSource
+import com.zeny.desktop.app.folio.FakeRefundRequestSource
+import com.zeny.desktop.app.folio.REFUND_REQUEST_ID
 import com.zeny.desktop.core.facade.CardMethod
 import com.zeny.desktop.core.facade.CardResultInput
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +18,9 @@ import kotlin.random.Random
 
 /** O NSU da pré-autorização que a tela leu do servidor e passa ao terminal na captura e na liberação. */
 const val AUTHORIZATION_NSU = "48151623"
+
+/** O NSU da venda original que a tela leu do pagamento e passa ao terminal no estorno. */
+const val SALE_NSU = "27182818"
 
 /** As três operações da caução. */
 val cautionKinds = listOf(TefOperationKind.PRE_AUTHORIZATION, TefOperationKind.CAPTURE, TefOperationKind.RELEASE)
@@ -47,6 +52,7 @@ class TefOperationRig(
     val terminal = RecordingTerminal(simulator, journal)
     val authorizations = FakeCardAuthorizationSource()
     val receipts = FakeReceiptRequestSource()
+    val refunds = FakeRefundRequestSource()
     val op = tefOperation(kind, operationId)
     val reports = mutableListOf<TefReport>()
 
@@ -58,6 +64,7 @@ class TefOperationRig(
             when (kind) {
                 TefOperationKind.SALE -> RECEIPT_REQUEST_ID
                 TefOperationKind.CAPTURE -> CAPTURE_RECEIPT_ID
+                TefOperationKind.REFUND -> REFUND_REQUEST_ID
                 else -> AUTHORIZATION_ID
             }
 
@@ -68,6 +75,7 @@ class TefOperationRig(
                 TefOperationKind.SALE, TefOperationKind.CAPTURE -> "card-result do pedido"
                 TefOperationKind.PRE_AUTHORIZATION -> "card-result da caução"
                 TefOperationKind.RELEASE -> "release-result"
+                TefOperationKind.REFUND -> "card-result da devolução"
             }
 
     init {
@@ -91,6 +99,7 @@ class TefOperationRig(
             answer("card-result da caução", id, input, intent.key)
         }
         authorizations.reportRelease = { id, input, intent -> answer("release-result", id, input, intent.key) }
+        refunds.report = { input, intent -> answer("card-result da devolução", REFUND_REQUEST_ID, input, intent.key) }
     }
 
     /** Dispara a operação pelo método do tipo, no mesmo `TefSaleFlow` ou noutro. */
@@ -116,6 +125,10 @@ class TefOperationRig(
                 TefOperationKind.RELEASE -> {
                     flow.runRelease(authorizations, FOLIO_ID, AUTHORIZATION_ID, op, AUTHORIZATION_NSU)
                 }
+
+                TefOperationKind.REFUND -> {
+                    flow.runRefund(refunds, FOLIO_ID, REFUND_REQUEST_ID, op, SALE_NSU)
+                }
             }
         }
 
@@ -134,6 +147,7 @@ class TefOperationRig(
     suspend fun retry(flow: TefSaleFlow): TefSaleOutcome =
         when (kind) {
             TefOperationKind.SALE, TefOperationKind.CAPTURE -> flow.retryReport(receipts, op.operationId)
+            TefOperationKind.REFUND -> flow.retryRefundReport(refunds, op.operationId)
             else -> flow.retryAuthorizationReport(authorizations, op.operationId)
         }
 
@@ -141,5 +155,5 @@ class TefOperationRig(
     val sourceReportCount: Int
         get() =
             receipts.reportCalls.size + authorizations.authorizationReportCalls.size +
-                authorizations.releaseReportCalls.size
+                authorizations.releaseReportCalls.size + refunds.reportCalls.size
 }
