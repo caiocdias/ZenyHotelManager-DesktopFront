@@ -27,7 +27,6 @@ import com.zeny.desktop.sdk.model.StayDepositResponse
 import com.zeny.desktop.sdk.model.WalkInResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -109,7 +108,7 @@ class LiveStayDepositCheck {
     @Suppress("LongMethod") // um roteiro só: preparação, fluxo e as afirmações
     fun checkInWithASmartPosDepositLeavesItPendingThenAuthorized() {
         val connection = login()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         try {
             val source = connection.receptionSource()
             val authorizations = checkNotNull(connection.cardAuthorizationSource()) { "a conexão não tem cauções" }
@@ -175,7 +174,7 @@ class LiveStayDepositCheck {
     @Suppress("LongMethod") // um roteiro só: preparação, fluxo e as afirmações
     fun walkInWithATefDepositEndsAuthorizedAfterTheRecordedReport() {
         val connection = login()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob())
         val dir = Files.createTempDirectory("zeny-live-stay-deposit")
         val prefs = Preferences.userRoot().node("com/zeny/desktop-live-${UUID.randomUUID()}")
         val lock = checkNotNull(TefInstanceLock.acquire(dir)) { "a trava da estação não abriu" }
