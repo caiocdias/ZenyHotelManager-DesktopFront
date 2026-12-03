@@ -2,6 +2,7 @@ package com.zeny.desktop.app.reception
 
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -25,13 +27,19 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.window.Dialog
+import com.zeny.desktop.app.folio.CardAuthorizationText
+import com.zeny.desktop.app.folio.FakeCardAuthorizationSource
+import com.zeny.desktop.app.folio.FakeReceiptRequestSource
+import com.zeny.desktop.app.folio.cardAuthorizationOf
 import com.zeny.desktop.app.rooms.roomStatus
 import com.zeny.desktop.app.rooms.roomType
 import com.zeny.desktop.app.rooms.typeId
+import com.zeny.desktop.app.stayDepositFollowUps
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.DayList
+import com.zeny.desktop.core.facade.StayDepositMode
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Page
 import com.zeny.desktop.core.types.BusinessDate
@@ -46,6 +54,7 @@ import com.zeny.desktop.sdk.model.ReservationListItemResponse
 import com.zeny.desktop.sdk.model.ReservationResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
+import com.zeny.desktop.sdk.model.StayDepositResponse
 import com.zeny.desktop.sdk.model.StayReservationResponse
 import com.zeny.desktop.sdk.model.StayRestrictionAlertResponse
 import com.zeny.desktop.sdk.model.StayRoomResponse
@@ -701,5 +710,220 @@ class CheckInDialogTest {
             val texts = allTexts()
             assertFalse(texts.any { it.contains("SOME_UNMAPPED_CODE") || it.contains("urn:zeny") }, "$texts")
             assertFalse(texts.any { Regex("\\b[A-Z]+(_[A-Z]+)+\\b").containsMatchIn(it) }, "$texts")
+        }
+}
+
+private const val DLG_RECEIVE = "billing.payments.receive"
+
+/** A opção "Caução no terminal" no diálogo de check-in. */
+@OptIn(ExperimentalTestApi::class)
+class CheckInDepositDialogTest {
+    private val receipts = FakeReceiptRequestSource().apply { terminals = { listOf("POS-1") } }
+    private var option: StayDepositOptionState? = null
+    private lateinit var state: CheckInState
+
+    private fun source() =
+        FakeReceptionSource().apply {
+            permissions = setOf("frontdesk.stays.checkin", "guests.profiles.read")
+            holders[dlgHolderId.toString()] = HolderSummary("Ana Titular", "CPF ***.111.222-**")
+            quotes[dlgResId.toString()] = dlgQuote()
+            reservations[dlgResId.toString()] = dlgDetail()
+            checkInResponse = dlgCheckInResponse()
+        }
+
+    private fun ComposeUiTest.dialog(
+        permissions: Set<String> = setOf(DLG_RECEIVE),
+        tef: Boolean = true,
+        withOption: Boolean = true,
+    ) {
+        val source = source()
+        setContent {
+            val scope = rememberCoroutineScope()
+            val seed =
+                CheckInSeed(
+                    dlgResId.toString(),
+                    dlgHolderId.toString(),
+                    "CONFIRMED",
+                    2,
+                    0,
+                    dlgRoomA.toString(),
+                    "101",
+                    false,
+                )
+            val deposit =
+                remember {
+                    StayDepositOptionState(permissions, receipts, tef, scope) {}.takeIf { withOption }.also {
+                        option =
+                            it
+                    }
+                }
+            state =
+                remember {
+                    CheckInState(
+                        source,
+                        scope,
+                        seed,
+                        source.permissions,
+                        { it.run(null) },
+                        { Instant.EPOCH },
+                        deposit,
+                    ) {}
+                }
+            LaunchedEffect(Unit) { deposit?.load() }
+            ZenyTheme { CheckInDialog(state, onClose = {}) }
+        }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.inputs() = onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size
+
+    @Test
+    fun withoutTheOptionTheDialogIsTheOneOfToday() {
+        var without = -1
+        var unavailable = -2
+        runComposeUiTest {
+            dialog(withOption = false)
+            onNodeWithText("Caução no terminal").assertDoesNotExist()
+            without = inputs()
+        }
+        runComposeUiTest {
+            dialog(permissions = emptySet())
+            unavailable = inputs()
+        }
+        assertEquals(without, unavailable)
+    }
+
+    @Test
+    fun unavailableOptionAddsNothing() =
+        runComposeUiTest {
+            dialog(permissions = emptySet())
+            assertEquals(0, onAllNodes(hasText("Caução", substring = true)).fetchSemanticsNodes().size)
+        }
+
+    @Test
+    fun checkingTheBoxAddsOnlyTheAmountField() =
+        runComposeUiTest {
+            dialog()
+            val before = inputs()
+            onNodeWithTag("stay-deposit-enabled").assertExists()
+            assertEquals(before, inputs())
+
+            onNodeWithTag("stay-deposit-enabled").performClick()
+            waitForIdle()
+
+            assertEquals(before + 1, inputs())
+            onNodeWithTag("stay-deposit-amount").assertExists()
+        }
+
+    @Test
+    fun confirmNeedsAValidAmountAndAMode() =
+        runComposeUiTest {
+            dialog()
+            onNodeWithTag("check-in-confirm").assertIsEnabled()
+            onNodeWithTag("stay-deposit-enabled").performClick()
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsNotEnabled()
+            onNodeWithTag("stay-deposit-amount").performTextInput("150,00")
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsNotEnabled() // sem modo escolhido
+            onNodeWithTag("stay-deposit-mode-${StayDepositMode.TEF}").performClick()
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsEnabled()
+            onNodeWithTag("stay-deposit-amount").performTextInput("0")
+            waitForIdle()
+            onNodeWithTag("check-in-confirm").assertIsNotEnabled() // valor inválido
+        }
+}
+
+/**
+ * Ataque do testador: o acompanhamento da caução dentro do diálogo de check-in, já feito, com a fábrica de produção
+ * (`stayDepositFollowUps`): a situação lida no Smart POS e o "confira na conta" sem como acompanhar.
+ */
+@OptIn(ExperimentalTestApi::class)
+class CheckInDepositFollowUpDialogTest {
+    private val receipts = FakeReceiptRequestSource().apply { terminals = { listOf("POS-1") } }
+    private val authorizations =
+        FakeCardAuthorizationSource().apply { get = { cardAuthorizationOf(id = it, status = "AUTHORIZED") } }
+    private val folio = Uuid.parse("60000000-0000-0000-0000-0000000000f9")
+    private val request = Uuid.parse("50000000-0000-0000-0000-0000000000b9")
+
+    private fun ComposeUiTest.doneDialog(method: String) {
+        val source =
+            FakeReceptionSource().apply {
+                permissions = setOf("frontdesk.stays.checkin", "guests.profiles.read")
+                holders[dlgHolderId.toString()] = HolderSummary("Ana Titular", "CPF ***.111.222-**")
+                quotes[dlgResId.toString()] = dlgQuote()
+                reservations[dlgResId.toString()] = dlgDetail()
+                checkInResponse =
+                    dlgCheckInResponse().copy(
+                        deposit =
+                            Option.Some(
+                                StayDepositResponse(
+                                    cardAuthorizationRequestId = Option.Some(request),
+                                    folioId = folio,
+                                    method = method,
+                                ),
+                            ),
+                    )
+            }
+        setContent {
+            val scope = rememberCoroutineScope()
+            val seed =
+                CheckInSeed(
+                    dlgResId.toString(),
+                    dlgHolderId.toString(),
+                    "CONFIRMED",
+                    2,
+                    0,
+                    dlgRoomA.toString(),
+                    "101",
+                    false,
+                )
+            val deposit = remember { StayDepositOptionState(setOf(DLG_RECEIVE), receipts, false, scope) {} }
+            val state =
+                remember {
+                    CheckInState(
+                        source,
+                        scope,
+                        seed,
+                        source.permissions,
+                        { it.run(null) },
+                        { Instant.EPOCH },
+                        deposit,
+                        stayDepositFollowUps(authorizations, null, scope),
+                    ) {}
+                }
+            LaunchedEffect(Unit) { deposit.load() }
+            ZenyTheme { CheckInDialog(state, onClose = {}) }
+        }
+        waitForIdle()
+        onNodeWithTag("stay-deposit-enabled").performClick()
+        waitForIdle()
+        onNodeWithTag("stay-deposit-amount").performTextInput("150,00")
+        waitForIdle()
+        onNodeWithTag("check-in-confirm").performClick()
+        waitForIdle()
+        onNodeWithTag("check-in-done").assertExists()
+    }
+
+    @Test
+    fun theDoneDialogShowsTheSituationOfTheSmartPosDeposit() =
+        runComposeUiTest {
+            doneDialog("CARD")
+            onNodeWithTag("stay-deposit-situation").assertExists()
+            onNodeWithText(CardAuthorizationText.situation(cardAuthorizationOf(status = "AUTHORIZED"))).assertExists()
+            onNodeWithTag("check-in-deposit-note").assertDoesNotExist()
+            assertEquals(listOf(request.toString()), authorizations.getCalls)
+        }
+
+    @Test
+    fun theDoneDialogSaysToCheckTheAccountForAnUnknownMethod() =
+        runComposeUiTest {
+            doneDialog("CARTAO_NOVO")
+            onNodeWithTag("check-in-deposit-note").assertExists()
+            onNodeWithText("Caução pedida; confira na conta.").assertExists()
+            onNodeWithTag("stay-deposit-situation").assertDoesNotExist()
+            assertTrue(authorizations.getCalls.isEmpty())
+            assertEquals(0, onAllNodes(hasText("CARTAO_NOVO", substring = true)).fetchSemanticsNodes().size)
         }
 }

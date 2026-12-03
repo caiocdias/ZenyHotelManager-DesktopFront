@@ -1,9 +1,15 @@
 package com.zeny.desktop.app.reception
 
+import com.zeny.desktop.app.folio.FakeCardAuthorizationSource
+import com.zeny.desktop.app.folio.FakeReceiptRequestSource
+import com.zeny.desktop.app.folio.cardAuthorizationOf
+import com.zeny.desktop.app.stayDepositFollowUps
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.core.error.FieldError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.CheckInGuest
 import com.zeny.desktop.core.facade.CheckInInput
+import com.zeny.desktop.core.facade.StayDepositMode
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.model.CancellationTermsResponse
@@ -15,12 +21,14 @@ import com.zeny.desktop.sdk.model.ReservationDetailResponse
 import com.zeny.desktop.sdk.model.ReservationResponse
 import com.zeny.desktop.sdk.model.RoomAssignmentResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
+import com.zeny.desktop.sdk.model.StayDepositResponse
 import com.zeny.desktop.sdk.model.StayReservationResponse
 import com.zeny.desktop.sdk.model.StayRestrictionAlertResponse
 import com.zeny.desktop.sdk.model.StayRoomResponse
 import de.quati.kotlin.util.Option
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
@@ -956,4 +964,525 @@ class CheckInStateTest {
         assertFalse("restrição" in done.toString())
         assertTrue("101" in done.toString())
     }
+}
+
+private const val DEPOSIT_RECEIVE = "billing.payments.receive"
+private val depositFolio = Uuid.parse("60000000-0000-0000-0000-0000000000f1")
+private val depositRequestId = Uuid.parse("50000000-0000-0000-0000-0000000000b1")
+
+private fun depositProblem(
+    code: String,
+    vararg fields: String,
+    status: Int = 422,
+) = ApiError.Problem(status, code, null, fields.map { FieldError(it, "INVALID", "texto do campo $it") })
+
+/** A caução integrada no check-in: o corpo, a chave, as recusas e o acompanhamento. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("TooManyFunctions") // um teste por regra do brief
+class CheckInDepositStateTest {
+    private val id = checkInResUuid.toString()
+    private val holderId = checkInHolderUuid.toString()
+    private val receipts = FakeReceiptRequestSource().apply { terminals = { listOf("POS-1") } }
+    private val authorizations = FakeCardAuthorizationSource()
+    private var changes = 0
+    private var followUpsAsked = 0
+
+    private fun source() =
+        FakeReceptionSource().apply {
+            holders[holderId] = holderSummary
+            quotes[id] = ciQuote()
+            checkInResponse = ciResponse()
+            reservations[id] = ciDetail(checkInRoomB, "102")
+            suggestions[id] = listOf(ciSuggestion(checkInRoomA, "101"))
+        }
+
+    private fun seed() = CheckInSeed(id, holderId, "CONFIRMED", 2, 1, checkInRoomA.toString(), "101", false)
+
+    private fun TestScope.option(permissions: Set<String> = setOf(DEPOSIT_RECEIVE)) =
+        StayDepositOptionState(permissions, receipts, false, backgroundScope) {}.also {
+            it.load()
+            runCurrent()
+        }
+
+    private fun TestScope.state(
+        source: FakeReceptionSource,
+        option: StayDepositOptionState?,
+    ) = CheckInState(
+        source,
+        backgroundScope,
+        seed(),
+        allPermissions,
+        { it.run(null) },
+        { beforeUntil },
+        option,
+        { response, input ->
+            followUpsAsked++
+            val requestId = (response.cardAuthorizationRequestId as? Option.Some)?.value
+            requestId?.let {
+                StayDepositFollowUpState(
+                    response.folioId.toString(),
+                    it.toString(),
+                    input.mode,
+                    authorizations,
+                    null,
+                    backgroundScope,
+                    input.amount,
+                )
+            }
+        },
+    ) { changes++ }.also {
+        it.start()
+        runCurrent()
+    }
+
+    private fun StayDepositOptionState.fill(amount: String = "150,00") {
+        enabled = true
+        this.amount = amount
+    }
+
+    private fun TestScope.confirm(state: CheckInState) {
+        state.confirm()
+        runCurrent()
+    }
+
+    private fun responseWithDeposit(
+        method: String = "CARD",
+        requestId: Uuid? = depositRequestId,
+    ) = ciResponse().copy(
+        deposit =
+            Option.Some(
+                StayDepositResponse(
+                    cardAuthorizationRequestId = requestId?.let { Option.Some(it) } ?: Option.Undefined,
+                    folioId = depositFolio,
+                    method = method,
+                ),
+            ),
+    )
+
+    @Test
+    fun withoutTheOptionTheInputHasNoDeposit() =
+        runTest {
+            val source = source()
+            val state = state(source, null)
+            confirm(state)
+            assertNull(
+                source.checkInCalls
+                    .single()
+                    .input.deposit,
+            )
+            assertNull(state.followUp)
+            assertNull(state.depositNote)
+            assertEquals(0, followUpsAsked)
+        }
+
+    @Test
+    fun unavailableOptionSendsNoDeposit() =
+        runTest {
+            val source = source()
+            val state = state(source, option(permissions = emptySet()))
+            confirm(state)
+            assertNull(
+                source.checkInCalls
+                    .single()
+                    .input.deposit,
+            )
+        }
+
+    @Test
+    fun optionOffSendsNoDepositAndInvalidAmountBlocksConfirm() =
+        runTest {
+            val source = source()
+            val option = option()
+            val state = state(source, option)
+            assertTrue(state.canConfirm)
+            option.enabled = true
+            option.mode = StayDepositMode.SMART_POS
+            option.amount = "0"
+            assertFalse(state.canConfirm)
+            option.amount = "150,00"
+            assertTrue(state.canConfirm)
+        }
+
+    @Test
+    fun theInputCarriesTheDepositOfTheOption() =
+        runTest {
+            val source = source()
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            confirm(state)
+            assertEquals(
+                option.input(),
+                source.checkInCalls
+                    .single()
+                    .input.deposit,
+            )
+            assertEquals(
+                StayDepositMode.SMART_POS,
+                source.checkInCalls
+                    .single()
+                    .input.deposit
+                    ?.mode,
+            )
+        }
+
+    @Test
+    fun changingTheDepositMakesAnotherIntent() =
+        runTest {
+            val source = source().apply { checkInOutcomes += ciNetwork() }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            confirm(state)
+            option.amount = "151,00"
+            confirm(state)
+            val (first, second) = source.checkInCalls
+            assertNotEquals(first.intent.key, second.intent.key)
+            assertEquals(
+                "151.00",
+                second.input.deposit
+                    ?.amount
+                    ?.toApi(),
+            )
+        }
+
+    @Test
+    fun retryAfterNetworkErrorKeepsTheIntentAndTheDeposit() =
+        runTest {
+            val source = source().apply { checkInOutcomes += ciNetwork() }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            confirm(state)
+            assertNull(state.done)
+            confirm(state)
+            val (first, second) = source.checkInCalls
+            assertEquals(first.intent.key, second.intent.key)
+            assertEquals(first.input.deposit, second.input.deposit)
+        }
+
+    @Test
+    fun amountRefusalGoesToTheFieldAndKeepsTheReservation() =
+        runTest {
+            val source = source().apply { checkInOutcomes += depositProblem("VALIDATION_FAILED", "deposit.amount") }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            val before = changes
+            confirm(state)
+            assertEquals("texto do campo deposit.amount", option.amountError)
+            assertNull(state.error)
+            assertNull(state.done)
+            assertEquals(before, changes)
+            confirm(state)
+            assertNotEquals(source.checkInCalls[0].intent.key, source.checkInCalls[1].intent.key)
+        }
+
+    @Test
+    fun terminalRefusalGoesToTheTerminalAndRereadsTheList() =
+        runTest {
+            val source = source().apply { checkInOutcomes += depositProblem("CARD_TERMINAL_UNKNOWN") }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            val reads = receipts.cardTerminalCalls
+            confirm(state)
+            assertNotNull(option.terminalError)
+            assertEquals(reads + 1, receipts.cardTerminalCalls)
+            assertNull(state.done)
+            assertNull(state.error)
+        }
+
+    @Test
+    fun depositFieldRefusalGoesToTheOption() =
+        runTest {
+            val source = source().apply { checkInOutcomes += depositProblem("VALIDATION_FAILED", "deposit") }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            confirm(state)
+            assertNotNull(option.depositError)
+            assertNull(state.error)
+            assertNull(state.done)
+        }
+
+    @Test
+    fun forbiddenIsAGeneralErrorOfTheDialog() =
+        runTest {
+            val source = source().apply { checkInOutcomes += depositProblem("FORBIDDEN", status = 403) }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            confirm(state)
+            assertNotNull(state.error)
+            assertNull(state.done)
+            assertNull(option.depositError)
+        }
+
+    @Test
+    fun smartPosDepositStartsTheFollowUpWithTheResponseAndTheInput() =
+        runTest {
+            val source = source().apply { checkInResponse = responseWithDeposit() }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            confirm(state)
+            assertNotNull(state.done)
+            assertNotNull(state.followUp)
+            assertNull(state.depositNote)
+            assertEquals(listOf(depositRequestId.toString()), authorizations.getCalls)
+        }
+
+    @Test
+    fun responseWithoutDepositOrWithoutRequestIdSaysToCheckTheAccount() =
+        runTest {
+            listOf(ciResponse(), responseWithDeposit(requestId = null)).forEach { response ->
+                val source = source().apply { checkInResponse = response }
+                val option = option().also { it.fill() }
+                val state = state(source, option)
+                confirm(state)
+                assertNotNull(state.done)
+                assertNull(state.followUp)
+                assertEquals("Caução pedida; confira na conta.", state.depositNote)
+            }
+            assertTrue(authorizations.getCalls.isEmpty())
+        }
+
+    @Test
+    fun closingTheStateClosesTheFollowUp() =
+        runTest {
+            val source = source().apply { checkInResponse = responseWithDeposit() }
+            val option = option().also { it.fill() }
+            val state = state(source, option)
+            authorizations.get = { cardAuthorizationOf(id = it, status = "PENDING") }
+            confirm(state)
+            state.close()
+            val reads = authorizations.getCalls.size
+            advanceTimeBy(20_000)
+            runCurrent()
+            assertEquals(reads, authorizations.getCalls.size)
+        }
+
+    @Test
+    fun toStringsCarryNoCardData() =
+        runTest {
+            val source = source().apply { checkInResponse = responseWithDeposit() }
+            val option = option().also { it.fill("1234,56") }
+            val state = state(source, option)
+            confirm(state)
+            val text = listOf(state, state.done, state.followUp, option).joinToString("|")
+            listOf("POS-1", "1234", "VISA", "4242").forEach { assertFalse(it in text, it) }
+        }
+}
+
+/**
+ * Ataque do testador à caução integrada no check-in: a fábrica real do acompanhamento (`stayDepositFollowUps`), a
+ * `Intent` com o terminal e o modo, o duplo clique, o diálogo fechado com o envio em voo e o terminal removido.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("TooManyFunctions") // um teste por comportamento atacado
+class CheckInDepositAttackTest {
+    private val id = checkInResUuid.toString()
+    private val holderId = checkInHolderUuid.toString()
+    private val receipts = FakeReceiptRequestSource().apply { terminals = { listOf("POS-1") } }
+    private val authorizations = FakeCardAuthorizationSource()
+
+    private fun source() =
+        FakeReceptionSource().apply {
+            holders[holderId] = holderSummary
+            quotes[id] = ciQuote()
+            checkInResponse = ciResponse()
+            reservations[id] = ciDetail(checkInRoomB, "102")
+            suggestions[id] = listOf(ciSuggestion(checkInRoomA, "101"))
+        }
+
+    private fun seed() = CheckInSeed(id, holderId, "CONFIRMED", 2, 1, checkInRoomA.toString(), "101", false)
+
+    private fun TestScope.option(tef: Boolean = false) =
+        StayDepositOptionState(setOf(DEPOSIT_RECEIVE), receipts, tef, backgroundScope) {}.also {
+            it.load()
+            runCurrent()
+        }
+
+    /** O estado com a fábrica de acompanhamento de produção (a do `AppRoot`), sem TEF na estação. */
+    private fun TestScope.state(
+        source: FakeReceptionSource,
+        option: StayDepositOptionState?,
+    ) = CheckInState(
+        source,
+        backgroundScope,
+        seed(),
+        allPermissions,
+        { it.run(null) },
+        { beforeUntil },
+        option,
+        stayDepositFollowUps(authorizations, null, backgroundScope),
+    ) {}.also {
+        it.start()
+        runCurrent()
+    }
+
+    private fun responseWith(
+        method: String,
+        requestId: Uuid? = depositRequestId,
+    ) = ciResponse().copy(
+        deposit =
+            Option.Some(
+                StayDepositResponse(
+                    cardAuthorizationRequestId = requestId?.let { Option.Some(it) } ?: Option.Undefined,
+                    folioId = depositFolio,
+                    method = method,
+                ),
+            ),
+    )
+
+    private fun TestScope.confirm(state: CheckInState) {
+        state.confirm()
+        runCurrent()
+    }
+
+    @Test
+    fun theRealFactoryFollowsTheSmartPosDepositOfTheResponseFolio() =
+        runTest {
+            val source = source().apply { checkInResponse = responseWith("CARD") }
+            val option = option().also { it.enabled = true }
+            option.amount = "150,00"
+            val state = state(source, option)
+            confirm(state)
+            assertNotNull(state.followUp)
+            assertNull(state.depositNote)
+            assertEquals(listOf(depositRequestId.toString()), authorizations.getCalls)
+            assertNotNull(state.followUp?.situationText)
+        }
+
+    @Test
+    fun anUnknownDepositMethodSaysToCheckTheAccountWithoutFollowUp() =
+        runTest {
+            val source = source().apply { checkInResponse = responseWith("PIX_NOVO") }
+            val option = option().also { it.enabled = true }
+            option.amount = "150,00"
+            val state = state(source, option)
+            confirm(state)
+            assertNotNull(state.done)
+            assertNull(state.followUp)
+            assertEquals("Caução pedida; confira na conta.", state.depositNote)
+            assertTrue(authorizations.getCalls.isEmpty())
+        }
+
+    @Test
+    fun aTefDepositWithoutTheStationDeskSaysToCheckTheAccount() =
+        runTest {
+            val source = source().apply { checkInResponse = responseWith("CARD") }
+            val option = option(tef = true).also { it.enabled = true }
+            option.mode = StayDepositMode.TEF
+            option.amount = "150,00"
+            val state = state(source, option)
+            confirm(state)
+            assertEquals(
+                StayDepositMode.TEF,
+                source.checkInCalls
+                    .single()
+                    .input.deposit
+                    ?.mode,
+            )
+            assertNull(state.followUp)
+            assertEquals("Caução pedida; confira na conta.", state.depositNote)
+        }
+
+    @Test
+    fun changingTheTerminalMakesAnotherIntent() =
+        runTest {
+            receipts.terminals = { listOf("POS-1", "POS-2") }
+            val source = source().apply { checkInOutcomes += ciNetwork() }
+            val option = option().also { it.enabled = true }
+            option.terminal = "POS-1"
+            option.amount = "150,00"
+            val state = state(source, option)
+            confirm(state)
+            option.terminal = "POS-2"
+            confirm(state)
+            val (first, second) = source.checkInCalls
+            assertNotEquals(first.intent.key, second.intent.key)
+            assertEquals("POS-2", second.input.deposit?.terminal)
+        }
+
+    @Test
+    fun changingTheModeMakesAnotherIntent() =
+        runTest {
+            val source = source().apply { checkInOutcomes += ciNetwork() }
+            val option = option(tef = true).also { it.enabled = true }
+            option.mode = StayDepositMode.SMART_POS
+            option.amount = "150,00"
+            val state = state(source, option)
+            confirm(state)
+            option.mode = StayDepositMode.TEF
+            confirm(state)
+            val (first, second) = source.checkInCalls
+            assertNotEquals(first.intent.key, second.intent.key)
+            assertNull(second.input.deposit?.terminal)
+        }
+
+    @Test
+    fun turningTheOptionOffMakesAnotherIntentWithoutDeposit() =
+        runTest {
+            val source = source().apply { checkInOutcomes += ciNetwork() }
+            val option = option().also { it.enabled = true }
+            option.amount = "150,00"
+            val state = state(source, option)
+            confirm(state)
+            option.enabled = false
+            confirm(state)
+            val (first, second) = source.checkInCalls
+            assertNotEquals(first.intent.key, second.intent.key)
+            assertNull(second.input.deposit)
+        }
+
+    @Test
+    fun aDoubleClickOnConfirmSendsOneCheckInWithOneDeposit() =
+        runTest {
+            val source = source().apply { holdCheckIn = true }
+            val option = option().also { it.enabled = true }
+            option.amount = "150,00"
+            val state = state(source, option)
+            state.confirm()
+            state.confirm()
+            runCurrent()
+            state.confirm()
+            runCurrent()
+            assertEquals(1, source.checkInCalls.size)
+        }
+
+    @Test
+    fun closingWhileTheCheckInIsInFlightNeverStartsTheFollowUp() =
+        runTest {
+            val source =
+                source().apply {
+                    holdCheckIn = true
+                    checkInResponse = responseWith("CARD")
+                }
+            val option = option().also { it.enabled = true }
+            option.amount = "150,00"
+            val state = state(source, option)
+            authorizations.get = { cardAuthorizationOf(id = it, status = "PENDING") }
+            confirm(state)
+            state.close()
+            source.heldCheckIns.forEach { it.complete(Unit) }
+            runCurrent()
+            advanceTimeBy(20_000)
+            runCurrent()
+            assertNull(state.followUp)
+            assertTrue(authorizations.getCalls.isEmpty())
+            assertEquals(1, source.checkInCalls.size)
+        }
+
+    @Test
+    fun theOnlyTerminalRemovedDoesNotLeaveTheCheckInStuck() =
+        runTest {
+            val source = source().apply { checkInOutcomes += depositProblem("CARD_TERMINAL_UNKNOWN") }
+            val option = option().also { it.enabled = true }
+            option.amount = "150,00"
+            val state = state(source, option)
+            receipts.terminals = { emptyList() }
+            confirm(state)
+            assertNull(state.done)
+            // Sem terminal e sem TEF a opção some da tela (StayDepositSection não desenha nada); o "Confirmar"
+            // travado sem nenhum erro visível deixa a recepção sem saída. Ou a opção segue visível com o erro do
+            // terminal, ou o check-in volta a ser o de hoje e pode ser confirmado.
+            assertTrue(
+                option.available || state.canConfirm,
+                "opção invisível (available=${option.available}) e Confirmar travado (canConfirm=${state.canConfirm})",
+            )
+        }
 }

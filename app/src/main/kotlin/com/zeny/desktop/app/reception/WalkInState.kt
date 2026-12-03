@@ -9,6 +9,7 @@ import com.zeny.desktop.core.error.WriteFailure
 import com.zeny.desktop.core.error.classifyWriteFailure
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.CheckInGuest
+import com.zeny.desktop.core.facade.StayDepositInput
 import com.zeny.desktop.core.facade.WalkInInput
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.Intent
@@ -17,7 +18,9 @@ import com.zeny.desktop.design.input.DateInput
 import com.zeny.desktop.design.input.InputResult
 import com.zeny.desktop.sdk.model.QuoteOfferResponse
 import com.zeny.desktop.sdk.model.RoomStatusResponse
+import com.zeny.desktop.sdk.model.StayDepositResponse
 import com.zeny.desktop.sdk.model.WalkInResponse
+import de.quati.kotlin.util.Option
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -56,6 +59,7 @@ private data class WalkInIntentInputs(
     val roomTypeId: String?,
     val roomId: String?,
     val guestId: String?,
+    val deposit: StayDepositInput?,
 )
 
 private const val AVAILABILITY_READ = "reservations.availability.read"
@@ -100,14 +104,25 @@ private const val APPROVAL_CANCELLED_TEXT = "Aprovação cancelada. O walk-in n�
  * [unconfirmed] e, como com [busy] ou depois de [done], as entradas viram no-op. No `5xx` guardado sob a chave, o
  * estado fica [closeOnly]: a conclusão também vira no-op, e só resta fechar e conferir.
  */
-@Suppress("TooManyFunctions") // etapas do fluxo: estadia, oferta, UH, hóspede, conclusão e a chave
+@Suppress("LongParameterList", "TooManyFunctions") // dependências do fluxo; etapas do fluxo e da chave
 class WalkInState(
     private val source: ReceptionSource,
     scope: CoroutineScope,
     private val permissions: Set<String>,
     private val approve: suspend (ApprovableAction<WalkInResponse>) -> ApiResponse<WalkInResponse>?,
+    val deposit: StayDepositOptionState?,
+    private val followUps: ((StayDepositResponse, StayDepositInput) -> StayDepositFollowUpState?)?,
     private val onChanged: () -> Unit,
 ) {
+    /** O walk-in sem a caução integrada. */
+    constructor(
+        source: ReceptionSource,
+        scope: CoroutineScope,
+        permissions: Set<String>,
+        approve: suspend (ApprovableAction<WalkInResponse>) -> ApiResponse<WalkInResponse>?,
+        onChanged: () -> Unit,
+    ) : this(source, scope, permissions, approve, null, null, onChanged)
+
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
 
@@ -134,6 +149,14 @@ class WalkInState(
     var closeOnly by mutableStateOf(false)
         private set
     var done by mutableStateOf<WalkInDone?>(null)
+        private set
+
+    /** O acompanhamento da caução integrada, depois do walk-in; `null` sem caução ou sem como acompanhá-la. */
+    var followUp by mutableStateOf<StayDepositFollowUpState?>(null)
+        private set
+
+    /** "Caução pedida; confira na conta.": a caução foi pedida e a resposta não deu como acompanhá-la. */
+    var depositNote by mutableStateOf<String?>(null)
         private set
 
     var arrival by mutableStateOf<BusinessDate?>(null)
@@ -213,7 +236,8 @@ class WalkInState(
                 !loadingRooms &&
                 !picker.creating &&
                 !closeOnly &&
-                done == null
+                done == null &&
+                (deposit?.valid ?: true)
 
     private var quotedDeparture: BusinessDate? = null
     private var quoteJob: Job? = null
@@ -264,12 +288,13 @@ class WalkInState(
     fun confirm() {
         if (closed || !canConfirm) return
         val input = walkInInput() ?: return
+        val sentDeposit = input.deposit
         busy = true
         val current = currentIntent()
         ownScope.launch {
             try {
                 val approved = approve(source.walkIn(input, current))
-                if (approved == null) approvalCancelled() else finish(approved.value)
+                if (approved == null) approvalCancelled() else finish(approved.value, sentDeposit)
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
@@ -284,6 +309,7 @@ class WalkInState(
     fun close() {
         closed = true
         picker.close()
+        followUp?.close()
         jobs.cancel()
     }
 
@@ -310,14 +336,24 @@ class WalkInState(
                 segment = segmentValue,
                 guests = listOf(CheckInGuest(guest.id, true)),
                 guestCount = (adultCount + ages.size).coerceIn(MIN_GUESTS, MAX_GUESTS),
+                deposit = depositInput(),
             )
         }
     }
 
-    private fun finish(response: WalkInResponse) {
+    private fun finish(
+        response: WalkInResponse,
+        sent: StayDepositInput?,
+    ) {
         dropIntent()
         unconfirmed = false
         error = null
+        if (sent != null) {
+            val requested = (response.deposit as? Option.Some)?.value
+            followUp = requested?.let { followUps?.invoke(it, sent) }
+            if (followUp == null) depositNote = DEPOSIT_REQUESTED_TEXT
+            followUp?.start()
+        }
         val reservation = response.reservation
         done =
             WalkInDone(
@@ -351,6 +387,7 @@ class WalkInState(
         }
         unconfirmed = false
         dropIntent()
+        if (depositRefused(failure)) return
         val text = ActionText.walkInError(failure)
         val code = (failure as? ApiError.Problem)?.code
         when (code) {
@@ -375,6 +412,16 @@ class WalkInState(
         if (chosen != null && from != null && until != null) loadRooms(chosen, from, until, refusal)
     }
 
+    /** A recusa de `deposit.…` vai ao campo da opção, sem erro geral; as escolhas ficam como estavam. */
+    private fun depositRefused(failure: ApiError): Boolean {
+        val refused = (failure as? ApiError.Problem)?.let { deposit?.applyRejection(it) } == true
+        if (refused) error = null
+        return refused
+    }
+
+    /** A caução a enviar; só com a opção ligada e disponível. */
+    private fun depositInput(): StayDepositInput? = deposit?.takeIf { it.available }?.input()
+
     private fun currentInputs() =
         WalkInIntentInputs(
             departure = quotedDeparture,
@@ -385,6 +432,7 @@ class WalkInState(
             roomTypeId = offer?.roomTypeId?.toString(),
             roomId = room?.roomId,
             guestId = primary?.id,
+            deposit = depositInput(),
         )
 
     private fun currentIntent(): Intent {

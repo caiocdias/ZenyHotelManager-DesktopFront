@@ -27,6 +27,7 @@ class UndoCheckInState(
     scope: CoroutineScope,
     private val reservationId: String,
     private val approve: suspend (ApprovableAction<UndoCheckInResponse>) -> ApiResponse<UndoCheckInResponse>?,
+    val depositOption: StayDepositOptionState? = null,
     private val onChanged: () -> Unit,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])

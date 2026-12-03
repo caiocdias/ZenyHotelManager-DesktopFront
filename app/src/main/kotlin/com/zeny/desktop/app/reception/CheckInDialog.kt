@@ -53,7 +53,7 @@ fun CheckInDialog(
                 Modifier.heightIn(max = DIALOG_MAX_BODY).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (done != null) Done(done, onOpenCard) else Form(state, profileOpener)
+                if (done != null) Done(state, done, onOpenCard) else Form(state, profileOpener)
             }
         },
         confirmButton = {
@@ -78,11 +78,14 @@ fun CheckInDialog(
 
 @Composable
 private fun Done(
+    state: CheckInState,
     done: CheckInDone,
     onOpenCard: (() -> Unit)?,
 ) {
     Text("Check-in feito na UH ${done.roomNumber}.", modifier = Modifier.testTag("check-in-done"))
     done.alerts.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+    state.depositNote?.let { Text(it, modifier = Modifier.testTag("check-in-deposit-note")) }
+    state.followUp?.let { StayDepositFollowUp(it) }
     if (onOpenCard != null) {
         Button(onClick = onOpenCard, modifier = Modifier.testTag("check-in-open-card")) {
             Text("Abrir ficha de registro")
@@ -98,6 +101,7 @@ private fun Form(
     RoomSection(state.allocation, state.busy)
     EarlySection(state)
     GuestSection(state, profileOpener)
+    state.deposit?.let { StayDepositSection(it, state.busy) }
     state.error?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("check-in-error"))
     }

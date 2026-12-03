@@ -151,6 +151,13 @@ fun UndoCheckInDialog(
                             "A reserva volta a confirmada e a UH fica vaga.",
                     )
                     Text("A caução e o early lançados ficam na conta: libere e estorne pela conta da reserva.")
+                    if (state.depositOption?.available == true) {
+                        Text(
+                            "A caução no terminal não é liberada sozinha: " +
+                                "libere pela seção \"Cauções integradas\" da conta.",
+                            modifier = Modifier.testTag("undo-deposit-warning"),
+                        )
+                    }
                     state.error?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("undo-error"))
                     }

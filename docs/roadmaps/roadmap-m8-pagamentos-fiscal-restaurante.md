@@ -251,7 +251,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 |---|---|---|---|---|
 | E10 | Caução integrada no Smart POS, na conta | #concluida | E09 | Seção "Cauções integradas" da conta, com o pedido no terminal Smart POS, a situação ao vivo, a captura total ou parcial e a liberação |
 | E11 | Caução integrada no TEF, na conta | #concluida | E10 | Pré-autorização, captura e liberação no terminal TEF da estação, pela porta TEF estendida (ADR 0019), com as tabelas de duas fases de cada endpoint |
-| E12 | Caução integrada por cartão no check-in e no walk-in | #pendente | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
+| E12 | Caução integrada por cartão no check-in e no walk-in | #concluida | E11 | Opção "Caução no terminal" ao lado da caução manual, só com terminal Smart POS ou TEF disponível |
 | E13 | Acerto da caução antes do check-out | #pendente | E11 | O check-out com caução integrada ou Pix integrado passa pelo acerto: capturas, liberações, devoluções sugeridas e o que resta; sem elas, o check-out fica igual |
 | E14 | Estorno de cartão pelo provedor (Smart POS e TEF) | #pendente | E09, E11 | "Devolver pelo provedor" nas vendas de cartão integradas, com aprovação, e o estorno TEF no terminal reportado antes do prazo |
 | E15 | Pedidos ao provedor das pré-autorizações | #pendente | E10 | Lista, reenvio e encerramento dos pedidos ao provedor das pré-autorizações na Gestão, com `payments.integration.manage` |
@@ -1173,7 +1173,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E12 — Caução integrada por cartão no check-in e no walk-in — #pendente
+## E12 — Caução integrada por cartão no check-in e no walk-in — #concluida
 
 **Objetivo:** no check-in de uma reserva e no walk-in, a recepção escolhe, no lugar da caução manual, a caução por cartão no terminal (Smart POS ou TEF da estação), pedida na mesma transação do check-in pelo campo `deposit`. Depois do check-in, o desktop acompanha a caução como na conta: no Smart POS, pela leitura; no TEF, passando a pré-autorização no terminal e reportando (E11).
 
@@ -1196,12 +1196,12 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Critérios de aceite:**
 
-- [ ] Ao vivo no `zeny-front`, um check-in com caução Smart POS deixa a reserva hospedada e a caução `PENDING` na conta, e a ação do mock a leva a `AUTHORIZED`.
-- [ ] Ao vivo, um walk-in com caução TEF, com o simulador, deixa a caução `AUTHORIZED` depois do reporte `RECORDED`.
-- [ ] Teste: o corpo do check-in e o do walk-in sem a opção são iguais aos de antes (sem `deposit`, ADR 0014, item 2), e com a opção não levam `preAuthorization`.
-- [ ] Teste: sem terminal Smart POS e sem TEF na estação (como no hotel), o diálogo de check-in e o de walk-in ficam iguais aos de antes.
-- [ ] Teste: cada recusa de `deposit.…` aparece no campo do diálogo, e o check-in recusado não deixa nada gravado na tela (a reserva continua como estava).
-- [ ] O diálogo não ganha campo de texto além do valor, e nenhum dado do cartão vai para log ou preferências (teste).
+- [x] Ao vivo no `zeny-front`, um check-in com caução Smart POS deixa a reserva hospedada e a caução `PENDING` na conta, e a ação do mock a leva a `AUTHORIZED`.
+- [x] Ao vivo, um walk-in com caução TEF, com o simulador, deixa a caução `AUTHORIZED` depois do reporte `RECORDED`.
+- [x] Teste: o corpo do check-in e o do walk-in sem a opção são iguais aos de antes (sem `deposit`, ADR 0014, item 2), e com a opção não levam `preAuthorization`.
+- [x] Teste: sem terminal Smart POS e sem TEF na estação (como no hotel), o diálogo de check-in e o de walk-in ficam iguais aos de antes.
+- [x] Teste: cada recusa de `deposit.…` aparece no campo do diálogo, e o check-in recusado não deixa nada gravado na tela (a reserva continua como estava).
+- [x] O diálogo não ganha campo de texto além do valor, e nenhum dado do cartão vai para log ou preferências (teste).
 
 **Validação obrigatória:**
 
@@ -1224,12 +1224,43 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Evidências e handoff:**
 
-- Plano: —
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado:** `#concluida` em 2026-12-03 (`claude --agent orquestrador`, lote automático `claude -p`). Revisão humana: não. Pré-voo: aditivo (código 11; a `main` do servidor em `348dec58f7bd`; pin `28e69a9fb17e` mantido).
+- **Plano:** `docs/superpowers/plans/2026-12-03-m8-pagamentos-fiscal-restaurante-e12.md`, 3 fatias. Revisão de arquitetura **dispensada** (aplica o ADR 0019, item 3, sem mudá-lo; `expiresInMinutes` segue o precedente das E02, E03, E10 e E11; corpo sem a opção idêntico; sem migração, fronteira ou runtime novo); a `revisor-seguranca` **confirmou** a dispensa contra o diff. `Riscos:` dado pessoal ou segredo; cálculo de valor monetário; concorrência. Nenhuma fatia crítica.
+- **Divergência registrada:** o check-in e o walk-in do desktop não têm caução manual (ela é feita na conta, `PreAuthorizationSection`); a opção "Caução no terminal" entra sozinha, e "uma ou outra" fica garantido porque o corpo nunca leva `preAuthorization`.
+- **Commits** (`0a056730..a03490ae` na branch `roadmap/m8-pagamentos-fiscal-restaurante`, MERGE_BASE `0a056730`):
+  - Plano e tag (`edd0994f`).
+  - Task 1 (`edd0994f..1b6e2d77`): `StayDepositMode` e `StayDepositInput` no `core`, `deposit` opcional em `CheckInInput` e `WalkInInput` (`CARD`, `card.mode`, `terminal` só no Smart POS; nunca `preAuthorization` nem `expiresInMinutes`); `StayDepositOptionState` (visibilidade, modo, terminal, valor e as recusas de `deposit.…` por campo).
+  - Task 2 (`1b6e2d77..b4ac33e8`): a opção no diálogo de check-in, com a caução dentro da `Intent`; `StayDepositFollowUpState` (Smart POS relido a cada 5 s enquanto `PENDING`; TEF pela `TefCautionRun` e `runPreAuthorization` da E11); `StayDepositSection`; aviso do desfazer check-in.
+  - Task 3 (`b4ac33e8..f5c737f9`): o walk-in com a mesma opção e o mesmo acompanhamento; `LiveStayDepositCheck` (`ZENY_LIVE_STAY_DEPOSIT=1`).
+  - Correções do gate (`bee46f7b`: 6 achados do `detektMain`, com a `StayDepositWiring` nas fábricas do `AppRoot`; `2875fa10`: 2 `InjectDispatcher` do `detektTest`).
+  - Testador de etapa (`d676afc3`, opus high): 26 testes (`StayDepositLeakTest` ponta a ponta com HTTP real, `StayDepositOptionAttackTest`, `UndoCheckInDepositLoadTest`, ataques no check-in e no walk-in), 2 vermelhos pelo mesmo defeito (D1 = I1).
+  - Correção da revisão final (`a03490ae`): I1, M1, M2, M3 (parte do desenvolvedor), M4 e M5.
+- **Revisão final** (`revisor-seguranca`, opus): aprovado com ressalvas, **0 Críticos**, 2 Importantes e 7 Menores. Corrigidos e conferidos no diff (sem Crítico, sem re-revisão): **I1** (a recusa `CARD_TERMINAL_UNKNOWN` com a releitura vazia escondia a opção com a caixa marcada e travava o "Confirmar" sem mensagem; agora a opção segue visível com o erro e a caixa desmarcável, e o modo não troca sozinho; os 2 testes vermelhos do testador ficaram verdes sem alteração), **I2** (o vazamento só era provado por `toString`: fechado pelo `StayDepositLeakTest` do testador), M1 (aviso de que fechar cancela a caução TEF que espera a escolha), M2 (o aviso de escalar do TEF vai ao novo recado do cabeçalho da recepção, `ReceptionNotice`), M3 (recusa em `deposit` no walk-in; `onChanged` não chamado), M4 (o teste "diálogo igual" compara de fato), M5 (código morto). M6 e M7 ficaram nas decisões e na dívida.
+- **Verificação mecânica:** `check_test_integrity.py --base 0a056730` exit 0 até `2875fa10`; depois da correção, exit 1 com 1 `DEV_TESTE_DO_TESTADOR` em `CheckInDialogTest.kt`, falso positivo conferido no diff (a mudança é no teste do próprio desenvolvedor, M4; os testes do testador no arquivo ficaram intactos).
+- **Scanner:** `osv-scanner` nos 6 `gradle.lockfile` (1430 pacotes), "No issues found"; nenhuma dependência mudou.
+- **Critérios verificados:**
+  - [x] Check-in com caução Smart POS → reserva `IN_HOUSE`, caução `PENDING` na conta, e a ação do mock (`aprovar preautorizacao`) a leva a `AUTHORIZED`: `LiveStayDepositCheck` contra o `zeny-front` (servidor `28e69a9fb17e`), verde em `f5c737f9` e de novo em `a03490ae`.
+  - [x] Walk-in com caução TEF, com o simulador → `AUTHORIZED` depois do reporte `RECORDED`: mesma verificação, nas duas execuções.
+  - [x] Corpo sem a opção igual ao de antes (sem `deposit`) e, com ela, sem `preAuthorization` nem `expiresInMinutes`: `StayDepositFacadeTest` (JSON enviado).
+  - [x] Sem terminal Smart POS e sem TEF (como no hotel), os diálogos de check-in, walk-in e desfazer iguais aos de antes: `CheckInDepositDialogTest`, `WalkInDepositDialogTest`, `UndoCheckInDepositWarningTest`, `StayDepositOptionStateTest`.
+  - [x] Cada recusa de `deposit.…` no campo do diálogo, sem nada gravado na tela: `CheckInDepositStateTest`, `WalkInDepositRefusalTest`, `StayDepositTerminalGoneTest`, `StayDepositOptionStateTest`.
+  - [x] Só o campo do valor a mais, e nenhum dado do cartão em log, preferências ou `toString`: testes de tela (`hasSetTextAction`) e `StayDepositLeakTest`.
+  - Gate do projeto (`./gradlew build` + `bash tests/run.sh`) verde em `2875fa10` e em `a03490ae` (BUILD SUCCESSFUL; 104 arquivos, 0 falhas; o único pulado é o de `tests/test_gen_env_ataque.sh`, anterior à etapa); vermelho em `f5c737f9` (`detektMain`) e em `bee46f7b` (`detektTest`, escondido pelo fail-fast), corrigidos.
+  - Risco do seed: a Recepcionista tem `billing.payments.receive` (template `RECEPTIONIST` do servidor), e a verificação ao vivo usou a opção com ela.
+- **Decisões para o usuário** (tomadas pela opção recomendada; revisáveis):
+  1. **Sem caução manual no check-in do desktop:** a opção entra sozinha (ver "Divergência registrada"). Alternativa: uma etapa nova que leve a caução manual ao check-in.
+  2. **`expiresInMinutes` não é enviado na caução do check-in e do walk-in**, como nas E02, E03, E10 e E11: já são 5 endpoints com a mesma exceção à letra do ADR 0014 (achado M6 da revisora). Recomendado: emendar o ADR 0014 com a exceção "janela do provedor fica com o padrão do servidor"; alternativa: enviar um valor fixo em todos.
+  3. **Recado do cabeçalho da recepção (`ReceptionNotice`)** para o aviso de escalar do TEF que termina com o diálogo fechado (M2). Só aparece com o TEF na estação; no hotel não aparece.
+  4. **Fechar o diálogo com o simulador TEF esperando a escolha cancela a pré-autorização** (regra da E11), agora com aviso; o pedido fica `PENDING` no servidor até vencer, e a caução se pede de novo pela "Caução TEF" da conta. Alternativa: retomar a pré-autorização de um pedido existente na conta.
+  5. **Tag `inauguracao-2026-12-03` não movida:** o prompt do lote proíbe mexer nela, e o pin desta leva (`28e69a9fb17e`) não está na tag do servidor.
+- **Dívida:**
+  - M7 (revisora): o aviso do desfazer check-in depende da leitura assíncrona dos terminais; numa estação só com Smart POS, a linha aparece depois do `GET /card-terminals`. Mostrar pelo predicado de permissão e portas mudaria o diálogo do hotel. Arquivo: `app/src/main/kotlin/com/zeny/desktop/app/reception/StayActionDialogs.kt` (e o `UndoCheckInState`).
+  - Cada abertura dos diálogos de check-in e walk-in, para quem tem `billing.payments.receive`, faz um `GET /card-terminals` a mais.
+  - Não atacado pelo testador: a operação TEF real dentro do acompanhamento (só o simulador), a `StayDepositWiring` privada do `AppRoot` e mutantes de produção.
+- **Notas para a próxima etapa:**
+  - E13 (acerto): a caução pedida no check-in aparece na seção "Cauções integradas" da conta como as da E10 e E11; o acerto a encontra por lá.
+  - Verificação ao vivo: `(set -a; . <checkout principal>/.server/live-secrets.env; set +a; export ZENY_LIVE_ADMIN_PASSWORD="$(grep ^ZENY_ADMIN_PASSWORD= <checkout principal>/.server/zeny-front.env | cut -d= -f2-)"; ZENY_LIVE_STAY_DEPOSIT=1 timeout 1200 ./gradlew :app:test --tests '*LiveStayDepositCheck*' --rerun)`, ~1 min. Cada execução consome uma chegada `CONFIRMED` de hoje do seed e grava um walk-in e duas cauções: recrie o `zeny-front` antes de um roteiro.
+  - `.server/seed-secrets.env` e `.server/live-secrets.env` continuam desalinhados com a senha do administrador (nota da E08).
 
 ---
 
