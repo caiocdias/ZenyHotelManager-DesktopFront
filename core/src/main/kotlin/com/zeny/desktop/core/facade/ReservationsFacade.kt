@@ -28,6 +28,8 @@ import com.zeny.desktop.sdk.model.RoomAssignmentResponse
 import com.zeny.desktop.sdk.model.RoomMoveRequest
 import com.zeny.desktop.sdk.model.RoomMoveResponse
 import com.zeny.desktop.sdk.model.RoomSuggestionResponse
+import com.zeny.desktop.sdk.model.StayDepositCardRequest
+import com.zeny.desktop.sdk.model.StayDepositRequest
 import com.zeny.desktop.sdk.model.UndoCheckInResponse
 import com.zeny.desktop.sdk.model.WalkInRequest
 import com.zeny.desktop.sdk.model.WalkInResponse
@@ -48,13 +50,58 @@ data class CheckInGuest(
     val primary: Boolean,
 )
 
-/** O corpo do check-in; `guestCount`, `roomId` e `earlyCheckInFee` nulos não vão. A taxa é a da cotação de early. */
+/** O modo da caução por cartão no check-in e no walk-in: o terminal Smart POS do servidor ou o TEF da estação. */
+enum class StayDepositMode { SMART_POS, TEF }
+
+/**
+ * A caução integrada por cartão pedida com o check-in ou o walk-in. [terminal] só no [StayDepositMode.SMART_POS] e
+ * obrigatório nele; o contrário lança `IllegalArgumentException` antes da rede. O `toString` não mostra o terminal
+ * nem o valor (ADR 0017).
+ */
+data class StayDepositInput(
+    val amount: Money,
+    val mode: StayDepositMode,
+    val terminal: String?,
+) {
+    override fun toString(): String = "StayDepositInput(mode=$mode)"
+}
+
+private fun StayDepositInput.toApi(): StayDepositRequest {
+    val card =
+        when (mode) {
+            StayDepositMode.SMART_POS -> {
+                val name =
+                    terminal?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("terminal obrigatório")
+                StayDepositCardRequest(StayDepositCardRequest.Mode.SMART_POS, Option.Some(name))
+            }
+
+            StayDepositMode.TEF -> {
+                require(terminal == null) { "terminal só no Smart POS" }
+                StayDepositCardRequest(StayDepositCardRequest.Mode.TEF)
+            }
+        }
+    return StayDepositRequest(
+        amount = amount.toApi(),
+        card = Option.Some(card),
+        method = StayDepositRequest.Method.CARD,
+    )
+}
+
+/**
+ * O corpo do check-in; `guestCount`, `roomId` e `earlyCheckInFee` nulos não vão. A taxa é a da cotação de early.
+ * `deposit` nulo não vai; o `toString` não mostra a caução.
+ */
 data class CheckInInput(
     val guests: List<CheckInGuest>,
     val guestCount: Int?,
     val roomId: String?,
     val earlyCheckInFee: Money?,
-)
+    val deposit: StayDepositInput? = null,
+) {
+    override fun toString(): String =
+        "CheckInInput(guests=$guests, guestCount=$guestCount, roomId=$roomId, earlyCheckInFee=$earlyCheckInFee, " +
+            "deposit=${deposit?.let { "***" }})"
+}
 
 /**
  * O corpo do walk-in; `roomTypeId` e `guestCount` nulos não vão. `segment` é o texto do enum do contrato; um valor
@@ -70,7 +117,13 @@ data class WalkInInput(
     val segment: String,
     val guests: List<CheckInGuest>,
     val guestCount: Int?,
-)
+    val deposit: StayDepositInput? = null,
+) {
+    override fun toString(): String =
+        "WalkInInput(departure=$departure, adults=$adults, childAges=$childAges, ratePlanId=$ratePlanId, " +
+            "roomTypeId=$roomTypeId, roomId=$roomId, segment=$segment, guests=$guests, guestCount=$guestCount, " +
+            "deposit=${deposit?.let { "***" }})"
+}
 
 /** A reserva com o `ETag` da leitura, que a troca de UH devolve no `If-Match`. */
 data class ReservationVersion(
@@ -258,8 +311,10 @@ class ReservationsFacade internal constructor(
                 val guest = Uuid.parseOrNull(it.guestId) ?: throw IllegalArgumentException("id de hóspede inválido")
                 CheckInGuestRequest(guestId = guest, primary = Option.Some(it.primary))
             }
+        val deposit = input.deposit?.toApi()
         val request =
             CheckInRequest(
+                deposit = deposit?.let { Option.Some(it) } ?: Option.Undefined,
                 earlyCheckInFee = input.earlyCheckInFee?.let { Option.Some(it.toApi()) } ?: Option.Undefined,
                 guestCount = input.guestCount?.let { Option.Some(it) } ?: Option.Undefined,
                 guests = guests,
@@ -492,6 +547,7 @@ class ReservationsFacade internal constructor(
         return WalkInRequest(
             adults = input.adults,
             childAges = Option.Some(input.childAges),
+            deposit = input.deposit?.toApi()?.let { Option.Some(it) } ?: Option.Undefined,
             departure = input.departure.toApi(),
             guestCount = input.guestCount?.let { Option.Some(it) } ?: Option.Undefined,
             guests =
