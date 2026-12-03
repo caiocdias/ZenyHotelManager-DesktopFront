@@ -88,6 +88,7 @@ import com.zeny.desktop.app.reception.DocumentPrintState
 import com.zeny.desktop.app.reception.DocumentTarget
 import com.zeny.desktop.app.reception.GuestProfileOpener
 import com.zeny.desktop.app.reception.PdfKind
+import com.zeny.desktop.app.reception.ReceptionNotice
 import com.zeny.desktop.app.reception.ReceptionScreen
 import com.zeny.desktop.app.reception.ReceptionSource
 import com.zeny.desktop.app.reception.ReceptionTraces
@@ -614,6 +615,7 @@ private fun ReceptionArea(
                 traces = traces,
                 registrationCard = registrationCardFactory(connection, permissions, scope, LocalWindowFrame.current),
                 folio = folioWiring,
+                notice = deposit.notice,
                 checkOut = remember(connection) { connection.checkOutSource() },
                 guestProfile = rememberGuestProfileOpener(connection, permissions),
             )
@@ -1167,13 +1169,18 @@ private class StayDepositWiring(
     private val folio: FolioWiring?,
     val scope: CoroutineScope,
 ) {
+    /** O aviso do acompanhamento da caução (reporte retido ou desfeito) que a recepção mostra no cabeçalho. */
+    val notice = ReceptionNotice()
+
     /** A opção, já carregada; `null` sem as portas (terminais e cauções) no [FolioWiring]. */
     fun option(permissions: Set<String>): StayDepositOptionState? =
         stayDepositOption(folio, permissions, scope)?.also { it.load() }
 
     /** O acompanhamento; `null` sem a porta das cauções. */
     fun followUps(): ((StayDepositResponse, StayDepositInput) -> StayDepositFollowUpState?)? =
-        folio?.cardAuthorizations?.let { stayDepositFollowUps(it, folio.tef, scope) }
+        folio?.cardAuthorizations?.let { authorizations ->
+            stayDepositFollowUps(authorizations, folio.tef, scope) { notice.text = it }
+        }
 }
 
 /** A opção "Caução no terminal" da recepção; só com as portas (terminais e cauções) no [FolioWiring]. */
@@ -1191,11 +1198,12 @@ internal fun stayDepositFollowUps(
     authorizations: CardAuthorizationSource,
     tef: TefDesk?,
     scope: CoroutineScope,
+    onNotice: (String) -> Unit = {},
 ): (StayDepositResponse, StayDepositInput) -> StayDepositFollowUpState? =
     { response, input ->
         val id = (response.cardAuthorizationRequestId as? Option.Some)?.value
-        val usable = response.method == "CARD" && id != null && (input.mode != StayDepositMode.TEF || tef != null)
-        if (usable && id != null) {
+        val reachable = input.mode != StayDepositMode.TEF || tef != null
+        if (id != null && response.method == "CARD" && reachable) {
             StayDepositFollowUpState(
                 response.folioId.toString(),
                 id.toString(),
@@ -1204,6 +1212,7 @@ internal fun stayDepositFollowUps(
                 tef,
                 scope,
                 input.amount,
+                onNotice,
             )
         } else {
             null

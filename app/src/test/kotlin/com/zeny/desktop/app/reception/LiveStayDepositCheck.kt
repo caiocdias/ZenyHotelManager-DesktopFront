@@ -68,7 +68,6 @@ private const val CPF_SECOND_WEIGHT = 11
 private const val DIGITS = 10
 private const val MAX_SUFFIX = 100_000
 private const val RECEIVE = "billing.payments.receive"
-private const val NOT_ENABLED = "PAYMENT_TEF_NOT_ENABLED"
 
 /**
  * Verificação ao vivo da caução integrada na estadia (M8 E12) contra o `zeny-front`, como a Recepcionista
@@ -211,9 +210,6 @@ class LiveStayDepositCheck {
                 awaitUntil("o walk-in pronto para concluir") { state.canConfirm }
                 state.confirm()
                 awaitUntil("o walk-in") { state.done != null || state.error != null }
-                if (state.error != null && state.error?.contains(NOT_ENABLED) == true) {
-                    fail("H7: falta habilitar o TEF no hotel ($NOT_ENABLED)")
-                }
                 assertNull(state.error, "o walk-in falhou: ${state.error}")
                 val deposit = requestedDeposit(response?.deposit)
                 val folioId = deposit.folioId.toString()

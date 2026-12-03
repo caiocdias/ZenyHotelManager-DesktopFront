@@ -21,6 +21,7 @@ import com.zeny.desktop.core.facade.StayDepositMode
 import com.zeny.desktop.design.input.MoneyField
 
 private const val OPTION_TITLE = "Caução no terminal"
+private const val NO_TERMINAL_TEXT = "Nenhum terminal disponível. Desmarque a caução para continuar sem ela."
 
 /**
  * O bloco "Caução no terminal" do check-in e do walk-in: a caixa, o modo e o terminal (escolhas, não texto) e o valor,
@@ -45,7 +46,7 @@ fun StayDepositSection(
         Text(OPTION_TITLE)
     }
     if (!option.enabled) return
-    if (option.modes.size > 1) {
+    if (option.modes.size > 1 || (option.modes.isNotEmpty() && option.mode == null)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             option.modes.forEach { mode ->
                 FilterChip(
@@ -57,6 +58,9 @@ fun StayDepositSection(
                 )
             }
         }
+    }
+    if (option.modes.isEmpty()) {
+        Text(NO_TERMINAL_TEXT, modifier = Modifier.testTag("stay-deposit-none"))
     }
     if (option.mode == StayDepositMode.SMART_POS && option.terminals.size > 1) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -102,5 +106,6 @@ fun StayDepositFollowUp(state: StayDepositFollowUpState) {
     state.notice?.let {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("stay-deposit-notice"))
     }
+    state.closeWarning?.let { Text(it, modifier = Modifier.testTag("stay-deposit-close-warning")) }
     state.tef?.let { TefCautionBody(it, TefOperationKind.PRE_AUTHORIZATION) }
 }

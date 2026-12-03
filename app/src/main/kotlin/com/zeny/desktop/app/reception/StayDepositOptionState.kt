@@ -63,8 +63,17 @@ class StayDepositOptionState(
 
     private val hasPermission: Boolean get() = RECEIVE in permissions
 
-    /** A opção existe: permissão e (terminal Smart POS ou TEF na estação). */
-    val available: Boolean get() = hasPermission && (terminals.isNotEmpty() || tefAvailable)
+    private val pending: Boolean get() = enabledValue || terminalError != null || depositError != null
+
+    /**
+     * A opção existe: permissão e (terminal Smart POS ou TEF na estação). Com a caixa marcada ou com um erro pendente
+     * ela segue visível mesmo sem terminal (a recusa do terminal esvaziou a lista): o erro aparece e a caixa permite
+     * desmarcar; o [valid] segue falso enquanto não houver modo, então nunca se envia sem a caução com a caixa marcada.
+     */
+    val available: Boolean
+        get() =
+            hasPermission &&
+                (terminals.isNotEmpty() || tefAvailable || pending)
 
     /** Os modos que existem, na ordem Smart POS, TEF. */
     val modes: List<StayDepositMode>
@@ -80,12 +89,16 @@ class StayDepositOptionState(
         set(value) {
             if (enabledValue == value) return
             enabledValue = value
+            if (!value) {
+                terminalError = null
+                depositError = null
+            }
             changed()
         }
 
-    /** O modo escolhido; com um só modo, já escolhido. */
+    /** O modo escolhido; com um só modo e sem escolha anterior, já escolhido. Modo fora de [modes] fica sem escolha. */
     var mode: StayDepositMode?
-        get() = modeValue?.takeIf { it in modes } ?: modes.singleOrNull()
+        get() = modeValue?.takeIf { it in modes } ?: modes.singleOrNull().takeIf { modeValue == null }
         set(value) {
             modeValue = value
             depositError = null
@@ -183,6 +196,8 @@ class StayDepositOptionState(
                 }
             currentCoroutineContext().ensureActive()
             if (read == null) return@launch
+            // O modo que valia (mesmo o único) fica lembrado: se sair de [modes], não troca sozinho para outro.
+            if (!keepChoice) mode?.let { modeValue = it }
             terminals = read
             changed()
         }

@@ -22,6 +22,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private const val PENDING = "PENDING"
+private const val CLOSE_WARNING =
+    "Escolha no simulador antes de fechar: fechar agora cancela a caução no terminal. " +
+        "Para pedir outra, use \"Caução TEF\" na conta."
 
 /** O que o diálogo diz quando o check-in ou o walk-in pediu a caução mas não há como acompanhá-la. */
 internal const val DEPOSIT_REQUESTED_TEXT = "Caução pedida; confira na conta."
@@ -44,6 +47,7 @@ class StayDepositFollowUpState(
     private val desk: TefDesk?,
     scope: CoroutineScope,
     private val amount: Money,
+    private val onNotice: (String) -> Unit = {},
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -52,10 +56,22 @@ class StayDepositFollowUpState(
     private var current by mutableStateOf<CardAuthorization?>(null)
     private var warning by mutableStateOf<String?>(null)
 
+    /** Recado da operação TEF (reporte retido ou desfeito): fica no acompanhamento e vai ao aviso da recepção. */
+    private fun notify(text: String) {
+        warning = text
+        onNotice(text)
+    }
+
+    /**
+     * O aviso de fechar com o simulador à espera da escolha: a pré-autorização no terminal é cancelada e a caução
+     * pedida fica sem passar; `null` fora desse momento.
+     */
+    val closeWarning: String? get() = CLOSE_WARNING.takeIf { tef?.prompt != null }
+
     /** A operação TEF; `null` no Smart POS e sem TEF na estação. */
     val tef: TefCautionRun? =
         desk?.takeIf { mode == StayDepositMode.TEF }?.let {
-            TefCautionRun(it, scope, TefOperationKind.PRE_AUTHORIZATION, onFinished = {}, onNotice = {})
+            TefCautionRun(it, scope, TefOperationKind.PRE_AUTHORIZATION, onFinished = {}, onNotice = ::notify)
         }
 
     /** A situação da caução lida (Smart POS); `null` antes da primeira leitura e no TEF. */

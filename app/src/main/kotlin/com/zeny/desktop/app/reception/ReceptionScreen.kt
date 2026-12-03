@@ -75,6 +75,12 @@ class ReceptionTraces(
     val form: (TraceTarget, () -> Unit) -> TraceFormState,
 )
 
+/** O aviso de fora dos diálogos que a recepção mostra no cabeçalho (o do acompanhamento da caução integrada). */
+@Stable
+class ReceptionNotice {
+    var text by mutableStateOf<String?>(null)
+}
+
 /**
  * Painel do dia da recepção: a data operacional, as três listas em abas e o detalhe da reserva escolhida ao lado.
  * Dado pessoal (titular, documento mascarado, alertas) só aparece no detalhe, como o estado o entrega: nenhum id.
@@ -91,6 +97,7 @@ fun ReceptionScreen(
     traces: ReceptionTraces? = null,
     registrationCard: ((reservationId: String, code: String) -> RegistrationCardState)? = null,
     folio: FolioWiring? = null,
+    notice: ReceptionNotice? = null,
     checkOut: CheckOutSource? = null,
     guestProfile: GuestProfileOpener? = null,
 ) {
@@ -118,7 +125,7 @@ fun ReceptionScreen(
             "frontdesk.stays.checkin" in panel.permissions
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Header(panel, detail, onWalkIn = openWalkIn, onRefreshTraces = tracesUi::refresh)
-        checkOutUi.notice?.let { Text(it, modifier = Modifier.testTag("reception-notice")) }
+        (checkOutUi.notice ?: notice?.text)?.let { Text(it, modifier = Modifier.testTag("reception-notice")) }
         val error = panel.error
         if (error != null && panel.day != null) ErrorBand(error, panel::refresh, "panel-error")
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {

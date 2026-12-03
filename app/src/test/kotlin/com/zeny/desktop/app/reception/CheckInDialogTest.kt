@@ -778,13 +778,20 @@ class CheckInDepositDialogTest {
     private fun ComposeUiTest.inputs() = onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size
 
     @Test
-    fun withoutTheOptionTheDialogIsTheOneOfToday() =
+    fun withoutTheOptionTheDialogIsTheOneOfToday() {
+        var without = -1
+        var unavailable = -2
         runComposeUiTest {
             dialog(withOption = false)
             onNodeWithText("Caução no terminal").assertDoesNotExist()
-            val baseline = inputs()
-            assertEquals(baseline, inputs())
+            without = inputs()
         }
+        runComposeUiTest {
+            dialog(permissions = emptySet())
+            unavailable = inputs()
+        }
+        assertEquals(without, unavailable)
+    }
 
     @Test
     fun unavailableOptionAddsNothing() =
