@@ -46,6 +46,13 @@ done
 # (os zeros do rtrId fictício da devolução não contam)
 if grep -Eo '[0-9]{13,19}' <<<"$tudo" | grep -Evq '^0+$'; then _assert_fail "mappings.json com sequência de 13 a 19 dígitos (cara de número de cartão)"; fi
 
+# O LEIA-ME §6 descreve os tipos e as ações novas, com o comando PowerShell (docker compose run).
+leia="$(<"$ROOT/tools/server-env/LEIA-ME.md")"
+for acao in "aprovar preautorizacao" "recusar preautorizacao" "aprovar captura" "recusar captura"; do
+  assert_contains "$leia" "--profile zeny-front-acoes run --rm fake-psp-acao $acao" "LEIA-ME traz o comando '$acao'"
+done
+assert_contains "$leia" "Capturas pendentes" "LEIA-ME descreve a lista das capturas pendentes"
+
 # O fio do pin: o corpo manual, a captura e o cancelamento.
 real_srv="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && server_repo' _ "$ROOT" 2>/dev/null)"
 real_commit="$(env -u ZENY_SERVER_REPO bash -c 'source "$1/tools/lib/common.sh" && pin_get commit' _ "$ROOT" 2>/dev/null)"

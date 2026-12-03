@@ -201,4 +201,26 @@ assert_exit 1 "capturar acima do pré-autorizado" -- act aprovar captura "$CAP_A
 assert_contains "$ASSERT_OUT" "pré-autorizado" "mensagem diz o limite do pré-autorizado"
 assert_eq "$before" "$(registered_count)" "captura acima do pré-autorizado não registra stub"
 
+# respostas hostis do /__admin (com o segredo e o Authorization): os tipos novos não os imprimem nem soltam rastreio
+kill "$server_pid" 2>/dev/null
+server_pid=""
+for modo in erro500 naojson corpolista lista semurl datatexto; do
+  rm -f "$tmp/port"
+  python3 -I "$ROOT/tests/lib/fake_admin_hostile.py" "$modo" "$tmp/port" "$SECRET" &
+  server_pid=$!
+  for _ in $(seq 1 50); do [[ -s "$tmp/port" ]] && break; sleep 0.1; done
+  export ZENY_FAKE_PSP_ADMIN="http://127.0.0.1:$(<"$tmp/port")"
+  for args in "listar" "aprovar preautorizacao" "recusar preautorizacao $ORD_A" "aprovar captura" "recusar captura $CAP_A"; do
+    # shellcheck disable=SC2086
+    ASSERT_OUT="$(timeout 30 python3 -I "$action" $args 2>&1)"
+    code=$?
+    for proibido in "$SECRET" "Bearer" "Authorization" "Traceback"; do
+      assert_not_contains "$ASSERT_OUT" "$proibido" "[$modo] '$args' não imprime $proibido"
+    done
+    [[ "$code" == 0 || "$code" == 1 ]] || _assert_fail "[$modo] '$args' saiu com $code (esperado 0 ou 1)"
+  done
+  kill "$server_pid" 2>/dev/null
+  server_pid=""
+done
+
 finish
