@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Env falso do compose do servidor em db424c51c752: o write_test_env mais as variáveis novas do pin
+# Env falso do compose do servidor do pin: o write_test_env mais as variáveis novas do pin
 # (superusuário do banco, backup e espelho). Valores fictícios. Para `source` depois de fixtures.sh.
 
 # write_pin_env FILE [KEY=VALUE...]

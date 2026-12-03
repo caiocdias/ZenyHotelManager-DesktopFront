@@ -4,12 +4,14 @@ Este documento diz a quem implanta o que conferir e conceder antes de levar ao h
 
 ## 1. Condições
 
-- **Servidor antes do front.** O servidor da VPS precisa estar em `28e69a9fb17e` ou depois. Esse é o `commit` de `api/server-pin.properties`. A tag `inauguracao-2026-12-03` do servidor ainda não o contém (resultado abaixo): atualize o servidor da VPS antes de instalar o front. O front desta leva usa operações que só existem desde esse commit (o pin anterior do front era `c942a356df5f`, só como histórico).
+- **Servidor antes do front.** O servidor da VPS precisa estar em `28e69a9fb17e` ou depois. Esse é o `commit` de `api/server-pin.properties`. A tag `inauguracao-2026-12-03` do servidor ainda não o contém (resultado abaixo): atualize o servidor da VPS antes de instalar o front. A build da `main` fixa o servidor nesse commit e gera o SDK do contrato dele (o pin anterior era o da rodada 6 do M0).
 - **O commit já está na tag do servidor?** Conferido só com leitura, no checkout do servidor:
 
   ```
   git -C <checkout do servidor> merge-base --is-ancestor 28e69a9fb17e inauguracao-2026-12-03
   ```
+
+  Na atualização, substitua `inauguracao-2026-12-03` pela tag ou pelo commit que a VPS vai rodar.
 
   Resultado em 2026-12-03: saída 1, ou seja, `28e69a9fb17e` ainda não está dentro da tag `inauguracao-2026-12-03` do servidor, e o servidor da VPS precisa ser atualizado antes do front. Em 2026-12-02, na conferência anterior, o pin da rodada 6 do M0 já estava dentro da tag. Repita a conferência no dia da atualização: se a tag mudar, o resultado pode mudar. Se a saída for 1, o servidor da VPS ainda não tem o commit e precisa ser atualizado primeiro.
 - O `VERSAO.txt` do pacote de produção diz o servidor fixado da build. Confira-o contra o servidor da VPS antes de instalar o front.

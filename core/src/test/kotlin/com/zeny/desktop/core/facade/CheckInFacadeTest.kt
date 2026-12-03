@@ -229,6 +229,7 @@ class CheckInFacadeTest {
                     """{"restrictionAlerts":[],"deposit":{"folioId":"$ANY_ID","method":"CARD",
                     "cardAuthorizationRequestId":"$ANY_ID","receiptRequestId":null},""",
                 )
+            assertTrue("\"deposit\"" in withDeposit, "a fixture precisa trazer o deposit")
             core { json(withDeposit) }.use { core ->
                 val plain = core { json(checkedIn()) }.use { it.reservations.checkIn(RES, input(), Intent()).run(null) }
                 val response = core.reservations.checkIn(RES, input(), Intent()).run(null)

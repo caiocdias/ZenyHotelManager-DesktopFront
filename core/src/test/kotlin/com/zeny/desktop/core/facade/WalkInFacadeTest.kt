@@ -265,6 +265,7 @@ class WalkInFacadeTest {
                     """{"deposit":{"folioId":"$ANY_ID","method":"PIX","cardAuthorizationRequestId":null,
                     "receiptRequestId":"$ANY_ID"},"bookingCode":"B-1",""",
                 )
+            assertTrue("\"deposit\"" in withDeposit, "a fixture precisa trazer o deposit")
             core { json(withDeposit, HttpStatusCode.Created) }.use { core ->
                 val plain =
                     core { json(walkedIn(), HttpStatusCode.Created) }

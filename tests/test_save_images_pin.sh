@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# save-images.sh e package.sh com um servidor no formato do pin db424c51c752: o compose tem serviços de
+# save-images.sh e package.sh com um servidor no formato do pin: o compose tem serviços de
 # operação (backup, prometheus, alertmanager, espelho, destino simulado) e pastas docker/ novas.
 # O pacote salva só as imagens dos serviços que sobem e nunca referencia gate, prod nem backup do servidor.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
