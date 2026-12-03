@@ -58,6 +58,7 @@ private const val AUTHORIZATION_NOT_FOUND = "CARD_AUTHORIZATION_REQUEST_NOT_FOUN
 private val SAME_KEY_CODES = setOf("CONCURRENT_UPDATE", "IDEMPOTENCY_KEY_IN_USE")
 
 /** Os textos da tabela do `card-result` do pedido de recebimento, um por linha. */
+@Suppress("LongParameterList") // um texto por linha da tabela
 private class CardResultTexts(
     val confirm: String,
     val discrepancy: String,
@@ -373,7 +374,8 @@ object TefReleaseDecision : TefDecisionTable {
         TefDecisionResult(
             TefAction.HOLD,
             true,
-            "O servidor registrou a liberação como recusada, mas o terminal a aprovou. $RELEASE_NOT_CONFIRMED_NOR_UNDONE",
+            "O servidor registrou a liberação como recusada, mas o terminal a aprovou. " +
+                RELEASE_NOT_CONFIRMED_NOR_UNDONE,
         )
     private val declined =
         TefDecisionResult(TefAction.HOLD, false, "O terminal recusou a liberação. A caução continua no cartão.")

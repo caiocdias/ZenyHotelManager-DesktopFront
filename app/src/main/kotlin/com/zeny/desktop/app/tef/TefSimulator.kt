@@ -76,7 +76,7 @@ private val BRANDS = listOf("VISA", "MASTERCARD", "ELO")
 private const val DIGITS = "0123456789"
 private const val AUTHORIZATION_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ$DIGITS"
 
-/** A operação à espera de "Aprovar" ou "Recusar" no simulador: o id, o tipo e o valor; nada do cartão nem o terminal. */
+/** A operação à espera de "Aprovar" ou "Recusar" no simulador: id, tipo e valor; nada do cartão nem o terminal. */
 data class TefPrompt(
     val operationId: String,
     val kind: TefOperationKind,
@@ -90,6 +90,7 @@ data class TefPrompt(
  * (`nsu` de 6 a 12 dígitos, nunca 13 ou mais). A captura e a liberação aceitam qualquer NSU de pré-autorização (o
  * simulador não o guarda) e devolvem um NSU próprio. A operação aprovada fica na loja até [confirm] ou [undo].
  */
+@Suppress("TooManyFunctions") // as seis chamadas da porta, as três escolhas do diálogo e a espera
 class TefSimulator(
     private val store: TefSimulatorStore,
     private val random: Random = Random.Default,
