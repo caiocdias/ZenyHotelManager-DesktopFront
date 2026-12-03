@@ -20,7 +20,9 @@ import java.time.ZoneId
  * releitura imediata: a leitura anterior em voo e a espera pela próxima são descartadas, e a resposta de geração
  * antiga nunca chega à tela. A falha da leitura só deixa [error] (a conta e as outras seções seguem); a lista da
  * última leitura boa fica. [close] cancela tudo. [available] diz se a ação de pedir está disponível (decidida pelo
- * `FolioState`): ela e a lista com itens são o que mostra a seção.
+ * `FolioState`): ela e a lista com itens são o que mostra a seção. Na linha TEF `AUTHORIZED` com captura pedida (o id
+ * nunca é limpo), lê o pedido de recebimento por [receipts] e guarda o `chargeStatus` ([charge]); a falha da leitura
+ * deixa-o desconhecido.
  */
 class CardAuthorizationsState(
     private val source: CardAuthorizationSource,
@@ -28,6 +30,7 @@ class CardAuthorizationsState(
     private val folioId: String,
     private val readZone: suspend () -> ZoneId?,
     private val available: () -> Boolean,
+    private val receipts: ReceiptRequestSource? = null,
 ) {
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -47,11 +50,19 @@ class CardAuthorizationsState(
     var error by mutableStateOf<String?>(null)
         private set
 
+    private var charges by mutableStateOf<Map<String, String>>(emptyMap())
+
     /** A seção aparece: há caução, ou a ação de pedir está disponível. */
     val visible: Boolean get() = items.isNotEmpty() || available()
 
     /** Há uma releitura de 5 s em curso: alguma caução ainda muda sozinha. */
-    val polling: Boolean get() = items.any(CardAuthorizationText::isMoving)
+    val polling: Boolean get() = items.any { CardAuthorizationText.isMoving(it, charge(it)) }
+
+    /** O `chargeStatus` do pedido de captura da linha TEF; `null` sem captura pedida, sem leitura ou com ela falha. */
+    fun charge(item: CardAuthorization): String? = charges[item.id]
+
+    /** O que fazer na linha, com o que se leu do pedido de captura. */
+    fun guidance(item: CardAuthorization): List<String> = CardAuthorizationText.guidance(item, charge(item))
 
     /** Formata a data da validade no fuso do hotel (a UTC sem ele); nulo vira "—". */
     fun validUntil(item: CardAuthorization): String = item.validUntil?.let { FolioText.expiresAt(it, zone) } ?: DASH
@@ -93,7 +104,11 @@ class CardAuthorizationsState(
             val page = source.page(folioId, null)
             currentCoroutineContext().ensureActive()
             if (mine != generation) return
+            val read = readCharges(page.items)
+            currentCoroutineContext().ensureActive()
+            if (mine != generation) return
             items = page.items
+            charges = read
             error = null
         } catch (
             @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
@@ -103,6 +118,28 @@ class CardAuthorizationsState(
         } finally {
             if (mine == generation) loaded = true
         }
+    }
+
+    /** O `chargeStatus` do pedido de captura de cada linha TEF que o pede; a leitura que falha a deixa sem ele. */
+    private suspend fun readCharges(page: List<CardAuthorization>): Map<String, String> {
+        val port = receipts ?: return emptyMap()
+        return page
+            .filter(CardAuthorizationText::needsChargeRead)
+            .mapNotNull { item ->
+                val id = item.captureReceiptRequestId ?: return@mapNotNull null
+                try {
+                    port
+                        .get(folioId, id)
+                        .card
+                        ?.chargeStatus
+                        ?.let { item.id to it }
+                } catch (
+                    @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
+                ) {
+                    currentCoroutineContext().ensureActive()
+                    null
+                }
+            }.toMap()
     }
 
     override fun toString(): String = "CardAuthorizationsState(items=${items.size}, loaded=$loaded)"

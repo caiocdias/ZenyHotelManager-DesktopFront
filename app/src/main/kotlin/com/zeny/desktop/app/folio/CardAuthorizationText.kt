@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.folio
 
+import com.zeny.desktop.app.tef.TefOperationKind
 import com.zeny.desktop.core.facade.CardAuthorization
 
 /**
@@ -9,9 +10,19 @@ import com.zeny.desktop.core.facade.CardAuthorization
 internal object CardAuthorizationText {
     const val TITLE = "Cauções integradas"
     const val REQUEST = "Caução no terminal"
+    const val REQUEST_TEF = "Caução TEF"
+    const val NO_NSU = "Não foi possível ler os dados da pré-autorização. Peça ao gerente que confira a caução."
+    const val UNEXPECTED = "Não foi possível concluir a operação. Peça ao gerente que confira o terminal e a conta."
+    const val TEF_ROW_NOTE =
+        "A captura e a liberação desta caução são feitas no terminal TEF de uma estação configurada."
+    const val TEF_CAPTURE_PENDING =
+        "Captura no terminal TEF sem confirmação. Se ela não for concluída, o pedido vence sozinho e a caução " +
+            "volta a aceitar captura ou liberação."
     const val EMPTY = "Nenhuma caução integrada nesta conta."
     const val READ_FAILED = "Não foi possível ler as cauções integradas."
 
+    private const val TEF = "TEF"
+    private val RETRYABLE_CHARGES = setOf("FAILED", "EXPIRED")
     private const val PENDING = "PENDING"
     private const val SENT = "SENT"
     private const val AUTHORIZED = "AUTHORIZED"
@@ -61,20 +72,50 @@ internal object CardAuthorizationText {
     fun mode(value: String): String =
         when (value) {
             "SMART_POS" -> "Smart POS"
-            "TEF" -> "TEF"
+            TEF -> "TEF"
             else -> "Outro terminal"
         }
 
     fun situation(item: CardAuthorization): String = situations[item.status] ?: UNKNOWN_SITUATION
 
+    /** O texto de "Operação registrada" de cada operação TEF da caução. */
+    fun recorded(kind: TefOperationKind): String =
+        when (kind) {
+            TefOperationKind.PRE_AUTHORIZATION -> "Caução aprovada e registrada. Confirmada no terminal."
+            TefOperationKind.CAPTURE -> "Captura aprovada e registrada. Confirmada no terminal."
+            TefOperationKind.RELEASE -> "Liberação registrada. Confirmada no terminal."
+            TefOperationKind.SALE -> "Venda aprovada e registrada. Confirmada no terminal."
+        }
+
+    /** O texto de "registrando na conta" de cada operação TEF da caução. */
+    fun reporting(kind: TefOperationKind): String =
+        when (kind) {
+            TefOperationKind.PRE_AUTHORIZATION -> "Registrando a caução na conta…"
+            TefOperationKind.CAPTURE -> "Registrando a captura na conta…"
+            TefOperationKind.RELEASE -> "Registrando a liberação na conta…"
+            TefOperationKind.SALE -> "Registrando a venda na conta…"
+        }
+
+    /** O nome da operação no simulador do terminal. */
+    fun prompt(kind: TefOperationKind): String =
+        when (kind) {
+            TefOperationKind.PRE_AUTHORIZATION -> "Caução"
+            TefOperationKind.CAPTURE -> "Captura da caução"
+            TefOperationKind.RELEASE -> "Liberação da caução"
+            TefOperationKind.SALE -> "Venda"
+        }
+
     /**
      * O que fazer e o que se passa com o terminal, nesta ordem: o texto do `status`; o do `requestStatus` (só com o
-     * `status` `PENDING`); o de `held` (só `true`); o do `releaseStatus` (só com o `status` `AUTHORIZED`).
+     * `status` `PENDING`); o de `held` (só `true`); o do `releaseStatus` (só com o `status` `AUTHORIZED`). Na linha
+     * TEF com captura pedida, [tefCharge] é o `chargeStatus` do pedido de recebimento dela (`null` se não foi lido).
      */
-    fun guidance(item: CardAuthorization): List<String> =
+    fun guidance(
+        item: CardAuthorization,
+        tefCharge: String? = null,
+    ): List<String> =
         listOfNotNull(
-            when {
-                captureInFlight(item) -> CAPTURE_IN_FLIGHT
+            captureText(item, tefCharge) ?: when {
                 item.status in situations -> statusGuidance[item.status]
                 else -> UNKNOWN_GUIDANCE
             },
@@ -83,12 +124,41 @@ internal object CardAuthorizationText {
             item.releaseStatus?.takeIf { item.status == AUTHORIZED }?.let { releaseGuidance[it] ?: UNKNOWN_RELEASE },
         )
 
-    /** A caução ainda muda sozinha: aguarda o terminal, ou está autorizada com a liberação a caminho. */
-    fun isMoving(item: CardAuthorization): Boolean =
+    /** A caução ainda muda sozinha: aguarda o terminal, ou está autorizada com a liberação ou a captura a caminho. */
+    fun isMoving(
+        item: CardAuthorization,
+        tefCharge: String? = null,
+    ): Boolean =
         item.status == PENDING ||
-            (item.status == AUTHORIZED && (item.releaseStatus in setOf(PENDING, SENT) || captureInFlight(item)))
+            (
+                item.status == AUTHORIZED &&
+                    (item.releaseStatus in setOf(PENDING, SENT) || captureInFlight(item, tefCharge))
+            )
 
-    /** A captura foi pedida e o provedor ainda não confirmou: a caução segue `AUTHORIZED` com o pedido dela. */
-    fun captureInFlight(item: CardAuthorization): Boolean =
-        item.status == AUTHORIZED && item.captureReceiptRequestId != null
+    /**
+     * A captura foi pedida e ainda não acabou: a caução segue `AUTHORIZED` com o pedido dela. Na linha TEF o id nunca é
+     * limpo: o `chargeStatus` `FAILED` ou `EXPIRED` do pedido diz que a captura não valeu e a caução volta a aceitar
+     * captura e liberação; `PENDING`, valor desconhecido ou leitura que falhou (`null`) seguem como em andamento.
+     */
+    fun captureInFlight(
+        item: CardAuthorization,
+        tefCharge: String? = null,
+    ): Boolean = captureText(item, tefCharge) != null
+
+    /** A linha TEF `AUTHORIZED` com captura pedida cujo `chargeStatus` pede leitura do pedido de recebimento. */
+    fun needsChargeRead(item: CardAuthorization): Boolean =
+        item.mode == TEF && item.status == AUTHORIZED && item.captureReceiptRequestId != null &&
+            item.releaseStatus == null
+
+    private fun captureText(
+        item: CardAuthorization,
+        tefCharge: String?,
+    ): String? =
+        when {
+            item.status != AUTHORIZED || item.captureReceiptRequestId == null -> null
+            item.mode != TEF -> CAPTURE_IN_FLIGHT
+            tefCharge in RETRYABLE_CHARGES -> null
+            tefCharge == PENDING -> TEF_CAPTURE_PENDING
+            else -> CAPTURE_IN_FLIGHT
+        }
 }
