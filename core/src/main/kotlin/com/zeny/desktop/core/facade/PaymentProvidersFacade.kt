@@ -5,6 +5,8 @@ import com.zeny.desktop.core.http.ApiExecutor
 import com.zeny.desktop.core.http.ApiResponse
 import com.zeny.desktop.core.http.ResponseFormatException
 import com.zeny.desktop.sdk.client.PaymentsApi
+import com.zeny.desktop.sdk.model.CardAuthorizationProviderRequestResponse
+import com.zeny.desktop.sdk.model.ListCardAuthorizationProviderRequestsParamStatus
 import com.zeny.desktop.sdk.model.ListPaymentProviderRequestsParamStatus
 import com.zeny.desktop.sdk.model.PaymentProviderRequestResponse
 import com.zeny.desktop.sdk.model.PaymentProviderSettingsRequest
@@ -39,6 +41,11 @@ enum class PaymentRequestStatus(
     SENT(ListPaymentProviderRequestsParamStatus.SENT),
     FAILED(ListPaymentProviderRequestsParamStatus.FAILED),
     DISMISSED(ListPaymentProviderRequestsParamStatus.DISMISSED),
+    ;
+
+    /** A mesma situação no filtro dos pedidos das pré-autorizações. */
+    internal val authorizationWire: ListCardAuthorizationProviderRequestsParamStatus
+        get() = ListCardAuthorizationProviderRequestsParamStatus.valueOf(name)
 }
 
 /** A configuração de um provedor; o segredo nunca vem, só se há um ([secretSet] e [webhookSecretSet]). */
@@ -91,7 +98,10 @@ data class PaymentProviderStatus(
     val inFlight: Long,
 )
 
-/** Um pedido ao provedor; [operation], [status] e [lastFailure] são o texto do contrato. */
+/**
+ * Um pedido ao provedor (de uma intenção de pagamento ou de uma pré-autorização); [operation], [status] e
+ * [lastFailure] são o texto do contrato.
+ */
 data class PaymentProviderRequest(
     val id: String,
     val provider: String,
@@ -114,7 +124,8 @@ data class PaymentProviderRequestPage(
 
 /**
  * Os provedores de pagamento integrados: a configuração (`payments.settings.manage`, com `ETag` no `If-Match` do
- * `PUT`, da limpeza e do segredo do webhook) e o status e os pedidos ao provedor (`payments.integration.manage`).
+ * `PUT`, da limpeza e do segredo do webhook) e o status e os pedidos ao provedor (`payments.integration.manage`), os
+ * das intenções de pagamento e os das pré-autorizações (M8 E15), cada um na sua rota.
  * Código fora de `^[A-Z][A-Z0-9_]{0,29}$` e segredo só com espaços lançam [LocalValidationException] antes da rede.
  */
 @Suppress("TooManyFunctions") // uma função por operação da API de provedores
@@ -202,6 +213,38 @@ class PaymentProvidersFacade internal constructor(
         return executor.execute { payments.dismissPaymentProviderRequest(uuid, it.headers) }.value.toDomain()
     }
 
+    /** Os pedidos ao provedor de cartão das pré-autorizações (o início e o cancelamento da order). */
+    suspend fun authorizationRequests(
+        status: PaymentRequestStatus?,
+        cursor: String?,
+        limit: Int = REQUESTS_PAGE_SIZE,
+    ): PaymentProviderRequestPage {
+        val page =
+            executor
+                .execute {
+                    payments.listCardAuthorizationProviderRequests(status?.authorizationWire, cursor, limit, it.headers)
+                }.value
+        return PaymentProviderRequestPage(page.items.map { it.toDomain() }, optionOf(page.nextCursor))
+    }
+
+    /** Devolve à fila o pedido `FAILED` da pré-autorização; outra situação é `409 …_INVALID_TRANSITION`. */
+    suspend fun retryAuthorizationRequest(id: String): PaymentProviderRequest {
+        val uuid = uuidOf(id)
+        return executor
+            .execute { payments.retryCardAuthorizationProviderRequest(uuid, it.headers) }
+            .value
+            .toDomain()
+    }
+
+    /** Encerra o pedido `FAILED` da pré-autorização; outra situação é `409 PAYMENT_REQUEST_INVALID_TRANSITION`. */
+    suspend fun dismissAuthorizationRequest(id: String): PaymentProviderRequest {
+        val uuid = uuidOf(id)
+        return executor
+            .execute { payments.dismissCardAuthorizationProviderRequest(uuid, it.headers) }
+            .value
+            .toDomain()
+    }
+
     private fun validCode(code: String): String {
         if (!PROVIDER_CODE.matches(code)) throw LocalValidationException("código do provedor inválido")
         return code
@@ -248,6 +291,22 @@ private fun PaymentProviderStatusResponse.toDomain() =
     )
 
 private fun PaymentProviderRequestResponse.toDomain() =
+    PaymentProviderRequest(
+        id.toString(),
+        provider,
+        operation,
+        status,
+        attempts,
+        inFlight,
+        optionOf(lastFailure),
+        nextAttemptAt,
+        optionOf(sentAt),
+        createdAt,
+        updatedAt,
+    )
+
+/** O pedido da pré-autorização; o `authorizationId` não é mapeado: a tela não o mostra. */
+private fun CardAuthorizationProviderRequestResponse.toDomain() =
     PaymentProviderRequest(
         id.toString(),
         provider,
