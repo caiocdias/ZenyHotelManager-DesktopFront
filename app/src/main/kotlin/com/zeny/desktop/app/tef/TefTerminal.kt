@@ -16,6 +16,19 @@ interface TefTerminal {
     suspend fun undo(saleId: String)
 }
 
+/** As operações do terminal: a venda (E03) e as da caução por cartão (pré-autorização, captura e liberação). */
+enum class TefOperationKind { SALE, PRE_AUTHORIZATION, CAPTURE, RELEASE }
+
+/** Uma operação da caução pedida ao terminal; o terminal da estação é dado da tela e não entra no `toString()`. */
+data class TefOperation(
+    val operationId: String,
+    val kind: TefOperationKind,
+    val amount: Money,
+    val terminalId: String,
+) {
+    override fun toString(): String = "TefOperation(operationId=$operationId, kind=$kind, amount=$amount)"
+}
+
 /** A venda pedida ao terminal; o terminal da estação é dado da tela (ADR 0017) e não entra no `toString()`. */
 data class TefSale(
     val saleId: String,
