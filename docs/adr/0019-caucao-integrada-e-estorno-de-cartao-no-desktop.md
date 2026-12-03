@@ -1,6 +1,6 @@
 # 0019 — Caução integrada e estorno de cartão no desktop: porta TEF com as operações da caução e do estorno, acerto só com caução integrada e caução do check-in só por cartão
 
-- Estado: aceita, **revisável** · 2026-12-03 · tomada pelo arquiteto pela opção recomendada, na análise automática da rodada 7 do M0 (sem usuário; regra 10 do [README dos roadmaps](../roadmaps/README.md))
+- Estado: aceita · 2026-12-03 · tomada pelo arquiteto pela opção recomendada, na análise automática da rodada 7 do M0 (sem usuário; regra 10 do [README dos roadmaps](../roadmaps/README.md)); confirmada pelo usuário em entrevista em 2026-12-03 (opção recomendada)
 - Substituída em parte pelo [ADR 0020](0020-deteccao-do-acerto-da-caucao-no-check-out.md): a frase das "mesmas chamadas de hoje" do item 2 e a consequência correspondente.
 - Design: [spec](../superpowers/specs/2026-11-10-front-desktop-design.md) §1, §2 e §6.2 · relacionadas: [ADR 0008](0008-fronteira-core-sdk.md), [ADR 0014](0014-campos-com-padrao-sempre-explicitos.md), [ADR 0017](0017-cartao-no-desktop-sem-numero-do-cartao.md), [ADR 0018](0018-zeny-front-minimo-e-provedor-falso.md)
 - Etapas que aplicam: M8 E10 a E14 ([roadmap do M8](../roadmaps/roadmap-m8-pagamentos-fiscal-restaurante.md)) e, na leitura do contrato, a M0 E07 ([roadmap do M0](../roadmaps/roadmap-m0-sincronizacao.md))
@@ -50,4 +50,4 @@ Ninguém decidiu ainda três pontos que o contrato deixa ao cliente: como a port
 - O check-out ganha um ramo novo, que só existe com caução integrada. Um teste de cada etapa que toca o check-out prova que, sem ela, a sequência de chamadas é a de antes.
 - O `PF-12` passa a ter mais uma etapa que espera por ele: quando entregue, a caução Pix entra no check-in numa etapa nova.
 - A primeira integração com um TEF real (ADR 0017, "Consequências") passa a cobrir também a pré-autorização, a captura, a liberação e o estorno.
-- **Revisável:** esta decisão foi tomada sem o usuário. Se ele preferir outra opção, as etapas M8 E10 a E14 mudam antes de executar.
+- **Confirmada pelo usuário** em 2026-12-03, por entrevista, pela opção recomendada, junto com a emenda do ADR 0020. Antes disso, era revisável por ter sido tomada sem ele.

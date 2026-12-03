@@ -1,6 +1,6 @@
 # 0018 — O `zeny-front` sobe o mínimo do servidor novo e liga o provedor falso de pagamentos
 
-- Estado: aceita, **revisável** · 2026-11-30 · tomada pelo arquiteto pela opção recomendada, na análise automática da rodada 6 do M0 (sem usuário; regra 10 do [README dos roadmaps](../roadmaps/README.md))
+- Estado: aceita · 2026-11-30 · tomada pelo arquiteto pela opção recomendada, na análise automática da rodada 6 do M0 (sem usuário; regra 10 do [README dos roadmaps](../roadmaps/README.md)); confirmada pelo usuário em entrevista em 2026-12-03 (opção recomendada)
 - Design: [spec](../superpowers/specs/2026-11-10-front-desktop-design.md) §5 e §6.4 · estende: [ADR 0003](0003-ambiente-do-servidor-isolado.md) · relacionadas: [ADR 0017](0017-cartao-no-desktop-sem-numero-do-cartao.md), hipótese H4 do [M7](../roadmaps/roadmap-m7-gestao-cadastros.md)
 - Etapas que aplicam: M0 E06 (item 1) e M8 E01 (item 2)
 
@@ -37,4 +37,4 @@ Na mesma faixa, o servidor ganhou o cartão Smart POS, a devolução Pix e o tok
 - O `tools/server-env/` ganha uma peça de runtime, o mock, que o front mantém até o PF-13. Copiar um protocolo interno do servidor tem custo: se o `FakePspWire` mudar, as verificações ao vivo quebram até a próxima rodada acertar os stubs.
 - O roteiro de demonstração passa a mostrar o caminho feliz do Pix (M7 E15), do Smart POS, da devolução e da lista de tokens. A aprovação vem de uma ação explícita no mock, e não do hóspede.
 - O `zeny-front` deixa de ser igual à produção em pagamentos: lá não há provedor até o fornecedor. As telas tratam os dois casos, e os roteiros dizem o que só aparece na demonstração.
-- **Revisável:** esta decisão foi tomada sem o usuário. Se ele preferir manter a H4, a M8 E01 sai, e as etapas M8 E02, E04 e E05 voltam a provar o caminho feliz só por teste.
+- **Confirmada pelo usuário** em 2026-12-03, por entrevista, pela opção recomendada. Antes disso, era revisável por ter sido tomada sem ele.
