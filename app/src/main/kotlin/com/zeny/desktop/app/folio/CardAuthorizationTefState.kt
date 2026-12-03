@@ -8,6 +8,7 @@ import com.zeny.desktop.app.tef.TefOperation
 import com.zeny.desktop.app.tef.TefOperationKind
 import com.zeny.desktop.app.tef.TefPrompt
 import com.zeny.desktop.app.tef.TefSaleOutcome
+import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.CardAuthorization
 import com.zeny.desktop.core.facade.ReceiptRequest
 import com.zeny.desktop.core.facade.TefCardAuthorizationInput
@@ -43,6 +44,7 @@ class TefCautionRun internal constructor(
     private var retryRun: (suspend () -> TefSaleOutcome)? = null
     private var closed = false
     private var finishedReported = false
+    private var recordedReported = false
     private var chosen = false
     private var running by mutableStateOf(false)
     private var finished by mutableStateOf<TefSaleOutcome?>(null)
@@ -143,8 +145,10 @@ class TefCautionRun internal constructor(
                 TefSaleOutcome.Held(CardAuthorizationText.UNEXPECTED, canRetry = false)
             }
         running = false
-        if (!finishedReported) {
+        // O primeiro fim relê a seção; uma repetição que termina em `RECORDED` a relê de novo, uma vez.
+        if (!finishedReported || (result is TefSaleOutcome.Recorded && !recordedReported)) {
             finishedReported = true
+            recordedReported = recordedReported || result is TefSaleOutcome.Recorded
             onFinished()
         }
         if (!closed) {
@@ -404,7 +408,8 @@ class CardAuthorizationTefReleaseState(
     private val folioId: String,
     private val authorization: CardAuthorization,
     desk: TefDesk,
-    onFinished: () -> Unit,
+    private val stillActionable: suspend (CardAuthorization) -> Boolean,
+    private val onFinished: () -> Unit,
     onNotice: (String) -> Unit = {},
 ) : FolioWriteForm {
     private val flow = desk.flow
@@ -448,26 +453,42 @@ class CardAuthorizationTefReleaseState(
         scope.launch { release(op, readNsu()) }
     }
 
-    /** O NSU da pré-autorização; `null` se o servidor não o trouxe ou a leitura falhou. */
-    private suspend fun readNsu(): String? =
+    /** O NSU lido ou o texto de por que não se segue; só se segue com a caução ainda liberável no servidor. */
+    private class NsuRead(
+        val nsu: String?,
+        val failure: String?,
+    ) {
+        override fun toString(): String = "NsuRead(failure=$failure)"
+    }
+
+    private suspend fun readNsu(): NsuRead =
         try {
-            source.authorizationNsu(folioId, authorization.id)
+            if (stillActionable(source.get(folioId, authorization.id))) {
+                val nsu = source.authorizationNsu(folioId, authorization.id)
+                if (nsu.isNullOrBlank()) NsuRead(null, CardAuthorizationText.NO_NSU) else NsuRead(nsu, null)
+            } else {
+                onFinished()
+                NsuRead(null, CardAuthorizationText.CHANGED)
+            }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: ApiError) {
+            NsuRead(null, e.userMessage)
         } catch (
             @Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception,
         ) {
-            null
+            NsuRead(null, CardAuthorizationText.NO_NSU)
         }
 
     private fun release(
         op: TefOperation,
-        nsu: String?,
+        read: NsuRead,
     ) {
         reading = false
         if (closed) return
-        if (nsu.isNullOrBlank()) {
-            warning = CardAuthorizationText.NO_NSU
+        val nsu = read.nsu
+        if (nsu == null) {
+            warning = read.failure
         } else {
             operation.begin(op, { flow.retryAuthorizationReport(source, op.operationId) }) {
                 flow.runRelease(source, folioId, authorization.id, op, nsu)

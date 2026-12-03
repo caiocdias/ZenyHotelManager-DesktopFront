@@ -983,9 +983,26 @@ class FolioState(
                 folioId,
                 item,
                 desk,
+                ::stillReleasable,
                 { cardAuthorizations?.reread() },
                 { notice = it },
             )
+    }
+
+    /** A caução lida agora no servidor ainda aceita liberação: a regra [actionable], com o pedido de captura lido. */
+    private suspend fun stillReleasable(item: CardAuthorization): Boolean {
+        val captureId = item.captureReceiptRequestId
+        val charge =
+            if (captureId == null) {
+                null
+            } else {
+                wiring.receipts
+                    ?.get(folioId, captureId)
+                    ?.card
+                    ?.chargeStatus
+            }
+        return item.status == AUTHORIZED && item.releaseStatus == null &&
+            (captureId == null || charge in setOf("FAILED", "EXPIRED"))
     }
 
     /** "Voltar" ou "Fechar" da confirmação "Liberar" TEF: a seção é relida. */

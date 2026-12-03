@@ -12,6 +12,7 @@ internal object CardAuthorizationText {
     const val REQUEST = "Caução no terminal"
     const val REQUEST_TEF = "Caução TEF"
     const val NO_NSU = "Não foi possível ler os dados da pré-autorização. Peça ao gerente que confira a caução."
+    const val CHANGED = "A caução mudou de situação; confira a seção."
     const val UNEXPECTED = "Não foi possível concluir a operação. Peça ao gerente que confira o terminal e a conta."
     const val TEF_ROW_NOTE =
         "A captura e a liberação desta caução são feitas no terminal TEF de uma estação configurada."
