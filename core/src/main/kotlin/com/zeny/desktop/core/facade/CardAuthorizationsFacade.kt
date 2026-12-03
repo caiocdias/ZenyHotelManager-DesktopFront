@@ -1,9 +1,12 @@
 package com.zeny.desktop.core.facade
 
 import com.zeny.desktop.core.http.ApiExecutor
+import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 import com.zeny.desktop.sdk.client.BillingApi
 import com.zeny.desktop.sdk.model.CardAuthorizationRequestResponse
+import com.zeny.desktop.sdk.model.CardRequest
+import com.zeny.desktop.sdk.model.RequestCardAuthorizationRequest
 import de.quati.kotlin.util.Option
 import kotlin.uuid.Uuid
 
@@ -43,6 +46,19 @@ data class CardAuthorizationPage(
     val nextCursor: String?,
 )
 
+/** O pedido de caução no terminal Smart POS: valor e apelido do [terminal] (da lista do servidor). */
+data class CardAuthorizationInput(
+    val amount: Money,
+    val terminal: String,
+)
+
+/** Valor de 0,01 a 1.000.000,00 e terminal `^[A-Z0-9_-]{1,32}$`: as regras da fachada, para a tela avisar antes. */
+fun CardAuthorizationInput.problems(): Set<CardReceiptProblem> =
+    buildSet {
+        if (amount.amount < MIN_AMOUNT || amount.amount > MAX_AMOUNT) add(CardReceiptProblem.AMOUNT)
+        if (!TERMINAL_PATTERN.matches(terminal)) add(CardReceiptProblem.TERMINAL)
+    }
+
 private const val PAGE_SIZE = 200
 
 /**
@@ -72,6 +88,30 @@ class CardAuthorizationsFacade internal constructor(
         val authorization = idOf(id, "caução")
         return executor
             .execute { billing.getCardAuthorizationRequest(folio, authorization, it.headers) }
+            .value
+            .toDomain()
+    }
+
+    /** O pedido da caução no terminal Smart POS; a validade é a do modo no servidor (sem `expiresInMinutes`). */
+    suspend fun requestSmartPos(
+        folioId: String,
+        input: CardAuthorizationInput,
+        intent: Intent,
+    ): CardAuthorization {
+        val folio = idOf(folioId, "conta")
+        val problems = input.problems()
+        if (problems.isNotEmpty()) throw LocalValidationException("pedido de caução inválido: $problems")
+        val body =
+            RequestCardAuthorizationRequest(
+                amount = input.amount.toApi(),
+                card =
+                    CardRequest(
+                        mode = CardRequest.Mode.SMART_POS,
+                        terminal = Option.Some(input.terminal),
+                    ),
+            )
+        return executor
+            .execute(intent) { billing.requestCardAuthorization(folio, it.requireIdempotencyKey(), body, it.headers) }
             .value
             .toDomain()
     }

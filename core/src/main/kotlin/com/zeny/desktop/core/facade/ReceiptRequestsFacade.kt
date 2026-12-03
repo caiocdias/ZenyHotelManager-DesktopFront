@@ -160,7 +160,7 @@ internal const val DEFAULT_EXPIRY_MINUTES = 30
 private const val PAGE_SIZE = 50
 private const val MIN_EXPIRY_MINUTES = 1
 private const val MAX_EXPIRY_MINUTES = 10080
-private val TERMINAL_PATTERN = Regex("^[A-Z0-9_-]{1,32}$")
+internal val TERMINAL_PATTERN = Regex("^[A-Z0-9_-]{1,32}$")
 private val RESULT_TERMINAL_PATTERN = Regex("^[A-Za-z0-9_-]{1,32}$")
 private val RESULT_CODE_PATTERN = Regex("^[A-Za-z0-9]{1,20}$")
 private val RESULT_BRAND_PATTERN = Regex("^[A-Za-z ]{1,20}$")
@@ -168,8 +168,8 @@ private val RESULT_LAST4_PATTERN = Regex("^\\d{4}$")
 private val RESULT_ACQUIRER_PATTERN = Regex("^[A-Za-z0-9_]{1,30}$")
 private val RESULT_DECLINE_PATTERN = Regex("^[A-Za-z0-9]{1,6}$")
 private const val MAX_RESULT_DIGITS = 12
-private val MIN_AMOUNT = BigDecimal("0.01")
-private val MAX_AMOUNT = BigDecimal("1000000.00")
+internal val MIN_AMOUNT = BigDecimal("0.01")
+internal val MAX_AMOUNT = BigDecimal("1000000.00")
 
 /**
  * Os pedidos de recebimento de uma conta (Pix e cartão): os pedidos, os terminais, a página (com filtro e cursor),
