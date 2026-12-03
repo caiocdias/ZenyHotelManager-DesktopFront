@@ -215,7 +215,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E08 | Roteiro do M8 e atualização do hotel (leva da rodada 6) | #pendente | E02, E03, E04, E05, E07 | `roteiro-m8.md`, pacote de demonstração, condições da atualização de produção e validação no Windows |
+| E08 | Roteiro do M8 e atualização do hotel (leva da rodada 6) | #em-andamento | E02, E03, E04, E05, E07 | `roteiro-m8.md`, pacote de demonstração, condições da atualização de produção e validação no Windows |
 
 ---
 
@@ -792,7 +792,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 ---
 
-## E08 — Roteiro do M8 e atualização do hotel (leva da rodada 6) — #pendente
+## E08 — Roteiro do M8 e atualização do hotel (leva da rodada 6) — #em-andamento
 
 **Objetivo:** existe o `docs/demo/roteiro-m8.md` (a criar), que o usuário executa no Windows com o pacote de demonstração, mostrando o Smart POS, o TEF simulado, a devolução Pix, a garantia com cartão e a simulação do expurgo, com as ações do mock. Existe também a seção de atualização do hotel: o que muda para a recepção, as condições (servidor da VPS, permissões a conceder) e o que só aparece com fornecedor.
 
