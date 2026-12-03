@@ -3,6 +3,7 @@ package com.zeny.desktop.app.folio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -22,12 +23,17 @@ private const val DASH = "—"
  * A seção "Cauções integradas" do painel da conta: só aparece com caução na lista ou com a ação de pedir disponível.
  * Cada linha mostra modo, situação, valor, capturado, liberado, validade, bandeira e 4 últimos, terminal e o que
  * fazer (no Smart POS, o envio ao terminal, a conciliação e a liberação). Nunca NSU nem código de autorização.
- * [onRequest] é o "Caução no terminal"; sem ele (ação indisponível), o botão não aparece.
+ * [onRequest] é o "Caução no terminal"; sem ele (ação indisponível), o botão não aparece. "Capturar" e "Liberar"
+ * aparecem na linha onde [canCapture] e [canRelease] dizem que valem, e chamam [onCapture] e [onRelease] com o id.
  */
 @Composable
 internal fun CardAuthorizationSection(
     state: CardAuthorizationsState,
     onRequest: (() -> Unit)?,
+    canCapture: (CardAuthorization) -> Boolean = { false },
+    canRelease: (CardAuthorization) -> Boolean = { false },
+    onCapture: (String) -> Unit = {},
+    onRelease: (String) -> Unit = {},
 ) {
     if (!state.visible) return
     Text(
@@ -50,7 +56,15 @@ internal fun CardAuthorizationSection(
         Text(CardAuthorizationText.EMPTY, modifier = Modifier.testTag("card-authorizations-empty"))
     }
     state.items.forEachIndexed { index, item ->
-        key(item.id) { CardAuthorizationLine(index, item, state.validUntil(item)) }
+        key(item.id) {
+            CardAuthorizationLine(
+                index,
+                item,
+                state.validUntil(item),
+                onCapture = { onCapture(item.id) }.takeIf { canCapture(item) },
+                onRelease = { onRelease(item.id) }.takeIf { canRelease(item) },
+            )
+        }
     }
 }
 
@@ -59,6 +73,8 @@ private fun CardAuthorizationLine(
     index: Int,
     item: CardAuthorization,
     validUntil: String,
+    onCapture: (() -> Unit)?,
+    onRelease: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth().testTag("card-authorization-row-$index")) {
         FlowRow(
@@ -75,6 +91,20 @@ private fun CardAuthorizationLine(
             Text("Terminal: ${item.terminal?.takeIf { it.isNotBlank() } ?: DASH}")
         }
         CardAuthorizationText.guidance(item).forEach { Text(it) }
+        if (onCapture != null || onRelease != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                onCapture?.let {
+                    OutlinedButton(onClick = it, modifier = Modifier.testTag("capture-card-authorization-$index")) {
+                        Text("Capturar")
+                    }
+                }
+                onRelease?.let {
+                    OutlinedButton(onClick = it, modifier = Modifier.testTag("release-card-authorization-$index")) {
+                        Text("Liberar")
+                    }
+                }
+            }
+        }
     }
 }
 

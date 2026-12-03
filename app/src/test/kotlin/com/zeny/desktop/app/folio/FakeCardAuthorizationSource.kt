@@ -3,10 +3,12 @@ package com.zeny.desktop.app.folio
 import com.zeny.desktop.core.facade.CardAuthorization
 import com.zeny.desktop.core.facade.CardAuthorizationInput
 import com.zeny.desktop.core.facade.CardAuthorizationPage
+import com.zeny.desktop.core.facade.ReceiptRequest
 import com.zeny.desktop.core.http.Intent
 import com.zeny.desktop.core.types.Money
 
 const val AUTHORIZATION_ID = "50000000-0000-0000-0000-0000000000b1"
+const val CAPTURE_RECEIPT_ID = "50000000-0000-0000-0000-0000000000c1"
 
 /** Uma caução integrada; os campos opcionais que os testes variam têm padrão. */
 @Suppress("LongParameterList") // fixture: cada campo que os testes variam, com padrão
@@ -51,10 +53,25 @@ class CardAuthorizationRequestCall(
     val intent: Intent,
 )
 
+/** Uma captura que chegou à porta: a caução, o valor e a intenção (a chave). */
+class CardAuthorizationCaptureCall(
+    val id: String,
+    val amount: Money,
+    val intent: Intent,
+)
+
+/** Uma liberação que chegou à porta: a caução e a intenção (a chave). */
+class CardAuthorizationReleaseCall(
+    val id: String,
+    val intent: Intent,
+)
+
 class FakeCardAuthorizationSource : CardAuthorizationSource {
     var pageCalls = 0
     val getCalls = mutableListOf<String>()
     val requestCalls = mutableListOf<CardAuthorizationRequestCall>()
+    val captureCalls = mutableListOf<CardAuthorizationCaptureCall>()
+    val releaseCalls = mutableListOf<CardAuthorizationReleaseCall>()
 
     var page: suspend (String?) -> CardAuthorizationPage = { CardAuthorizationPage(emptyList(), null) }
     var get: suspend (String) -> CardAuthorization = { cardAuthorizationOf(id = it) }
@@ -65,6 +82,13 @@ class FakeCardAuthorizationSource : CardAuthorizationSource {
             terminal = input.terminal,
             requestStatus = "PENDING",
         )
+    }
+
+    var capture: suspend (String, Money, Intent) -> ReceiptRequest = { _, amount, _ ->
+        cardRequestOf(id = CAPTURE_RECEIPT_ID, amount = amount.toApi())
+    }
+    var release: suspend (String, Intent) -> CardAuthorization = { id, _ ->
+        cardAuthorizationOf(id = id, releaseStatus = "PENDING")
     }
 
     override suspend fun page(
@@ -90,5 +114,24 @@ class FakeCardAuthorizationSource : CardAuthorizationSource {
     ): CardAuthorization {
         requestCalls += CardAuthorizationRequestCall(folioId, input, intent)
         return request(input, intent)
+    }
+
+    override suspend fun capture(
+        folioId: String,
+        id: String,
+        amount: Money,
+        intent: Intent,
+    ): ReceiptRequest {
+        captureCalls += CardAuthorizationCaptureCall(id, amount, intent)
+        return capture(id, amount, intent)
+    }
+
+    override suspend fun release(
+        folioId: String,
+        id: String,
+        intent: Intent,
+    ): CardAuthorization {
+        releaseCalls += CardAuthorizationReleaseCall(id, intent)
+        return release(id, intent)
     }
 }

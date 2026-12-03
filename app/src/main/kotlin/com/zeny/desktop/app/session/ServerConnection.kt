@@ -1400,6 +1400,19 @@ class CoreConnection(
                 input: CardAuthorizationInput,
                 intent: Intent,
             ): CardAuthorization = core.cardAuthorizations.requestSmartPos(folioId, input, intent)
+
+            override suspend fun capture(
+                folioId: String,
+                id: String,
+                amount: Money,
+                intent: Intent,
+            ): ReceiptRequest = core.cardAuthorizations.capture(folioId, id, amount, intent)
+
+            override suspend fun release(
+                folioId: String,
+                id: String,
+                intent: Intent,
+            ): CardAuthorization = core.cardAuthorizations.release(folioId, id, intent)
         }
 
     /** As cauções por cartão integradas da conta sobre `core.cardAuthorizations`. */

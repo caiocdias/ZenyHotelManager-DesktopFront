@@ -64,6 +64,16 @@ class CardAuthorizationsState(
         reading = ownScope.launch { readLoop(mine) }
     }
 
+    /**
+     * A resposta de uma escrita (a liberação) troca a linha e relê já: a leitura em voo de antes da escrita é
+     * descartada (geração nova), então a linha não volta à situação anterior.
+     */
+    fun replace(item: CardAuthorization) {
+        if (closed) return
+        items = items.map { if (it.id == item.id) item else it }
+        reread()
+    }
+
     fun close() {
         closed = true
         jobs.cancel()

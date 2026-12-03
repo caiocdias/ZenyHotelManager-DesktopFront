@@ -113,3 +113,112 @@ private fun AuthorizationResult(form: CardAuthorizationRequestState) {
         )
     }
 }
+
+/**
+ * "Capturar": o único campo é o valor (ADR 0017), preenchido com o valor da caução. Feito o pedido, a situação do
+ * pagamento em pt-BR até o usuário fechar. Com o turno fechado e o atalho, "Abrir turno" fecha o diálogo e leva ao
+ * caixa.
+ */
+@Composable
+internal fun CardAuthorizationCaptureDialog(
+    form: CardAuthorizationCaptureState,
+    onLeave: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (form.closesOnEscape) onLeave() },
+        modifier = Modifier.widthIn(max = DIALOG_WIDTH).testTag("card-authorization-capture-dialog"),
+        title = { Text("Capturar a caução") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (form.requested) {
+                    form.situationText?.let {
+                        Text(it, modifier = Modifier.testTag("card-authorization-capture-situation"))
+                    }
+                    form.pollWarning?.let {
+                        Text(
+                            it,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("card-authorization-capture-poll-warning"),
+                        )
+                    }
+                } else {
+                    MoneyField(
+                        value = form.amount,
+                        onValueChange = { form.amount = it },
+                        label = "Valor a capturar",
+                        error = form.amountError,
+                        modifier = Modifier.fillMaxWidth().testTag("card-authorization-capture-amount"),
+                        enabled = !form.locked,
+                    )
+                }
+                if (form.busy) Text("Enviando…")
+                form.message?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("card-authorization-capture-message"),
+                    )
+                }
+                OpenShiftButton(form.offersOpenShift, form::openShiftAndClose)
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onLeave,
+                    enabled = !form.busy,
+                    modifier = Modifier.testTag("card-authorization-capture-back"),
+                ) { Text(if (form.requested || form.closeOnly) "Fechar" else "Voltar") }
+                if (!form.requested && !form.closeOnly) {
+                    Button(
+                        onClick = form::confirm,
+                        enabled = form.canConfirm,
+                        modifier = Modifier.testTag("card-authorization-capture-submit"),
+                    ) { Text(if (form.unconfirmed) "Tentar de novo" else "Capturar") }
+                }
+            }
+        },
+    )
+}
+
+/** "Liberar": só a pergunta e dois botões, sem campo de texto. */
+@Composable
+internal fun CardAuthorizationReleaseDialog(
+    form: CardAuthorizationReleaseState,
+    onLeave: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (form.closesOnEscape) onLeave() },
+        modifier = Modifier.widthIn(max = DIALOG_WIDTH).testTag("card-authorization-release-dialog"),
+        title = { Text("Liberar a caução") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(form.text, modifier = Modifier.testTag("card-authorization-release-text"))
+                if (form.busy) Text("Enviando…")
+                form.message?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("card-authorization-release-message"),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onLeave,
+                    enabled = !form.busy,
+                    modifier = Modifier.testTag("card-authorization-release-back"),
+                ) { Text(if (form.closeOnly) "Fechar" else "Voltar") }
+                if (!form.closeOnly) {
+                    Button(
+                        onClick = form::confirm,
+                        enabled = form.canConfirm,
+                        modifier = Modifier.testTag("card-authorization-release-submit"),
+                    ) { Text(if (form.unconfirmed) "Tentar de novo" else "Liberar") }
+                }
+            }
+        },
+    )
+}

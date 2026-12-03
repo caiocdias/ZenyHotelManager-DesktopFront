@@ -235,6 +235,10 @@ fun FolioPanel(
                             state::openCardAuthorizationRequest.takeIf {
                                 state.canRequestCardAuthorization
                             },
+                        canCapture = state::canCaptureCardAuthorization,
+                        canRelease = state::canReleaseCardAuthorization,
+                        onCapture = state::openCardAuthorizationCapture,
+                        onRelease = state::releaseCardAuthorization,
                     )
                 }
                 state.receiptRequests?.let { ReceiptRequestSection(it) }
@@ -253,6 +257,12 @@ private fun ReceiptDialogs(state: FolioState) {
     state.card?.let { CardDialog(it, onLeave = state::finishCard) }
     state.cardAuthorizationRequest?.let {
         CardAuthorizationDialog(it, onLeave = state::finishCardAuthorizationRequest)
+    }
+    state.cardAuthorizationCapture?.let {
+        CardAuthorizationCaptureDialog(it, onLeave = state::finishCardAuthorizationCapture)
+    }
+    state.cardAuthorizationRelease?.let {
+        CardAuthorizationReleaseDialog(it, onLeave = state::finishCardAuthorizationRelease)
     }
     state.tef?.let { TefDialog(it, onLeave = state::finishTef) }
 }
