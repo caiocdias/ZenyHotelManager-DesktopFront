@@ -147,7 +147,7 @@ leia_problems() {
 }
 assert_eq "" "$(leia_problems "$pk5/LEIA-ME.md" "$pk5")" "LEIA-ME do pacote: cita só os roteiros presentes, todos eles, e manda seguir o roteiro mais novo"
 # A conferência reprova um LEIA-ME que cita roteiro ausente, que esquece um presente ou que aponta um roteiro velho.
-# Desde a M4 E05 o pacote leva o roteiro-m4.md e, desde a M5 E05, o roteiro-m5.md: o roteiro ausente do mutante passa a ser o roteiro-m6.md.
+# Desde a M4 E05 o pacote leva o roteiro-m4.md e, desde a M5 E05, o roteiro-m5.md: o roteiro ausente do mutante passa a ser o roteiro-m6.md (o pacote leva também o roteiro-m8.md desde a M8 E08).
 sed 's/`roteiro-m1\.md`\./`roteiro-m1.md` e `roteiro-m6.md`./' "$pk5/LEIA-ME.md" >"$tmp/leia-m6.md"
 assert_contains "$(leia_problems "$tmp/leia-m6.md" "$pk5")" "cita roteiro-m6.md, que não está no pacote" "mutante: o LEIA-ME cita um roteiro ausente"
 sed 's/`roteiro-m2\.md` e `roteiro-m1\.md`/`roteiro-m1.md`/' "$pk5/LEIA-ME.md" >"$tmp/leia-sem-m2.md"
@@ -162,11 +162,14 @@ done
 for n in $(grep -oE 'roteiro-m[0-9]+\.md' "$ROOT/README.md" | sort -u); do
   assert_eq "1" "$(exists "$pk5/$n")" "README cita $n e ele está no pacote"
 done
-assert_eq "1" "$(grep -cF '(gate atual)' "$ROOT/README.md")" "README: um só roteiro marcado como gate atual"
-# Desde a M4 E05, o gate atual é o roteiro mais novo do pacote (era o do M3, o mais novo quando a trava nasceu).
+# Desde a M8 E08 a marca é "(leva atual" (o M8 é uma leva do zero, que não acumula os anteriores) e o roteiro-m5.md vira "a demo acumulada do M1 ao M5".
+assert_eq "1" "$(grep -cF '(leva atual' "$ROOT/README.md")" "README: um só roteiro marcado como leva atual"
+assert_eq "0" "$(grep -cF '(gate atual)' "$ROOT/README.md")" "README: nenhum roteiro velho ficou marcado como gate atual"
+assert_eq "1" "$(grep -F 'docs/demo/roteiro-m5.md' "$ROOT/README.md" | grep -cF 'a demo acumulada do M1 ao M5')" "README: o roteiro-m5.md segue ligado, como a demo acumulada do M1 ao M5"
+# Desde a M4 E05, a leva atual é o roteiro mais novo do pacote (era o do M3, o mais novo quando a trava nasceu).
 latest_pkg="$(cd "$pk5" && ls roteiro-m*.md 2>/dev/null | sort -V | tail -1)"
 assert_eq "1" "$([[ -n "$latest_pkg" ]] && echo 1 || echo 0)" "o pacote tem ao menos um roteiro (a busca do mais novo não veio vazia)"
-assert_contains "$(grep -F '(gate atual)' "$ROOT/README.md")" "$latest_pkg" "README: o gate atual é o roteiro mais novo do pacote ($latest_pkg)"
+assert_contains "$(grep -F '(leva atual' "$ROOT/README.md")" "$latest_pkg" "README: a leva atual é o roteiro mais novo do pacote ($latest_pkg)"
 # O roteiro-m3.md real é versionado, regular, não vazio e começa por um título.
 assert_eq "docs/demo/roteiro-m3.md" "$(git -C "$ROOT" ls-files -- docs/demo/roteiro-m3.md)" "o roteiro-m3.md real é versionado"
 assert_eq "1" "$([[ -s "$ROOT/docs/demo/roteiro-m3.md" && ! -L "$ROOT/docs/demo/roteiro-m3.md" ]] && echo 1 || echo 0)" "o roteiro-m3.md real é arquivo regular não vazio"
