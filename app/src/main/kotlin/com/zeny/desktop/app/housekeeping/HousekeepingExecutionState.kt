@@ -114,7 +114,7 @@ class InspectionForm internal constructor(
  * checklist. [update] recebe da lista a tarefa de versão maior (outra sessão). Corre no escopo da UI; [close] cancela o
  * que voa.
  */
-@Suppress("TooManyFunctions", "LargeClass") // uma função por ação da tela, mais os passos de cada regra
+@Suppress("TooManyFunctions", "LargeClass", "LongParameterList") // uma função por ação; a tarefa e as portas
 class HousekeepingExecutionState(
     private val source: HousekeepingExecutionSource,
     scope: CoroutineScope,

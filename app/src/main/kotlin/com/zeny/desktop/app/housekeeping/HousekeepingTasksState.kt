@@ -83,7 +83,7 @@ data class TaskDetailView(
  * fuso do hotel (sem ele, "—"). [add] põe na lista, na hora, uma tarefa que a sessão
  * acabou de criar. As mutações correm no escopo da UI; [close] cancela a assinatura e o que voa.
  */
-@Suppress("TooManyFunctions") // as ações da tela e um passo por regra das releituras
+@Suppress("TooManyFunctions", "LongParameterList") // as ações da tela, as releituras e as portas das ações
 class HousekeepingTasksState(
     private val source: HousekeepingTasksSource,
     scope: CoroutineScope,
