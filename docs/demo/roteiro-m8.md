@@ -606,21 +606,21 @@ docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.y
 
 ## 18. Acerto da caução antes do check-out (E13)
 
-**Perfil: Recepcionista.** Com caução integrada na conta, o check-out passa antes pelo acerto: o servidor captura o que o hóspede deve e libera o resto. Sem caução integrada nem Pix integrado, o check-out fica igual ao de antes.
+**Perfil: Recepcionista.** Com caução integrada na conta, o check-out passa antes pelo acerto: o servidor captura o que o hóspede deve de uma caução (a sobra dessa captura parcial o próprio provedor libera) e libera as outras cauções que ainda seguram valor. Este passo usa duas cauções, para mostrar as duas coisas: uma é capturada e a outra, liberada. Sem caução integrada nem Pix integrado, o check-out fica igual ao de antes.
 
-**18.1. A caução do hóspede que sai hoje.** Na aba **Saídas**, clique na linha do `Hóspede Demonstração Dez` (UH 105) e, no detalhe, em **Conta**. Em "Cauções integradas", clique em **Caução no terminal**; em **Valor**, digite `2000,00`; escolha `RECEPCAO_02` e clique em **Pedir**. Aprove no segundo PowerShell:
+**18.1. As duas cauções do hóspede que sai hoje.** Na aba **Saídas**, clique na linha do `Hóspede Demonstração Dez` (UH 105) e, no detalhe, em **Conta**. Em "Cauções integradas", clique em **Caução no terminal**; em **Valor**, digite `2000,00`; escolha `RECEPCAO_02` e clique em **Pedir**. Aprove no segundo PowerShell (rode-o uma vez para cada caução, depois de pedi-la):
 
 ```powershell
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar preautorizacao
 ```
 
-**Resultado esperado:** até cerca de 40 segundos depois, o diálogo mostra "Autorizada". Clique em **Fechar** e feche a conta. Anote o "Saldo" da conta: é menor que a caução.
+**Resultado esperado:** até cerca de 40 segundos depois, o diálogo mostra "Autorizada". Clique em **Fechar**. Peça a segunda caução do mesmo jeito (**Caução no terminal**, **Valor** `2000,00`, `RECEPCAO_02`, **Pedir**), aprove com o mesmo comando e espere "Autorizada". Clique em **Fechar** e feche a conta. As duas cauções valem mais que o "Saldo" da conta: anote-o.
 
 **18.2. Acertar a caução.** No detalhe do `Hóspede Demonstração Dez`, clique em **Check-out**.
 
 **Resultado esperado:** o diálogo "Check-out" mostra a seção "Acerto da caução", com "Acerte a caução antes de concluir." e o botão "Acertar a caução"; "Concluir check-out" ainda não conclui. Clique em **Acertar a caução**.
 
-**Resultado esperado:** a seção mostra uma linha da captura Smart POS, com o valor do saldo da conta e "captura enviada; aguardando a confirmação.", e uma da liberação do resto ("liberação pedida; aguardando a confirmação."), e "Aguarde a confirmação das capturas e das liberações antes de concluir.". Liste o que espera decisão no segundo PowerShell:
+**Resultado esperado:** a seção mostra uma linha da captura Smart POS de uma das cauções, com o valor do saldo da conta e "captura enviada; aguardando a confirmação.", e uma da liberação da outra caução ("liberação pedida; aguardando a confirmação."), e "Aguarde a confirmação das capturas e das liberações antes de concluir.". Liste o que espera decisão no segundo PowerShell:
 
 ```powershell
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao listar
@@ -636,13 +636,13 @@ docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.y
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao aprovar liberacao
 ```
 
-**Resultado esperado:** cada comando diz o que aprovou. **Quanto esperar:** até cerca de 40 segundos depois do último comando, a linha da captura passa a "capturada e registrada na conta.", e o saldo devido fica zero. Se o `aprovar liberacao` disser que não achou o pedido, espere cerca de 10 segundos e rode o `listar` e o comando de novo.
+**Resultado esperado:** o `aprovar captura` diz o capturado (o saldo) e o liberado (o resto daquela caução); o `aprovar liberacao` diz a liberação da outra caução, de R$ 2.000,00. **Quanto esperar:** até cerca de 40 segundos depois do último comando, a linha da captura passa a "capturada e registrada na conta.", a outra caução fica "Liberada" na conta, e o saldo devido fica zero. Se o `aprovar liberacao` disser que não achou o pedido, espere cerca de 10 segundos e rode o `listar` e o comando de novo.
 
 **18.3. Concluir.** Clique em **Concluir check-out**.
 
 **Resultado esperado:** o diálogo mostra "Check-out concluído.". Clique em **Fechar**: a reserva sai da aba **Hospedados**.
 
-**Reprovação:** o check-out conclui sem o acerto, com a caução ainda "Autorizada"; o acerto captura mais que o saldo; o check-out conclui com a captura ou a liberação ainda aguardando; o pagamento entra em dobro; uma mensagem com código técnico.
+**Reprovação:** o check-out conclui sem o acerto, com uma caução ainda "Autorizada"; o acerto captura das duas cauções; o acerto captura mais que o saldo; o check-out conclui com a captura ou a liberação ainda aguardando; o pagamento entra em dobro; uma mensagem com código técnico.
 
 ## 19. Entrar como Gerente
 
@@ -690,7 +690,13 @@ No menu, clique em **Gestão** e, entre as seções, em **Pagamentos**. Clique n
 
 **Resultado esperado:** abre a confirmação "Encerrar", com "O pedido não será mais enviado ao provedor.". Clique em **Encerrar**. A linha passa a "Encerrado", sem os botões. A caução dela fica aguardando até vencer.
 
-**21.3. Arrumar a caução reenviada.** A caução reenviada no 21.1 chegou ao mock e espera decisão. Recuse-a no segundo PowerShell, para não deixar valor retido:
+**21.3. Arrumar a caução reenviada.** A caução reenviada no 21.1 chegou ao mock e espera decisão. No segundo PowerShell, liste o que espera decisão:
+
+```powershell
+docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao listar
+```
+
+**Resultado esperado:** em `Pré-autorizações pendentes`, a caução reenviada, com o valor dela (R$ 10,00 ou R$ 11,00) e o id. Recuse-a, para não deixar valor retido. Se a lista tiver mais de uma pré-autorização pendente, acrescente ao fim do comando abaixo, depois de um espaço, o id da que tem o valor da reenviada (a encerrada no 21.2 nunca vai ao provedor e não deve ser recusada):
 
 ```powershell
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar preautorizacao

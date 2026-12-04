@@ -70,7 +70,13 @@ done
 [[ -n "${n[E14]}" ]] && assert_eq "aprovar estorno,recusar estorno," "$(acoes "$(sec "${n[E14]}")")" "passo E14: estorno recusado e aprovado"
 [[ -n "${n[E12]}" ]] && assert_eq "aprovar preautorizacao," "$(acoes "$(sec "${n[E12]}")")" "passo E12: a caução do check-in aprovada pelo mock"
 [[ -n "${n[E13]}" ]] && assert_eq "aprovar captura,aprovar liberacao,aprovar preautorizacao,listar," "$(acoes "$(sec "${n[E13]}")")" "passo E13: caução, captura e liberação do acerto"
-[[ -n "${n[E15]}" ]] && assert_eq "recusar preautorizacao," "$(acoes "$(sec "${n[E15]}")")" "passo E15: a caução reenviada é recusada no fim"
+[[ -n "${n[E15]}" ]] && assert_eq "listar,recusar preautorizacao," "$(acoes "$(sec "${n[E15]}")")" "passo E15: lista e recusa a caução reenviada no fim"
+# O acerto só pede liberação de uma caução que não foi capturada (FolioDepositSettlementRules.plan no servidor): com
+# uma caução só, não há liberação. O passo da E13 pede duas cauções, cada uma maior que o saldo.
+[[ -n "${n[E13]}" ]] && assert_contains "$(sec "${n[E13]}")" "duas cauções" "passo E13: duas cauções, uma capturada e outra liberada"
+if [[ -n "${n[E13]}" ]]; then
+  (($(grep -oF '2000,00' <<<"$(sec "${n[E13]}")" | wc -l) >= 2)) || _assert_fail "passo E13: as duas cauções são de R\$ 2.000,00 (cada uma maior que o saldo)"
+fi
 for k in E11 E14 E12; do
   [[ -n "${n[$k]}" ]] && assert_contains "$(sec "${n[$k]}")" "Simulador do terminal TEF" "passo $k: usa o simulador do TEF"
 done

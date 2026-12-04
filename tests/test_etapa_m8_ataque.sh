@@ -43,7 +43,7 @@ while IFS= read -r l; do
     *) _assert_fail "ação do mock fora do projeto zeny-front e do profile zeny-front-acoes: $l" ;;
   esac
 done < <(grep -E '^docker .*fake-psp-acao' "$rot")
-assert_eq "19" "$n_acoes" "roteiro: 19 linhas de ação do mock (6 da leva da rodada 6 e 13 da rodada 7)"
+assert_eq "20" "$n_acoes" "roteiro: 20 linhas de ação do mock (6 da leva da rodada 6 e 14 da rodada 7)"
 assert_eq "" "$(grep -nE '^(aprovar|recusar|listar)( |$)' "$rot")" "roteiro: nenhuma ação do mock sem o docker compose na frente"
 
 # 3. Rótulos em negrito (botões e seções) dos passos do app existem em app/src/main ou design/src/main.
