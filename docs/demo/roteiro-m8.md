@@ -26,7 +26,7 @@ Você precisa de:
 - **JDK 25** instalado. Com um Java mais antigo, o app e o seed não abrem.
 - Internet, na primeira vez, só para o passo 2 baixar a imagem Alpine que gera o `.env`.
 - As imagens do servidor e do provedor falso, num arquivo só: `images\zeny-server-images.tar`, que vem pronto na pasta `images` do pacote (gerado no notebook, depois do `package.sh`, pelo `save-images.sh`). O passo 3 as carrega com `docker load` e sobe o servidor sem baixar nada. Sem esse arquivo, veja "Erros comuns", no passo 23.
-- A pasta do pacote da demo (`demo-package`), copiada do notebook. Ela tem as pastas `app`, `fake-psp`, `images` e `server` e os arquivos `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md`, `roteiro-m5.md` (a demo acumulada do M1 ao M5), `roteiro-m8.md` (este), `LEIA-ME.md`, `gen-env.sh`, `.env.example`, `compose.override.yaml`, `server-pin.properties` e `VERSAO.txt`. Você não precisa abrir o `LEIA-ME.md` para seguir este roteiro.
+- A pasta do pacote da demo (`demo-package`), copiada do notebook. Ela tem as pastas `app`, `fake-psp`, `images` e `server` e os arquivos `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md`, `roteiro-m5.md` (a demo acumulada do M1 ao M5), `roteiro-m6.md` (a do M1 ao M6), `roteiro-m8.md` (este), `LEIA-ME.md`, `gen-env.sh`, `.env.example`, `compose.override.yaml`, `server-pin.properties` e `VERSAO.txt`. Você não precisa abrir o `LEIA-ME.md` para seguir este roteiro.
 
 Abra o Windows PowerShell (menu Iniciar, digite `PowerShell`, clique em "Windows PowerShell") e confira as versões. Primeiro, o Docker Compose:
 
@@ -91,7 +91,7 @@ Confira o conteúdo:
 Get-ChildItem -Name
 ```
 
-**Resultado esperado:** a lista tem `app`, `fake-psp`, `images`, `server`, `.env.example`, `compose.override.yaml`, `gen-env.sh`, `LEIA-ME.md`, `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md`, `roteiro-m5.md`, `roteiro-m8.md`, `server-pin.properties` e `VERSAO.txt`. Não pode ter `.env` (sem `.example`): se tiver, a pasta não é nova. Nesse caso, volte ao começo deste passo: o bloco que renomeia a pasta para `zeny-demo-antiga` sai dela antes, e depois você cria a `C:\zeny-demo` de novo.
+**Resultado esperado:** a lista tem `app`, `fake-psp`, `images`, `server`, `.env.example`, `compose.override.yaml`, `gen-env.sh`, `LEIA-ME.md`, `roteiro-m1.md`, `roteiro-m2.md`, `roteiro-m3.md`, `roteiro-m4.md`, `roteiro-m5.md`, `roteiro-m6.md`, `roteiro-m8.md`, `server-pin.properties` e `VERSAO.txt`. Não pode ter `.env` (sem `.example`): se tiver, a pasta não é nova. Nesse caso, volte ao começo deste passo: o bloco que renomeia a pasta para `zeny-demo-antiga` sai dela antes, e depois você cria a `C:\zeny-demo` de novo.
 
 Agora confira que o Docker não tem nada do projeto `zeny-front`. Primeiro, os projetos:
 

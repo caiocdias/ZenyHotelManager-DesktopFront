@@ -2,7 +2,7 @@
 
 Este pacote sobe o servidor do Zeny (commit `@SERVER_COMMIT@`, imagem `zeny-hotel-manager:@SERVER_TAG@`) no Docker Desktop, como o projeto compose `zeny-front`. Todos os comandos são PowerShell, a partir da pasta deste pacote.
 
-Para a demo atual (M8, leva da rodada 6), siga `roteiro-m8.md` do início ao fim; a demo acumulada do M1 ao M5 está em `roteiro-m5.md`; este arquivo é a referência de operação.
+Para a demo atual (M8, leva da rodada 6), siga `roteiro-m8.md` do início ao fim; a demo acumulada do M1 ao M6 está em `roteiro-m6.md` (e a do M1 ao M5, em `roteiro-m5.md`); este arquivo é a referência de operação.
 
 O compose do servidor tem serviços de operação (backup, espelho dos anexos, monitoramento). Este pacote sobe só o que o app precisa: banco (`db`), `migrate`, `storage`, `storage-init`, `api` e `proxy`. `migrate` e `storage-init` são de uso único: aplicam as migrações e criam o espaço dos arquivos e terminam com `Exited`, o que não é erro. As imagens são `zeny-hotel-manager:@SERVER_TAG@` (api e migrate), `zeny-postgres:@SERVER_TAG@` (banco), mais `pgsty/minio` e `caddy`.
 

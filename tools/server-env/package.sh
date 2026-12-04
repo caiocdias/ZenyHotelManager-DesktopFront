@@ -37,6 +37,7 @@ roteiro_m2="$root/docs/demo/roteiro-m2.md"
 roteiro_m3="$root/docs/demo/roteiro-m3.md"
 roteiro_m4="$root/docs/demo/roteiro-m4.md"
 roteiro_m5="$root/docs/demo/roteiro-m5.md"
+roteiro_m6="$root/docs/demo/roteiro-m6.md"
 roteiro_m8="$root/docs/demo/roteiro-m8.md"
 
 # require_artifact FILE HINT [zip] : arquivo regular (não symlink), legível, não vazio e, com zip, assinatura PK\x03\x04
@@ -70,6 +71,7 @@ require_artifact "$roteiro_m2" "o roteiro docs/demo/roteiro-m2.md é versionado 
 require_artifact "$roteiro_m3" "o roteiro docs/demo/roteiro-m3.md é versionado no front"
 require_artifact "$roteiro_m4" "o roteiro docs/demo/roteiro-m4.md é versionado no front"
 require_artifact "$roteiro_m5" "o roteiro docs/demo/roteiro-m5.md é versionado no front"
+require_artifact "$roteiro_m6" "o roteiro docs/demo/roteiro-m6.md é versionado no front"
 require_artifact "$roteiro_m8" "o roteiro docs/demo/roteiro-m8.md é versionado no front"
 # Os arquivos de origem que o pacote copia ou lê de tools/server-env (render_override lê o compose.override.yaml)
 # também são conferidos antes do rm -rf: arquivo regular, não symlink (um link para um segredo sairia com outro
@@ -105,6 +107,7 @@ cp -- "$roteiro_m2" "$pkg/roteiro-m2.md" || die 1 "falha ao copiar o roteiro do 
 cp -- "$roteiro_m3" "$pkg/roteiro-m3.md" || die 1 "falha ao copiar o roteiro do M3"
 cp -- "$roteiro_m4" "$pkg/roteiro-m4.md" || die 1 "falha ao copiar o roteiro do M4"
 cp -- "$roteiro_m5" "$pkg/roteiro-m5.md" || die 1 "falha ao copiar o roteiro do M5"
+cp -- "$roteiro_m6" "$pkg/roteiro-m6.md" || die 1 "falha ao copiar o roteiro do M6"
 cp -- "$roteiro_m8" "$pkg/roteiro-m8.md" || die 1 "falha ao copiar o roteiro do M8"
 
 # Origem dos artefatos, sem caminho absoluto. O sha256 é dos JARs copiados; não prova que saíram de front_commit.
