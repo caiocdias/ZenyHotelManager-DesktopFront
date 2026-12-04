@@ -304,8 +304,14 @@ class HousekeepingExecutionState(
 
     /** "Iniciar inspeção": abre a inspeção e o checklist dela; guarda-a no registro da sessão. */
     fun startInspection() {
-        if (closed || busy || inspection != null) return
-        val version = task.version ?: return
+        val version = task.version
+        val idle = !closed && !busy
+        if (!idle || inspection != null || version == null) return
+        // A inspeção já aberta nesta sessão (o checklist dela não chegou): só relê o checklist.
+        if (openInspections.of(task.id) != null) resumeInspection() else openInspection(version)
+    }
+
+    private fun openInspection(version: Long) {
         busy = true
         clearMessages()
         ownScope.launch {

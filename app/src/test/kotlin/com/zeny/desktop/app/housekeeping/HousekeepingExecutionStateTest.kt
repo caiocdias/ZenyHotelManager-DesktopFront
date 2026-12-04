@@ -487,4 +487,23 @@ class HousekeepingExecutionStateTest {
             assertFalse(NOTES in state.toString())
             assertFalse("SIGILO" in inspections.toString())
         }
+
+    @Test
+    fun inspectionChecklistFailureRetriesWithoutReopening() =
+        runTest {
+            val awaiting = assigned.copy(status = "AWAITING_INSPECTION")
+            source.current = awaiting
+            val state = state(awaiting)
+            state.startInspection()
+            runCurrent()
+            assertNull(state.inspection)
+            assertNotNull(state.error, "o checklist da inspeção não veio")
+            assertEquals(listOf(ExecutionAction.START_INSPECTION), state.actions)
+
+            source.checklists[INSPECTION_EXECUTION] = inspectionChecklist
+            state.startInspection()
+            runCurrent()
+            assertNotNull(state.inspection?.checklist)
+            assertEquals(listOf("inspection/start"), source.calls, "não abre outra inspeção")
+        }
 }
