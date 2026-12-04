@@ -60,7 +60,9 @@ private class PlanRead(
  * precedeu, releem e avisam ([notice]) sem repetir; `ASSIGNMENT_EMPLOYEE_NOT_SCHEDULED` do seletor fica nele
  * ([targetError]); `ASSIGNMENT_TASK_NOT_ASSIGNABLE` com os ids marca as tarefas (sem nenhuma à vista, vai para
  * [notice]); o resto vai para [notice].
- * `housekeeping.assignment-plan`, `housekeeping.task`, o `reset` e o primeiro `ready` releem. Um plano mais velho que
+ * `housekeeping.assignment-plan`, `housekeeping.task`, o `reset` e o primeiro `ready` releem só com a aba à vista
+ * ([setVisible]) e uma vez por rajada (o evento que chega com uma releitura em voo vira uma releitura a mais no fim);
+ * a escala da data é guardada e relida só na troca de data e em "Atualizar". Um plano mais velho que
  * o mostrado da mesma data não o substitui. As mutações correm no escopo da UI; [close] cancela tudo.
  */
 @Suppress("TooManyFunctions") // as ações da tela e um passo por regra das leituras e escritas
@@ -87,6 +89,16 @@ class HousekeepingPlanState(
     private var areaNames: Map<String, String>? = null
     private var roomNumbers: Map<String, String>? = null
     private var closed = false
+
+    /** A aba "Plano do dia" está à vista; fechada, os eventos só marcam o plano como velho ([stale]). */
+    private var visible = true
+    private var stale = false
+
+    /** Um evento chegou com uma releitura em voo: relê uma vez quando ela acabar. */
+    private var pending = false
+
+    /** As camareiras escaladas por data: relidas na troca de data e em "Atualizar", não a cada evento. */
+    private var housekeepersByDate: Pair<BusinessDate, List<Housekeeper>?>? = null
 
     /** O aviso de quem não lê a escala ou a chave do setor; nulo com as duas. */
     val scheduleNotice: String? = HousekeepingText.NO_SCHEDULE.takeIf { !readsSchedule }
@@ -137,9 +149,22 @@ class HousekeepingPlanState(
         if (day != loadedDate) load(day)
     }
 
-    /** "Atualizar": relê a data da aba; o plano fica à vista até o novo chegar. */
+    /** "Atualizar": relê a data da aba (com a escala); o plano fica à vista até o novo chegar. */
     fun refresh() {
+        housekeepersByDate = null
         dateOf()?.let(::load)
+    }
+
+    /**
+     * A aba "Plano do dia" à vista ou não. Fechada, os eventos não releem: marcam o plano como velho, e ao voltar à
+     * aba há uma releitura só.
+     */
+    fun setVisible(shown: Boolean) {
+        visible = shown
+        if (shown && stale) {
+            stale = false
+            reloadOnEvent()
+        }
     }
 
     /** Refaz o rascunho para todas as escaladas; com o plano existente, com a versão dele. */
@@ -369,9 +394,28 @@ class HousekeepingPlanState(
                     currentCoroutineContext().ensureActive()
                     if (mine == generation) error = e as? ApiError ?: ApiError.Network(e)
                 } finally {
-                    if (mine == generation) loading = false
+                    if (mine == generation) {
+                        loading = false
+                        if (pending) {
+                            // Dentro do próprio job, que ainda está ativo: relê direto (ou marca, com a aba fechada).
+                            pending = false
+                            if (visible) dateOf()?.let(::load) else stale = true
+                        }
+                    }
                 }
             }
+    }
+
+    /**
+     * A releitura pedida por um evento (ou pelo `reset` e o primeiro `ready`): com a aba fechada, só marca o plano
+     * como velho; com uma releitura em voo, junta-se a ela (uma releitura a mais no fim, por rajada); senão, relê.
+     */
+    private fun reloadOnEvent() {
+        when {
+            !visible -> stale = true
+            loadJob?.isActive == true -> pending = true
+            else -> dateOf()?.let(::load)
+        }
     }
 
     private suspend fun readOf(day: BusinessDate): PlanRead {
@@ -381,7 +425,14 @@ class HousekeepingPlanState(
         val listed = mutableListOf<HousekeepingTask>()
         while (pager.hasMore) listed += pager.next()
         val (carried, gone) = carriedOf(plan, listed, emptyMap(), emptySet())
-        val housekeepers = if (readsSchedule) optional { source.scheduledHousekeepers(day) } else null
+        val cached = housekeepersByDate?.takeIf { it.first == day }
+        val housekeepers =
+            if (cached != null) {
+                cached.second
+            } else {
+                (if (readsSchedule) optional { source.scheduledHousekeepers(day) } else null)
+                    .also { if (it != null) housekeepersByDate = day to it }
+            }
         return PlanRead(plan, listed, carried, gone, housekeepers)
     }
 
@@ -456,9 +507,9 @@ class HousekeepingPlanState(
             source.events(setOf(TOPIC)).collect { event ->
                 if (closed) return@collect
                 when (event) {
-                    RealtimeEvent.Ready -> if (!readySeen) refresh()
-                    RealtimeEvent.Reset -> refresh()
-                    is RealtimeEvent.Message -> if (event.topic == TOPIC && event.type in PLAN_TYPES) refresh()
+                    RealtimeEvent.Ready -> if (!readySeen) reloadOnEvent()
+                    RealtimeEvent.Reset -> reloadOnEvent()
+                    is RealtimeEvent.Message -> if (event.topic == TOPIC && event.type in PLAN_TYPES) reloadOnEvent()
                 }
                 if (event == RealtimeEvent.Ready) readySeen = true
             }

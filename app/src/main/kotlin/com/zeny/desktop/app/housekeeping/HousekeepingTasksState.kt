@@ -158,6 +158,9 @@ class HousekeepingTasksState(
 
     private var openJob: Job? = null
 
+    /** Um evento pediu recarga com outra em voo: recarrega uma vez quando ela acabar. */
+    private var pendingReload = false
+
     /** A leitura da data chegou sem nenhuma tarefa. */
     val empty: Boolean
         get() = tasks?.isEmpty() == true && !loading && error == null
@@ -352,7 +355,7 @@ class HousekeepingTasksState(
                     if (mine != generation) return@launch
                     housekeeperNames = names.orEmpty()
                     pager = next
-                    shown = items
+                    shown = withKnownVersions(items)
                     hasMore = next.hasMore
                     publish()
                 } catch (
@@ -361,9 +364,39 @@ class HousekeepingTasksState(
                     currentCoroutineContext().ensureActive()
                     if (mine == generation) error = apiErrorOf(e)
                 } finally {
-                    if (mine == generation) loading = false
+                    finish(mine)
                 }
             }
+    }
+
+    /** O fim da geração [mine]: tira o "carregando" e faz a recarga que um evento pediu durante ela. */
+    private fun finish(mine: Int) {
+        if (mine != generation) return
+        loading = false
+        if (pendingReload) {
+            pendingReload = false
+            refresh()
+        }
+    }
+
+    /**
+     * A recarga pedida por um evento (`housekeeping.assignment-plan`, `reset`, o primeiro `ready`, a tarefa da data
+     * fora da lista): com uma recarga em voo, uma só a mais quando ela acabar, sem recomeçar a cada evento.
+     */
+    private fun reloadOnEvent() {
+        if (listJob?.isActive == true) pendingReload = true else refresh()
+    }
+
+    /**
+     * As linhas relidas (sem versão) ficam com a versão e as observações conhecidas da mesma tarefa: a recarga não
+     * desfaz a versão que uma ação ou uma leitura por id guardou (uma versão velha só leva a um `412`, que relê).
+     */
+    private fun withKnownVersions(items: List<HousekeepingTask>): List<HousekeepingTask> {
+        val known = shown.filter { it.version != null }.associateBy { it.id }
+        return items.map { item ->
+            val previous = known[item.id]
+            if (item.version == null && previous != null) item.copy(version = previous.version) else item
+        }
     }
 
     /** As páginas que a releitura lê, no máximo, para cobrir [wanted] tarefas: as que cabem nelas e mais uma. */
@@ -423,8 +456,8 @@ class HousekeepingTasksState(
     ) {
         if (closed) return
         when (event) {
-            RealtimeEvent.Ready -> if (firstReady) refresh()
-            RealtimeEvent.Reset -> refresh()
+            RealtimeEvent.Ready -> if (firstReady) reloadOnEvent()
+            RealtimeEvent.Reset -> reloadOnEvent()
             is RealtimeEvent.Message -> if (event.topic == TOPIC) onMessage(event)
         }
     }
@@ -432,7 +465,7 @@ class HousekeepingTasksState(
     private fun onMessage(event: RealtimeEvent.Message) {
         when (event.type) {
             TASK_EVENT -> reread(event.id)
-            PLAN_EVENT -> refresh()
+            PLAN_EVENT -> reloadOnEvent()
         }
     }
 
@@ -456,7 +489,7 @@ class HousekeepingTasksState(
             val index = shown.indexOfFirst { it.id == task.id }
             when {
                 index < 0 -> {
-                    refresh()
+                    reloadOnEvent()
                 }
 
                 isNewer(task, shown[index]) -> {

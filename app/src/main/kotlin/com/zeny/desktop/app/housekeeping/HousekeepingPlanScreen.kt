@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,10 @@ fun HousekeepingPlanScreen(
     tasks: HousekeepingTasksState,
 ) {
     LaunchedEffect(tasks.date) { state.sync() }
+    DisposableEffect(state) {
+        state.setVisible(true)
+        onDispose { state.setVisible(false) }
+    }
     Column(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
