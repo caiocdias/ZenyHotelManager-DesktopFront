@@ -1494,7 +1494,7 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
 
 **Riscos e mitigação:**
 
-- **O roteiro fica longo** com as duas levas. Mantenha uma seção por leva, como a E08 fez, e meça o tempo do seed.
+- **O roteiro fica longo** com as duas levas. Mantenha uma seção por leva, como a E08 fez, e meça o tempo do seed. **Medido (2026-12-03):** seed em 31,0 s (45 s com o Gradle) contra o `zeny-front` recriado.
 
 **Evidências e handoff:**
 
@@ -1505,11 +1505,23 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   4. Verificações ao vivo das duas levas, juntas, contra o `zeny-front` recriado (`down.sh -v`, `up.sh`) e semeado, na ordem do roteiro, mais o `smokeTest`. Pacote de demonstração regenerado no fim.
   5. Gate dividido (o `build` e o `tests/run.sh` passam de 10 min), `checa_testes.py`, revisão `dev:revisor`, handoff e merge.
   - Riscos: as verificações ao vivo gastam hospedagens do seed (uma rodada por recriação; a ordem importa); outro Gradle da máquina (memória curta); textos do roteiro não executados na tela (a trava das aspas confere contra `app/src/main`).
-- Commits: —
-- Revisão final: —
-- Critérios verificados: —
-- Decisões para o usuário: —
-- Notas para a próxima etapa: —
+- **Estado (2026-12-03): `#em-andamento`, "Aguardando o Windows"** (regra 7 do README; entrada 16 da lista "Validações acumuladas no Windows", na execução única do gate do M6). **Revisão humana: sim, pendente** só no Windows e na decisão da atualização do hotel. Integrada na `main`; conta como concluída para a regra 1.
+- **Commits** (`b51e4493..` na branch): plano (`b51e4493`); roteiro com a leva da rodada 7 e as travas (`add3442f`: passos 14 a 18 e 21, `listar` com sete listas, "Devolver pelo provedor" nas vendas de cartão, `falhar preautorizacao` no bloco do LEIA-ME §6, `tests/test_roteiro_m8_rodada7.sh`, travas da E08 achando os passos novos); atualização do hotel com as duas levas e entrada 16 do README (`dd34e493`); correções da revisão (`7dfc0c98`, `7989813f`); handoff.
+- **Revisão final** (`dev:revisor`): primeira rodada "bloqueado": 1 Crítico (o 18.2 esperava uma liberação que o acerto não pede com uma caução só, `FolioDepositSettlementRules.plan` no servidor), 2 Importantes (a trava que fixava esse erro; a `LiveTefCheck` dada como verde sem causa) e 1 Menor (o 21.3 podia recusar a caução errada). Todos corrigidos em `7dfc0c98`. Re-revisão escopada: Crítico resolvido, "aprovado com notas", com 1 Importante novo (o 21.3 pedia o valor que a aba não mostra), corrigido em `7989813f` (o 21.1 identifica a reenviada pela conta).
+- **Critérios verificados:**
+  - [x] O roteiro começa pela recriação (passo 0 e passos 1 a 5) e cobre E10, E11, E14, E12, E13 e E15, cada um com "Resultado esperado" e "Reprovação": `tests/test_roteiro_m8_rodada7.sh` e `tests/test_roteiro_m8.sh` (cada texto entre aspas e rótulo em negrito dos passos 6 a 22 existe em `app/src/main`).
+  - [x] As verificações ao vivo das duas levas passaram em sequência, na ordem do roteiro, contra o `zeny-front` recriado (`down.sh -v`, `up.sh`, servidor `28e69a9fb17e`) e semeado (31,0 s): `LivePaymentProvidersCheck` 1/0/0, `LiveFakePspCheck` 2/0/0, `LiveReceiptRequestsCheck` 1/0/0, `LiveFakePspCardCheck` 3/0/0, `LiveSmartPosCheck` 2/0/0, `LiveTefCheck` com 1 falha em 3 na primeira rodada e 3/0/0 na repetição e depois da correção, `LiveProviderRefundCheck` 1/0/0, `LiveCardTokenCheck` 1/0/0, `LiveFakePspPreAuthorizationCheck` 1/0/0, `LiveCardAuthorizationCheck` 1/0/0, `LiveCardAuthorizationTefCheck` 1/0/0, `LiveFakePspCardRefundCheck` 1/0/0, `LiveCardRefundCheck` 2/0/0, `LiveStayDepositCheck` 2/0/0, `LiveDepositSettlementCheck` 3/0/0, `LiveCheckOutCheck` 1/0/0, `LivePurgeSimulationCheck` 1/0/0, `LiveAuthorizationProviderRequestsCheck` 1/0/0; `smokeTest` 1/0/0. A falha da `LiveTefCheck` era corrida do teste: o `card-result` devolve o desfecho do `payments`, e o pedido só fica `RECORDED` no ouvinte do `PaymentSucceeded` (`ReceiptRequestService.kt:300-372` no pin); a verificação passou a reler com teto de 15 s e deu 3/0/0 ao vivo.
+  - [x] A atualização do hotel (`docs/implantacao/atualizacao-m8.md`) lista as condições da leva (servidor em `28e69a9fb17e` ou depois; `merge-base --is-ancestor` contra a tag `inauguracao-2026-12-03`, hoje em `66c6082`, deu 1: fora da tag), as permissões (nenhuma nova na leva 7; `payments.integration.manage` e `frontdesk.stays.checkout` já existiam em `c942a356df5f`), o que muda sem fornecedor por etapa (E09 a E15) e o que só aparece com fornecedor: `tests/test_atualizacao_m8.sh`.
+  - [x] O pacote de produção não leva o mock nem liga o simulador: `tests/test_prod_package_fake_psp.sh`, `tests/test_prod_package_tef.sh` e `tests/test_etapa_m8_ataque.sh` no gate; nenhuma mudança em `tools/prod-package/`.
+  - [ ] O usuário executou o roteiro no Windows e aprovou: pendente (regra 7, entrada 16).
+  - Gate (`./gradlew build` + `bash tests/run.sh`, dividido pelo teto de 10 min): verde em `dd34e493` (build em 7 min 36 s; 106 arquivos, 0 falhas, o pulado de sempre `test_gen_env_ataque`) e de novo em `7989813f`, depois das correções (build em 8 min 6 s; 106 arquivos, 0 falhas). `checa_testes.py`: limpo.
+- **Decisões para o usuário** (opção recomendada; revisáveis):
+  1. O roteiro acumula as duas levas num arquivo só (passos 14 a 18 e 21 da leva 7, entre os da leva 6), na ordem das verificações ao vivo, em vez de um `roteiro-m8-rodada7.md` separado.
+  2. O passo 18 pede duas cauções para mostrar captura e liberação no acerto; com uma caução só, o servidor só captura (a sobra o provedor libera).
+  3. O LEIA-ME §6 ganhou a linha `falhar preautorizacao` no bloco dos comandos, para o roteiro copiá-la igual.
+- **Dívida:** nenhuma Importante aberta. Menor: a `LiveDepositSettlementCheck` aprova a liberação só quando ela aparece no `listar`, então não prova que o acerto pede liberação (o roteiro agora a exige com duas cauções; a prova é a regra do servidor).
+- **Pacote de demonstração:** regenerado em `build/demo-package/` do checkout principal a partir da HEAD da branch (o `front_commit` está no `VERSAO.txt`, servidor `28e69a9fb17e`), com `images/zeny-server-images.tar` regravado por `save-images.sh`.
+- **Notas para a próxima etapa:** recrie o `zeny-front` antes de executar o roteiro (as verificações ao vivo gastam as hospedagens do seed). `.server/seed-secrets.env` e `.server/live-secrets.env` seguem desalinhados com a senha do administrador (nota da E08): o seed rodou com a `ZENY_ADMIN_PASSWORD` de `.server/zeny-front.env`, e as verificações com a senha nova do seed, num subshell. O roteiro não foi executado na tela. A seção "Produção" do roadmap cita a tag do servidor em `2f1b8bf`; em 2026-12-03 ela está em `66c6082`, ainda sem o pin. Este roadmap fecha com a E16; a E06 segue `#bloqueada` (D1).
 
 ---
 
@@ -1536,3 +1548,4 @@ Ao parar, responda com: etapas concluídas e o resultado da revisão final de ca
   - "Fora de escopo" atualizado: saíram a caução integrada, o estorno e a pré-autorização Smart POS; entraram a renovação da caução (M7 E28 do servidor) e a caução Pix no check-in (`PF-12`).
   - Produção: a leva exige o servidor da VPS em `28e69a9fb17e` ou depois, ainda fora da tag de inauguração do servidor (`2f1b8bf`). Nenhuma tag mudou. **A próxima execução é a M0 E07; depois dela, este roadmap segue pela E09.**
 - 2026-12-03 — decisões pendentes tomadas pelo usuário em entrevista, todas pela opção recomendada: os ADRs [0017](../adr/0017-cartao-no-desktop-sem-numero-do-cartao.md), [0018](../adr/0018-zeny-front-minimo-e-provedor-falso.md) e [0019](../adr/0019-caucao-integrada-e-estorno-de-cartao-no-desktop.md) e a D3 confirmados; ainda sem fornecedor (D1, a E06 segue `#bloqueada`); a atualização do hotel é uma só, com as levas 6 e 7, depois da E16 aprovada no Windows; e este roadmap fecha com a E16, e as rodadas seguintes vão para o M9. Nenhuma tag de etapa mudou.
+- 2026-12-03 — sessão `/dev:etapa` da E16 (lote automático): `roteiro-m8.md` com a leva da rodada 7 (passos 14 a 18 e 21) e `atualizacao-m8.md` com as duas levas; verificações ao vivo das duas levas e `smokeTest` verdes contra o `zeny-front` recriado; revisão (1 Crítico, corrigido) e re-revisão "aprovado com notas"; gate verde em `7989813f`. Integrada na `main`; fica `#em-andamento`, "Aguardando o Windows" (entrada 16 do README), e o roadmap fecha com ela.
