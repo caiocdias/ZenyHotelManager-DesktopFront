@@ -147,9 +147,9 @@ leia_problems() {
 }
 assert_eq "" "$(leia_problems "$pk5/LEIA-ME.md" "$pk5")" "LEIA-ME do pacote: cita só os roteiros presentes, todos eles, e manda seguir o roteiro mais novo"
 # A conferência reprova um LEIA-ME que cita roteiro ausente, que esquece um presente ou que aponta um roteiro velho.
-# Desde a M4 E05 o pacote leva o roteiro-m4.md e, desde a M5 E05, o roteiro-m5.md: o roteiro ausente do mutante passa a ser o roteiro-m6.md (o pacote leva também o roteiro-m8.md desde a M8 E08).
-sed 's/`roteiro-m1\.md`\./`roteiro-m1.md` e `roteiro-m6.md`./' "$pk5/LEIA-ME.md" >"$tmp/leia-m6.md"
-assert_contains "$(leia_problems "$tmp/leia-m6.md" "$pk5")" "cita roteiro-m6.md, que não está no pacote" "mutante: o LEIA-ME cita um roteiro ausente"
+# Desde a M4 E05 o pacote leva o roteiro-m4.md e, desde a M5 E05, o roteiro-m5.md: o roteiro ausente do mutante passa a ser o roteiro-m7.md (o pacote leva também o roteiro-m8.md desde a M8 E08 e o roteiro-m6.md desde a M6 E07).
+sed 's/`roteiro-m1\.md`\./`roteiro-m1.md` e `roteiro-m7.md`./' "$pk5/LEIA-ME.md" >"$tmp/leia-m7.md"
+assert_contains "$(leia_problems "$tmp/leia-m7.md" "$pk5")" "cita roteiro-m7.md, que não está no pacote" "mutante: o LEIA-ME cita um roteiro ausente"
 sed 's/`roteiro-m2\.md` e `roteiro-m1\.md`/`roteiro-m1.md`/' "$pk5/LEIA-ME.md" >"$tmp/leia-sem-m2.md"
 assert_contains "$(leia_problems "$tmp/leia-sem-m2.md" "$pk5")" "não cita roteiro-m2.md" "mutante: o LEIA-ME esquece um roteiro do pacote"
 # O topo manda seguir o roteiro mais novo (o m3 até a M3, o m4 desde a M4 E05, o m5 desde a M5 E05): o mutante o troca pelo do M2.

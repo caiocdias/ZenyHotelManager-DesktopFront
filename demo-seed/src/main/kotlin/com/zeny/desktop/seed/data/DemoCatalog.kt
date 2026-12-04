@@ -2,6 +2,7 @@ package com.zeny.desktop.seed.data
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalTime
 
 enum class HousekeepingTarget { DIRTY, CLEAN_PENDING_INSPECTION, CLEAN, INSPECTED }
 
@@ -125,6 +126,8 @@ data class ReservationSpec(
     val adults: Int,
     val roomNumber: String?,
     val checkIn: Boolean,
+    /** Hora prevista de chegada (M6 E14); `null` não vai ao servidor. */
+    val expectedArrivalTime: LocalTime? = null,
 ) {
     val externalId get() = "DEMO-SEED-$slot"
 }
@@ -174,6 +177,13 @@ object DemoCatalog {
     private const val LOW_DAYS = 29L
     private const val HIGH_START = 30L
     private const val HIGH_END = 59L
+
+    /**
+     * Hora prevista de chegada da reserva A2, que o roteiro do M6 mostra no detalhe. Aplicada depois da lista para não
+     * mudar as linhas `r(...)`, que os testes dos roteiros leem como texto.
+     */
+    const val EXPECTED_ARRIVAL_SLOT = "A2"
+    val EXPECTED_ARRIVAL: LocalTime = LocalTime.of(15, 0)
 
     fun build(businessDate: LocalDate): DemoData {
         val companies = companies()
@@ -370,6 +380,6 @@ object DemoCatalog {
             r("H5", 9, "SUI", 2, 4, "209", true),
             r("S1", 10, "STD", 0, 1, "105", true),
             r("S2", 11, "LUX", 0, 2, "207", true),
-        )
+        ).map { if (it.slot == EXPECTED_ARRIVAL_SLOT) it.copy(expectedArrivalTime = EXPECTED_ARRIVAL) else it }
     }
 }

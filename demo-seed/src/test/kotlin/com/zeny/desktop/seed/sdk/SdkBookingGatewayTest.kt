@@ -23,6 +23,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -355,6 +356,24 @@ class SdkBookingGatewayTest {
                     .jsonObject
             assertEquals(G1, guest.getValue("guestId").jsonPrimitive.content)
             assertTrue(guest.getValue("primary").jsonPrimitive.boolean)
+        }
+
+    @Test
+    fun bookingSendsTheExpectedArrivalTimeOnlyWhenTheSpecHasOne() =
+        runTest {
+            val gateway = gateway { ok(bookingJson("CONFIRMED"), HttpStatusCode.Created) }
+            gateway.createReservation(SPEC.copy(expectedArrivalTime = LocalTime.of(15, 0)), G1, TYPE, PLAN)
+            gateway.createReservation(SPEC, G1, TYPE, PLAN)
+            val (withTime, withoutTime) =
+                listOf(body(0), body(1)).map {
+                    it
+                        .getValue("reservations")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                }
+            assertEquals("15:00", withTime.getValue("expectedArrivalTime").jsonPrimitive.content)
+            assertFalse("expectedArrivalTime" in withoutTime, "campo ausente sem hora (ADR 0016)")
         }
 
     @Test
