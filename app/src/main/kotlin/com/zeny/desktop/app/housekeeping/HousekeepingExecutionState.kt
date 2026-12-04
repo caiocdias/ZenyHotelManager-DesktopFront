@@ -129,6 +129,13 @@ class HousekeepingExecutionState(
     private val readsChecklist = CHECKLIST_READ in permissions
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
+
+    /**
+     * O início da inspeção corre no escopo de quem criou o estado, não no dele: fechar o detalhe com o início em voo
+     * não pode perder a inspeção que o servidor abriu (sem leitura dela no contrato, PF-08), que entra no registro da
+     * sessão mesmo assim.
+     */
+    private val startScope = scope
     private var closed = false
 
     var task by mutableStateOf(task)
@@ -314,11 +321,15 @@ class HousekeepingExecutionState(
     private fun openInspection(version: Long) {
         busy = true
         clearMessages()
-        ownScope.launch {
+        val taskId = task.id
+        startScope.launch {
             try {
-                val outcome = source.startInspection(task.id, version)
-                if (closed) return@launch
-                openInspections.opened(task.id, outcome.inspection)
+                val outcome = source.startInspection(taskId, version)
+                openInspections.opened(taskId, outcome.inspection)
+                if (closed) {
+                    onWritten(outcome.task)
+                    return@launch
+                }
                 accept(outcome.task)
                 onWritten(outcome.task)
                 loadInspection(outcome.inspection)
@@ -589,9 +600,15 @@ class HousekeepingExecutionState(
         }
     }
 
-    /** A tarefa nova no estado: as observações e os itens reprovados da última leitura ficam, se ela não os traz. */
+    /**
+     * A tarefa nova no estado: as observações e os itens reprovados da última leitura ficam, se ela não os traz. Uma
+     * resposta mais velha que a conhecida (um evento de outra sessão chegou antes dela) não volta a tarefa.
+     */
     private fun accept(next: HousekeepingTask) {
         val previous = task
+        val known = previous.version
+        val version = next.version
+        if (known != null && version != null && version < known) return
         task =
             next.copy(
                 notes = next.notes ?: previous.notes,

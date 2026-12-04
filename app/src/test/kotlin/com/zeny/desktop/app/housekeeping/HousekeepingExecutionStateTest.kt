@@ -506,4 +506,42 @@ class HousekeepingExecutionStateTest {
             assertNotNull(state.inspection?.checklist)
             assertEquals(listOf("inspection/start"), source.calls, "não abre outra inspeção")
         }
+
+    @Test
+    fun closingWithTheInspectionStartInFlightKeepsItInTheSession() =
+        runTest {
+            source.checklists[INSPECTION_EXECUTION] = inspectionChecklist
+            val awaiting = assigned.copy(status = "AWAITING_INSPECTION")
+            source.current = awaiting
+            val first = state(awaiting)
+            val gate = CompletableDeferred<Unit>()
+            source.held = gate
+            first.startInspection()
+            runCurrent()
+            first.close()
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(INSPECTION_ID, inspections.of(TASK_A)?.id, "a inspeção aberta entra no registro")
+            assertEquals(4L, written.last().version, "a tarefa escrita volta à lista")
+
+            val again = state(source.current)
+            assertNotNull(again.inspection?.checklist, "reabrir retoma a inspeção")
+            assertFalse(again.inspectionElsewhere)
+        }
+
+    @Test
+    fun olderWrittenTaskDoesNotRegressTheActions() =
+        runTest {
+            val state = state()
+            val gate = CompletableDeferred<Unit>()
+            source.held = gate
+            state.start()
+            runCurrent()
+            // Outra sessão já levou a tarefa adiante: o evento chega antes da resposta desta ação.
+            state.update(assigned.copy(status = "PAUSED", version = 7))
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(7L, state.task.version)
+            assertEquals("PAUSED", state.task.status)
+        }
 }
