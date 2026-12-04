@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,19 +85,30 @@ fun HousekeepingTasksScreen(
             }
             TaskList(state)
         }
-        if (state.openId != null) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(onClick = state::closeDetail, modifier = Modifier.testTag("hk-task-detail-close")) {
-                    Text(HousekeepingText.CLOSE)
-                }
-                state.detail?.let { TaskDetail(it) }
-            }
-        }
+        if (state.openId != null) OpenTask(state)
     }
     request?.let { HousekeepingRequestDialog(it) }
+}
+
+/** A tarefa aberta: "Fechar", o detalhe, a falha da leitura por id com "Tentar de novo" e as ações. */
+@Composable
+private fun RowScope.OpenTask(state: HousekeepingTasksState) {
+    Column(
+        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(onClick = state::closeDetail, modifier = Modifier.testTag("hk-task-detail-close")) {
+            Text(HousekeepingText.CLOSE)
+        }
+        state.detail?.let { TaskDetail(it) }
+        state.detailError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("hk-task-read-error"))
+            OutlinedButton(onClick = state::retryOpen, modifier = Modifier.testTag("hk-task-read-retry")) {
+                Text(HousekeepingText.RETRY)
+            }
+        }
+        state.execution?.let { HousekeepingExecutionPanel(it) }
+    }
 }
 
 /** A data operacional da avulsa não veio: o aviso com "Tentar de novo", que relê só ela. */

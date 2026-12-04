@@ -575,7 +575,8 @@ class HousekeepingTasksStateTest {
         runTest {
             source.pages[day(27) to null] = page(hkTask(TASK_A))
             var shellRereads = 0
-            val state = HousekeepingTasksState(source, backgroundScope, GOVERNESS) { shellRereads++ }
+            val state =
+                HousekeepingTasksState(source, backgroundScope, GOVERNESS, onNewerBusinessDate = { shellRereads++ })
             runCurrent()
             assertEquals(day(27), state.date)
             val dayReads = source.businessDayRequests

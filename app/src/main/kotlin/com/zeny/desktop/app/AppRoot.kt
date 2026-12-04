@@ -40,6 +40,7 @@ import com.zeny.desktop.app.checklists.ChecklistListState
 import com.zeny.desktop.app.checklists.ChecklistReportsState
 import com.zeny.desktop.app.checklists.ChecklistText
 import com.zeny.desktop.app.checklists.ChecklistsScreen
+import com.zeny.desktop.app.checklists.PhotoPort
 import com.zeny.desktop.app.checklists.photoPortOf
 import com.zeny.desktop.app.endofday.EndOfDayArea
 import com.zeny.desktop.app.endofday.EndOfDaySession
@@ -62,12 +63,15 @@ import com.zeny.desktop.app.guests.GuestSearchState
 import com.zeny.desktop.app.guests.GuestText
 import com.zeny.desktop.app.guests.GuestsScreen
 import com.zeny.desktop.app.housekeeping.DamageReportsState
+import com.zeny.desktop.app.housekeeping.HousekeepingExecutionSource
 import com.zeny.desktop.app.housekeeping.HousekeepingPlanState
 import com.zeny.desktop.app.housekeeping.HousekeepingRequestFormState
+import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksState
 import com.zeny.desktop.app.housekeeping.HousekeepingText
 import com.zeny.desktop.app.housekeeping.LostAndFoundState
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
+import com.zeny.desktop.app.housekeeping.OpenInspections
 import com.zeny.desktop.app.login.LoginScreen
 import com.zeny.desktop.app.login.LoginState
 import com.zeny.desktop.app.login.PasswordChangeScreen
@@ -1315,6 +1319,8 @@ private fun HousekeepingArea(
 ) {
     val source = remember(connection) { connection.roomsSource() }
     val tasksSource = remember(connection) { connection.housekeepingTasksSource() }
+    val executionSource = remember(connection) { connection.housekeepingExecutionSource() }
+    val photos = rememberChecklistPhotos(connection)
     val session by connection.state.collectAsState()
     val activeSessionId = (session as? SessionState.Active)?.sessionId
     val scope = rememberCoroutineScope()
@@ -1330,10 +1336,7 @@ private fun HousekeepingArea(
 
         sessionId != null && sessionId == activeSessionId -> {
             val rooms = roomsSource?.let { rememberHousekeepingRooms(it, sessionId, permissions, user, scope) }
-            val tasks =
-                remember(tasksPort, sessionId, permissions) {
-                    tasksPort?.let { HousekeepingTasksState(it, scope, permissions, onNewerBusinessDate) }
-                }
+            val tasks = rememberTasks(tasksPort, sessionId, permissions, onNewerBusinessDate, executionSource, photos)
             val request =
                 remember(tasks) {
                     if (tasksPort == null || tasks == null) {
@@ -1370,6 +1373,48 @@ private fun HousekeepingArea(
                 damages,
             )
         }
+    }
+}
+
+/**
+ * O estado da aba "Tarefas" na [port] (nula: sem a aba), com as ações do detalhe pela [execution] e o registro das
+ * inspeções abertas da [sessionId]; nasce com a chave da porta, da sessão e das [permissions].
+ */
+@Composable
+@Suppress("LongParameterList") // a porta, a sessão e o que a aba recebe da casca
+private fun rememberTasks(
+    port: HousekeepingTasksSource?,
+    sessionId: String,
+    permissions: Set<String>,
+    onNewerBusinessDate: () -> Unit,
+    execution: HousekeepingExecutionSource?,
+    photos: PhotoPort?,
+): HousekeepingTasksState? {
+    val scope = rememberCoroutineScope()
+    return remember(port, sessionId, permissions) {
+        port?.let {
+            HousekeepingTasksState(
+                it,
+                scope,
+                permissions,
+                onNewerBusinessDate,
+                execution,
+                photos,
+                OpenInspections.forSession(sessionId),
+            )
+        }
+    }
+}
+
+/** A foto dos itens do checklist da tarefa, pelo seletor da janela; nula sem a porta dos checklists. */
+@Composable
+private fun rememberChecklistPhotos(connection: ServerConnection): PhotoPort? {
+    val checklistsSource = remember(connection) { connection.checklistsSource() }
+    val window = LocalWindowFrame.current
+    val fileTools = LocalGuestFileToolsFactory.current
+    val files = remember(window, fileTools) { fileTools(window) }
+    return remember(checklistsSource, files) {
+        checklistsSource?.let { photoPortOf(it, files.open, files.ui, files.io) }
     }
 }
 
