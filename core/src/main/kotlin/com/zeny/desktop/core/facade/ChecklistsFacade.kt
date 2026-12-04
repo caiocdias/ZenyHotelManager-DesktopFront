@@ -295,7 +295,7 @@ private fun dtoOf(answer: ChecklistAnswer): ChecklistAnswerDto =
 private fun photoUuidOf(id: String): Uuid =
     Uuid.parseOrNull(id) ?: throw IllegalArgumentException("id de foto inválido")
 
-private fun <T> optionOf(value: T?): Option<T?> = if (value == null) Option.Undefined else Option.Some(value)
+internal fun <T> optionOf(value: T?): Option<T?> = if (value == null) Option.Undefined else Option.Some(value)
 
 /** O `400` com erros de campo vira a recusa por item; os outros problemas sobem como estão. */
 private fun rejectionOrSelf(
@@ -305,7 +305,7 @@ private fun rejectionOrSelf(
     if (error.status != BAD_REQUEST || error.fieldErrors.isEmpty()) error else rejectionOf(error.fieldErrors, sent)
 
 /** Cada erro com posição na lista enviada vai à chave dessa resposta (vale o primeiro); os outros, a `general`. */
-private fun rejectionOf(
+internal fun rejectionOf(
     errors: List<FieldError>,
     sent: List<ChecklistAnswer>,
 ): ChecklistAnswersRejected {

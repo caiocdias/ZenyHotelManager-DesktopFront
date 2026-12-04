@@ -10,6 +10,7 @@ import com.zeny.desktop.core.types.BusinessDate
 import com.zeny.desktop.core.types.parseApiInstant
 import com.zeny.desktop.sdk.client.HousekeepingApi
 import com.zeny.desktop.sdk.client.RoomsApi
+import com.zeny.desktop.sdk.model.HousekeepingTaskActionResponse
 import com.zeny.desktop.sdk.model.HousekeepingTaskRequest
 import com.zeny.desktop.sdk.model.HousekeepingTaskResponse
 import de.quati.kotlin.util.Option
@@ -29,7 +30,8 @@ private val STRONG_VERSION_TAG = Regex("^\"(\\d{1,19})\"$")
  * Uma tarefa de governança: numa UH ([roomId]) ou numa área comum ([areaId]), um dos dois. [status], [source] e
  * [refusalReason] são enums extensíveis do contrato, como o servidor os manda. [version] é a do `ETag`: nula nas
  * linhas da lista (o contrato não tem versão por item), a do `ETag` na leitura por id. As observações ([notes]) ficam
- * fora do `toString`.
+ * fora do `toString`. [checklistExecutionId] é o checklist de limpeza aberto no início; [rejectedItems], as chaves dos
+ * itens reprovados na última inspeção (a resposta das ações não as traz: ficam vazias nela).
  */
 data class HousekeepingTask(
     val id: String,
@@ -51,6 +53,8 @@ data class HousekeepingTask(
     val startedAt: Instant?,
     val finishedAt: Instant?,
     val version: Long?,
+    val checklistExecutionId: String? = null,
+    val rejectedItems: List<String> = emptyList(),
 ) {
     override fun toString(): String =
         "HousekeepingTask(id=$id, date=${date.toApi()}, status=$status, source=$source, version=$version)"
@@ -172,17 +176,45 @@ class HousekeepingTasksFacade internal constructor(
             Page(page.items.map { CommonArea(it.id.toString(), it.name, it.active) }, page.nextCursor.textOrNull())
         }
 
-    private fun versioned(response: ApiResponse<HousekeepingTaskResponse>): HousekeepingTask {
-        val version =
-            response.etag
-                ?.let { STRONG_VERSION_TAG.matchEntire(it.trim()) }
-                ?.groupValues
-                ?.get(1)
-                ?.toLongOrNull()
-                ?: throw unreadable("sem a versão no ETag")
-        return taskOf(response.value, version)
-    }
+    private fun versioned(response: ApiResponse<HousekeepingTaskResponse>): HousekeepingTask =
+        taskOf(response.value, versionOf(response.etag))
 }
+
+/** A versão do `ETag` forte (`"7"`); ausente, fraco ou ilegível é `IncompatibleResponse`, sem o valor na mensagem. */
+internal fun versionOf(etag: String?): Long =
+    etag
+        ?.let { STRONG_VERSION_TAG.matchEntire(it.trim()) }
+        ?.groupValues
+        ?.get(1)
+        ?.toLongOrNull()
+        ?: throw unreadable("sem a versão no ETag")
+
+/** A tarefa da resposta das ações: sem `notes` e sem os itens reprovados (o contrato não os traz nela). */
+internal fun actionTaskOf(
+    it: HousekeepingTaskActionResponse,
+    version: Long,
+) = HousekeepingTask(
+    id = it.id.toString(),
+    date = dateOf(it.date),
+    roomId = it.roomId.orNull()?.toString(),
+    areaId = it.areaId.orNull()?.toString(),
+    cleaningTypeId = it.cleaningTypeId.toString(),
+    status = it.status,
+    source = it.source,
+    priority = it.priority,
+    credits = it.credits,
+    arrivalExpected = it.arrivalExpected,
+    assignedEmployeeId = it.assignedEmployeeId.orNull()?.toString(),
+    assignmentPosition = it.assignmentPosition.orNull(),
+    notes = null,
+    refusalReason = it.refusalReason.orNull(),
+    hasConflict = it.hasConflict,
+    createdAt = instantOf(it.createdAt),
+    startedAt = it.startedAt.orNull()?.let(::instantOf),
+    finishedAt = it.finishedAt.orNull()?.let(::instantOf),
+    version = version,
+    checklistExecutionId = it.checklistExecutionId.orNull()?.toString(),
+)
 
 private fun taskOf(
     it: HousekeepingTaskResponse,
@@ -207,6 +239,8 @@ private fun taskOf(
     startedAt = it.startedAt.orNull()?.let(::instantOf),
     finishedAt = it.finishedAt.orNull()?.let(::instantOf),
     version = version,
+    checklistExecutionId = it.checklistExecutionId.orNull()?.toString(),
+    rejectedItems = it.rejectedItems,
 )
 
 private fun dateOf(text: String): BusinessDate =
