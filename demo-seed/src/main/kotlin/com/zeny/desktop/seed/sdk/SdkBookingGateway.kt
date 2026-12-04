@@ -26,7 +26,11 @@ import com.zeny.desktop.seed.data.PassportGuestSpec
 import com.zeny.desktop.seed.data.ReservationSpec
 import de.quati.kotlin.util.Option
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kotlin.uuid.Uuid
+
+/** A hora prevista de chegada vai como `HH:mm`, como a da tela da reserva (M6 E14). */
+private val ARRIVAL_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * Empresas, hóspedes e reservas sobre o `sdk`. `createBooking` e `checkInReservation` exigem `Idempotency-Key`:
@@ -248,6 +252,9 @@ class SdkBookingGateway(
                             ratePlanId = Uuid.parse(ratePlanId),
                             roomTypeId = Uuid.parse(roomTypeId),
                             segment = ReservationRequest.Segment.LEISURE,
+                            expectedArrivalTime =
+                                spec.expectedArrivalTime?.let { Option.Some(it.format(ARRIVAL_TIME)) }
+                                    ?: Option.Undefined,
                         ),
                     ),
             )

@@ -2,6 +2,7 @@ package com.zeny.desktop.seed.data
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -91,6 +92,15 @@ class DemoCatalogTest {
         assertEquals(2, r.count { it.departure == d })
         assertEquals(setOf("A1", "A2", "A3", "A4", "H1", "H2", "H3", "H4", "H5", "S1", "S2"), r.map { it.slot }.toSet())
         assertEquals("DEMO-SEED-A1", r.first { it.slot == "A1" }.externalId)
+    }
+
+    @Test
+    fun oneArrivalHasTheExpectedArrivalTime() {
+        val timed = data.reservations.filter { it.expectedArrivalTime != null }
+        assertEquals(listOf("A2"), timed.map { it.slot })
+        assertEquals(LocalTime.of(15, 0), timed.single().expectedArrivalTime)
+        assertEquals(d, timed.single().arrival)
+        assertFalse(timed.single().checkIn)
     }
 
     @Test
