@@ -24,11 +24,12 @@ done
 sec() { awk -v n="$1" '$0 ~ "^## " n "\\. " {on = 1; next} /^## / {on = 0} on' "$rot"; }
 acoes() { grep -E 'fake-psp-acao ' <<<"$1" | sed -E 's/.*fake-psp-acao //' | sort | tr '\n' ',' || true; }
 
-# 1. A ação do mock em cada passo: Pix no 9, terminal no 10, devolução no 12; nenhuma nos demais.
+# 1. A ação do mock em cada passo: Pix no 9, terminal no 10, devolução no 12; nenhuma nos passos sem provedor nem
+# no TEF (15). Os passos da leva da rodada 7 com ação (14, 16, 17, 18 e 21) são conferidos em test_roteiro_m8_rodada7.sh.
 assert_eq "aprovar pix,listar," "$(acoes "$(sec 9)")" "passo 9 (Pix): só as ações listar e aprovar pix"
 assert_eq "aprovar terminal,recusar terminal," "$(acoes "$(sec 10)")" "passo 10 (Smart POS): só as ações aprovar e recusar terminal"
 assert_eq "aprovar devolucao,recusar devolucao," "$(acoes "$(sec 12)")" "passo 12 (devolução): só as ações aprovar e recusar devolucao"
-for n in 0 1 2 3 4 5 6 7 8 11 13 14 15 16; do
+for n in 0 1 2 3 4 5 6 7 8 11 13 15 19 20 22 23; do
   assert_eq "" "$(acoes "$(sec "$n")")" "passo $n não roda ação do mock (o TEF é do simulador; os demais não têm provedor)"
 done
 
@@ -42,7 +43,7 @@ while IFS= read -r l; do
     *) _assert_fail "ação do mock fora do projeto zeny-front e do profile zeny-front-acoes: $l" ;;
   esac
 done < <(grep -E '^docker .*fake-psp-acao' "$rot")
-assert_eq "6" "$n_acoes" "roteiro: seis linhas de ação do mock (listar, pix, terminal x2, devolucao x2)"
+assert_eq "20" "$n_acoes" "roteiro: 20 linhas de ação do mock (6 da leva da rodada 6 e 14 da rodada 7)"
 assert_eq "" "$(grep -nE '^(aprovar|recusar|listar)( |$)' "$rot")" "roteiro: nenhuma ação do mock sem o docker compose na frente"
 
 # 3. Rótulos em negrito (botões e seções) dos passos do app existem em app/src/main ou design/src/main.
@@ -54,7 +55,7 @@ while IFS= read -r t; do
     miss=$((miss + 1))
     _assert_fail "rótulo em negrito do roteiro não existe no app: $t"
   }
-done < <(awk '/^```/ {f = !f; next} f {next} /^## ([7-9]|1[0-6])\. / {on = 1; next} /^## / {on = 0} on' "$rot" |
+done < <(awk '/^```/ {f = !f; next} f {next} /^## ([7-9]|1[0-9]|2[0-2])\. / {on = 1; next} /^## / {on = 0} on' "$rot" |
   grep -oE '\*\*[^*]+\*\*' | tr -d '*' | grep -vE '^(Resultado esperado|Reprovação|Nunca|Quanto esperar|Perfil: .*|[0-9]+\.[0-9]+\. )' | sort -u)
 assert_eq "0" "$miss" "roteiro: todo rótulo em negrito dos passos do app existe no código"
 

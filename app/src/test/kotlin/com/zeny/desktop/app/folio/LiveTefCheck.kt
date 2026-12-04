@@ -43,6 +43,8 @@ private const val TERMINAL = "TEF-VERIF"
 private const val OPEN_PAGE_SIZE = 50
 private const val PROMPT_WAIT_MILLIS = 10_000L
 private const val POLL_MILLIS = 50L
+private const val RECORD_WAIT_MILLIS = 15_000L
+private const val RECORD_POLL_MILLIS = 250L
 private const val MIN_CENTS = 1_000
 private const val CENTS_RANGE = 8_000
 private const val CENTS_PER_UNIT = 100
@@ -98,7 +100,7 @@ class LiveTefCheck {
             val recorded = assertIs<TefSaleOutcome.Recorded>(outcome, "o desfecho da venda aprovada")
             println("$LIVE_TAG: venda aprovada: RECORDED, confirmada no terminal simulado")
 
-            val read = runBlocking { receipts.get(folioId, requested.id) }
+            val read = recordedRead(receipts, folioId, requested.id)
             assertEquals("RECORDED", read.status, "o pedido no servidor")
             val paymentId = assertNotNull(read.paymentId, "o pedido RECORDED devia trazer o pagamento")
             val payment =
@@ -170,7 +172,7 @@ class LiveTefCheck {
 
             assertEquals("RECORDED", first, "o primeiro reporte")
             assertEquals(first, second, "o reporte repetido devia dar o mesmo outcome")
-            val paymentId = assertNotNull(runBlocking { receipts.get(folioId, requested.id) }.paymentId)
+            val paymentId = assertNotNull(recordedRead(receipts, folioId, requested.id).paymentId)
             val after = runBlocking { payments.payments(folioId) }
             assertEquals(1, after.count { it.id.toString() == paymentId }, "um pagamento só dessa venda")
             assertEquals(before + 1, after.size, "só um pagamento novo na conta")
@@ -179,6 +181,28 @@ class LiveTefCheck {
             close(connection)
         }
     }
+
+    /**
+     * O pedido relido até sair de `AWAITING_PAYMENT`, com teto de [RECORD_WAIT_MILLIS]: o `card-result` devolve o
+     * desfecho do `payments`, e o pedido de recebimento só fica `RECORDED` depois, quando o ouvinte do evento de
+     * pagamento confirmado roda (fora da transação do reporte, `ReceiptRequestService.confirm` no servidor). Ler logo
+     * depois do reporte pode ver o pedido ainda aguardando.
+     */
+    private fun recordedRead(
+        receipts: ReceiptRequestSource,
+        folioId: String,
+        id: String,
+    ): ReceiptRequest =
+        runBlocking {
+            var waited = 0L
+            var read = receipts.get(folioId, id)
+            while (read.status == "AWAITING_PAYMENT" && waited < RECORD_WAIT_MILLIS) {
+                delay(RECORD_POLL_MILLIS)
+                waited += RECORD_POLL_MILLIS
+                read = receipts.get(folioId, id)
+            }
+            read
+        }
 
     private fun requestTef(
         receipts: ReceiptRequestSource,

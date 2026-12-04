@@ -160,13 +160,13 @@ assert_eq "" "$(grep -niE '(senha|password|pin)[^.|]{0,40}[:=][[:space:]]*[A-Za-
 assert_eq "" "$(grep -nE 'Select-String.*ZENY_.*(SECRET|KEY|TOKEN)' "$rot")" "roteiro: não mostra segredo do .env além da senha inicial do administrador"
 
 # =============================================================================================================
-# 5. Cada texto entre aspas dos passos do app existe em app/src/main (ou em design/src/main, onde moram os diálogos comuns)
+# 5. Cada texto entre aspas dos passos do app (do 6 ao anterior ao "No fim") existe em app/src/main (ou em design/src/main, onde moram os diálogos comuns)
 # =============================================================================================================
 quotes="$(awk '
   /^```/ {fence = !fence; next}
   fence {next}
-  /^## ([0-9]|1[0-9])\. / {n = $2; sub(/\.$/, "", n); on = (n + 0 >= 6 && n + 0 <= 16)}
-  /^## 17\./ {on = 0}
+  /^## [0-9]+\. / {n = $2; sub(/\.$/, "", n); on = (n + 0 >= 6)}
+  /^## [0-9]+\. No fim/ {on = 0}
   on {print}
 ' "$rot" | sed -E 's/`[^`]*`//g' | grep -oE '"[^"]+"' | sort -u)"
 # Os rótulos em negrito (**Remover**, **Pedir Pix**…) também são texto da tela, salvo os de estrutura do roteiro
@@ -174,8 +174,8 @@ quotes="$(awk '
 bolds="$(awk '
   /^```/ {fence = !fence; next}
   fence {next}
-  /^## ([0-9]|1[0-9])\. / {n = $2; sub(/\.$/, "", n); on = (n + 0 >= 6 && n + 0 <= 16)}
-  /^## 17\./ {on = 0}
+  /^## [0-9]+\. / {n = $2; sub(/\.$/, "", n); on = (n + 0 >= 6)}
+  /^## [0-9]+\. No fim/ {on = 0}
   on {print}
 ' "$rot" | sed -E 's/`[^`]*`//g' | grep -oE '\*\*[^*]+\*\*' | sed -E 's/^\*\*(.*)\*\*$/"\1"/' |
   grep -vE '[:.]"$|^"(segundo PowerShell|não)"$' | sort -u)"
