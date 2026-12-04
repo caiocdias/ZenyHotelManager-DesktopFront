@@ -5,6 +5,7 @@ package com.zeny.desktop.seed.sdk
 import com.zeny.desktop.core.RawSdkAccess
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.http.ApiResponse
+import com.zeny.desktop.sdk.model.ApplicabilityRuleDto
 import com.zeny.desktop.sdk.model.ChecklistItemDto
 import com.zeny.desktop.sdk.model.ChecklistSectionDto
 import com.zeny.desktop.sdk.model.CreateChecklistTemplateRequest
@@ -12,6 +13,7 @@ import com.zeny.desktop.sdk.model.ItemConditionDto
 import com.zeny.desktop.sdk.model.ListChecklistTemplatesParamContext
 import com.zeny.desktop.seed.checklist.ChecklistGateway
 import com.zeny.desktop.seed.checklist.ChecklistItemSpec
+import com.zeny.desktop.seed.checklist.ChecklistTemplateContext
 import com.zeny.desktop.seed.checklist.ChecklistTemplateSpec
 import com.zeny.desktop.seed.checklist.TemplateFound
 import com.zeny.desktop.seed.checklist.TemplateVersion
@@ -22,9 +24,11 @@ private const val PRECONDITION_REQUIRED = 428
 private const val PAGE_SIZE = 200
 
 /**
- * Os modelos de checklist sobre o `sdk`. O seed só cria modelos de contexto `OTHER` com a aplicabilidade explícita e
- * vazia (ADR 0014): um modelo `INSPECTION` sem aplicabilidade viraria o de toda inspeção de tarefa. Resposta sem
- * `ETag` sobe como `428 PRECONDITION_REQUIRED` antes da publicação.
+ * Os modelos de checklist sobre o `sdk`, com a aplicabilidade sempre explícita (ADR 0014). O "Vistoria da UH" é de
+ * contexto `OTHER`, com a aplicabilidade vazia. Os modelos de limpeza (`HOUSEKEEPING`) e de inspeção (`INSPECTION`)
+ * vão restritos aos tipos de limpeza dados (o de saída): sem a restrição, virariam o checklist de toda tarefa e de
+ * toda inspeção do ambiente. O modelo ativo é achado pelo nome no contexto dele. Resposta sem `ETag` sobe como `428
+ * PRECONDITION_REQUIRED` antes da publicação.
  */
 class SdkChecklistGateway(
     private val seed: SeedCore,
@@ -32,14 +36,17 @@ class SdkChecklistGateway(
     private val executor get() = seed.executor
     private val checklistsApi get() = seed.apis.checklists
 
-    override suspend fun activeTemplate(name: String): TemplateFound? {
+    override suspend fun activeTemplate(
+        name: String,
+        context: ChecklistTemplateContext,
+    ): TemplateFound? {
         var cursor: String? = null
         do {
             val page =
                 executor
                     .execute {
                         checklistsApi.listChecklistTemplates(
-                            ListChecklistTemplatesParamContext.OTHER,
+                            ListChecklistTemplatesParamContext.valueOf(context.name),
                             true,
                             cursor,
                             PAGE_SIZE,
@@ -54,11 +61,27 @@ class SdkChecklistGateway(
         return null
     }
 
-    override suspend fun createTemplate(spec: ChecklistTemplateSpec): TemplateVersion {
+    override suspend fun createTemplate(
+        spec: ChecklistTemplateSpec,
+        cleaningTypeIds: List<String>,
+    ): TemplateVersion {
+        val rules =
+            if (cleaningTypeIds.isEmpty()) {
+                emptyList()
+            } else {
+                listOf(
+                    ApplicabilityRuleDto(
+                        areaIds = emptyList(),
+                        assetIds = emptyList(),
+                        cleaningTypeIds = cleaningTypeIds.map(Uuid::parse),
+                        roomTypeIds = emptyList(),
+                    ),
+                )
+            }
         val request =
             CreateChecklistTemplateRequest(
-                applicability = Option.Some(emptyList()),
-                context = CreateChecklistTemplateRequest.Context.OTHER,
+                applicability = Option.Some(rules),
+                context = CreateChecklistTemplateRequest.Context.valueOf(spec.context.name),
                 name = spec.name,
                 sections = spec.sections.map { ChecklistSectionDto(it.items.map(::itemOf), it.title) },
             )

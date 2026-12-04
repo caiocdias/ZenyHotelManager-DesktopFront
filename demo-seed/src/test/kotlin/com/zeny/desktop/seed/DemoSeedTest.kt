@@ -118,6 +118,23 @@ class DemoSeedTest {
         }
 
     @Test
+    fun taskChecklistTemplatesFollowTheCheckoutTypeWhenBothPortsAreWired() =
+        runTest {
+            iam.users.getValue("admin").mustChange = false
+            iam.users.getValue("admin").password = "Nova-Admin-12345"
+            val templates = FakeChecklistGateway().also { checklists = it }
+            housekeeping = FakeHousekeepingGateway()
+            assertEquals(0, execute())
+            assertEquals(
+                listOf("Vistoria da UH", "Limpeza da UH (demo)", "Inspeção da UH (demo)"),
+                templates.created.map { it.name },
+            )
+            assertEquals(emptyList(), templates.restrictions["Vistoria da UH"])
+            assertEquals(1, templates.restrictions["Limpeza da UH (demo)"]?.size)
+            assertTrue("Modelo de checklist \"Inspeção da UH (demo)\": criado e publicado" in lines, lines.toString())
+        }
+
+    @Test
     fun housekeepingTasksAreSeededAfterTheReservationsWhenThePortIsWired() =
         runTest {
             iam.users.getValue("admin").mustChange = false

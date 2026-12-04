@@ -2,6 +2,7 @@ package com.zeny.desktop.seed.sdk
 
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.seed.checklist.ChecklistSeeder
+import com.zeny.desktop.seed.checklist.ChecklistTemplateContext
 import com.zeny.desktop.seed.checklist.TemplateFound
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -79,6 +80,30 @@ class SdkChecklistGatewayTest {
     private val version =
         """{"applicability":[],"context":"OTHER","id":"$VERSION","name":"Vistoria da UH","number":1,
         "publishedAt":"2026-11-26T10:00:00Z","sections":[],"templateId":"$TEMPLATE"}"""
+
+    @Test
+    fun taskTemplateGoesWithItsContextAndTheCheckoutType() =
+        runTest {
+            val type = "0190f000-0000-7000-8000-00000000d001"
+            gateway { json(template, HttpStatusCode.Created, etag = "\"0\"") }
+                .createTemplate(ChecklistSeeder.INSPECTION_TEMPLATE, listOf(type))
+            val body = Json.parseToJsonElement(bodies.single()).jsonObject
+            assertEquals("INSPECTION", body["context"]!!.jsonPrimitive.content)
+            val rule = body["applicability"]!!.jsonArray.single().jsonObject
+            assertEquals(listOf(type), rule["cleaningTypeIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(JsonArray(emptyList()), rule["roomTypeIds"])
+        }
+
+    @Test
+    fun activeTemplateSearchesInTheContextOfTheTemplate() =
+        runTest {
+            gateway {
+                json(
+                    """{"items":[]}""",
+                )
+            }.activeTemplate("Limpeza da UH (demo)", ChecklistTemplateContext.HOUSEKEEPING)
+            assertEquals("HOUSEKEEPING", requests.single().url.parameters["context"])
+        }
 
     @Test
     fun activeTemplateReadsAllPagesOfActiveOtherTemplates() =
