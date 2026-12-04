@@ -3,6 +3,7 @@ package com.zeny.desktop.app.rooms
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.HousekeepingInspection
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
@@ -105,4 +106,11 @@ interface RoomsSource : UserNamesSource {
     fun events(topics: Set<String>): Flow<RealtimeEvent>
 
     val realtimeStatus: StateFlow<RealtimeStatus>
+
+    /** A conexão faz a inspeção voluntária ([inspectRoom]); sem ela, "Inspecionar UH" não aparece. */
+    val offersRoomInspection: Boolean get() = false
+
+    /** A inspeção voluntária de uma UH limpa sem pendência (`housekeeping.inspections.perform`; só aprova). */
+    suspend fun inspectRoom(roomId: String): HousekeepingInspection =
+        throw UnsupportedOperationException("inspeção voluntária indisponível nesta conexão")
 }

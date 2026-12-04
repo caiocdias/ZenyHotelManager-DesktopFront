@@ -543,4 +543,30 @@ class RoomActionsStateTest {
             assertFalse(text.contains("37"), text)
             assertFalse(text.contains("room-1"), text)
         }
+
+    @Test
+    fun voluntaryInspectionOnACleanRoom() =
+        runTest {
+            val inspector = governess + "housekeeping.inspections.perform"
+            assertFalse(actions(FakeRoomsSource().withRoom()).inspectionOffered, "sem a permissão")
+            assertFalse(actions(FakeRoomsSource().withRoom(pending = true), inspector).inspectionOffered)
+            assertFalse(actions(FakeRoomsSource().withRoom(HousekeepingStatus.DIRTY), inspector).inspectionOffered)
+
+            val source = FakeRoomsSource().withRoom()
+            val state = actions(source, inspector)
+            assertTrue(state.inspectionOffered)
+            state.inspect()
+            runCurrent()
+            assertEquals(listOf(a), source.inspectCalls)
+            assertEquals(ROOM_INSPECTED, state.message)
+            assertEquals(HousekeepingStatus.INSPECTED, state.status?.housekeepingStatus, "relê o status depois")
+            assertFalse(state.inspectionOffered)
+
+            val refused = FakeRoomsSource().withRoom()
+            val refusedState = actions(refused, inspector)
+            refused.writeError = problem(409, "HOUSEKEEPING_INSPECTION_USE_TASK")
+            refusedState.inspect()
+            runCurrent()
+            assertEquals("Esta UH tem uma tarefa de limpeza. Faça a inspeção pela tarefa.", refusedState.message)
+        }
 }

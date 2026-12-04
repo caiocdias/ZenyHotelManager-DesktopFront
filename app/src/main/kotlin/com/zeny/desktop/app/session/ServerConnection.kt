@@ -630,6 +630,11 @@ class CoreConnection(
             override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
 
             override val realtimeStatus: StateFlow<RealtimeStatus> get() = core.realtime.status
+
+            override val offersRoomInspection: Boolean get() = true
+
+            override suspend fun inspectRoom(roomId: String): HousekeepingInspection =
+                core.housekeepingExecution.inspectRoom(roomId)
         }
 
     /**

@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 private const val MANAGE = "rooms.status.manage"
 private const val OBSERVE = "rooms.status.observe"
 private const val FLAG = "rooms.status.flag"
+private const val INSPECT = "housekeeping.inspections.perform"
 private const val GUEST_COUNT_FIELD = "guestCount"
 private const val PRECONDITION_REQUIRED = 428
 private val GUEST_COUNT_RANGE = 1..40
@@ -37,6 +38,7 @@ internal const val STALE_ROOM =
 internal const val UNCONFIRMED_CHANGE = "Não foi possível confirmar a alteração."
 internal const val GUEST_COUNT_REFUSED = "Informe um número de 1 a 40."
 internal const val OBSERVATION_RECORDED = "Ocupação registrada."
+internal const val ROOM_INSPECTED = "Inspeção registrada."
 
 /**
  * As ações do painel de uma UH: a mudança de governança, a ocupação encontrada e a sinalização, oferecidas conforme
@@ -60,6 +62,9 @@ class RoomActionsState(
     val canManage = MANAGE in permissions
     val canObserve = OBSERVE in permissions
     val canFlag = FLAG in permissions
+
+    /** "Inspecionar UH" (a inspeção voluntária) com `housekeeping.inspections.perform` e a conexão que a faz. */
+    val canInspect = INSPECT in permissions && source.offersRoomInspection
 
     /** A última leitura ou resposta com `ETag`: a que a mudança de governança usa no `If-Match`. */
     var version by mutableStateOf<RoomStatusVersion?>(null)
@@ -94,7 +99,7 @@ class RoomActionsState(
     /** A [message] é a da falha de uma leitura: só ela sai quando uma leitura dá certo, nunca o aviso de escrita. */
     private var messageFromRead = false
     private var closed = false
-    private val offersActions = canManage || canObserve || canFlag
+    private val offersActions = canManage || canObserve || canFlag || canInspect
 
     private val jobs = SupervisorJob(scope.coroutineContext[Job])
     private val ownScope = CoroutineScope(scope.coroutineContext + jobs)
@@ -114,6 +119,18 @@ class RoomActionsState(
     /** A sinalização só numa UH ocupada e com `rooms.status.flag`. */
     val flags: List<RoomServiceFlag>
         get() = if (canFlag && status?.occupancy == Occupancy.OCCUPIED) RoomServiceFlag.entries else emptyList()
+
+    /**
+     * "Inspecionar UH" numa UH Limpa sem inspeção pendente (com pendência, a inspeção é pela tarefa). Registra a
+     * inspeção no servidor; a transição manual "Inspecionada" só muda o status.
+     */
+    val inspectionOffered: Boolean
+        get() {
+            val shown = status
+            return canInspect &&
+                shown?.housekeepingStatus == HousekeepingStatus.CLEAN &&
+                !shown.inspectionPending
+        }
 
     /** Fora da leitura e da escrita, e com a versão guardada tão nova quanto a do mapa. */
     val enabled: Boolean
@@ -166,6 +183,16 @@ class RoomActionsState(
     fun setFlag(flag: RoomServiceFlag) {
         if (!enabled) return
         write { version = source.setServiceFlag(roomId, flag) }
+    }
+
+    /** A inspeção voluntária: a resposta não traz o status da UH, então relê a versão depois dela. */
+    fun inspect() {
+        if (!enabled || !inspectionOffered) return
+        write {
+            source.inspectRoom(roomId)
+            showWriteMessage(ROOM_INSPECTED)
+            read()
+        }
     }
 
     /**
