@@ -1732,9 +1732,9 @@ No menu, clique em **Checklists**.
 
 Clique em **Nova execução**, escolha o modelo `Vistoria da UH` e a UH 203 e clique em **Iniciar**.
 
-**Resultado esperado:** abre o formulário com os itens do modelo (`Cama arrumada`, `Itens do frigobar`, `Descreva o dano` e `Foto do quarto`) e os botões "Salvar", "Concluir" e "Voltar".
+**Resultado esperado:** abre o formulário com os itens do modelo (`Cama arrumada`, `Itens do frigobar` e `Foto do quarto`) e os botões "Salvar", "Concluir" e "Voltar". `Cama arrumada` e `Foto do quarto` são obrigatórios.
 
-Marque "Não OK" em `Cama arrumada`, preencha os outros itens obrigatórios (em `Descreva o dano`, digite `Lençol rasgado`) e clique em **Concluir**.
+Marque "Não OK" em `Cama arrumada`: aparece o item `Descreva o dano` (opcional); digite nele `Lençol rasgado`. Em `Foto do quarto`, clique em **Escolher foto**, escolha na pasta Documentos da demo (`C:\zeny-demo\documentos-da-demo`) o `anexo-foto-documento.png` salvo no passo 43 e clique em **Abrir**. Espere a foto aparecer no item e clique em **Concluir**.
 
 **Resultado esperado:** "Checklist concluído.", e a execução aparece em "Concluídas".
 
@@ -1742,7 +1742,7 @@ Marque "Não OK" em `Cama arrumada`, preencha os outros itens obrigatórios (em 
 
 **Resultado esperado:** a "Conformidade por modelo" traz as execuções concluídas hoje, com a "Taxa de reprovação"; os "Itens mais reprovados" trazem `Cama arrumada` (de `Vistoria da UH`) e `Frigobar conferido` (da inspeção reprovada do passo 55); o "Histórico por UH", com a UH 203, mostra a execução deste passo.
 
-**Reprovação:** a execução não começa ou não conclui; os relatórios ficam vazios com execuções concluídas no período; uma mensagem com código técnico.
+**Reprovação:** a execução não começa ou não conclui com a foto enviada; os relatórios ficam vazios com execuções concluídas no período; uma mensagem com código técnico.
 
 ## 57. Achados
 
@@ -1814,7 +1814,7 @@ Clique de novo em **Alterar**, em **Retirar** ao lado da hora e em **Salvar alte
 
 No topo, clique em **Sair**. Em **Login**, digite `gerente`; em **Senha**, a senha do Gerente (item 2 da folha). Clique em **Entrar**.
 
-Do passo 61 ao 63, quem trabalha é o Gerente (no hotel, a OS é do técnico da Manutenção, que tem as mesmas ações). No menu, clique em **Manutenção** e na OS do passo 59.
+Do passo 61 ao 63, quem trabalha é o Gerente (no hotel, o técnico da Manutenção faz o mesmo, com a aprovação do Gerente no bloqueio da UH). No menu, clique em **Manutenção** e na OS do passo 59.
 
 **Resultado esperado:** o detalhe da OS, "Aberta", com "Iniciar", "Editar", "Bloquear UH", "Registrar observação" e "Cancelar OS".
 
@@ -1919,7 +1919,7 @@ Rodar o seed de novo é seguro também depois dos passos 11 a 62. Rode o passo 5
 - `reservas: 0 criados, 12 já existiam`: a reserva do walk-in não é do seed e continua hospedada; a do par de duplicados, agora do perfil que ficou na mesclagem do passo 44, continua contada.
 - `alocações: 0 criados, 2 já existiam`, e a linha `check-ins` não aparece: a reserva do check-in desfeito no passo 16 continua confirmada, com a UH do passo 12 alocada, porque no seed ela não tem UH; os hospedados do seed continuam hospedados, inclusive o da troca de UH, na UH nova, e o do check-out do passo 36 continua com a saída registrada. Se você tivesse desfeito o check-in de um hospedado do seed, o seed o refaria, e a linha `check-ins: 1 criados, 0 já existiam` apareceria: por isso o passo 16 desfaz só o check-in do passo 12.
 - `recados: 0 criados, 3 já existiam`: o seed reconhece os recados de exemplo pela reserva ou UH e pelo setor, e os recados criados por você continuam como estão.
-- `status de UH: 2 criados, 18 já existiam`: a UH 103, que ficou vaga e suja com a troca de UH, e a UH 105, vaga e suja depois do check-out do passo 36, voltam a inspecionadas. Se a UH 106 ficou limpa no fim do passo 10, ela volta a suja, e a linha mostra `status de UH: 3 criados, 17 já existiam`.
+- `status de UH: 4 criados, 16 já existiam`: a UH 103, que ficou vaga e suja com a troca de UH, e a UH 105, vaga e suja depois do check-out do passo 36, voltam a inspecionadas; a UH 204, suja depois da OS do passo 61, também volta a inspecionada; e a UH 106, inspecionada no passo 55, volta a suja, o estado dela no seed. Se você parou antes do passo 55, a contagem é menor.
 - As demais linhas dizem `0 criados, N já existiam`, e `usuários: 0 criados, 3 já existiam`: o seed redefine as senhas dos três usuários e o PIN do Gerente para os valores dados.
 - As reservas do M3 não aparecem na saída, e o seed não toca nas que já existem: a reserva do seed reativada no passo 25 continua "Confirmada", a pré-reserva confirmada no passo 26 continua confirmada, o hospedado estendido no passo 23 fica com a saída nova, e as reservas criadas, alterada e cancelada nos passos 21 a 24 (e as do passo 38) ficam como você as deixou.
 - `consumos: 0 criados, 14 já existiam`: o seed reconhece os consumos de exemplo pela descrição `Seed M4: …` em cada conta e não os lança de novo; o que você lançou, corrigiu, recebeu e reembolsou nos passos 28 a 38 fica como está. A reserva do check-out do passo 36 não volta a ser hospedada, e a conta dela, reaberta no passo 37, continua aberta.

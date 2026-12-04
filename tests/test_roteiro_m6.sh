@@ -177,6 +177,13 @@ assert_contains "$(step 60)" "com \`$hh\`, que o seed gravou" "60: o detalhe mos
 assert_contains "$(grep -E '^ +r\("A2",' "$catalog_kt")" '2, "STD"' "código: a A2 é do Hóspede Demonstração Dois (G2)"
 assert_contains "$(step 60)" '`Hóspede Demonstração Dois`' "60: a reserva é a do Hóspede Demonstração Dois"
 assert_contains "$(step 55)" "Faça o passo inteiro sem sair do app" "55: a inspeção se conclui na mesma sessão (PF-08)"
+# Item de foto obrigatório num modelo usado pelo roteiro: o passo manda escolher a foto salva no passo 43.
+vist="$(awk '/name = "Vistoria da UH"/ {on = 1} on' "$checklist_kt")"
+photo_req="$(grep -A4 'ChecklistItemKind.PHOTO' <<<"$vist" | grep -m1 -oE 'required = (true|false)')"
+assert_eq "required = true" "$photo_req" "código: a foto da Vistoria da UH é obrigatória"
+assert_contains "$(step 56)" "clique em **Escolher foto**" "56: a foto obrigatória é escolhida"
+assert_contains "$(step 56)" "\`anexo-foto-documento.png\` salvo no passo 43" "56: a foto vem do arquivo salvo no passo 43"
+assert_contains "$(step 43)" "\`anexo-foto-documento.png\`" "43: o passo 43 salva a foto que o 56 usa"
 
 # =============================================================================================================
 # 5. O fechamento do dia é o último passo da demo, e o No fim manda recriar depois dele
@@ -187,6 +194,8 @@ assert_eq "" "$(for ((n = 0; n < ${n_close:-0}; n++)); do step "$n"; done | grep
 fim="$(step "$last_step")"
 assert_contains "$fim" "Depois do fechamento do passo ${n_close:-?}, não rode o seed de novo nesta demo" "No fim: depois do fechamento, recriar em vez do seed"
 assert_contains "$fim" "os relatórios \`.csv\` e \`.xlsx\` do passo 62" "No fim: os arquivos salvos do passo 62"
+assert_contains "$fim" "\`status de UH: 4 criados, 16 já existiam\`" "No fim: o seed repetido conta também a 106 (passo 55) e a 204 (passo 61)"
+assert_not_contains "$fim" "status de UH: 2 criados, 18 já existiam" "No fim: sem a contagem antiga do M5"
 assert_contains "$fim" "os passos 11 a $((${n_sair:-1} - 1)) rodam uma vez por servidor" "No fim: os passos que rodam uma vez"
 
 # =============================================================================================================
