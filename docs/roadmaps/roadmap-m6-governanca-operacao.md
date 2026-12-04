@@ -335,7 +335,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 
 | ID | Etapa | Estado | Dependências | Entrega principal |
 |---|---|---|---|---|
-| E07 | Gate do marco M6 | #pendente | E02, E04, E05, E06, E08, E10, E11, E12, E13, E14 | Seed ampliado, roteiro do M6 e definição de pronto verificada |
+| E07 | Gate do marco M6 | #em-andamento | E02, E04, E05, E06, E08, E10, E11, E12, E13, E14 | Seed ampliado, roteiro do M6 e definição de pronto verificada |
 
 ---
 
@@ -1409,7 +1409,7 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 ---
 
-## E07 — Gate do marco M6 — #pendente
+## E07 — Gate do marco M6 — #em-andamento
 
 **Objetivo:** o M6 entregue como build testável. O seed passa a ter modelos de checklist com execuções, uma escala com camareiras e tarefas de governança na data operacional, com um item achado e um dano. Desde a rodada 5 do M0, ele tem também um usuário Manutenção (H6) e uma reserva com hora prevista. O roteiro do M6 fica escrito, e a definição de pronto é verificada num clone limpo e no Windows.
 
@@ -1462,7 +1462,14 @@ Cada relatório, e as pendências do fechamento (E08), podem ser salvos em CSV o
 
 **Evidências e handoff:**
 
-- Plano: —
+- Plano (sessão `/dev:etapa` de 2026-12-03, branch `roadmap/m6-governanca-operacao`):
+  1. **Seed (TDD):** `ReservationSpec` ganha `expectedArrivalTime` (opcional); a chegada `A2` do `DemoCatalog` vai com 15:00, e o `SdkBookingGateway` a envia como `HH:mm`. Testes: catálogo (`DemoCatalogTest`) e o pedido montado pelo gateway. O usuário Manutenção fica fora (H6, decisão da E12: exigiria um segredo novo). Os modelos de checklist, a escala, as tarefas e os achados e danos já vêm das E06, E09, E10 e E11.
+  2. **`docs/demo/roteiro-m6.md`:** cópia do `roteiro-m5.md` (passos 0 a 47 iguais, salvo o "(este)", a folha, a saída do seed no 5.8 e as remissões ao "No fim") mais os passos do M6, na manhã da governanta: mapa e governança (E01), OOO (E02), escala (E06), tarefas e plano publicado (E09), execução e inspeção reprovada e refeita (E10, na mesma sessão), checklist avulso e relatórios (E03/E04), achado e dano cobrado (E11), notificações (E05), OS com OOO (E12, como Gerente pela H6), hora prevista (E14), painel do dia e relatório em CSV/XLSX (E13) e, por último, pendências e fechamento do dia (E08) com o PDF do dia arquivado (E13). Os textos citados vêm do código (`app/src/main`).
+  3. **Travas:** `tests/test_roteiro_m6.sh` (travas genéricas de `tests/lib/roteiro_checks.sh`, passos 0 a 47 iguais ao M5, estrutura e reprovação dos passos do M6, fechamento por último, saída do seed lida do código, aspas e negritos do M6 existindo no código).
+  4. **Pacote:** `tools/server-env/package.sh` copia o `roteiro-m6.md`; `LEIA-ME.md`, `README.md` e os testes do pacote acompanham.
+  5. **Verificação:** gate (`./gradlew build` + `bash tests/run.sh`), clone limpo (build, teste e lint), `zeny-front` recriado (`down.sh -v`, `up.sh`), seed cronometrado (< 2 min), `smokeTest`, pacote de demonstração regenerado com `save-images.sh`.
+  6. **Fechamento (regra 7):** sem o Windows, a etapa fica `#em-andamento`, "Aguardando o Windows", e entra como entrada 17 da lista acumulada do README (a execução única do roteiro-m6 e do roteiro-m8).
+  - Riscos: o roteiro longo com textos não executados na tela (mitigado pela trava das aspas e negritos); outro Gradle na máquina (memória curta); recriar o `zeny-front` apaga o que outras sessões deixaram nele (é o ambiente da demo; a E16 do M8 já o recriou hoje).
 - Commits: —
 - Revisão final: —
 - Critérios verificados: —
