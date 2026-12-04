@@ -684,7 +684,7 @@ No menu, clique em **Gestão** e, entre as seções, em **Pagamentos**. Clique n
 
 **21.1. Reenviar.** Numa das duas linhas "Falhou", clique em **Reenviar**.
 
-**Resultado esperado:** a linha passa a "Pendente" (ou já "Enviado", se a lista for relida depois do envio), sem os botões. O pedido sai de novo e agora é aceito: a caução volta a esperar o terminal.
+**Resultado esperado:** a linha passa a "Pendente" (ou já "Enviado", se a lista for relida depois do envio), sem os botões. O pedido sai de novo e agora é aceito: a caução volta a esperar o terminal. A aba não mostra o valor: para saber qual das duas cauções foi reenviada, no menu, clique em **Recepção**, na aba **Hospedados**, e abra a conta do `Hóspede Demonstração Sete` (UH 205). Em "Cauções integradas", uma das cauções de R$ 10,00 e R$ 11,00 passou a "Conclua no terminal." (talvez antes "Enviando ao terminal; o servidor repete o envio."); a outra continua com "O envio ao terminal falhou; peça outra caução.". Anote o valor da que passou a "Conclua no terminal.": é a reenviada. Feche a conta e volte a **Gestão**, **Pagamentos**, aba **Pré-autorizações**.
 
 **21.2. Encerrar.** Na outra linha "Falhou", clique em **Encerrar**.
 
@@ -696,7 +696,7 @@ No menu, clique em **Gestão** e, entre as seções, em **Pagamentos**. Clique n
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao listar
 ```
 
-**Resultado esperado:** em `Pré-autorizações pendentes`, a caução reenviada, com o valor dela (R$ 10,00 ou R$ 11,00) e o id. Recuse-a, para não deixar valor retido. Se a lista tiver mais de uma pré-autorização pendente, acrescente ao fim do comando abaixo, depois de um espaço, o id da que tem o valor da reenviada (a encerrada no 21.2 nunca vai ao provedor e não deve ser recusada):
+**Resultado esperado:** em `Pré-autorizações pendentes`, as pré-autorizações de R$ 10,00 e de R$ 11,00, cada uma com o id (a que recebeu a falha também fica na lista). Recuse a reenviada, para não deixar valor retido: acrescente ao fim do comando abaixo, depois de um espaço, o id da linha com o valor anotado no 21.1. Não recuse a outra: a encerrada no 21.2 nunca vai ao provedor.
 
 ```powershell
 docker compose -p zeny-front -f server/docker/compose.yaml -f compose.override.yaml --env-file .env --profile zeny-front-acoes run --rm fake-psp-acao recusar preautorizacao
