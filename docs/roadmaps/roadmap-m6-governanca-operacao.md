@@ -320,7 +320,7 @@ O marco tem 14 etapas, acima da referência de 12, e o índice as agrupa em bloc
 |---|---|---|---|---|
 | E08 | Fechamento do dia | #concluida | — | Pendências antes de fechar (com o Pix a alocar), execuções do fechamento com as 11 etapas e as pendências, disparo manual com aprovação, retomada e andamento ao vivo |
 | E09 | Tarefas do dia e distribuição | #concluida | — | Lista das tarefas por data, tarefa avulsa, plano do dia sugerido, ajustado e publicado, tópico `housekeeping` |
-| E10 | Execução e inspeção das tarefas | #em-andamento | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
+| E10 | Execução e inspeção das tarefas | #concluida | E09, E03 | Iniciar, pausar, retomar, recusar, tentar de novo e concluir com checklist; inspeção da tarefa e voluntária |
 | E11 | Achados e perdidos e danos | #concluida | E09 | Registro, guarda, devolução, descarte e doação dos achados; revisão, cobrança na conta e dispensa dos danos |
 
 **Bloco C — Manutenção, relatórios e hora prevista (rodada 5 do M0)**
@@ -961,7 +961,7 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 ---
 
-## E10 — Execução e inspeção das tarefas — #em-andamento
+## E10 — Execução e inspeção das tarefas — #concluida
 
 **Objetivo:** no detalhe da tarefa, a Governanta ou o Gerente registra a execução: inicia, pausa, retoma, recusa (não perturbe ou recusa do hóspede), tenta de novo e conclui, respondendo o checklist da tarefa, com foto quando o item pede. Depois, inspeciona a UH: inicia e conclui a inspeção, aprovando ou reprovando com os itens reprovados. Também há a inspeção voluntária de uma UH limpa. O mapa de UHs e a lista mostram o efeito ao vivo.
 
@@ -1022,7 +1022,14 @@ O topo do app passa a mostrar a data operacional nova quando o fechamento avanç
 
 **Evidências e handoff:**
 
-- **Estado (2026-12-03): `#em-andamento`** (sessão única do `/dev:etapa`, branch `roadmap/m6-governanca-operacao` recriada da `main` `786384e1`), desbloqueada pela resposta do usuário ao N7 (ver "Bloqueios"). Estado anterior (2026-11-27): `#bloqueada`, antes da execução.
+- **Estado (2026-12-03): `#concluida`** (sessão única do `/dev:etapa`, branch `roadmap/m6-governanca-operacao` recriada da `main` `786384e1`), desbloqueada pela resposta do usuário ao N7 (ver "Bloqueios"). Estado anterior (2026-11-27): `#bloqueada`, antes da execução.
+- **Handoff (2026-12-03):**
+  - **Commits:** `6063d207` (plano), `b1ee503f` (core: `HousekeepingExecutionFacade`; N7 aplicado, a conclusão da inspeção junta os itens reprovados à tarefa), `3188d1d2` (execução e inspeção no detalhe), `0649430b` ("Inspecionar UH" no mapa), `9ffdc43a` (painel e retomada do checklist), `1c28008a` (releituras coalescidas), `c611bc31` (modelos do seed), `a88987e7` (docs dos módulos), `7e9e3bb4` (detekt), `d9db5c33` (correção da revisão) e o commit deste handoff.
+  - **Revisão** (`dev:revisor`): aprovado com notas, 1 Importante (a inspeção aberta se perdia ao fechar o detalhe com o início em voo) e 1 Menor (resposta velha regredia a tarefa das ações), corrigidos com teste (`closingWithTheInspectionStartInFlightKeepsItInTheSession`, `olderWrittenTaskDoesNotRegressTheActions`). Gate: `./gradlew build` verde no HEAD; `bash tests/run.sh` verde (106 arquivos, em duas partes por causa do teto de 10 min) antes da correção, que só tocou código e testes do `app`. `checa_testes.py`: limpo.
+  - **Critérios (pelo cliente, com a porta falsa que simula as transições do servidor):** 1 `startPauseResumeComplete`, `completionWithoutInspectionEndsDone`; 2 `missingRequiredItemsLandOnTheItems`; 3 `inspectionWithChecklistRejectsWithTheItems`, `inspectionApprovedCompletesTheTask`; 4 `refuseAndRetry`; 5 `staleVersionRereadsTheTask`, `preconditionRequiredAlsoRereads`, `transitionRefusedShowsTheCatalogAndRereads`. O efeito no mapa de outra sessão (UH Limpa/Suja/Inspecionada, sinal de não perturbe) é do servidor e chega pelo tópico `rooms` da E01; **a inspeção manual com duas sessões no `zeny-front` não foi feita** (sessão sem usuário) e vai à lista de validações do gate E07.
+  - **Dívida:** sem `LiveHousekeepingExecutionCheck` (verificação ao vivo); o plano do dia nasce "visível" e relê por evento até a aba ser aberta e fechada uma vez (Menor da revisão); a data operacional do detalhe é lida uma vez, sem nova tentativa (Menor); "Reprovar" sem checklist conclui sem confirmação (Menor); `HousekeepingTasksState.kt` tem ~660 linhas (dividir no próximo crescimento).
+  - **Decisões para o usuário** (tomadas pela opção recomendada, revisáveis): sem souls nem rodada 3 do `revisor-arquitetura` (o `/dev:etapa` substitui o protocolo antigo; o N7 foi aplicado como a opção 1 pedia); a porta da execução é uma interface própria (`HousekeepingExecutionSource`) em vez de crescer a `HousekeepingTasksSource`; o registro das inspeções abertas é por sessão no processo (`OpenInspections.forSession`), não persiste ao reiniciar o app (até o PF-08); sem a porta das tarefas, o seed não cria os modelos de limpeza e de inspeção.
+  - **Notas para a próxima etapa (gate E07):** o roteiro do M6 deve citar as linhas `Modelo de checklist "Limpeza da UH (demo)": …` e `Modelo de checklist "Inspeção da UH (demo)": …` do seed e dizer para concluir a inspeção na mesma sessão que a abriu.
 - **Plano curto (2026-12-03):** segue o plano detalhado abaixo, com a correção do N7 aplicada (a Task 3 depende das Tasks 1 e 2; os itens reprovados entram na tarefa devolvida por `HousekeepingExecutionFacade.completeInspection`, no `core`). Sem souls nem testador: a mesma sessão implementa, com TDD, e um revisor independente lê o diff no fim.
   1. **Task 1 (execução):** `core` — `HousekeepingExecutionFacade` (6 ações com `If-Match`/`ETag`, `TaskCompletion`, `RefusalReason`, `ChecklistItemsMissing`), `HousekeepingTask.checklistExecutionId`, `ZenyCore.housekeepingExecution`; `app` — porta (`HousekeepingTasksSource`), `open` lendo por id, `applyWritten`, `HousekeepingExecutionState` e `HousekeepingExecutionPanel` no detalhe. Testes: `HousekeepingExecutionFacadeTest`, `HousekeepingExecutionStateTest`, `HousekeepingTasksStateTest` (critérios 1, 2, 4 e 5).
   2. **Task 2 (inspeção):** `core` — `startInspection`, `completeInspection` (tarefa devolvida com `rejectedItems` da inspeção), `inspectRoom`; `app` — `OpenInspections` da sessão, inspeção no estado e no painel, "Inspecionar UH" no `RoomActionsState`. Testes do critério 3, da inspeção aberta e da voluntária.
