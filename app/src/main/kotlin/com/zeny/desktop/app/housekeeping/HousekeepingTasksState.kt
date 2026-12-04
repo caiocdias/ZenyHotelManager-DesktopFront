@@ -3,6 +3,7 @@ package com.zeny.desktop.app.housekeeping
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zeny.desktop.app.checklists.PhotoPort
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.http.CursorPager
@@ -27,6 +28,7 @@ private const val TOPIC = "housekeeping"
 private const val TASK_EVENT = "housekeeping.task"
 private const val PLAN_EVENT = "housekeeping.assignment-plan"
 private const val PAGE_LIMIT = 50
+private const val REJECTED = "REJECTED"
 
 /**
  * Uma tarefa na lista, com a [version] conhecida (nula na linha vinda da lista: desconhecida) e os textos da linha:
@@ -81,12 +83,15 @@ data class TaskDetailView(
  * fuso do hotel (sem ele, "—"). [add] põe na lista, na hora, uma tarefa que a sessão
  * acabou de criar. As mutações correm no escopo da UI; [close] cancela a assinatura e o que voa.
  */
-@Suppress("TooManyFunctions") // as ações da tela e um passo por regra das releituras
+@Suppress("TooManyFunctions", "LongParameterList") // as ações da tela, as releituras e as portas das ações
 class HousekeepingTasksState(
     private val source: HousekeepingTasksSource,
     scope: CoroutineScope,
-    permissions: Set<String>,
+    private val permissions: Set<String>,
     private val onNewerBusinessDate: () -> Unit = {},
+    private val executionSource: HousekeepingExecutionSource? = null,
+    private val photos: PhotoPort? = null,
+    private val openInspections: OpenInspections = OpenInspections(),
 ) {
     private val reads = TASKS_READ in permissions
     private val readsTypes = CONFIG_READ in permissions
@@ -143,6 +148,19 @@ class HousekeepingTasksState(
     var detail by mutableStateOf<TaskDetailView?>(null)
         private set
 
+    /** As ações da tarefa aberta; nulas até a leitura por id chegar (ou sem a porta da execução). */
+    var execution by mutableStateOf<HousekeepingExecutionState?>(null)
+        private set
+
+    /** A leitura por id da tarefa aberta falhou: o aviso e "Tentar de novo" ([retryOpen]); as ações ficam fora. */
+    var detailError by mutableStateOf<String?>(null)
+        private set
+
+    private var openJob: Job? = null
+
+    /** Um evento pediu recarga com outra em voo: recarrega uma vez quando ela acabar. */
+    private var pendingReload = false
+
     /** A leitura da data chegou sem nenhuma tarefa. */
     val empty: Boolean
         get() = tasks?.isEmpty() == true && !loading && error == null
@@ -179,17 +197,47 @@ class HousekeepingTasksState(
         }
     }
 
-    /** Abre a tarefa [taskId] da lista no detalhe. */
+    /**
+     * Abre a tarefa [taskId] da lista no detalhe. Com a porta da execução, relê a tarefa por id (a versão e as
+     * observações) e só então liga as ações; a leitura de um detalhe já fechado ou trocado é descartada.
+     */
     fun open(taskId: String) {
         if (closed) return
         val task = shown.firstOrNull { it.id == taskId } ?: return
+        closeDetail()
         openId = taskId
         detail = detailOf(task)
+        readOpen(taskId)
+    }
+
+    /** "Tentar de novo" da leitura por id do detalhe. */
+    fun retryOpen() {
+        val open = openId ?: return
+        if (execution == null) readOpen(open)
     }
 
     fun closeDetail() {
+        openJob?.cancel()
+        execution?.close()
+        execution = null
+        detailError = null
         openId = null
         detail = null
+    }
+
+    /**
+     * A tarefa escrita pelas ações (ou relida por elas) substitui a linha e o detalhe só com versão maior ou igual à
+     * conhecida (a linha sem versão aceita), mantendo as observações e os itens reprovados da última leitura quando
+     * a escrita não os traz; a versão dela fica conhecida, e o evento da própria ação, com a mesma versão, não relê.
+     */
+    fun applyWritten(task: HousekeepingTask) {
+        val index = shown.indexOfFirst { it.id == task.id }
+        val known = shown.getOrNull(index)
+        if (closed || known == null || !isSameOrNewer(task, known)) return
+        val merged = mergedOf(task, known)
+        shown = shown.toMutableList().also { it[index] = merged }
+        publish()
+        if (merged.id == openId) execution?.update(merged)
     }
 
     /** A próxima página da data; uma por vez. */
@@ -245,6 +293,7 @@ class HousekeepingTasksState(
 
     fun close() {
         closed = true
+        execution?.close()
         jobs.cancel()
     }
 
@@ -306,7 +355,7 @@ class HousekeepingTasksState(
                     if (mine != generation) return@launch
                     housekeeperNames = names.orEmpty()
                     pager = next
-                    shown = items
+                    shown = withKnownVersions(items)
                     hasMore = next.hasMore
                     publish()
                 } catch (
@@ -315,9 +364,39 @@ class HousekeepingTasksState(
                     currentCoroutineContext().ensureActive()
                     if (mine == generation) error = apiErrorOf(e)
                 } finally {
-                    if (mine == generation) loading = false
+                    finish(mine)
                 }
             }
+    }
+
+    /** O fim da geração [mine]: tira o "carregando" e faz a recarga que um evento pediu durante ela. */
+    private fun finish(mine: Int) {
+        if (mine != generation) return
+        loading = false
+        if (pendingReload) {
+            pendingReload = false
+            refresh()
+        }
+    }
+
+    /**
+     * A recarga pedida por um evento (`housekeeping.assignment-plan`, `reset`, o primeiro `ready`, a tarefa da data
+     * fora da lista): com uma recarga em voo, uma só a mais quando ela acabar, sem recomeçar a cada evento.
+     */
+    private fun reloadOnEvent() {
+        if (listJob?.isActive == true) pendingReload = true else refresh()
+    }
+
+    /**
+     * As linhas relidas (sem versão) ficam com a versão e as observações conhecidas da mesma tarefa: a recarga não
+     * desfaz a versão que uma ação ou uma leitura por id guardou (uma versão velha só leva a um `412`, que relê).
+     */
+    private fun withKnownVersions(items: List<HousekeepingTask>): List<HousekeepingTask> {
+        val known = shown.filter { it.version != null }.associateBy { it.id }
+        return items.map { item ->
+            val previous = known[item.id]
+            if (item.version == null && previous != null) item.copy(version = previous.version) else item
+        }
     }
 
     /** As páginas que a releitura lê, no máximo, para cobrir [wanted] tarefas: as que cabem nelas e mais uma. */
@@ -377,8 +456,8 @@ class HousekeepingTasksState(
     ) {
         if (closed) return
         when (event) {
-            RealtimeEvent.Ready -> if (firstReady) refresh()
-            RealtimeEvent.Reset -> refresh()
+            RealtimeEvent.Ready -> if (firstReady) reloadOnEvent()
+            RealtimeEvent.Reset -> reloadOnEvent()
             is RealtimeEvent.Message -> if (event.topic == TOPIC) onMessage(event)
         }
     }
@@ -386,7 +465,7 @@ class HousekeepingTasksState(
     private fun onMessage(event: RealtimeEvent.Message) {
         when (event.type) {
             TASK_EVENT -> reread(event.id)
-            PLAN_EVENT -> refresh()
+            PLAN_EVENT -> reloadOnEvent()
         }
     }
 
@@ -410,15 +489,53 @@ class HousekeepingTasksState(
             val index = shown.indexOfFirst { it.id == task.id }
             when {
                 index < 0 -> {
-                    refresh()
+                    reloadOnEvent()
                 }
 
                 isNewer(task, shown[index]) -> {
                     shown = shown.toMutableList().also { it[index] = task }
                     publish()
+                    if (task.id == openId) execution?.update(task)
                 }
             }
         }
+    }
+
+    /** A leitura por id do detalhe [taskId]: aplica a tarefa e cria o estado das ações com ela. */
+    private fun readOpen(taskId: String) {
+        val port = executionSource ?: return
+        detailError = null
+        openJob?.cancel()
+        openJob =
+            ownScope.launch {
+                val read =
+                    try {
+                        source.task(taskId)
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") e: Exception,
+                    ) {
+                        currentCoroutineContext().ensureActive()
+                        if (openId ==
+                            taskId
+                        ) {
+                            detailError = "${HousekeepingText.TASK_READ_FAILED} ${apiErrorOf(e).userMessage}"
+                        }
+                        return@launch
+                    }
+                if (closed || openId != taskId) return@launch
+                applyWritten(read)
+                val current = shown.firstOrNull { it.id == taskId }?.takeIf { it.version != null } ?: read
+                execution =
+                    HousekeepingExecutionState(
+                        port,
+                        ownScope,
+                        permissions,
+                        current,
+                        photos,
+                        openInspections,
+                        ::applyWritten,
+                    )
+            }
     }
 
     /**
@@ -482,6 +599,9 @@ class HousekeepingTasksState(
                 "Criada em ${HousekeepingText.instant(task.createdAt, zone)}",
                 task.startedAt?.let { "Iniciada em ${HousekeepingText.instant(it, zone)}" },
                 task.finishedAt?.let { "Terminada em ${HousekeepingText.instant(it, zone)}" },
+                task.rejectedItems
+                    .takeIf { task.status == REJECTED && it.isNotEmpty() }
+                    ?.let { rejectedItemsText(it.size) },
             )
         return TaskDetailView(task.id, locationOf(task), lines, task.notes)
     }
@@ -508,5 +628,28 @@ private fun isNewer(
     val readVersion = read.version
     return knownVersion == null || (readVersion != null && readVersion > knownVersion)
 }
+
+/** "1 item reprovado" ou "N itens reprovados" (sem as chaves). */
+private fun rejectedItemsText(count: Int): String = if (count == 1) "1 item reprovado" else "$count itens reprovados"
+
+/** A escrita [written] vale sobre a [known]: a conhecida não tem versão, ou a escrita tem uma maior ou igual. */
+private fun isSameOrNewer(
+    written: HousekeepingTask,
+    known: HousekeepingTask,
+): Boolean {
+    val knownVersion = known.version
+    val version = written.version
+    return knownVersion == null || (version != null && version >= knownVersion)
+}
+
+/** A escrita [written] com as observações e os itens reprovados da [known], quando ela não os traz. */
+private fun mergedOf(
+    written: HousekeepingTask,
+    known: HousekeepingTask,
+): HousekeepingTask =
+    written.copy(
+        notes = written.notes ?: known.notes,
+        rejectedItems = written.rejectedItems.ifEmpty { known.rejectedItems },
+    )
 
 private fun apiErrorOf(e: Exception): ApiError = e as? ApiError ?: ApiError.Network(e)

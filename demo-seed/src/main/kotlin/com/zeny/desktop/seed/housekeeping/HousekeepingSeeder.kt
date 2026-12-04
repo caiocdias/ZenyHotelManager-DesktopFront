@@ -16,6 +16,15 @@ private const val NO_ACTIVE_TYPE =
     "nenhum tipo de limpeza ativo; as tarefas avulsas da demonstração não foram criadas."
 private const val NO_ALLOCATED_ARRIVAL = "sem chegada alocada do seed na data; a terceira avulsa foi para uma UH vaga."
 
+/**
+ * O tipo de limpeza de saída da demo: o ativo de chave `CHECKOUT` ou, na falta, o primeiro ativo; sem nenhum ativo,
+ * `null`. As avulsas do seed e os modelos de checklist de limpeza e de inspeção usam o mesmo tipo.
+ */
+fun checkoutTypeOf(types: List<CleaningTypeFound>): String? {
+    val active = types.filter { it.active }
+    return (active.firstOrNull { it.key == CHECKOUT_KEY } ?: active.firstOrNull())?.id
+}
+
 /** Um tipo de limpeza do servidor: o id, a chave da carga inicial (nula nos criados à mão) e se está ativo. */
 data class CleaningTypeFound(
     val id: String,
@@ -86,10 +95,7 @@ class HousekeepingSeeder(
         report.housekeepingTasks(created, kept)
     }
 
-    private suspend fun cleaningType(): String? {
-        val active = gateway.cleaningTypes().filter { it.active }
-        return (active.firstOrNull { it.key == CHECKOUT_KEY } ?: active.firstOrNull())?.id
-    }
+    private suspend fun cleaningType(): String? = checkoutTypeOf(gateway.cleaningTypes())
 
     /**
      * A UH da terceira avulsa. Primeiro a UH-alvo (as das chegadas do catálogo, depois a vaga de reserva [fallback])

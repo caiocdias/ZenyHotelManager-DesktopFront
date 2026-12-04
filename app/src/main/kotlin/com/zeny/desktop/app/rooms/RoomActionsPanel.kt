@@ -121,6 +121,13 @@ private fun HousekeepingActions(actions: RoomActionsState) {
                 modifier = Modifier.testTag("room-action-${transition.name}"),
             ) { Text(transitionLabel(transition)) }
         }
+        if (actions.inspectionOffered) {
+            OutlinedButton(
+                onClick = actions::inspect,
+                enabled = actions.enabled,
+                modifier = Modifier.testTag("room-inspect"),
+            ) { Text("Inspecionar UH") }
+        }
     }
 }
 

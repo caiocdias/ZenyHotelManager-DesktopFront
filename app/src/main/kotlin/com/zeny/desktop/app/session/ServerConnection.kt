@@ -17,6 +17,7 @@ import com.zeny.desktop.app.folio.RoutingSource
 import com.zeny.desktop.app.guests.CompanySource
 import com.zeny.desktop.app.guests.GuestSource
 import com.zeny.desktop.app.housekeeping.Housekeeper
+import com.zeny.desktop.app.housekeeping.HousekeepingExecutionSource
 import com.zeny.desktop.app.housekeeping.HousekeepingTasksSource
 import com.zeny.desktop.app.housekeeping.OccurrencesSource
 import com.zeny.desktop.app.housekeeping.housekeepersOf
@@ -139,9 +140,12 @@ import com.zeny.desktop.core.facade.GuestWriteResult
 import com.zeny.desktop.core.facade.HotelInfo
 import com.zeny.desktop.core.facade.HotelInput
 import com.zeny.desktop.core.facade.HotelVersion
+import com.zeny.desktop.core.facade.HousekeepingInspection
 import com.zeny.desktop.core.facade.HousekeepingReport
 import com.zeny.desktop.core.facade.HousekeepingTask
 import com.zeny.desktop.core.facade.HousekeepingTransition
+import com.zeny.desktop.core.facade.InspectionCompletion
+import com.zeny.desktop.core.facade.InspectionOutcome
 import com.zeny.desktop.core.facade.LateCheckOutQuote
 import com.zeny.desktop.core.facade.LocationHistoryEntry
 import com.zeny.desktop.core.facade.LogoUpload
@@ -184,6 +188,7 @@ import com.zeny.desktop.core.facade.ReceiptRequestStatus
 import com.zeny.desktop.core.facade.RecordEntriesInput
 import com.zeny.desktop.core.facade.RefundInput
 import com.zeny.desktop.core.facade.RefundRequest
+import com.zeny.desktop.core.facade.RefusalReason
 import com.zeny.desktop.core.facade.RegistryVersion
 import com.zeny.desktop.core.facade.ReportPeriod
 import com.zeny.desktop.core.facade.ReservationCardToken
@@ -215,6 +220,7 @@ import com.zeny.desktop.core.facade.ShiftInput
 import com.zeny.desktop.core.facade.ShiftUpdateInput
 import com.zeny.desktop.core.facade.SplitPart
 import com.zeny.desktop.core.facade.StatementAudience
+import com.zeny.desktop.core.facade.TaskCompletion
 import com.zeny.desktop.core.facade.TaskRequest
 import com.zeny.desktop.core.facade.TefCardAuthorizationInput
 import com.zeny.desktop.core.facade.TefReceiptInput
@@ -464,6 +470,9 @@ interface ServerConnection : AutoCloseable {
     /** As tarefas de governança; `null` quando a conexão não as oferece (a aba "Tarefas" não existe). */
     fun housekeepingTasksSource(): HousekeepingTasksSource? = null
 
+    /** A execução e a inspeção das tarefas; `null` quando a conexão não as oferece (o detalhe fica sem ações). */
+    fun housekeepingExecutionSource(): HousekeepingExecutionSource? = null
+
     /** Os achados e perdidos da Governança; `null` quando a conexão não os oferece (a aba "Achados" não existe). */
     fun occurrencesSource(): OccurrencesSource? = null
 
@@ -621,6 +630,11 @@ class CoreConnection(
             override fun events(topics: Set<String>): Flow<RealtimeEvent> = core.realtime.subscribe(topics)
 
             override val realtimeStatus: StateFlow<RealtimeStatus> get() = core.realtime.status
+
+            override val offersRoomInspection: Boolean get() = true
+
+            override suspend fun inspectRoom(roomId: String): HousekeepingInspection =
+                core.housekeepingExecution.inspectRoom(roomId)
         }
 
     /**
@@ -1983,6 +1997,69 @@ class CoreConnection(
      * `core.realtime`.
      */
     override fun housekeepingTasksSource(): HousekeepingTasksSource = housekeepingTasks
+
+    @Suppress("TooManyFunctions") // adaptador que repassa cada operação da porta ao `core`
+    private val housekeepingExecution =
+        object : HousekeepingExecutionSource {
+            override suspend fun task(id: String): HousekeepingTask = core.housekeeping.task(id)
+
+            override suspend fun businessDay(): BusinessDay = core.hotel.businessDay()
+
+            override suspend fun start(
+                id: String,
+                version: Long,
+            ): HousekeepingTask = core.housekeepingExecution.start(id, version)
+
+            override suspend fun pause(
+                id: String,
+                version: Long,
+            ): HousekeepingTask = core.housekeepingExecution.pause(id, version)
+
+            override suspend fun resume(
+                id: String,
+                version: Long,
+            ): HousekeepingTask = core.housekeepingExecution.resume(id, version)
+
+            override suspend fun refuse(
+                id: String,
+                version: Long,
+                reason: RefusalReason,
+            ): HousekeepingTask = core.housekeepingExecution.refuse(id, version, reason)
+
+            override suspend fun retry(
+                id: String,
+                version: Long,
+            ): HousekeepingTask = core.housekeepingExecution.retry(id, version)
+
+            override suspend fun complete(
+                id: String,
+                version: Long,
+                input: TaskCompletion,
+            ): HousekeepingTask = core.housekeepingExecution.complete(id, version, input)
+
+            override suspend fun startInspection(
+                id: String,
+                version: Long,
+            ): InspectionOutcome = core.housekeepingExecution.startInspection(id, version)
+
+            override suspend fun completeInspection(
+                id: String,
+                version: Long,
+                input: InspectionCompletion,
+            ): InspectionOutcome = core.housekeepingExecution.completeInspection(id, version, input)
+
+            override suspend fun checklist(executionId: String): ChecklistExecutionVersion =
+                core.checklists.execution(executionId)
+
+            override suspend fun inspectRoom(roomId: String): HousekeepingInspection =
+                core.housekeepingExecution.inspectRoom(roomId)
+        }
+
+    /**
+     * As ações sobre `core.housekeepingExecution`, a tarefa sobre `core.housekeeping` e o checklist sobre
+     * `core.checklists`.
+     */
+    override fun housekeepingExecutionSource(): HousekeepingExecutionSource = housekeepingExecution
 
     private val occurrences =
         object : OccurrencesSource {

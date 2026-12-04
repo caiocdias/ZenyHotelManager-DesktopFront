@@ -38,6 +38,7 @@ class SeedReport {
     private val careGuestLines = mutableMapOf<CareGuestKind, String>()
     private var attachmentLine: String? = null
     private var checklistTemplateLine: String? = null
+    private val namedTemplateLines = mutableListOf<String>()
     private var staffLine: String? = null
     private var housekeepingTasksLine: String? = null
     private var occurrencesLine: String? = null
@@ -106,6 +107,24 @@ class SeedReport {
         checklistTemplateLine = "Modelo de checklist: $outcome"
     }
 
+    /**
+     * Linha de um modelo de checklist além do "Vistoria da UH" (os de limpeza e de inspeção), com o [name] dele e o
+     * mesmo desfecho de [checklistTemplate]; uma linha por modelo, logo depois da linha do "Vistoria da UH".
+     */
+    fun checklistTemplateNamed(
+        name: String,
+        created: Boolean,
+        published: Boolean,
+    ) {
+        val outcome =
+            when {
+                created -> "criado e publicado"
+                published -> "publicado"
+                else -> "já existia"
+            }
+        namedTemplateLines += "Modelo de checklist \"$name\": $outcome"
+    }
+
     /** Linha do pessoal: os turnos e os colaboradores garantidos e as entradas da escala gravadas nesta execução. */
     fun staff(
         shifts: Int,
@@ -161,8 +180,8 @@ class SeedReport {
 
     /**
      * A taxa de serviço vem logo depois do hotel (primeiro item), onde o seed a configura; a linha dos consumos
-     * fecha os itens, seguida da do par de duplicados, das do cuidado com o cadastro, da do modelo de checklist, da do
-     * pessoal e da das tarefas de governança, e os avisos vêm por último.
+     * fecha os itens, seguida da do par de duplicados, das do cuidado com o cadastro, das dos modelos de checklist, da
+     * do pessoal e da das tarefas de governança, e os avisos vêm por último.
      */
     fun lines(): List<String> {
         val consumptions =
@@ -175,9 +194,8 @@ class SeedReport {
         val afterHotel = if (createdCount(SeedItem.HOTEL) + keptCount(SeedItem.HOTEL) > 0) 1 else 0
         return items.take(afterHotel) + listOfNotNull(serviceChargeLine) + items.drop(afterHotel) +
             listOfNotNull(duplicatePairLine) + CareGuestKind.entries.mapNotNull { careGuestLines[it] } +
+            listOfNotNull(attachmentLine, checklistTemplateLine) + namedTemplateLines +
             listOfNotNull(
-                attachmentLine,
-                checklistTemplateLine,
                 staffLine,
                 housekeepingTasksLine,
                 occurrencesLine,

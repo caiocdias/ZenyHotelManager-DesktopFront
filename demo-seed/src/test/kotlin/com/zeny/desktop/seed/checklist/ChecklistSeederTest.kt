@@ -67,4 +67,49 @@ class ChecklistSeederTest {
             assertEquals(0, fake.etagReads)
             assertTrue("Modelo de checklist: já existia" in report.lines(), report.lines().toString())
         }
+
+    @Test
+    fun taskTemplatesAreRestrictedToTheCheckoutType() =
+        runTest {
+            val report = SeedReport()
+            ChecklistSeeder(fake, report).seedTaskTemplates("tipo-saida")
+            assertEquals(listOf("Limpeza da UH (demo)", "Inspeção da UH (demo)"), fake.created.map { it.name })
+            assertEquals(
+                listOf(ChecklistTemplateContext.HOUSEKEEPING, ChecklistTemplateContext.INSPECTION),
+                fake.created.map { it.context },
+            )
+            assertEquals(listOf("tipo-saida"), fake.restrictions["Limpeza da UH (demo)"])
+            assertEquals(listOf("tipo-saida"), fake.restrictions["Inspeção da UH (demo)"])
+            val photoRequired =
+                fake.created.flatMap { it.sections }.flatMap { it.items }.filter {
+                    it.kind == ChecklistItemKind.PHOTO && it.required
+                }
+            assertTrue(photoRequired.isEmpty(), "nenhuma foto obrigatória")
+            assertTrue("Modelo de checklist \"Limpeza da UH (demo)\": criado e publicado" in report.lines())
+            assertTrue("Modelo de checklist \"Inspeção da UH (demo)\": criado e publicado" in report.lines())
+        }
+
+    @Test
+    fun checklistSeedIsIdempotentForEveryTemplate() =
+        runTest {
+            ChecklistSeeder(fake, SeedReport()).seed()
+            ChecklistSeeder(fake, SeedReport()).seedTaskTemplates("tipo-saida")
+            val again = SeedReport()
+            ChecklistSeeder(fake, again).seed()
+            ChecklistSeeder(fake, again).seedTaskTemplates("tipo-saida")
+            assertEquals(3, fake.created.size)
+            assertEquals(3, fake.published.size)
+            assertTrue("Modelo de checklist: já existia" in again.lines())
+            assertTrue("Modelo de checklist \"Limpeza da UH (demo)\": já existia" in again.lines())
+            assertTrue("Modelo de checklist \"Inspeção da UH (demo)\": já existia" in again.lines())
+        }
+
+    @Test
+    fun withoutAnActiveTypeTheTaskTemplatesAreSkipped() =
+        runTest {
+            val report = SeedReport()
+            ChecklistSeeder(fake, report).seedTaskTemplates(null)
+            assertTrue(fake.created.isEmpty())
+            assertTrue("aviso: ${ChecklistSeeder.NO_CHECKOUT_TYPE}" in report.lines())
+        }
 }

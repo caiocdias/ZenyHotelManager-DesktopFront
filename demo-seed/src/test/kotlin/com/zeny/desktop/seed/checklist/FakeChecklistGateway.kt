@@ -5,13 +5,23 @@ class FakeChecklistGateway : ChecklistGateway {
     val templates = linkedMapOf<String, TemplateFound>()
     val etags = mutableMapOf<String, String>()
     val created = mutableListOf<ChecklistTemplateSpec>()
+
+    /** Os tipos de limpeza de cada modelo criado, pelo nome. */
+    val restrictions = mutableMapOf<String, List<String>>()
     val published = mutableListOf<Pair<String, String>>()
     var etagReads = 0
 
-    override suspend fun activeTemplate(name: String): TemplateFound? = templates[name]
+    override suspend fun activeTemplate(
+        name: String,
+        context: ChecklistTemplateContext,
+    ): TemplateFound? = templates[name]
 
-    override suspend fun createTemplate(spec: ChecklistTemplateSpec): TemplateVersion {
+    override suspend fun createTemplate(
+        spec: ChecklistTemplateSpec,
+        cleaningTypeIds: List<String>,
+    ): TemplateVersion {
         created += spec
+        restrictions[spec.name] = cleaningTypeIds
         val id = "template-${created.size}"
         templates[spec.name] = TemplateFound(id, published = false)
         etags[id] = "\"0\""

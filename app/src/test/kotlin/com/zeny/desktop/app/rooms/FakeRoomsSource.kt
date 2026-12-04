@@ -4,6 +4,7 @@ import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.core.facade.ApprovableAction
 import com.zeny.desktop.core.facade.BusinessDay
 import com.zeny.desktop.core.facade.FoundOccupancy
+import com.zeny.desktop.core.facade.HousekeepingInspection
 import com.zeny.desktop.core.facade.HousekeepingTransition
 import com.zeny.desktop.core.facade.OutOfOrderEdit
 import com.zeny.desktop.core.facade.OutOfOrderFilter
@@ -423,6 +424,17 @@ class FakeRoomsSource : RoomsSource {
     ): RoomStatusVersion {
         flagCalls += id to flag
         return write(id) { it.copy(serviceFlag = ServiceFlag.valueOf(flag.name)) }
+    }
+
+    /** As UHs da inspeção voluntária, na ordem. */
+    val inspectCalls = mutableListOf<String>()
+
+    override val offersRoomInspection: Boolean get() = true
+
+    override suspend fun inspectRoom(roomId: String): HousekeepingInspection {
+        inspectCalls += roomId
+        write(roomId) { it.copy(housekeepingStatus = HousekeepingStatus.INSPECTED) }
+        return HousekeepingInspection(roomId, null, roomId, "COMPLETED", "APPROVED", emptyList(), null)
     }
 
     private suspend fun awaitWrite() {

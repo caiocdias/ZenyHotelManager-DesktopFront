@@ -34,6 +34,7 @@ import com.zeny.desktop.seed.housekeeping.HousekeepingGateway
 import com.zeny.desktop.seed.housekeeping.HousekeepingSeeder
 import com.zeny.desktop.seed.housekeeping.OccurrenceGateway
 import com.zeny.desktop.seed.housekeeping.OccurrenceSeeder
+import com.zeny.desktop.seed.housekeeping.checkoutTypeOf
 import com.zeny.desktop.seed.payments.CardTokenGateway
 import com.zeny.desktop.seed.payments.CardTokenSeeder
 import com.zeny.desktop.seed.payments.PaymentProviderGateway
@@ -280,7 +281,13 @@ object DemoSeed {
             admin.duplicates?.let { DuplicatePairSeeder(it, report).seed(data.duplicatePair, seeded) }
             // Depois do par: o anexo recusado só avisa, e uma recusa antes dele não desfaz o que já foi semeado.
             admin.guestCare?.let { GuestCareSeeder(it, report).seed(GuestCareCatalog.build()) }
-            admin.checklists?.let { ChecklistSeeder(it, report).seed() }
+            admin.checklists?.let { gateway ->
+                val seeder = ChecklistSeeder(gateway, report)
+                seeder.seed()
+                // Os modelos da tarefa só valem para o tipo de limpeza de saída, o mesmo das avulsas (sem a porta das
+                // tarefas, não há como achar o tipo, e eles ficam de fora).
+                admin.housekeeping?.let { seeder.seedTaskTemplates(checkoutTypeOf(it.cleaningTypes())) }
+            }
             // Depois dos usuários: os colaboradores ligados a eles são achados pelo `userId`.
             admin.staff?.let { StaffSeeder(it, admin.users, report).seed(data.users, admin.businessDate()) }
             // Depois das reservas: a chegada alocada já existe quando a avulsa nasce.
