@@ -1,13 +1,18 @@
 package com.zeny.desktop.app.login
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
@@ -25,12 +30,17 @@ import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.facade.ProbeResult
 import com.zeny.desktop.design.theme.ZenyTheme
+import java.io.IOException
+import java.io.InputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private const val MASK = '•'
 private val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
@@ -53,6 +63,68 @@ class LoginScreensUiTest {
         ): LoginOutcome {
             passwords += password
             return LoginOutcome.Failed("Login ou senha inválidos.")
+        }
+    }
+
+    @Test
+    fun accessScreensShowPackagedZenyLogo() {
+        runSkikoComposeUiTest(size = Size(1366f, 768f), density = Density(1f)) {
+            setContent {
+                val scope = rememberCoroutineScope()
+                val state = remember { LoginState(RecordingBackend(), "http://localhost:8088", "ana", scope) }
+                ZenyTheme { LoginScreen(state, notice = null) }
+            }
+            assertLogoAbove("Entrar no Zeny Hotel Manager")
+        }
+        runSkikoComposeUiTest(size = Size(1366f, 768f), density = Density(1f)) {
+            setContent {
+                val scope = rememberCoroutineScope()
+                val state = remember { PasswordChangeState({ _, _ -> }, {}, { false }, scope) }
+                ZenyTheme { PasswordChangeScreen(state, onLogout = {}) }
+            }
+            assertLogoAbove("Troque sua senha")
+        }
+    }
+
+    private fun ComposeUiTest.assertLogoAbove(title: String) {
+        val logo = onNodeWithTag("access-logo").assertIsDisplayed().assertContentDescriptionEquals("Zeny Smart Hotel")
+        val heading = onNodeWithText(title).assertIsDisplayed()
+        val logoBounds = logo.getUnclippedBoundsInRoot()
+        assertEquals(120.dp, logoBounds.bottom - logoBounds.top)
+        assertEquals(116.dp, logoBounds.right - logoBounds.left)
+        assertTrue(logoBounds.bottom <= heading.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun missingOrUnreadableAccessLogoKeepsTitleAndActions() {
+        val unreadable =
+            object : InputStream() {
+                override fun read(): Int = throw IOException("Falha de leitura")
+            }
+        val logos =
+            listOf(
+                loadAccessLogo { null },
+                loadAccessLogo { "inválido".byteInputStream() },
+                loadAccessLogo { unreadable },
+            )
+        for (logo in logos) {
+            assertNull(logo)
+            runSkikoComposeUiTest(size = Size(640f, 320f), density = Density(1f)) {
+                var clicks = 0
+                setContent {
+                    ZenyTheme {
+                        FormPanel(title = "Acesso", logo = logo) {
+                            Button(onClick = { clicks++ }) { Text("Testar") }
+                        }
+                    }
+                }
+                onNodeWithTag("access-logo").assertDoesNotExist()
+                val heading = onNodeWithText("Acesso").assertIsDisplayed()
+                val panel = onNodeWithTag("access-form-panel")
+                assertEquals(panel.getUnclippedBoundsInRoot().top, heading.getUnclippedBoundsInRoot().top)
+                onNodeWithText("Testar").assertIsDisplayed().performClick()
+                runOnIdle { assertEquals(1, clicks) }
+            }
         }
     }
 

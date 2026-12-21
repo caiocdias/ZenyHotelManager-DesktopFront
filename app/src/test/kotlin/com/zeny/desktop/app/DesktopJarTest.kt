@@ -1,12 +1,15 @@
 package com.zeny.desktop.app
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import java.awt.Color
 import java.io.File
 import java.security.MessageDigest
 import java.util.jar.Manifest
 import java.util.zip.ZipFile
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -94,6 +97,22 @@ class DesktopJarTest {
     fun mainClassIsInsideTheJar() =
         withJar { zip ->
             assertTrue(zip.getEntry("com/zeny/desktop/app/MainKt.class") != null, "MainKt.class ausente do JAR")
+        }
+
+    @Test
+    fun accessLogoIsReadableFromTheDesktopJar() =
+        withJar { zip ->
+            val path = "branding/zeny-smart-hotel.png"
+            val entry = assertNotNull(zip.getEntry(path), "$path ausente do JAR")
+            val logo = assertNotNull(zip.getInputStream(entry).use { ImageIO.read(it) }, "$path ilegível")
+            assertEquals(931, logo.width)
+            assertEquals(962, logo.height)
+            assertFalse(logo.colorModel.hasAlpha())
+            for (x in listOf(0, logo.width - 1)) {
+                for (y in listOf(0, logo.height - 1)) {
+                    assertEquals(Color.WHITE.rgb, logo.getRGB(x, y))
+                }
+            }
         }
 
     @Test
