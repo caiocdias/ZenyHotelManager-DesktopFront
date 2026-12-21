@@ -11,16 +11,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Paleta nomeada do Zeny: azul-petróleo de hotelaria, com cores de status de texto legível (WCAG AA). */
+/** Paleta do Zeny Smart Hotel, com cores de status legíveis (WCAG AA). */
 object ZenyColors {
-    val Primary = Color(0xFF0B5563)
+    val Primary = Color(0xFF921F1C)
     val OnPrimary = Color(0xFFFFFFFF)
-    val Secondary = Color(0xFF8A6D3B)
+    val Secondary = Color(0xFF654B45)
     val OnSecondary = Color(0xFFFFFFFF)
-    val Background = Color(0xFFF7F5F1)
+    val Background = Color(0xFFFFF8F5)
     val Surface = Color(0xFFFFFFFF)
-    val OnSurface = Color(0xFF1C2427)
-    val Outline = Color(0xFF6F7C80)
+    val OnSurface = Color(0xFF231F20)
+    val Outline = Color(0xFF76645F)
 
     val Success = Color(0xFF1B6B3A)
     val OnSuccess = Color(0xFFFFFFFF)
@@ -34,19 +34,47 @@ object ZenyColors {
     val OnNeutral = Color(0xFFFFFFFF)
 }
 
+private val SecondaryContainer = Color(0xFFF0E1DA)
+private val OnSecondaryContainer = Color(0xFF35201B)
+private val DimSurface = Color(0xFFEEE1DB)
+
 val ZenyColorScheme =
     lightColorScheme(
         primary = ZenyColors.Primary,
         onPrimary = ZenyColors.OnPrimary,
+        primaryContainer = Color(0xFFF8DEDA),
+        onPrimaryContainer = Color(0xFF50110F),
+        inversePrimary = Color(0xFFFFB4A9),
         secondary = ZenyColors.Secondary,
         onSecondary = ZenyColors.OnSecondary,
+        secondaryContainer = SecondaryContainer,
+        onSecondaryContainer = OnSecondaryContainer,
+        tertiary = ZenyColors.Secondary,
+        onTertiary = ZenyColors.OnSecondary,
+        tertiaryContainer = SecondaryContainer,
+        onTertiaryContainer = OnSecondaryContainer,
         background = ZenyColors.Background,
         onBackground = ZenyColors.OnSurface,
         surface = ZenyColors.Surface,
         onSurface = ZenyColors.OnSurface,
+        surfaceTint = ZenyColors.Primary,
+        surfaceVariant = Color(0xFFF2E5DF),
+        onSurfaceVariant = Color(0xFF514541),
+        surfaceBright = ZenyColors.Surface,
+        surfaceDim = DimSurface,
+        surfaceContainerLowest = ZenyColors.Surface,
+        surfaceContainerLow = Color(0xFFFFF4EF),
+        surfaceContainer = Color(0xFFF9EEE8),
+        surfaceContainerHigh = Color(0xFFF4E8E2),
+        surfaceContainerHighest = DimSurface,
+        inverseSurface = Color(0xFF392C2A),
+        inverseOnSurface = Color.White,
         error = ZenyColors.Danger,
         onError = ZenyColors.OnDanger,
+        errorContainer = Color(0xFFF9DEDC),
+        onErrorContainer = Color(0xFF410E0B),
         outline = ZenyColors.Outline,
+        outlineVariant = Color(0xFFDECCC7),
     )
 
 val ZenyTypography =
