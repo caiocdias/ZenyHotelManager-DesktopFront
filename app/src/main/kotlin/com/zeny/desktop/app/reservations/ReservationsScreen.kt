@@ -1,5 +1,6 @@
 package com.zeny.desktop.app.reservations
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,8 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,6 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -144,14 +151,31 @@ private fun Filters(search: ReservationSearchState) {
         DateField(search.fromText, { search.fromText = it }, "De", modifier = submit.testTag("search-from"))
         DateField(search.toText, { search.toText = it }, "Até", modifier = submit.testTag("search-to"))
         RESERVATION_STATUSES.forEach { status ->
+            val selected = status in search.statuses
             FilterChip(
-                selected = status in search.statuses,
+                selected = selected,
                 onClick = { search.statuses = search.statuses.toggled(status) },
                 label = { Text(ReceptionText.status(status).label) },
+                leadingIcon = if (selected) ({ StatusSelectionMark() }) else null,
                 modifier = Modifier.testTag("status-$status"),
             )
         }
         Button(onClick = search::search, modifier = Modifier.testTag("search-submit")) { Text("Buscar") }
+    }
+}
+
+@Suppress("MagicNumber") // Pontos do visto proporcionais à área do ícone.
+@Composable
+private fun StatusSelectionMark() {
+    val color = MaterialTheme.colorScheme.onSecondaryContainer
+    Canvas(Modifier.size(FilterChipDefaults.IconSize).testTag("status-selection-mark")) {
+        val check =
+            Path().apply {
+                moveTo(size.width * 0.22f, center.y)
+                lineTo(size.width * 0.39f, size.height * 0.67f)
+                lineTo(size.width * 0.78f, size.height * 0.28f)
+            }
+        drawPath(check, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

@@ -1,20 +1,38 @@
 package com.zeny.desktop.app.reservations
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -23,6 +41,7 @@ import com.zeny.desktop.app.reception.HolderSummary
 import com.zeny.desktop.app.reception.ReservationDetailState
 import com.zeny.desktop.app.rooms.typeId
 import com.zeny.desktop.core.error.ApiError
+import com.zeny.desktop.design.theme.ZenyColors
 import com.zeny.desktop.design.theme.ZenyTheme
 import com.zeny.desktop.sdk.model.CancellationTermsResponse
 import com.zeny.desktop.sdk.model.GuaranteeTermsResponse
@@ -120,7 +139,11 @@ class ReservationsScreenTest {
             val scope = rememberCoroutineScope()
             search = remember { ReservationSearchState(source, scope, pageSize = 2) }
             val detail = remember { if (withDetail) ReservationDetailState(reception, scope) else null }
-            ZenyTheme { ReservationsScreen(search, detail) }
+            ZenyTheme {
+                Box(Modifier.fillMaxSize().background(ZenyColors.Background)) {
+                    ReservationsScreen(search, detail)
+                }
+            }
         }
         if (start) search.start()
         waitForIdle()
@@ -154,17 +177,67 @@ class ReservationsScreenTest {
     @Test
     fun statusChipFiltersOnSubmit() =
         runComposeUiTest {
-            val rig = screen(fakeSource())
-            onNodeWithTag("status-IN_HOUSE").performClick()
-            onNodeWithTag("search-submit").performClick()
+            val source = screen(fakeSource()).source
+            val initialCalls = source.searchCalls.size
+            val inHouse = onNodeWithTag("status-IN_HOUSE")
+            val confirmed = onNodeWithTag("status-CONFIRMED")
+            val marks = onAllNodesWithTag("status-selection-mark", useUnmergedTree = true)
+            val submit = onNodeWithTag("search-submit")
+
+            inHouse.assertIsNotSelected()
+            confirmed.assertIsNotSelected()
+            marks.assertCountEquals(0)
+
+            inHouse.performMouseInput { click() }
+            onNodeWithTag("search-number").performMouseInput { click() }
             waitForIdle()
-            assertEquals(
-                setOf("IN_HOUSE"),
-                rig.source.searchCalls
-                    .last()
-                    .filter.statuses,
-            )
+            inHouse.assertIsSelected().assertIsNotFocused()
+            confirmed.assertIsNotSelected()
+            val mark =
+                onNode(
+                    hasTestTag("status-selection-mark") and hasAnyAncestor(hasTestTag("status-IN_HOUSE")),
+                    useUnmergedTree = true,
+                )
+            mark.assertExists()
+            marks.assertCountEquals(1)
+            assertStatusMarkContrast(mark.captureToImage().toPixelMap())
+            assertEquals(initialCalls, source.searchCalls.size)
+
+            submit.performClick()
+            waitForIdle()
+            assertEquals(initialCalls + 1, source.searchCalls.size)
+            val selectedFilter = source.searchCalls.last().filter
+            assertEquals(setOf("IN_HOUSE"), selectedFilter.statuses)
+
+            inHouse.performClick()
+            inHouse.assertIsNotSelected()
+            confirmed.assertIsNotSelected()
+            marks.assertCountEquals(0)
+            assertEquals(initialCalls + 1, source.searchCalls.size)
+
+            submit.performClick()
+            waitForIdle()
+            assertEquals(initialCalls + 2, source.searchCalls.size)
+            val clearedFilter = source.searchCalls.last().filter
+            assertEquals(emptySet<String>(), clearedFilter.statuses)
         }
+
+    private fun assertStatusMarkContrast(pixels: PixelMap) {
+        val colors =
+            buildSet {
+                for (y in 0 until pixels.height) {
+                    for (x in 0 until pixels.width) {
+                        add(pixels[x, y])
+                    }
+                }
+            }
+        val stroke = Color(0xFF35201B)
+        val fill = Color(0xFFF0E1DA)
+        assertTrue(stroke in colors, "A captura deve conter pixels do traço do visto")
+        assertTrue(fill in colors, "A captura deve conter pixels do preenchimento do chip")
+        val contrast = (fill.luminance() + 0.05f) / (stroke.luminance() + 0.05f)
+        assertTrue(contrast >= 3f, "Contraste do visto sobre o preenchimento: $contrast")
+    }
 
     @Test
     fun loadMoreAppendsNextPage() =
