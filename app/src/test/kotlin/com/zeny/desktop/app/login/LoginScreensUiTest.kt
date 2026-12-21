@@ -2,22 +2,35 @@ package com.zeny.desktop.app.login
 
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Density
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.facade.ProbeResult
 import com.zeny.desktop.design.theme.ZenyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 private const val MASK = '•'
 private val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
@@ -125,5 +138,86 @@ class LoginScreensUiTest {
             waitForIdle()
 
             assertEquals(listOf("senha-antiga" to "uma-senha-bem-longa"), changes)
+        }
+
+    @Test
+    fun shortLoginScrollsToSubmitWithKeyboard() =
+        runSkikoComposeUiTest(size = Size(640f, 320f), density = Density(1f)) {
+            val backend = RecordingBackend()
+            lateinit var state: LoginState
+            setContent {
+                val scope = rememberCoroutineScope()
+                state = remember { LoginState(backend, "http://localhost:8088", "ana", scope) }
+                ZenyTheme { LoginScreen(state, notice = "Sua sessão foi encerrada. Entre novamente.") }
+            }
+
+            val submit = onNodeWithText("Entrar")
+            onNodeWithTag("access-form-scroll").assert(hasScrollAction())
+            assertNotEquals(submit.getUnclippedBoundsInRoot(), submit.getBoundsInRoot())
+            onNodeWithTag("login-server").performClick().assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+            onNodeWithText("Testar").assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+            onNodeWithTag("login-user").assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+            val password = onNodeWithTag("login-password").assertIsFocused()
+            password.performTextInput("senha-ficticia")
+            password.assert(isPassword).assert(showsOnlyMask("senha-ficticia".length))
+            password.performKeyInput { pressKey(Key.Tab) }
+
+            submit.assertIsFocused()
+            assertEquals(submit.getUnclippedBoundsInRoot(), submit.getBoundsInRoot())
+            submit.performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+
+            assertEquals(listOf("senha-ficticia"), backend.passwords)
+            assertEquals("", state.password)
+            onNodeWithTag("login-message").assertTextContains("Login ou senha inválidos.")
+        }
+
+    @Test
+    fun shortPasswordChangeCanReachSubmitAndLogout() =
+        runSkikoComposeUiTest(size = Size(640f, 320f), density = Density(1f)) {
+            val changes = mutableListOf<Pair<String, String>>()
+            var logouts = 0
+            setContent {
+                val scope = rememberCoroutineScope()
+                val state =
+                    remember {
+                        PasswordChangeState(
+                            change = { current, new -> changes += current to new },
+                            retry = {},
+                            awaitingRefresh = { false },
+                            scope = scope,
+                        )
+                    }
+                ZenyTheme { PasswordChangeScreen(state, onLogout = { logouts++ }) }
+            }
+
+            val current = onNodeWithTag("password-current").performClick().assertIsFocused()
+            current.performTextInput("senha-antiga")
+            current.assert(isPassword).assert(showsOnlyMask("senha-antiga".length))
+            current.performKeyInput { pressKey(Key.Tab) }
+            val new = onNodeWithTag("password-new").assertIsFocused()
+            new.performTextInput("uma-senha-bem-longa")
+            new.assert(isPassword).assert(showsOnlyMask("uma-senha-bem-longa".length))
+            new.performKeyInput { pressKey(Key.Tab) }
+            val confirm = onNodeWithTag("password-confirm").assertIsFocused()
+            confirm.performTextInput("uma-senha-bem-longa")
+            confirm.assert(isPassword).assert(showsOnlyMask("uma-senha-bem-longa".length))
+
+            val submit = onNodeWithText("Trocar senha").performScrollTo()
+            assertEquals(submit.getUnclippedBoundsInRoot(), submit.getBoundsInRoot())
+            confirm.performKeyInput { pressKey(Key.Tab) }
+            submit.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf("senha-antiga" to "uma-senha-bem-longa"), changes)
+
+            submit.performKeyInput { pressKey(Key.Tab) }
+            val logout = onNodeWithText("Sair").assertIsFocused()
+            assertEquals(logout.getUnclippedBoundsInRoot(), logout.getBoundsInRoot())
+            logout.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            submit.assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+            logout.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+
+            assertEquals(1, logouts)
         }
 }
