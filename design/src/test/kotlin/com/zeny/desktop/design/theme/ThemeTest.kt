@@ -1,11 +1,25 @@
 package com.zeny.desktop.design.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -99,4 +113,58 @@ class ThemeTest {
             assertTrue(ratio >= 3f, "contraste de outline/$name é $ratio")
         }
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun materialControlBordersHaveEnoughContrast() =
+        runComposeUiTest {
+            lateinit var scheme: ColorScheme
+            setContent {
+                ZenyTheme {
+                    scheme = MaterialTheme.colorScheme
+                    Column {
+                        Box(Modifier.background(scheme.background)) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {},
+                                label = { Text("Hospedada") },
+                                enabled = true,
+                                modifier = Modifier.testTag("Hospedada").padding(4.dp),
+                            )
+                        }
+                        Box(Modifier.background(scheme.surface)) {
+                            OutlinedButton(
+                                onClick = {},
+                                enabled = true,
+                                modifier = Modifier.testTag("Testar").padding(4.dp),
+                            ) { Text("Testar") }
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+
+            val expectedBackgrounds = mapOf("Hospedada" to Color(0xFFFFF8F5), "Testar" to Color.White)
+            val scene = onRoot().captureToImage().toPixelMap()
+            val samples =
+                expectedBackgrounds.keys.associateWith { label ->
+                    val control = onNodeWithTag(label)
+                    val bounds = control.fetchSemanticsNode().boundsInRoot
+                    val pixels = control.captureToImage().toPixelMap()
+                    // Centro do trecho reto da borda superior e o pixel logo acima, no fundo.
+                    val border = pixels[pixels.width / 2, 0]
+                    val background = scene[bounds.center.x.toInt(), bounds.top.toInt() - 1]
+                    border to background
+                }
+            assertEquals(expectedBackgrounds, samples.mapValues { (_, colors) -> colors.second }, "fundos adjacentes")
+            val ratios = samples.mapValues { (_, colors) -> contrast(colors.first, colors.second) }
+            val expectedBorder = Color(0xFF76645F)
+            assertEquals(
+                expectedBackgrounds.keys.associateWith { expectedBorder },
+                samples.mapValues { (_, colors) -> colors.first },
+                "contornos padrão (contrastes: $ratios)",
+            )
+            assertTrue(ratios.values.all { it >= 3f }, "contraste dos contornos: $ratios")
+            assertEquals(ZenyColors.Outline, scheme.outlineVariant, "outlineVariant")
+        }
 }

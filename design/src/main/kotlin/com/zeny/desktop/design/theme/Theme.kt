@@ -74,7 +74,7 @@ val ZenyColorScheme =
         errorContainer = Color(0xFFF9DEDC),
         onErrorContainer = Color(0xFF410E0B),
         outline = ZenyColors.Outline,
-        outlineVariant = Color(0xFFDECCC7),
+        outlineVariant = ZenyColors.Outline,
     )
 
 val ZenyTypography =

@@ -1,6 +1,6 @@
 # ui-zeny — Identidade visual e usabilidade do Zeny Hotel Manager
 
-**ID:** `ui-zeny` · **Revisão:** 1 · **Branch:** `roadmap/ui-zeny` · **Base inspecionada:** `820918bd`
+**ID:** `ui-zeny` · **Revisão:** 2 · **Branch:** `roadmap/ui-zeny` · **Base inspecionada do marco:** `820918bd` · **Base do delta de C01:** `39b4a68b`
 
 ## Objetivo
 
@@ -36,7 +36,7 @@ Só o marco 1 tem fichas executáveis nesta revisão. As áreas em curso entram 
 
 | ID | Entrada → ação → resultado observável | Tarefa e prova |
 |---|---|---|
-| C01 | Ao abrir acesso, casca ou área com controles Material 3, a ação primária e a área selecionada passam de azul-petróleo para `#921F1C`; superfície branca e texto `#231F20` deixam a leitura legível. Pares de texto ≥4,5:1 e contorno necessário ≥3:1; erro permanece `#B3261E` e os tons de status são preservados. | [T01](T01.md): contrato de cores e contrastes; comparação visual no lote. |
+| C01 | Ao abrir acesso, casca ou área com controles Material 3, a ação primária e a área selecionada passam de azul-petróleo para `#921F1C`; superfície branca e texto `#231F20` deixam a leitura legível. Pares de texto ≥4,5:1 e contorno necessário ≥3:1, incluindo o “Testar” habilitado no Login e chips de situação habilitados e desmarcados em Reservas. Marcar ou desmarcar uma situação em Reservas exibe ou remove um visto com contraste ≥3:1. Erro permanece `#B3261E` e os tons de status são preservados. | [T01](T01.md): paleta e contornos renderizados; [T06](T06.md): indicador do filtro, com verificação de UI e comparação visual no lote. |
 | C02 | Em conteúdo de 640×320 dp, percorrer Login e Troca obrigatória com Tab e rolagem permite ver, focar e acionar “Entrar”, “Trocar senha” e “Sair”, sem recortar campos ou perder valores. Em 1366×768 dp, o painel continua centralizado e limitado a 420 dp. As senhas continuam mascaradas e as ações disparam uma única vez. | [T02](T02.md): testes de UI com viewport fixo e porta falsa; verificação de teclado e rolagem no lote. |
 | C03 | Abrir Login ou Troca obrigatória a partir do JAR com rede indisponível mostra a assinatura do PDF em proporção, com fundo branco, antes do título atual. Com PNG indisponível ou ilegível, o título e as ações permanecem e não há espaço reservado para a imagem nem falha de abertura. A troca do logo pela Gestão continua valendo só para o topo autenticado. | [T03](T03.md): teste de UI e inspeção da entrada PNG no JAR; regressão de logo da casca no lote. |
 | C04 | No acesso, acionar “Testar” ou enviar um login recusado, ou receber uma falha de troca obrigatória, atualiza a mensagem pt-BR visível em uma região de anúncio discreta. Sem resultado não há texto de resultado; o aviso inicial de sessão e a instrução estática de senha mantêm sua função e não viram anúncios dinâmicos. Senha e causa técnica não entram no anúncio. | [T04](T04.md): testes de semântica e fluxo com portas falsas; leitor de tela no lote. |
@@ -47,10 +47,11 @@ Só o marco 1 tem fichas executáveis nesta revisão. As áreas em curso entram 
 | Ordem | Ficha | Dependências |
 |---|---|---|
 | 1 | [T01 — Tema da marca](T01.md) | — |
-| 2 | [T02 — Acesso em janela baixa](T02.md) | — |
-| 3 | [T03 — Logotipo no acesso e no JAR](T03.md) | T02 |
-| 4 | [T04 — Anúncio de mensagens no acesso](T04.md) | T02 |
-| 5 | [T05 — Menu navegável em janela baixa](T05.md) | — |
+| 2 | [T06 — Indicador de situação marcada em Reservas](T06.md) | T01 |
+| 3 | [T02 — Acesso em janela baixa](T02.md) | — |
+| 4 | [T03 — Logotipo no acesso e no JAR](T03.md) | T02 |
+| 5 | [T04 — Anúncio de mensagens no acesso](T04.md) | T02 |
+| 6 | [T05 — Menu navegável em janela baixa](T05.md) | — |
 
 T02, T03 e T04 alteram as mesmas telas e testes; executar em sequência para validar o resultado acumulado. T01 e T05 usam módulos já compiláveis sem as outras fichas. Repetir os testes de T02 após inserir a marca, pois ela ocupa altura útil.
 
@@ -64,10 +65,10 @@ T02, T03 e T04 alteram as mesmas telas e testes; executar em sequência para val
 
 ## Dúvidas e próxima ação
 
-Nenhuma decisão bloqueante identificada para o marco 1. Se o PDF local não estiver disponível na hora de T03, solicitar o original identificado acima antes de trocar a fonte da marca.
+Na revisão 1, não havia decisão bloqueante identificada para o marco 1. Se o PDF local não estiver disponível na hora de T03, solicitar o original identificado acima antes de trocar a fonte da marca.
 
 Evidência da apresentação da revisão 1: inspeção de código, documentação e testes existentes; leitura e amostragem do PDF; cálculo dos contrastes propostos.
 
-Conferência para a aprovação: `HEAD` em `820918bd`, no branch `roadmap/ui-zeny`, sem diferenças nos arquivos rastreados em relação à base. O plano e o PDF original já estavam presentes como arquivos não rastreados. As fontes e os pontos de verificação conferidos não exigiram mudança de escopo, critérios, dependências ou testes previstos. Capturas de referência, execução do app, testes Gradle e validação no Windows continuam pendentes.
+Conferência da revisão 1: `HEAD` em `820918bd`, no branch `roadmap/ui-zeny`, sem diferenças nos arquivos rastreados em relação à base. O plano e o PDF original já estavam presentes como arquivos não rastreados. As fontes e os pontos de verificação conferidos não exigiram mudança de escopo, critérios, dependências ou testes previstos.
 
-Retomar com `/sdd-executar ui-zeny T01`. Revisar e verificar T02 antes de iniciar T03 ou T04.
+O delta da revisão 2 cobre apenas [T01](T01.md) e [T06](T06.md). Retomar com `/sdd-executar ui-zeny T01`; revisar e verificar a correção de T01 antes de iniciar T06. Revisar e verificar T02 antes de iniciar T03 ou T04. As capturas de referência, a comparação visual em execução, a validação no Windows e o gate do marco seguem pendentes.
