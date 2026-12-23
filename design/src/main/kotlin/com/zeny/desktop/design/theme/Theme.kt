@@ -17,7 +17,7 @@ object ZenyColors {
     val OnPrimary = Color(0xFFFFFFFF)
     val Secondary = Color(0xFF654B45)
     val OnSecondary = Color(0xFFFFFFFF)
-    val Background = Color(0xFFFFF8F5)
+    val Background = Color(0xFFF5F5F4)
     val Surface = Color(0xFFFFFFFF)
     val OnSurface = Color(0xFF231F20)
     val Outline = Color(0xFF76645F)
@@ -36,7 +36,7 @@ object ZenyColors {
 
 private val SecondaryContainer = Color(0xFFF0E1DA)
 private val OnSecondaryContainer = Color(0xFF35201B)
-private val DimSurface = Color(0xFFEEE1DB)
+private val DimSurface = Color(0xFFE4E2DF)
 
 val ZenyColorScheme =
     lightColorScheme(
@@ -58,14 +58,14 @@ val ZenyColorScheme =
         surface = ZenyColors.Surface,
         onSurface = ZenyColors.OnSurface,
         surfaceTint = ZenyColors.Primary,
-        surfaceVariant = Color(0xFFF2E5DF),
+        surfaceVariant = Color(0xFFEEECEA),
         onSurfaceVariant = Color(0xFF514541),
         surfaceBright = ZenyColors.Surface,
         surfaceDim = DimSurface,
         surfaceContainerLowest = ZenyColors.Surface,
-        surfaceContainerLow = Color(0xFFFFF4EF),
-        surfaceContainer = Color(0xFFF9EEE8),
-        surfaceContainerHigh = Color(0xFFF4E8E2),
+        surfaceContainerLow = Color(0xFFFAFAF9),
+        surfaceContainer = Color(0xFFF0EFED),
+        surfaceContainerHigh = Color(0xFFEAE9E7),
         surfaceContainerHighest = DimSurface,
         inverseSurface = Color(0xFF392C2A),
         inverseOnSurface = Color.White,
@@ -79,11 +79,12 @@ val ZenyColorScheme =
 
 val ZenyTypography =
     Typography(
-        headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
-        titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
-        titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+        headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold),
+        titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+        titleMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
         bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
         bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+        bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
         labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
         labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
     )
