@@ -1,3 +1,7 @@
+---
+revisao: 2
+pendencias: []
+---
 # ui-zeny — Identidade visual e usabilidade do Zeny Hotel Manager
 
 **ID:** `ui-zeny` · **Revisão:** 2 · **Branch:** `roadmap/ui-zeny` · **Base inspecionada do marco:** `820918bd` · **Base do delta de C01:** `39b4a68b`
@@ -72,3 +76,8 @@ Evidência da apresentação da revisão 1: inspeção de código, documentaçã
 Conferência da revisão 1: `HEAD` em `820918bd`, no branch `roadmap/ui-zeny`, sem diferenças nos arquivos rastreados em relação à base. O plano e o PDF original já estavam presentes como arquivos não rastreados. As fontes e os pontos de verificação conferidos não exigiram mudança de escopo, critérios, dependências ou testes previstos.
 
 O delta da revisão 2 cobre apenas [T01](T01.md) e [T06](T06.md). Retomar com `/sdd-executar ui-zeny T01`; revisar e verificar a correção de T01 antes de iniciar T06. Revisar e verificar T02 antes de iniciar T03 ou T04. As capturas de referência, a comparação visual em execução, a validação no Windows e o gate do marco seguem pendentes.
+
+Atualização para o ciclo remoto: a ficha T03 já tem implementação e parecer de revisão.
+Corrigir o achado de C03 e fazer nova revisão. A verificação de T02 permanece necessária.
+
+## Registro
