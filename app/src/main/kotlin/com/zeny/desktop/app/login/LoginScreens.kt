@@ -33,15 +33,80 @@ import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.files.decodeImage
 import java.io.IOException
 import java.io.InputStream
+import java.util.zip.CRC32
+import javax.imageio.ImageIO
+import javax.imageio.stream.MemoryCacheImageInputStream
 
-internal fun loadAccessLogo(open: () -> InputStream?): ImageBitmap? =
-    try {
-        open()?.use { decodeImage(it.readBytes()) }
+private val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+private val pngIend = byteArrayOf(0x49, 0x45, 0x4E, 0x44)
+private const val PNG_LENGTH_SIZE = Int.SIZE_BYTES
+private const val PNG_TYPE_SIZE = 4
+private const val PNG_CRC_SIZE = Int.SIZE_BYTES
+private const val PNG_CHUNK_OVERHEAD = PNG_LENGTH_SIZE + PNG_TYPE_SIZE + PNG_CRC_SIZE
+
+/** Confere a estrutura do PNG: assinatura, CRC válido em cada chunk e IEND de comprimento zero. */
+private fun isCompletePng(bytes: ByteArray): Boolean {
+    if (bytes.size < pngSignature.size || !bytes.copyOfRange(0, pngSignature.size).contentEquals(pngSignature)) {
+        return false
+    }
+
+    val crc = CRC32()
+    var chunkStart = pngSignature.size
+    var complete = false
+    var validCrc = true
+    while (validCrc && !complete && bytes.size - chunkStart >= PNG_CHUNK_OVERHEAD) {
+        val length = beInt(bytes, chunkStart)
+        if (length > bytes.size - chunkStart - PNG_CHUNK_OVERHEAD) break
+
+        val typeStart = chunkStart + PNG_LENGTH_SIZE
+        val dataStart = typeStart + PNG_TYPE_SIZE
+        val crcStart = dataStart + length.toInt()
+        crc.reset()
+        crc.update(bytes, typeStart, crcStart - typeStart)
+        validCrc = crc.value == beInt(bytes, crcStart)
+
+        complete = length == 0L && bytes.copyOfRange(typeStart, dataStart).contentEquals(pngIend)
+        chunkStart = crcStart + PNG_CRC_SIZE
+    }
+    return validCrc && complete
+}
+
+/** Inteiro sem sinal de 4 bytes em big-endian, como no formato PNG. */
+private fun beInt(
+    bytes: ByteArray,
+    offset: Int,
+): Long {
+    var value = 0L
+    for (index in offset until offset + Int.SIZE_BYTES) {
+        value = (value shl Byte.SIZE_BITS) or bytes[index].toUByte().toLong()
+    }
+    return value
+}
+
+/** O logotipo do acesso em memória; nulo sem recurso, com IOException de leitura ou com PNG truncado/corrompido. */
+internal fun loadAccessLogo(open: () -> InputStream?): ImageBitmap? {
+    return try {
+        val raw = open()?.use { it.readBytes() } ?: return null
+        // decodeImage aplica os limites de dimensões antes de alocar qualquer raster.
+        val logo = if (isCompletePng(raw)) decodeImage(raw) else null
+        logo?.let {
+            MemoryCacheImageInputStream(raw.inputStream()).use { input ->
+                val reader = ImageIO.getImageReadersByFormatName("png").asSequence().firstOrNull() ?: return@use null
+                try {
+                    reader.setInput(input, true, true)
+                    // O ImageIO exige todas as linhas do raster; o Skia pode aceitar só parte delas.
+                    logo.takeIf { reader.read(0) != null }
+                } finally {
+                    reader.dispose()
+                }
+            }
+        }
     } catch (
         @Suppress("SwallowedException") e: IOException,
     ) {
         null
     }
+}
 
 @Composable
 private fun rememberAccessLogo(): ImageBitmap? =

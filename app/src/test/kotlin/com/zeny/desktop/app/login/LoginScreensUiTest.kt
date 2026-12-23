@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -34,15 +35,22 @@ import androidx.compose.ui.unit.dp
 import com.zeny.desktop.core.config.ServerUrl
 import com.zeny.desktop.core.facade.ProbeResult
 import com.zeny.desktop.design.theme.ZenyTheme
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val MASK = '•'
+private const val PNG_SIGNATURE_SIZE = 8
+private const val PNG_CHUNK_OVERHEAD = 3 * Int.SIZE_BYTES
+private const val PNG_IDAT = 0x49444154
 private val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
 
 /** O que a tela desenha no campo (o `InputText` cru fica só na semântica, como em todo campo do Compose). */
@@ -109,23 +117,90 @@ class LoginScreensUiTest {
             )
         for (logo in logos) {
             assertNull(logo)
-            runSkikoComposeUiTest(size = Size(640f, 320f), density = Density(1f)) {
-                var clicks = 0
-                setContent {
-                    ZenyTheme {
-                        FormPanel(title = "Acesso", logo = logo) {
-                            Button(onClick = { clicks++ }) { Text("Testar") }
-                        }
+            assertAccessPanelFallback(logo)
+        }
+    }
+
+    @Test
+    fun truncatedAccessLogoFallsBackToTitleAndActions() {
+        val full = packagedAccessLogo()
+        val fullLogo =
+            assertNotNull(loadAccessLogo { full.inputStream() }, "o PNG completo do classpath precisa carregar")
+        assertEquals(931, fullLogo.width)
+        assertEquals(962, fullLogo.height)
+        // Truncar dentro dos dados de imagem (IDAT) deixa um cabeçalho válido; o decodificador do Skia
+        // tolera o corte e devolve um raster parcial. C03 exige o fallback, não a marca quebrada.
+        val truncated = loadAccessLogo { full.copyOf(full.size / 2).inputStream() }
+        assertNull(truncated, "PNG truncado em ${full.size / 2} de ${full.size} bytes")
+        for (cut in listOf(full.size / 4, full.size - 1)) {
+            assertNull(loadAccessLogo { full.copyOf(cut).inputStream() }, "PNG truncado em $cut de ${full.size} bytes")
+        }
+        assertAccessPanelFallback(truncated)
+    }
+
+    @Test
+    fun accessLogoWithIncompleteImageDataFallsBackToTitleAndActions() {
+        val incomplete = truncatePngImageData(packagedAccessLogo())
+        val logo = loadAccessLogo { incomplete.inputStream() }
+        assertNull(logo, "IDAT incompleto deve ser rejeitado mesmo com CRC e IEND válidos")
+        assertAccessPanelFallback(logo)
+    }
+
+    private fun assertAccessPanelFallback(logo: ImageBitmap?) {
+        runSkikoComposeUiTest(size = Size(640f, 320f), density = Density(1f)) {
+            var clicks = 0
+            setContent {
+                ZenyTheme {
+                    FormPanel(title = "Acesso", logo = logo) {
+                        Button(onClick = { clicks++ }) { Text("Testar") }
                     }
                 }
-                onNodeWithTag("access-logo").assertDoesNotExist()
-                val heading = onNodeWithText("Acesso").assertIsDisplayed()
-                val panel = onNodeWithTag("access-form-panel")
-                assertEquals(panel.getUnclippedBoundsInRoot().top, heading.getUnclippedBoundsInRoot().top)
-                onNodeWithText("Testar").assertIsDisplayed().performClick()
-                runOnIdle { assertEquals(1, clicks) }
             }
+            onNodeWithTag("access-logo").assertDoesNotExist()
+            val heading = onNodeWithText("Acesso").assertIsDisplayed()
+            val panel = onNodeWithTag("access-form-panel")
+            assertEquals(panel.getUnclippedBoundsInRoot().top, heading.getUnclippedBoundsInRoot().top)
+            onNodeWithText("Testar").assertIsDisplayed().performClick()
+            runOnIdle { assertEquals(1, clicks) }
         }
+    }
+
+    private fun packagedAccessLogo(): ByteArray =
+        checkNotNull(LoginState::class.java.getResourceAsStream("/branding/zeny-smart-hotel.png")) {
+            "recurso /branding/zeny-smart-hotel.png ausente do classpath de teste"
+        }.use { it.readBytes() }
+
+    /** Preserva o cabeçalho e o IEND; reempacota a primeira metade dos dados de imagem com CRC válido. */
+    private fun truncatePngImageData(png: ByteArray): ByteArray {
+        val chunks = ByteBuffer.wrap(png)
+        chunks.position(PNG_SIGNATURE_SIZE)
+        val imageData = ByteArrayOutputStream()
+        var firstIdat: Int? = null
+        while (chunks.hasRemaining()) {
+            val chunkStart = chunks.position()
+            val length = chunks.int
+            val type = chunks.int
+            if (type == PNG_IDAT) {
+                firstIdat = firstIdat ?: chunkStart
+                imageData.write(png, chunks.position(), length)
+            }
+            chunks.position(chunks.position() + length + Int.SIZE_BYTES)
+        }
+
+        val prefixSize = checkNotNull(firstIdat)
+        val imageDataSize = imageData.size() / 2
+        check(imageDataSize > 0)
+        val iendStart = png.size - PNG_CHUNK_OVERHEAD
+        val truncated = ByteBuffer.allocate(prefixSize + PNG_CHUNK_OVERHEAD + imageDataSize + PNG_CHUNK_OVERHEAD)
+        truncated.put(png, 0, prefixSize)
+        truncated.putInt(imageDataSize)
+        val typeStart = truncated.position()
+        truncated.putInt(PNG_IDAT)
+        truncated.put(imageData.toByteArray(), 0, imageDataSize)
+        val crc = CRC32().apply { update(truncated.array(), typeStart, truncated.position() - typeStart) }
+        truncated.putInt(crc.value.toInt())
+        truncated.put(png, iendStart, PNG_CHUNK_OVERHEAD)
+        return truncated.array()
     }
 
     @Test
