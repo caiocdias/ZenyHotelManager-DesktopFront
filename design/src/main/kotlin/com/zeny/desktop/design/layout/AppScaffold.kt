@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +51,8 @@ fun AppScaffold(
                 .width(NavWidth)
                 .fillMaxHeight()
                 .background(ZenyColors.Surface)
+                .testTag("scaffold-nav-scroll")
+                .verticalScroll(rememberScrollState())
                 .padding(vertical = 12.dp),
         ) {
             navState(items, selected).forEach { (item, isSelected) ->
