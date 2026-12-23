@@ -7,15 +7,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -52,10 +55,16 @@ private const val PNG_SIGNATURE_SIZE = 8
 private const val PNG_CHUNK_OVERHEAD = 3 * Int.SIZE_BYTES
 private const val PNG_IDAT = 0x49444154
 private val isPassword = SemanticsMatcher.keyIsDefined(SemanticsProperties.Password)
+private val noLiveRegion = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
 
 /** O que a tela desenha no campo (o `InputText` cru fica só na semântica, como em todo campo do Compose). */
 private fun showsOnlyMask(length: Int) =
     SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(MASK.toString().repeat(length)))
+
+private fun SemanticsNodeInteraction.assertPoliteMessage(text: String) =
+    assertTextEquals(text)
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
 
 @OptIn(ExperimentalTestApi::class)
 class LoginScreensUiTest {
@@ -231,13 +240,14 @@ class LoginScreensUiTest {
             }
             onNodeWithTag("login-server").assertTextContains("http://localhost:8088")
             onNodeWithTag("login-user").assertTextContains("ana")
+            onNodeWithTag("login-message").assertDoesNotExist()
             onNodeWithTag("login-password").performTextInput("segredo")
             onNodeWithText("Entrar").performClick()
             waitForIdle()
 
             assertEquals(listOf("segredo"), backend.passwords)
             assertEquals("", state.password)
-            onNodeWithTag("login-message").assertTextContains("Login ou senha inválidos.")
+            onNodeWithTag("login-message").assertPoliteMessage("Login ou senha inválidos.")
         }
 
     @Test
@@ -248,11 +258,14 @@ class LoginScreensUiTest {
                 val state = remember { LoginState(RecordingBackend(), "http://localhost:8088", null, scope) }
                 ZenyTheme { LoginScreen(state, notice = "Sua sessão foi encerrada. Entre novamente.") }
             }
-            onNodeWithTag("login-notice").assertTextContains("Sua sessão foi encerrada. Entre novamente.")
+            onNodeWithTag("login-notice")
+                .assertTextContains("Sua sessão foi encerrada. Entre novamente.")
+                .assert(noLiveRegion)
+            onNodeWithTag("login-probe-message").assertDoesNotExist()
             onNodeWithText("Testar").performClick()
             waitForIdle()
 
-            onNodeWithTag("login-probe-message").assertTextContains("Servidor encontrado (versão 1.0).")
+            onNodeWithTag("login-probe-message").assertPoliteMessage("Servidor encontrado (versão 1.0).")
         }
 
     @Test
@@ -285,6 +298,37 @@ class LoginScreensUiTest {
             waitForIdle()
 
             assertEquals(listOf("senha-antiga" to "uma-senha-bem-longa"), changes)
+        }
+
+    @Test
+    fun passwordChangeFailureIsPoliteWithoutAnnouncingStaticInstructions() =
+        runComposeUiTest {
+            val technicalCause = "causa técnica sintética"
+            setContent {
+                val scope = rememberCoroutineScope()
+                val state =
+                    remember {
+                        PasswordChangeState(
+                            change = { _, _ -> throw IllegalStateException(technicalCause) },
+                            retry = {},
+                            awaitingRefresh = { false },
+                            scope = scope,
+                        )
+                    }
+                ZenyTheme { PasswordChangeScreen(state, onLogout = {}) }
+            }
+            onNodeWithTag("password-hint")
+                .assertTextEquals("O servidor pede uma senha nova antes de continuar. Use de 12 a 128 caracteres.")
+                .assert(noLiveRegion)
+            onNodeWithTag("password-message").assertDoesNotExist()
+            onNodeWithTag("password-current").performTextInput("senha-antiga")
+            onNodeWithTag("password-new").performTextInput("uma-senha-bem-longa")
+            onNodeWithTag("password-confirm").performTextInput("uma-senha-bem-longa")
+            onNodeWithText("Trocar senha").performClick()
+            waitForIdle()
+
+            onNodeWithTag("password-message").assertPoliteMessage("Não foi possível trocar a senha.")
+            onNodeWithText(technicalCause, substring = true).assertDoesNotExist()
         }
 
     @Test

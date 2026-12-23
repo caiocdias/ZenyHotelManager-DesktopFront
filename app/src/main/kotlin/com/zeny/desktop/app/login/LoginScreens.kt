@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.zeny.desktop.app.files.decodeImage
@@ -125,10 +128,10 @@ fun LoginScreen(
         PlainField(state.server, { state.server = it }, "Servidor", "login-server", Modifier.weight(1f))
         OutlinedButton(onClick = state::testConnection) { Text("Testar") }
     }
-    state.probeMessage?.let { Hint(it, "login-probe-message") }
+    state.probeMessage?.let { Hint(it, "login-probe-message", announce = true) }
     PlainField(state.login, { state.login = it }, "Login", "login-user", Modifier.fillMaxWidth())
     PasswordField(state.password, { state.password = it }, "Senha", "login-password")
-    state.message?.let { Message(it, "login-message") }
+    state.message?.let { Message(it, "login-message", announce = true) }
     Button(onClick = { state.submit {} }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
         Text("Entrar")
     }
@@ -144,7 +147,7 @@ fun PasswordChangeScreen(
     PasswordField(state.current, { state.current = it }, "Senha atual", "password-current")
     PasswordField(state.new, { state.new = it }, "Nova senha", "password-new")
     PasswordField(state.confirm, { state.confirm = it }, "Confirme a nova senha", "password-confirm")
-    state.message?.let { Message(it, "password-message") }
+    state.message?.let { Message(it, "password-message", announce = true) }
     Button(onClick = { state.submit {} }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
         Text("Trocar senha")
     }
@@ -221,19 +224,27 @@ private fun PasswordField(
     modifier = Modifier.fillMaxWidth().testTag(tag),
 )
 
+private val politeLiveRegion = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+
 @Composable
 private fun Message(
     text: String,
     tag: String,
-) = Text(text, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag(tag))
+    announce: Boolean = false,
+) = Text(
+    text,
+    color = MaterialTheme.colorScheme.error,
+    modifier = Modifier.testTag(tag).then(if (announce) politeLiveRegion else Modifier),
+)
 
 @Composable
 private fun Hint(
     text: String,
     tag: String,
+    announce: Boolean = false,
 ) = Text(
     text,
     style = MaterialTheme.typography.bodyMedium,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
-    modifier = Modifier.testTag(tag),
+    modifier = Modifier.testTag(tag).then(if (announce) politeLiveRegion else Modifier),
 )
