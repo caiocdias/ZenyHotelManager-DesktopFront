@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -29,9 +31,12 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.zeny.desktop.design.theme.ZenyColorScheme
 import com.zeny.desktop.design.theme.ZenyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class NavStateAttackTest {
@@ -93,6 +98,44 @@ class AppScaffoldUiTest {
         }
 
     @Test
+    fun selectionAndFocusHaveDistinctIndicators() =
+        runSkikoComposeUiTest(size = Size(1024f, 400f), density = Density(1f)) {
+            val picked = mutableListOf<String>()
+            showAllAreas(initialSelection = "recepcao") { picked += it }
+
+            val reservations = onNodeWithTag("nav-reservas")
+            reservations.performSemanticsAction(SemanticsActions.RequestFocus)
+            reservations.assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+
+            val reception = onNodeWithTag("nav-recepcao").assertIsSelected()
+            val accounts = onNodeWithTag("nav-contas").assertIsFocused().assertIsNotSelected()
+            val selectedBounds = reception.getBoundsInRoot()
+            assertEquals(192.dp, selectedBounds.right - selectedBounds.left)
+            assertTrue(selectedBounds.bottom - selectedBounds.top >= 40.dp)
+
+            val colors = ZenyColorScheme
+            val selection = reception.captureToImage().toPixelMap()
+            val middleY = selection.height / 2
+            assertEquals(colors.primaryContainer, selection[1, middleY])
+            for (x in 2..4) {
+                assertEquals(colors.primary, selection[x, middleY], "faixa da seleção, x=$x")
+            }
+            assertEquals(colors.primaryContainer, selection[5, middleY])
+
+            val focus = accounts.captureToImage().toPixelMap()
+            val middleX = focus.width / 2
+            assertEquals(colors.onSurface, focus[middleX, 0])
+            assertEquals(colors.onSurface, focus[middleX, 1])
+            assertNotEquals(colors.onSurface, focus[middleX, 2])
+            runOnIdle { assertTrue(picked.isEmpty()) }
+
+            accounts.performKeyInput { pressKey(Key.Enter) }
+            accounts.assertIsFocused().assertIsSelected()
+            reception.assertIsNotSelected()
+            runOnIdle { assertEquals(listOf("contas"), picked) }
+        }
+
+    @Test
     fun topBarIsRendered() =
         runComposeUiTest {
             setContent { ZenyTheme { AppScaffold(items, null, {}, topBar = { Text("barra") }) { Text("c") } } }
@@ -129,6 +172,10 @@ class AppScaffoldUiTest {
             val picked = mutableListOf<String>()
             showAllAreas { picked += it }
 
+            val topBar = onNodeWithText("topo")
+            val content = onNodeWithText("conteúdo")
+            val topBarBounds = topBar.getBoundsInRoot()
+            val contentBounds = content.getBoundsInRoot()
             val management = onNodeWithTag("nav-gestao").assertIsNotDisplayed()
             onNodeWithTag("nav-recepcao").performSemanticsAction(SemanticsActions.RequestFocus)
             for (area in allAreas.dropLast(1)) {
@@ -137,6 +184,8 @@ class AppScaffoldUiTest {
 
             management.assertIsFocused().assertIsDisplayed().assertIsNotSelected()
             assertEquals(management.getUnclippedBoundsInRoot(), management.getBoundsInRoot())
+            assertEquals(topBarBounds, topBar.getBoundsInRoot())
+            assertEquals(contentBounds, content.getBoundsInRoot())
             runOnIdle { assertTrue(picked.isEmpty()) }
 
             management.performKeyInput { pressKey(Key.Enter) }
@@ -144,9 +193,12 @@ class AppScaffoldUiTest {
             runOnIdle { assertEquals(listOf("gestao"), picked) }
         }
 
-    private fun ComposeUiTest.showAllAreas(onSelect: (String) -> Unit) {
+    private fun ComposeUiTest.showAllAreas(
+        initialSelection: String = "area-ausente",
+        onSelect: (String) -> Unit,
+    ) {
         setContent {
-            var selected by remember { mutableStateOf("area-ausente") }
+            var selected by remember { mutableStateOf(initialSelection) }
             ZenyTheme {
                 AppScaffold(
                     items = allAreas,
