@@ -1,11 +1,13 @@
 package com.zeny.desktop.design.table
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,18 +15,25 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -36,6 +45,9 @@ private const val NEAR_END_ROWS = 5
 
 /** Largura reservada ao cabeçalho da coluna de ações da linha, quando há `rowActions`. */
 private val ACTIONS_WIDTH = 190.dp
+
+private val CellSpacing = 8.dp
+private val TableFocusWidth = 2.dp
 
 /**
  * Tabela de uma listagem por cursor: cabeçalho que ordena, filtro, linhas e carga da próxima página.
@@ -101,6 +113,7 @@ fun <T> DataTable(
                     rowActions?.let { actions -> { actions(index, row) } },
                     actionsWidth,
                 )
+                HorizontalDivider()
             }
             item {
                 Footer(
@@ -125,16 +138,31 @@ private fun <T> HeaderRow(
     withActions: Boolean,
     actionsWidth: Dp,
 ) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(CellSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         columns.forEach { column ->
-            val current = state.sort?.takeIf { it.first == column.id }
+            val sortable = column.comparator != null
+            val ascending = state.sort?.takeIf { sortable && it.first == column.id }?.second
             val arrow =
-                when (current?.second) {
+                when (ascending) {
                     true -> " ▲"
                     false -> " ▼"
                     null -> ""
                 }
-            val sortable = column.comparator != null
+            val sortAction =
+                if (sortable) {
+                    Modifier
+                        .semantics {
+                            if (ascending != null) {
+                                stateDescription = if (ascending) "Crescente" else "Decrescente"
+                            }
+                        }.tableClickTarget { state.sort = column.id to (ascending != true) }
+                } else {
+                    Modifier
+                }
             Text(
                 text = column.header + arrow,
                 style = MaterialTheme.typography.labelLarge,
@@ -142,13 +170,8 @@ private fun <T> HeaderRow(
                     Modifier
                         .weight(column.weight)
                         .testTag("header-${column.id}")
-                        .then(
-                            if (sortable) {
-                                Modifier.clickable { state.sort = column.id to (current?.second != true) }
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .then(sortAction)
+                        .padding(4.dp),
             )
         }
         if (withActions) Spacer(Modifier.width(actionsWidth))
@@ -166,12 +189,16 @@ private fun <T> DataRow(
     actionsWidth: Dp,
 ) {
     Row(
-        modifier.fillMaxWidth().clickable { onRowClick(row) }.padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .tableClickTarget { onRowClick(row) }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(CellSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         columns.forEach { column ->
-            Text(column.cell(row), Modifier.weight(column.weight))
+            Text(column.cell(row), Modifier.weight(column.weight).padding(horizontal = 4.dp))
         }
         if (actions != null) {
             Row(
@@ -181,6 +208,16 @@ private fun <T> DataRow(
             ) { actions() }
         }
     }
+}
+
+@Composable
+private fun Modifier.tableClickTarget(onClick: () -> Unit): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val focusOutline = if (focused) Modifier.border(TableFocusWidth, MaterialTheme.colorScheme.onSurface) else Modifier
+    return this
+        .then(focusOutline)
+        .onFocusChanged { focused = it.isFocused }
+        .clickable(onClick = onClick)
 }
 
 @Composable
