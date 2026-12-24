@@ -1,12 +1,33 @@
 package com.zeny.desktop.app.shell
 
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.unit.Density
 import com.zeny.desktop.app.cashier.CashierSource
 import com.zeny.desktop.app.cashier.FakeCashierSource
 import com.zeny.desktop.app.cashier.shiftOf
@@ -23,12 +44,14 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class ShellScreenUiTest {
     private class FakeConnection(
         var me: () -> Me = { Me("u-1", "ana", "Ana Souza", setOf("rooms.status.read", "guests.profiles.read")) },
         private val cashier: CashierSource? = null,
+        private val hotelName: String = "Hotel Mar Azul",
     ) : ServerConnection {
         override val state = MutableStateFlow<SessionState>(SessionState.Active("u-1", "s-1", false))
 
@@ -48,7 +71,7 @@ class ShellScreenUiTest {
 
         override suspend fun me(): Me = me.invoke()
 
-        override suspend fun hotel(): HotelInfo = HotelInfo("Hotel Mar Azul", configured = true)
+        override suspend fun hotel(): HotelInfo = HotelInfo(hotelName, configured = true)
 
         override suspend fun businessDate(): BusinessDate = BusinessDate(LocalDate.of(2026, 3, 7))
 
@@ -70,11 +93,12 @@ class ShellScreenUiTest {
         devMode: Boolean,
         onLogout: () -> Unit = {},
         onMySessions: (() -> Unit)? = null,
+        notifications: @Composable () -> Unit = {},
     ) {
         setContent {
             val scope = rememberCoroutineScope()
             val state = remember { ShellState(connection, devMode, scope) }
-            ZenyTheme { ShellScreen(state, onLogout, onMySessions = onMySessions) }
+            ZenyTheme { ShellScreen(state, onLogout, notifications, onMySessions) }
         }
         waitForIdle()
     }
@@ -90,6 +114,69 @@ class ShellScreenUiTest {
             onNodeWithText("Ana Souza").assertExists()
             onNodeWithText("Sair").performClick()
             assertEquals(1, logouts)
+        }
+
+    @Test
+    fun shortHeaderKeepsSessionActionsInTabOrder() =
+        runSkikoComposeUiTest(size = Size(1024f, 540f), density = Density(1f)) {
+            var logouts = 0
+            var meCalls = 0
+            val operatorName = "Ana Souza da Costa e Silva ".repeat(12)
+            val cashier = FakeCashierSource()
+            cashier.current = { shiftOf(number = "CX-0002", cashPointName = "Bar") }
+            val connection =
+                FakeConnection(
+                    me = {
+                        meCalls++
+                        Me("u-1", "ana", operatorName, setOf("billing.cashier.operate", "rooms.status.read"))
+                    },
+                    cashier = cashier,
+                    hotelName = "Grande Hotel das Águas Cristalinas ".repeat(12),
+                )
+            shell(
+                connection,
+                devMode = false,
+                onLogout = { logouts++ },
+                onMySessions = {},
+                notifications = { TextButton(onClick = {}) { Text("Sino de teste") } },
+            )
+
+            val date = onNodeWithText("Data operacional: 07/03/2026").assertIsDisplayed()
+            val bell = onNodeWithText("Sino de teste").assertIsDisplayed()
+            val sessions = onNodeWithText("Minhas sessões").assertIsDisplayed()
+            val logout = onNodeWithText("Sair").assertIsDisplayed()
+            onNodeWithText("Turno CX-0002 aberto · Bar").assertIsDisplayed()
+            onAllNodesWithText("Sino de teste").assertCountEquals(1)
+            assertTrue(date.getBoundsInRoot().bottom <= bell.getBoundsInRoot().top, "Ações abaixo do contexto")
+            for (node in listOf(date, bell, sessions, logout)) {
+                assertEquals(node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
+            }
+
+            val lastArea = onNodeWithTag("nav-governanca")
+            lastArea.performSemanticsAction(SemanticsActions.RequestFocus)
+            lastArea.assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+            bell.assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+            sessions.assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+            logout.assertIsFocused()
+            runOnIdle { assertEquals(0, logouts) }
+
+            logout.performKeyInput { pressKey(Key.Enter) }
+            runOnIdle {
+                assertEquals(1, logouts)
+                assertEquals(1, meCalls)
+            }
+        }
+
+    @Test
+    fun wideHeaderKeepsContextAndActionsInTheSameRowAt960Dp() =
+        runSkikoComposeUiTest(size = Size(1152f, 540f), density = Density(1f)) {
+            // 192 dp da lateral e 960 dp disponíveis para o topo.
+            shell(FakeConnection(), devMode = false, onMySessions = {})
+
+            val date = onNodeWithText("Data operacional: 07/03/2026").assertIsDisplayed().getBoundsInRoot()
+            val logout = onNodeWithText("Sair").assertIsDisplayed().getBoundsInRoot()
+            assertTrue(date.right <= logout.left)
+            assertTrue(date.top < logout.bottom && logout.top < date.bottom)
         }
 
     @Test
@@ -139,13 +226,14 @@ class ShellScreenUiTest {
 
     @Test
     fun meErrorShowsMessageRetryAndKeepsLogout() =
-        runComposeUiTest {
+        runSkikoComposeUiTest(size = Size(1024f, 540f), density = Density(1f)) {
             val connection = FakeConnection(me = { throw ApiError.Network(RuntimeException("sem rede")) })
             var logouts = 0
             shell(connection, devMode = false, onLogout = { logouts++ })
 
             onNodeWithText(ApiError.Network(RuntimeException()).userMessage).assertExists()
-            onNodeWithText("Sair").performClick()
+            onAllNodes(hasAnyAncestor(hasTestTag("scaffold-nav-scroll")) and hasClickAction()).assertCountEquals(0)
+            onNodeWithText("Sair").assertIsDisplayed().performClick()
             assertEquals(1, logouts)
 
             connection.me = { Me("u-1", "ana", "Ana Souza", emptySet()) }
