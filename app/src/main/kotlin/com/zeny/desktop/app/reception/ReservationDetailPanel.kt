@@ -2,11 +2,10 @@ package com.zeny.desktop.app.reception
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -17,9 +16,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zeny.desktop.core.error.ApiError
 import com.zeny.desktop.design.feedback.ErrorState
@@ -29,8 +34,9 @@ import com.zeny.desktop.design.feedback.errorMessage
 import com.zeny.desktop.design.theme.ZenyColors
 
 private val DETAIL_WIDTH = 380.dp
+private const val COMPACT_ERROR_MESSAGE_LINES = 3
 
-/** Os botões do topo do detalhe; cada um só aparece se a ação existe. */
+/** Os botões do detalhe; cada um só aparece se a ação existe. */
 data class DetailActions(
     val onCheckIn: (() -> Unit)? = null,
     val onMove: (() -> Unit)? = null,
@@ -51,6 +57,7 @@ internal fun ErrorBand(
     error: ApiError,
     onRetry: () -> Unit,
     tag: String,
+    compactMessage: Boolean = false,
 ) {
     Row(
         Modifier
@@ -61,14 +68,21 @@ internal fun ErrorBand(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(errorMessage(error), Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
+        Text(
+            errorMessage(error),
+            Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.error,
+            maxLines = if (compactMessage) COMPACT_ERROR_MESSAGE_LINES else Int.MAX_VALUE,
+            overflow = if (compactMessage) TextOverflow.Ellipsis else TextOverflow.Clip,
+        )
         Button(onClick = onRetry) { Text("Tentar de novo") }
     }
 }
 
 /**
  * O painel de detalhe de uma reserva aberta no [detail]: o desenho é o mesmo na Recepção e na busca. As [actions] são
- * os botões que o dono da tela oferece (nenhum, na busca) e [traces] é a seção de recados, se houver.
+ * os botões que o dono da tela oferece e [traces] é a seção de recados, se houver. Na apresentação compacta,
+ * [focusCloseOnOpen] permite iniciar a navegação pelo botão fixo de fechar.
  */
 @Composable
 internal fun ReservationDetailPanel(
@@ -76,23 +90,47 @@ internal fun ReservationDetailPanel(
     actions: DetailActions = DetailActions(),
     traces: (@Composable () -> Unit)? = null,
     canManageCards: Boolean = false,
+    modifier: Modifier = Modifier.width(DETAIL_WIDTH),
+    focusCloseOnOpen: Boolean = false,
 ) {
     val error = detail.error
     val view = detail.view
+    val openId = detail.openId
+    val closeFocus = remember { FocusRequester() }
+    val scroll = key(detail, openId) { rememberScrollState() }
+
+    LaunchedEffect(detail, openId, focusCloseOnOpen) {
+        if (focusCloseOnOpen && openId != null) closeFocus.requestFocus()
+    }
+
     Column(
-        Modifier
-            .width(DETAIL_WIDTH)
+        modifier
             .fillMaxHeight()
             .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
             .padding(12.dp)
             .testTag("reservation-detail"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedButton(onClick = detail::close) { Text("Fechar") }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (view != null) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(view.code, style = MaterialTheme.typography.titleLarge)
+                    StatusChip(view.status)
+                }
+            }
+            OutlinedButton(onClick = detail::close, modifier = Modifier.focusRequester(closeFocus)) { Text("Fechar") }
+        }
         detail.removal?.let { CardTokenRemovalDialog(it, detail::cancelRemoval) }
-        DetailActionButtons(actions)
-        if (view != null && error != null) ErrorBand(error, detail::reload, "detail-error")
-        Box(Modifier.weight(1f)) {
+        if (view != null && error != null) ErrorBand(error, detail::reload, "detail-error", compactMessage = true)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DetailActionButtons(actions)
             when {
                 view != null -> DetailBody(view, detail, canManageCards) { traces?.invoke() }
                 error != null -> ErrorState(error, onRetry = detail::reload)
@@ -104,56 +142,60 @@ internal fun ReservationDetailPanel(
 
 /** Os botões das [actions] que o dono da tela oferece, na ordem do painel. */
 @Composable
-private fun DetailActionButtons(actions: DetailActions) {
-    if (actions.onCheckIn != null) {
-        Button(onClick = actions.onCheckIn, modifier = Modifier.testTag("open-check-in")) { Text("Fazer check-in") }
-    }
-    if (actions.onCheckOut != null) {
-        Button(onClick = actions.onCheckOut, modifier = Modifier.testTag("check-out")) { Text("Check-out") }
-    }
-    if (actions.onMove != null) {
-        Button(onClick = actions.onMove, modifier = Modifier.testTag("open-room-move")) { Text("Trocar UH") }
-    }
-    if (actions.onUndo != null) {
-        OutlinedButton(onClick = actions.onUndo, modifier = Modifier.testTag("open-undo-check-in")) {
-            Text("Desfazer check-in")
+private fun DetailActionButtons(actions: DetailActions) =
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (actions.onCheckIn != null) {
+            Button(onClick = actions.onCheckIn, modifier = Modifier.testTag("open-check-in")) { Text("Fazer check-in") }
+        }
+        if (actions.onCheckOut != null) {
+            Button(onClick = actions.onCheckOut, modifier = Modifier.testTag("check-out")) { Text("Check-out") }
+        }
+        if (actions.onMove != null) {
+            Button(onClick = actions.onMove, modifier = Modifier.testTag("open-room-move")) { Text("Trocar UH") }
+        }
+        if (actions.onUndo != null) {
+            OutlinedButton(onClick = actions.onUndo, modifier = Modifier.testTag("open-undo-check-in")) {
+                Text("Desfazer check-in")
+            }
+        }
+        if (actions.onCard != null) {
+            OutlinedButton(onClick = actions.onCard, modifier = Modifier.testTag("open-registration-card")) {
+                Text("Ficha de registro")
+            }
+        }
+        if (actions.onChange != null) {
+            Button(onClick = actions.onChange, modifier = Modifier.testTag("open-reservation-change")) {
+                Text("Alterar")
+            }
+        }
+        if (actions.onConfirmReservation != null) {
+            Button(onClick = actions.onConfirmReservation, modifier = Modifier.testTag("open-reservation-confirm")) {
+                Text("Confirmar reserva")
+            }
+        }
+        if (actions.onConfirmationPdf != null) {
+            OutlinedButton(
+                onClick = actions.onConfirmationPdf,
+                modifier = Modifier.testTag("open-reservation-confirmation"),
+            ) { Text("Confirmação (PDF)") }
+        }
+        if (actions.onCancel != null) {
+            OutlinedButton(onClick = actions.onCancel, modifier = Modifier.testTag("open-reservation-cancel")) {
+                Text("Cancelar reserva")
+            }
+        }
+        if (actions.onReactivate != null) {
+            Button(onClick = actions.onReactivate, modifier = Modifier.testTag("open-reservation-reactivate")) {
+                Text("Reativar")
+            }
+        }
+        if (actions.onFolio != null) {
+            OutlinedButton(onClick = actions.onFolio, modifier = Modifier.testTag("open-folio")) { Text("Conta") }
         }
     }
-    if (actions.onCard != null) {
-        OutlinedButton(onClick = actions.onCard, modifier = Modifier.testTag("open-registration-card")) {
-            Text("Ficha de registro")
-        }
-    }
-    if (actions.onChange != null) {
-        Button(onClick = actions.onChange, modifier = Modifier.testTag("open-reservation-change")) {
-            Text("Alterar")
-        }
-    }
-    if (actions.onConfirmReservation != null) {
-        Button(onClick = actions.onConfirmReservation, modifier = Modifier.testTag("open-reservation-confirm")) {
-            Text("Confirmar reserva")
-        }
-    }
-    if (actions.onConfirmationPdf != null) {
-        OutlinedButton(
-            onClick = actions.onConfirmationPdf,
-            modifier = Modifier.testTag("open-reservation-confirmation"),
-        ) { Text("Confirmação (PDF)") }
-    }
-    if (actions.onCancel != null) {
-        OutlinedButton(onClick = actions.onCancel, modifier = Modifier.testTag("open-reservation-cancel")) {
-            Text("Cancelar reserva")
-        }
-    }
-    if (actions.onReactivate != null) {
-        Button(onClick = actions.onReactivate, modifier = Modifier.testTag("open-reservation-reactivate")) {
-            Text("Reativar")
-        }
-    }
-    if (actions.onFolio != null) {
-        OutlinedButton(onClick = actions.onFolio, modifier = Modifier.testTag("open-folio")) { Text("Conta") }
-    }
-}
 
 @Composable
 private fun DetailBody(
@@ -162,9 +204,7 @@ private fun DetailBody(
     canManageCards: Boolean,
     traces: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-        Text(view.code, style = MaterialTheme.typography.titleMedium)
-        StatusChip(view.status)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Field("Titular", view.holder)
         view.document?.let { Field("Documento", it) }
         Field("Período", view.period)
